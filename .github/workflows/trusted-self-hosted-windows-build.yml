@@ -32,7 +32,7 @@ jobs:
             mingw-w64-x86_64-glfw mingw-w64-x86_64-glew mingw-w64-x86_64-glm git zip
 
       - name: Validate Windows installer entry point
-        shell: pwsh
+        shell: powershell
         run: |
           py -3 -m py_compile install.py
           & .\Install.bat --check
