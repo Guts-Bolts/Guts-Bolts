@@ -269,10 +269,10 @@ jobs:
           key: windows-fetchcontent-${{ hashFiles('CMakeLists.txt') }}
           restore-keys: windows-fetchcontent-
       - name: Validate Windows installer entry point
-        shell: pwsh
+        shell: cmd
         run: |
           py -3 -m py_compile install.py
-          & .\Install.bat --check
+          .\\Install.bat --check
       - name: Build Studio, Player and both server executables
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
