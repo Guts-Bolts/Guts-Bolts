@@ -42,7 +42,6 @@ Unit tests cover pending-record binding, expiration, cleanup, one-time consumpti
 ## Still required before mandatory protection is enabled
 
 - Native Player signup support; protected endpoints are HTTP-only at this stage.
-- Native Player signup support; protected endpoints are HTTP-only at this stage.
 - Legacy signup disablement after coordinated client coverage; this PR does not yet disable legacy signup.
 - Signed-in recovery and rotation flows, including old-key invalidation after successful rotation.
 - Stronger pending-signup abuse controls and security review of account creation/transaction semantics.
