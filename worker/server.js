@@ -5382,7 +5382,7 @@ export class GbServerObject extends DurableObject {
       const pending = this.pendingSignups.get(pendingId, me.id);
       if (!pending) return fail('The signup expired. Start again.');
       const challenge = this.recoveryChallenges.get(str(args, 'nonce'), pendingId, 'signup');
-      if (!challenge || challenge.message !== str(args, 'message') || challenge.nonce !== str(args, 'nonce'))
+      if (!challenge || challenge.nonce !== str(args, 'nonce'))
         return fail('The recovery proof is invalid or expired.');
       if (!await verifyRecoveryProof(pending.recoveryPublicKey, signature, challenge))
         return fail('The recovery proof is invalid or expired.');
