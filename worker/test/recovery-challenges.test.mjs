@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { installRecoveryChallengeStore } from '../recovery-challenges.js';
+import { makeServer } from './helpers.mjs';
 
 function storageForTest() {
   const db = new DatabaseSync(':memory:');
