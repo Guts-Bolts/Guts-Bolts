@@ -220,9 +220,11 @@ jobs:
           path: ~/.cache/gb-fetchcontent
           key: linux-fetchcontent-${{ hashFiles('CMakeLists.txt') }}
           restore-keys: linux-fetchcontent-
-      - name: Install libraries (GitHub-hosted runner only)
+      - name: Install libraries and Mesa software-rendering runtime
         if: runner.name != 'STRAT-PC-LINUX'
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libglfw3-dev libglew-dev libglm-dev libx11-dev xvfb
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libglfw3-dev libglew-dev libglm-dev libx11-dev xvfb libgl1-mesa-dri libglx-mesa0 libegl1-mesa libgbm1 mesa-utils
+      - name: Diagnose Xvfb OpenGL context before integration test
+        run: xvfb-run -a glxinfo -B
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
