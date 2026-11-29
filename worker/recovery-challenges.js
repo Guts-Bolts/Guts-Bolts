@@ -14,6 +14,13 @@ export function installRecoveryChallengeStore(storage) {
     message TEXT NOT NULL
   )`);
   return {
+    get(nonce, accountId, purpose, now = Math.floor(Date.now() / 1000)) {
+      if (!isRecoveryPublicKey(nonce) || typeof accountId !== 'string' || !ACCOUNT_ID.test(accountId) || !RECOVERY_PURPOSES.includes(purpose) || !Number.isSafeInteger(now) || now < 0) return null;
+      const rows = storage.sql.exec('SELECT nonce, account_id, purpose, issued_at, expires_at, message FROM gb_recovery_challenges WHERE nonce = ?', nonce);
+      const row = rows && rows[0];
+      if (!row || row.account_id !== accountId.toLowerCase() || row.purpose !== purpose || row.expires_at <= now || row.issued_at > now + 30 || row.expires_at - row.issued_at > RECOVERY_CHALLENGE_TTL_SECONDS) return null;
+      return { accountId: row.account_id, nonce: row.nonce, purpose: row.purpose, issuedAt: row.issued_at, expiresAt: row.expires_at, message: row.message };
+    },
     issue(accountId, purpose, now = Math.floor(Date.now() / 1000)) {
       if (typeof accountId !== 'string' || !ACCOUNT_ID.test(accountId) || !RECOVERY_PURPOSES.includes(purpose)) throw new TypeError('Invalid recovery challenge request');
       const challenge = createRecoveryChallenge(accountId, purpose, now);
