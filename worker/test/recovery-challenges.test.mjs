@@ -25,6 +25,19 @@ function storageForTest() {
   };
 }
 
+test('challenge lookup is non-consuming so proof can be checked before atomic consumption', () => {
+  const storage = storageForTest();
+  try {
+    const store = installRecoveryChallengeStore(storage);
+    const challenge = store.issue('f'.repeat(64), 'signup', 1000);
+    assert.equal(store.get(challenge.nonce, 'f'.repeat(64), 'signup', 1001)?.nonce, challenge.nonce);
+    assert.equal(store.get(challenge.nonce, 'a'.repeat(64), 'signup', 1001), null);
+    assert.equal(store.get(challenge.nonce, 'f'.repeat(64), 'recover', 1001), null);
+    assert.equal(store.get(challenge.nonce, 'f'.repeat(64), 'signup', 1301), null);
+    assert.equal(store.consume(challenge.nonce, 'f'.repeat(64), 'signup', 1001)?.nonce, challenge.nonce);
+  } finally { storage.close(); }
+});
+
 test('issues, binds, and consumes a challenge once using SQLite', () => {
   const storage = storageForTest();
   try {
