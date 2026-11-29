@@ -4607,7 +4607,7 @@ function loginPage(signup) {
   if (signedIn()) { show(html`<h1>You're signed in as ${me.username}.</h1><p><a class="btn" href="#/">Home</a></p>`); return; }
   show(html`<div class="form" style="margin:0 auto">
     <h1>${signup ? 'Sign Up' : 'Log In'}</h1>
-    <p class="muted">${signup ? 'Make your Guts&Bolts account. It\'s free, and you get 100 Bolts!' : 'Welcome back!'}</p>
+    <p class="muted">${signup ? 'Make your Guts&Bolts account. It\'s free, and you get 100 Bolts! Signup also creates a recovery key file you must save securely; without it, account recovery may not be possible.' : 'Welcome back!'}</p>
     <div class="tabs"><a class="btn ${signup ? 'blue' : ''}" href="#/signup">Sign Up</a><a class="btn ${signup ? '' : 'blue'}" href="#/login">Log In</a></div>
     <form data-form="${signup ? 'signup' : 'login'}">
       <label>Username</label><input type="text" name="username" autocomplete="username" required maxlength="20"
@@ -4626,7 +4626,7 @@ function loginPage(signup) {
           <a href="#/terms" target="_blank">Terms of Service</a>.</span></label>` : ''}
       <p><button class="btn green big" style="width:100%">${signup ? 'Sign Up' : 'Log In'}</button></p>
       <p class="error" id="loginMsg"></p></form>
-    <p class="small muted">${signup ? 'Usernames can\'t be changed. Your password never leaves this page: if you forget it, nobody can get it back, so write it down somewhere safe.'
+    <p class="small muted">${signup ? 'Usernames can\'t be changed. Your password never leaves this page. Signup downloads a recovery-key file: save it securely and keep a backup. Guts&Bolts cannot recover a lost recovery key.'
       : 'Use the same username and password as in the Guts&Bolts app.'}</p></div>`);
   if (signup) {
     const input = view.querySelector('input[name=username]'), out = $('#nameCheck');
