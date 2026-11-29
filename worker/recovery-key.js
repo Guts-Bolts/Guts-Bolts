@@ -22,7 +22,7 @@ export function recoveryChallengeMessage({ accountId, nonce, purpose, issuedAt, 
   if (typeof accountId !== 'string' || !/^[a-f0-9]{64}$/i.test(accountId)) throw new TypeError('Invalid recovery account identifier');
   if (!isRecoveryPublicKey(nonce)) throw new TypeError('Invalid recovery challenge nonce');
   if (!RECOVERY_PURPOSES.includes(purpose)) throw new TypeError('Invalid recovery challenge purpose');
-  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt) || expiresAt <= issuedAt) throw new TypeError('Invalid recovery challenge timestamps');
+  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt) || expiresAt <= issuedAt || expiresAt - issuedAt > RECOVERY_CHALLENGE_TTL_SECONDS) throw new TypeError('Invalid recovery challenge timestamps');
   return `gutsandbolts:recovery:v${RECOVERY_KEY_VERSION}\naccount:${accountId.toLowerCase()}\npurpose:${purpose}\nissued:${issuedAt}\nexpires:${expiresAt}\nnonce:${nonce.toLowerCase()}`;
 }
 
@@ -36,7 +36,7 @@ export function createRecoveryChallenge(accountId, purpose, now = Math.floor(Dat
 
 export async function verifyRecoveryProof(publicKeyHex, signatureHex, challenge, now = Math.floor(Date.now() / 1000)) {
   if (!isRecoveryPublicKey(publicKeyHex) || !isRecoverySignature(signatureHex) || !challenge || !Number.isSafeInteger(now)) return false;
-  if (!RECOVERY_PURPOSES.includes(challenge.purpose) || challenge.expiresAt <= now || challenge.issuedAt > now + 30) return false;
+  if (!RECOVERY_PURPOSES.includes(challenge.purpose) || !Number.isSafeInteger(challenge.issuedAt) || !Number.isSafeInteger(challenge.expiresAt) || challenge.expiresAt <= now || challenge.issuedAt > now + 30 || challenge.expiresAt <= challenge.issuedAt || challenge.expiresAt - challenge.issuedAt > RECOVERY_CHALLENGE_TTL_SECONDS) return false;
   try {
     const key = await crypto.subtle.importKey('raw', unhex(publicKeyHex), { name: 'Ed25519' }, false, ['verify']);
     return await crypto.subtle.verify({ name: 'Ed25519' }, key, unhex(signatureHex), enc.encode(recoveryChallengeMessage(challenge)));
