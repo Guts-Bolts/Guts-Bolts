@@ -19,7 +19,7 @@ export function installPendingSignupStore(storage) {
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
     payload TEXT NOT NULL
-  )`.replace('PRIMARY PRIMARY KEY', 'PRIMARY KEY'));
+  )`);
   return {
     create(deviceAccount, record, now = Math.floor(Date.now() / 1000)) {
       if (typeof deviceAccount !== 'string' || !ACCOUNT_ID.test(deviceAccount) || !validRecord(record)
