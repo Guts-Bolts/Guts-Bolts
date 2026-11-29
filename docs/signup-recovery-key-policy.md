@@ -95,3 +95,40 @@ Email-based recovery remains a separate, explicitly verified method. The recover
 > Keep this key private and store it somewhere secure. Do not share it with anyone.
 
 The user must acknowledge this policy during signup and complete a key-possession challenge before the signup flow can be considered finished.
+
+
+## Phase 0 source-level audit (2026-11-28)
+
+The following findings were verified against the current default-branch source during implementation review. This is an audit update only; it does not claim the recovery feature is implemented.
+
+
+### Current web signup behavior
+- `website/app/gb.js` exports `signUp(username, password)`.
+- The client generates a 16-byte random salt, derives the existing password keys using the compatibility-sensitive Argon2id protocol, locks the browser account signing key with the password-derived lock key, then directly submits `account.signup` with `username`, `salt`, `auth`, and `key`.
+- After the server returns success, the client sends `hello`. No recovery-key enrollment, save acknowledgement, possession challenge, or signup-completion gate exists in this client path today.
+- The website's existing Turnstile/person check is separate from recovery-key possession. It must not be treated as a substitute for the recovery-key challenge.
+
+### Current native signup behavior
+- `src/player/PlayerLogin.cpp` implements signup in `PlayerApp::signUp`.
+- It derives password keys, creates a password-locked account-key backup, and sends `account.signup` directly. On success, it clears the signup password fields and advances to Home.
+- The signup UI currently only enforces the existing 18+ and Terms acknowledgement; no recovery-key display/save/acknowledgement or possession challenge is present.
+- Native signup must be brought into parity or the new signup policy must be explicitly release-gated for that client. It cannot silently remain a bypass.
+
+### Existing backend / protocol constraints
+- `src/server/ServerAccounts.cpp` contains the native account operation handler. It documents and implements shared account protocol behavior; the standalone server cannot email for `account.forgot` or `account.reset` and explicitly returns a failure for those email-dependent operations.
+- `worker/server.js` is the Cloudflare Durable Object implementation of the same request protocol and server rules. Any new account operation and persistent recovery metadata must be implemented in both worker and native server, or native-server behavior must be explicitly defined and tested.
+- `src/server/ServerShield.cpp` currently rate-limits `account.signup`, `account.forgot`, and `account.reset`, among other account operations. Recovery-key operations require their own rate-limit rules and abuse tests.
+- The current `account.reset` flow is email-code based. `worker/test/support.test.mjs` tests a support-issued reset code that is tied to the browser/device used to submit the ticket; that legacy path must be reviewed and restricted so it cannot contradict the new no-bypass recovery policy.
+
+### Implementation decisions required before code changes
+1. Do not retrofit the existing `account.reset` payload with an unversioned incompatible format. Add a distinct, versioned recovery-key operation/protocol and preserve existing-account login, password change, email reset, and signing-key behavior.
+2. Design the key-verifier scheme and proof protocol together with the recovery flow. The browser must not persist the raw recovery key beyond the one-time display/download step; the server must not receive the raw key or store it.
+3. Signup must remain incomplete until backend confirmation of recovery enrollment and possession proof, not merely a client-side checkbox. The server must enforce this gate so modified clients cannot skip it.
+4. Recovery must explicitly preserve the current Ed25519 account identity and encrypted account-key envelope. Any identity-key replacement is a separate reviewed migration, never an implicit side effect of password recovery.
+5. Establish behavior for old accounts: do not block login or force unsafe automatic migrations. Existing users need an authenticated enrollment flow; the mandatory gate applies to new signup only after server enforcement is deployed.
+6. The recovery credential is not an additional email-based or staff-assisted fallback. When the key is lost and no other method the user previously enabled is available, recovery fails permanently by policy.
+
+### Remaining audit gaps before implementation
+- Exact signup and recovery dispatch points, request-validation helpers, persistent schema, and test harness still need tracing in both `worker/server.js` and native server source.
+- Cloudflare production configuration, deployed migrations, secrets, live rate limits, and rollback behavior have not been inspected.
+- No code has been modified by this audit update; no tests/builds have been run.
