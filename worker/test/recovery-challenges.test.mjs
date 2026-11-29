@@ -58,3 +58,12 @@ test('invalid requests rejected and expired rows cleaned during issuance', () =>
     assert.ok(store.consume(next.nonce, 'd'.repeat(64), 'rotate', 402));
   } finally { storage.close(); }
 });
+
+import { makeServer } from './helpers.mjs';
+
+test('Durable Object installs challenge storage at startup', () => {
+  const server = makeServer();
+  const challenge = server.recoveryChallenges.issue('e'.repeat(64), 'signup');
+  assert.equal(server.recoveryChallenges.consume(challenge.nonce, 'e'.repeat(64), 'signup')?.nonce, challenge.nonce);
+  assert.equal(server.recoveryChallenges.consume(challenge.nonce, 'e'.repeat(64), 'signup'), null);
+});
