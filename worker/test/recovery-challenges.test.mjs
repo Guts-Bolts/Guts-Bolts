@@ -60,8 +60,6 @@ test('invalid requests rejected and expired rows cleaned during issuance', () =>
   } finally { storage.close(); }
 });
 
-import { makeServer } from './helpers.mjs';
-
 test('Durable Object installs challenge storage at startup', () => {
   const server = makeServer();
   const challenge = server.recoveryChallenges.issue('e'.repeat(64), 'signup');
