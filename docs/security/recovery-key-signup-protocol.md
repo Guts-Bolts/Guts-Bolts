@@ -31,13 +31,17 @@ Client signs the exact `challenge.message` with its recovery private key. The pr
 
 Signed HTTP `/api` request. Arguments: `pendingId`, `nonce`, and `proof` signature. The server loads the pending signup and challenge, verifies the Ed25519 signature asynchronously, rechecks username constraints, consumes the challenge and pending record, then creates the user and stores the recovery public key. The finalize path contains no await after signature verification and before challenge/pending consumption and account creation.
 
+## Web signup UX implemented
+
+The website signup flow generates an Ed25519 keypair in the browser, downloads a versioned JSON recovery-key file containing the PKCS#8 private key and public key, and requires a user confirmation that they saved it before continuing. It then calls the signed prepare endpoint, signs the exact challenge message in-browser, and finalizes signup. The private recovery key is never sent to the server. Legacy signup remains available for existing clients during rollout.
+
 ## Tests
 
 Unit tests cover pending-record binding, expiration, cleanup, one-time consumption, and invalid records. Protocol integration tests cover no account before proof, invalid proof, successful finalization, and replay rejection.
 
 ## Still required before mandatory protection is enabled
 
-- Web signup UX: recovery-key generation, clear export/backup confirmation, proof signing, and failure handling.
+- Native Player signup support; protected endpoints are HTTP-only at this stage.
 - Native Player signup support; protected endpoints are HTTP-only at this stage.
 - Legacy signup disablement after coordinated client coverage; this PR does not yet disable legacy signup.
 - Signed-in recovery and rotation flows, including old-key invalidation after successful rotation.
