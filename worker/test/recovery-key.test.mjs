@@ -22,6 +22,7 @@ test('malformed public key/signature, purpose and timestamp rejected', () => {
   assert.throws(() => recoveryChallengeMessage({ accountId, nonce: '00', purpose: 'signup', issuedAt: 1, expiresAt: 2 }));
   assert.throws(() => createRecoveryChallenge(accountId, 'email', 1000));
   assert.throws(() => createRecoveryChallenge(accountId, 'signup', -1));
+  assert.throws(() => recoveryChallengeMessage({ accountId, nonce: '1'.repeat(64), purpose: 'signup', issuedAt: 1, expiresAt: 302 }));
 });
 
 test('correct signature accepted; purpose tampering and expiration rejected', async () => {
