@@ -14,7 +14,7 @@ function validRecord(record) {
 
 export function installPendingSignupStore(storage) {
   storage.sql.exec(`CREATE TABLE IF NOT EXISTS gb_pending_signups (
-    pending_id TEXT PRIMARY PRIMARY KEY,
+    pending_id TEXT PRIMARY KEY,
     device_account TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
