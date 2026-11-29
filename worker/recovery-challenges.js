@@ -1,5 +1,5 @@
 // Durable, single-use recovery challenges. The nonce is also the challenge ID.
- // Challenges are account- and purpose-bound and consumed inside a storage transaction.
+// Challenges are account- and purpose-bound and consumed inside a storage transaction.
 import { createRecoveryChallenge, RECOVERY_CHALLENGE_TTL_SECONDS, RECOVERY_PURPOSES, isRecoveryPublicKey } from './recovery-key.js';
 
 const ACCOUNT_ID = /^[a-f0-9]{64}$/i;
