@@ -5756,7 +5756,7 @@ const forms = {
     if (f.password.value.length < 8) { msg.textContent = 'Your password needs at least 8 characters.'; return; }
     if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
     msg.className = 'muted'; msg.textContent = 'Signing up...';
-    const r = await gb.signUp(f.username.value.trim(), f.password.value);
+    const r = await gb.signUpWithRecovery(f.username.value.trim(), f.password.value);
     if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
     await hello();
     toast('Welcome to Guts&Bolts, ' + me.username + '! You\'re user #' + me.userId + '.', 6000);
