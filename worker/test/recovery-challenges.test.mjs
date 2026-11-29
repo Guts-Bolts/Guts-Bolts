@@ -1,38 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { installRecoveryChallengeStore } from '../recovery-challenges.js';
 
-// Small SQL behavior mock to verify store logic and transaction boundaries.
-function storageMock() {
-  const rows = new Map();
-  let transactions = 0;
+function storageForTest() {
+  const db = new DatabaseSync(':memory:');
   return {
-    rows, get transactions(){ return transactions; },
-    sql: { exec(sql, ...args) {
-      if (sql.startsWith('INSERT')) { const [nonce, account_id, purpose, issued_at, expires_at, message] = args; rows.set(nonce,{nonce,account_id,purpose,issued_at,expires_at,message}); return []; }
-      if (sql.startsWith('DELETE')) { if (sql.includes('expires_at')) { for (const [n,r] of rows) if (r.expires_at <= args[0]) rows.delete(n); } else rows.delete(args[0]); return []; }
-      if (sql.startsWith('SELECT')) return rows.has(args[0]) ? [rows.get(args[0])] : [];
-      return [];
-    } },
-    transactionSync(fn){ transactions++; return fn(); },
+    sql: {
+      exec(query, ...args) {
+        if (!args.length && query.includes(';')) { db.exec(query); return []; }
+        const statement = db.prepare(query);
+        if (/^\s*select/i.test(query)) return statement.all(...args);
+        statement.run(...args);
+        return [];
+      },
+    },
+    transactionSync(fn) {
+      db.exec('BEGIN IMMEDIATE');
+      try { const result = fn(); db.exec('COMMIT'); return result; }
+      catch (error) { db.exec('ROLLBACK'); throw error; }
+    },
+    close() { db.close(); },
   };
 }
 
-test('challenge store issues, binds and consumes a challenge once', () => {
-  const storage = storageMock();
-  const store = installRecoveryChallengeStore(storage);
-  const challenge = store.issue('a'.repeat(64), 'signup', 100);
-  assert.equal(store.consume(challenge.nonce, 'a'.repeat(64), 'signup', 101)?.nonce, challenge.nonce);
-  assert.equal(store.consume(challenge.nonce, 'a'.repeat(64), 'signup', 101), null);
-  assert.equal(storage.transactions, 2);
+test('issues, binds, and consumes a challenge once using SQLite', () => {
+  const storage = storageForTest();
+  try {
+    const store = installRecoveryChallengeStore(storage);
+    const challenge = store.issue('a'.repeat(64), 'signup', 100);
+    assert.equal(store.consume(challenge.nonce, 'a'.repeat(64), 'signup', 101)?.nonce, challenge.nonce);
+    assert.equal(store.consume(challenge.nonce, 'a'.repeat(64), 'signup', 101), null);
+  } finally { storage.close(); }
 });
 
-test('challenge consumption rejects wrong account, purpose and expiry without deleting it', () => {
-  const storage = storageMock();
-  const store = installRecoveryChallengeStore(storage);
-  const challenge = store.issue('b'.repeat(64), 'recover', 200);
-  assert.equal(store.consume(challenge.nonce, 'a'.repeat(64), 'recover', 201), null);
-  assert.equal(store.consume(challenge.nonce, 'b'.repeat(64), 'signup', 201), null);
-  assert.equal(store.consume(challenge.nonce, 'b'.repeat(64), 'recover', 501), null);
-  assert.equal(store.consume(challenge.nonce, 'b'.repeat(64), 'recover', 201)?.nonce, challenge.nonce);
+test('rejects wrong account, purpose and expired challenge without consuming valid row', () => {
+  const storage = storageForTest();
+  try {
+    const store = installRecoveryChallengeStore(storage);
+    const challenge = store.issue('b'.repeat(64), 'recover', 200);
+    assert.equal(store.consume(challenge.nonce, 'a'.repeat(64), 'recover', 201), null);
+    assert.equal(store.consume(challenge.nonce, 'b'.repeat(64), 'signup', 201), null);
+    assert.equal(store.consume(challenge.nonce, 'b'.repeat(64), 'recover', 501), null);
+    assert.equal(store.consume(challenge.nonce, 'b'.repeat(64), 'recover', 201)?.nonce, challenge.nonce);
+  } finally { storage.close(); }
+});
+
+test('invalid requests rejected and expired rows cleaned during issuance', () => {
+  const storage = storageForTest();
+  try {
+    const store = installRecoveryChallengeStore(storage);
+    assert.throws(() => store.issue('invalid', 'signup', 10), TypeError);
+    assert.throws(() => store.issue('c'.repeat(64), 'email', 10), TypeError);
+    const expired = store.issue('d'.repeat(64), 'rotate', 100);
+    const next = store.issue('d'.repeat(64), 'rotate', 401);
+    assert.equal(store.consume(expired.nonce, 'd'.repeat(64), 'rotate', 401), null);
+    assert.ok(store.consume(next.nonce, 'd'.repeat(64), 'rotate', 402));
+  } finally { storage.close(); }
 });
