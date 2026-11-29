@@ -1,6 +1,8 @@
 // Durable, single-use recovery challenges. The nonce is also the challenge ID.
 // Challenges are account- and purpose-bound and consumed inside a storage transaction.
-import { createRecoveryChallenge, RECOVERY_CHALLENGE_TTL_SECONDS, RECOVERY_PURPOSES } from './recovery-key.js';
+import { createRecoveryChallenge, RECOVERY_CHALLENGE_TTL_SECONDS, RECOVERY_PURPOSES, isRecoveryPublicKey } from './recovery-key.js';
+
+const ACCOUNT_ID = /^[a-f0-9]{64}$/i;
 
 export function installRecoveryChallengeStore(storage) {
   storage.sql.exec(`CREATE TABLE IF NOT EXISTS gb_recovery_challenges (
@@ -10,18 +12,20 @@ export function installRecoveryChallengeStore(storage) {
     issued_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
     message TEXT NOT NULL
-  )`);
+  `);
   return {
     issue(accountId, purpose, now = Math.floor(Date.now() / 1000)) {
-      if (!RECOVERY_PURPOSES.includes(purpose)) throw new TypeError('Invalid recovery purpose');
+      if (typeof accountId !== 'string' || !ACCOUNT_ID.test(accountId) || !RECOVERY_PURPOSES.includes(purpose)) throw new TypeError('Invalid recovery challenge request');
       const challenge = createRecoveryChallenge(accountId, purpose, now);
-      storage.sql.exec('DELETE FROM gb_recovery_challenges WHERE expires_at <= ?', now);
-      storage.sql.exec('INSERT INTO gb_recovery_challenges (nonce, account_id, purpose, issued_at, expires_at, message) VALUES (?, ?, ?, ?, ?, ?)',
-        challenge.nonce, challenge.accountId, challenge.purpose, challenge.issuedAt, challenge.expiresAt, challenge.message);
+      storage.transactionSync(() => {
+        storage.sql.exec('DELETE FROM gb_recovery_challenges WHERE expires_at <= ?', now);
+        storage.sql.exec('INSERT INTO gb_recovery_challenges (nonce, account_id, purpose, issued_at, expires_at, message) VALUES (?, ?, ?, ?, ?, ?)',
+          challenge.nonce, challenge.accountId, challenge.purpose, challenge.issuedAt, challenge.expiresAt, challenge.message);
+      });
       return challenge;
     },
     consume(nonce, accountId, purpose, now = Math.floor(Date.now() / 1000)) {
-      if (typeof nonce !== 'string' || typeof accountId !== 'string' || !RECOVERY_PURPOSES.includes(purpose) || !Number.isSafeInteger(now)) return null;
+      if (!isRecoveryPublicKey(nonce) || typeof accountId !== 'string' || !ACCOUNT_ID.test(accountId) || !RECOVERY_PURPOSES.includes(purpose) || !Number.isSafeInteger(now) || now < 0) return null;
       let consumed = null;
       storage.transactionSync(() => {
         const rows = storage.sql.exec('SELECT nonce, account_id, purpose, issued_at, expires_at, message FROM gb_recovery_challenges WHERE nonce = ?', nonce);
