@@ -22,6 +22,8 @@ import { installMcpRelay } from './mcp-relay.js';
 import { installGameWeb } from './game-web.js';
 import { installBanLists } from './banlists.js';   // creators' ban lists, used across their games
 import { installRecoveryChallengeStore } from './recovery-challenges.js';
+import { installPendingSignupStore } from './recovery-signup-pending.js';
+import { verifyRecoveryProof, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -484,6 +486,8 @@ const kMaxWrongPasswords = 5, kLockoutSeconds = 600;
 // no limit. The IP numbers are bigger because a school or a house shares one IP between lots of people.
 const COSTLY = {
   'account.signup':      [3, 20, 3600],
+  'account.signup.prepareRecovery': [3, 10, 3600],
+  'account.signup.finalizeRecovery': [5, 20, 3600],
   'account.salt':        [30, 120, 600],   // (the first half of logging in)
   'account.login':       [20, 60, 600],    // (wrong passwords also lock the account for a while)
   'account.forgot':      [3, 10, 3600],    // these send an email
@@ -914,6 +918,7 @@ export class GbServerObject extends DurableObject {
     this.env = env;
     this.sql = ctx.storage.sql;
     this.recoveryChallenges = installRecoveryChallengeStore(ctx.storage);
+    this.pendingSignups = installPendingSignupStore(ctx.storage);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -5334,6 +5339,78 @@ export class GbServerObject extends DurableObject {
     return fail('The server doesn\'t know how to do "' + name + '". It might need updating.');
   }
 
+  // Recovery-key signup is asynchronous because Ed25519 verification uses WebCrypto.
+  // These endpoints are HTTP-only for now; clients must use /api and legacy signup
+  // remains unchanged until a coordinated client rollout can enforce it.
+  async handleRecoverySignup(req, from = {}) {
+    try {
+      const c = this.checkRequest(req);
+      if (c.bad) return c.bad;
+      if (!['account.signup.prepareRecovery', 'account.signup.finalizeRecovery'].includes(c.opName))
+        return fail('Unknown recovery signup operation.');
+      const gate = this.costlyCheck(c.opName, c.me, from);
+      if (gate.stop) return gate.stop;
+      const reply = await this.recoverySignupOp(c.opName, c.me, c.args);
+      if (gate.count && reply && reply.ok) gate.count();
+      return reply;
+    } catch (e) {
+      return fail('The server hit a problem: ' + (e && e.message || e));
+    } finally {
+      this.flush();
+    }
+  }
+
+  async recoverySignupOp(name, me, args) {
+    const username = cleanText(str(args, 'username'), 30);
+    if (name === 'account.signup.prepareRecovery') {
+      const salt = lower(str(args, 'salt')), auth = lower(str(args, 'auth')), blob = lower(str(args, 'key'));
+      const recoveryPublicKey = lower(str(args, 'recoveryPublicKey'));
+      if (me.userId > 0 || this.isOfficial(me)) return fail('This device cannot start a new signup.');
+      if (!isHex(salt, 32, 32) || !isHex(auth, 64, 64) || !isHex(blob, 208, 208) || !isRecoveryPublicKey(recoveryPublicKey))
+        return fail('The sign-up form was missing something. Update the app and try again.');
+      const problem = usernameProblem(username);
+      if (problem) return fail(problem);
+      if (this.takenNames.has(lower(username))) return fail('That username is taken. Try another one.');
+      const pending = this.pendingSignups.create(me.id, { username, salt, pwHash: hashHex(auth), keyBlob: blob, recoveryPublicKey });
+      const challenge = this.recoveryChallenges.issue(pending.pendingId, 'signup');
+      return okay({ pendingId: pending.pendingId, challenge: { nonce: challenge.nonce, purpose: challenge.purpose, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt, message: challenge.message }, expiresAt: pending.expiresAt });
+    }
+    if (name === 'account.signup.finalizeRecovery') {
+      const pendingId = lower(str(args, 'pendingId')), signature = lower(str(args, 'proof'));
+      if (!isHex(pendingId, 64, 64) || !isRecoverySignature(signature)) return fail('The recovery proof is invalid or expired.');
+      if (me.userId > 0 || this.isOfficial(me)) return fail('This device cannot finish a new signup.');
+      const pending = this.pendingSignups.get(pendingId, me.id);
+      if (!pending) return fail('The signup expired. Start again.');
+      const challenge = this.recoveryChallenges.get(str(args, 'nonce'), pendingId, 'signup');
+      if (!challenge || challenge.message !== str(args, 'message') || challenge.nonce !== str(args, 'nonce'))
+        return fail('The recovery proof is invalid or expired.');
+      if (!await verifyRecoveryProof(pending.recoveryPublicKey, signature, challenge))
+        return fail('The recovery proof is invalid or expired.');
+      const problem = usernameProblem(pending.username);
+      if (problem || this.takenNames.has(lower(pending.username))) return fail(problem || 'That username is taken. Start signup again.');
+      // No await after proof verification: consume challenge/pending and create the
+      // account in one Durable Object turn to avoid a replay/interleaving window.
+      const consumedChallenge = this.recoveryChallenges.consume(challenge.nonce, pendingId, 'signup');
+      if (!consumedChallenge) return fail('The recovery proof is invalid or expired.');
+      const consumedPending = this.pendingSignups.consume(pendingId, me.id);
+      if (!consumedPending) return fail('The signup expired. Start again.');
+      me.userId = this.nextUserId++;
+      me.username = consumedPending.username;
+      this.takenNames.add(lower(me.username));
+      me.name = me.username;
+      this.gutsFollows(me);
+      me.pwSalt = consumedPending.salt;
+      me.pwHash = consumedPending.pwHash;
+      me.keyBlob = consumedPending.keyBlob;
+      me.recoveryPublicKey = consumedPending.recoveryPublicKey;
+      this.dirty.ids = true;
+      if (!this.hasRef(me, 'welcome')) this.add(me, 100, 'Welcome to Guts&Bolts!', 'welcome');
+      this.saveUser(me);
+      return okay({ me: this.meJson(me) });
+    }
+    return fail('Unknown recovery signup operation.');
+  }
+
   accountOp(name, me, args) {
     const username = cleanText(str(args, 'username'), 30);
     if (name === 'account.ackWarning') {   // "I understand" on a staff warning
@@ -7310,7 +7387,9 @@ export class GbServerObject extends DurableObject {
     if (!req || typeof req !== 'object' || Array.isArray(req)) return json(fail('That wasn\'t a proper request.'), 400);
     if (typeof req.op === 'string' && req.op.startsWith('relay.')) return json(fail('Multiplayer needs the Guts&Bolts app.'));
     const h = request.headers;   // (set by worker/shield.js, which replaces anything a visitor sent in them)
-    let answer = this.handle(req, { ip: h.get('x-gb-ip') || '', web: h.get('x-gb-web') === '1', human: h.get('x-gb-human') === '1', sitekey: h.get('x-gb-sitekey') || '' });
+    const from = { ip: h.get('x-gb-ip') || '', web: h.get('x-gb-web') === '1', human: h.get('x-gb-human') === '1', sitekey: h.get('x-gb-sitekey') || '' };
+    let answer = typeof req.op === 'string' && req.op.startsWith('account.signup.') && req.op !== 'account.signup'
+      ? await this.handleRecoverySignup(req, from) : this.handle(req, from);
     if (answer.ok && answer.moderationActor) {
       this.trackBackgroundTask(
         this.scanModerationSubmission(req, answer.moderationActor, answer),
