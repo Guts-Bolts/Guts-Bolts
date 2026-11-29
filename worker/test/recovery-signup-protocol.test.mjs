@@ -19,7 +19,7 @@ test('recovery signup does not create an account until proof is valid and finali
   const s = makeServer();
   const client = device(s, 91);
   const rk = await recoveryKey();
-  const salt = '11'.repeat(32), auth = '22'.repeat(32), keyBlob = '33'.repeat(104);
+  const salt = '11'.repeat(16), auth = '22'.repeat(32), keyBlob = '33'.repeat(104);
 
   const prepareReq = client.request('account.signup.prepareRecovery', {
     username: 'ProofSignupTest', salt, auth, key: keyBlob, recoveryPublicKey: rk.publicKey,
