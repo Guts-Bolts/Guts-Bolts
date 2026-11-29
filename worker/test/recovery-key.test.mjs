@@ -35,4 +35,8 @@ test('correct signature accepted; purpose tampering and expiration rejected', as
   assert.equal(await verifyRecoveryProof(pub, sig, { ...c, purpose: 'recover' }, 1001), false);
   assert.equal(await verifyRecoveryProof(pub, sig, c, 1301), false);
   assert.equal(await verifyRecoveryProof(pub, '00', c, 1001), false);
+  assert.equal(await verifyRecoveryProof(pub, sig, { ...c, accountId: '2'.repeat(64) }, 1001), false);
+  assert.equal(await verifyRecoveryProof(pub, sig, { ...c, nonce: '2'.repeat(64) }, 1001), false);
+  assert.equal(await verifyRecoveryProof(pub, sig, c, 970), false); // issued in the future
+  assert.equal(await verifyRecoveryProof(pub, sig, { ...c, expiresAt: 1400 }, 1001), false); // lifetime over limit
 });
