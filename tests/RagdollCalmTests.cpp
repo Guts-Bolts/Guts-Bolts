@@ -75,7 +75,7 @@ Run simulate(Scene& s, Physics& phys, Ragdoll& rd, SceneNode* body, float second
             if (glm::length(now - was) / dt > most) { most = glm::length(now - was) / dt; who = n->name; }
             was = now;
         }
-        if (std::getenv("RAGDOLL_FRAME") && i % 15 == 0) {
+        if (std::getenv("RAGDOLL_FRAME") && i % std::max(1, std::atoi(std::getenv("RAGDOLL_FRAME"))) == 0) {
             const glm::mat3 f = rd.bodyFrame();
             std::cout << "        t " << num(t) << " up " << num(f[1].x) << "," << num(f[1].y) << "," << num(f[1].z)
                       << " front " << num(f[2].x) << "," << num(f[2].y) << "," << num(f[2].z) << " c " << num(rd.center().x) << "," << num(rd.center().y) << "," << num(rd.center().z) << "\n";
