@@ -3972,6 +3972,13 @@ const CLUB_PERKS = {
   tbc: ['Gold club badge next to your name', 'No ads anywhere on the site', '200 Fyxa cloud AI steps a day'],
   obc: ['Red club badge next to your name', 'No ads anywhere on the site', '200 Fyxa cloud AI steps a day', 'Our biggest thank-you'],
 };
+// A little pile of Bolts coins for a pack: bigger packs get a taller pile (1 to 5 coins).
+const coinPile = (n) => raw('<span class="bw-pile" aria-hidden="true">' + Array.from({ length: n }, (_, i) =>
+  '<svg viewBox="0 0 40 40" style="--i:' + i + '"><circle cx="20" cy="20" r="18" fill="#f2b705" stroke="#a87400" stroke-width="2"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="#ffd95a" stroke-width="1.6"/><path d="M13 17h14M13 23h14" stroke="#7a5300" stroke-width="3" stroke-linecap="round"/></svg>').join('') + '</span>');
+// How to pay, shown under the shop (just labels, no logos copied from anyone).
+const payWays = (card, btc) => html`<div class="bw-payways">
+  <span class="bw-lock" aria-hidden="true">🔒</span><span>Safe checkout</span>
+  ${card ? html`<span class="bw-chip">Card</span><span class="bw-chip">Apple Pay</span><span class="bw-chip">Google Pay</span>` : ''}${btc ? html`<span class="bw-chip bw-chip-btc">₿ Bitcoin</span>` : ''}</div>`;
 // Boltworks Club tiers and Bolts packs you can buy, on the Bolts page.
 function clubShop(items, club, btc = {}) {
   const tiers = Object.keys(CLUB).filter((t) => items[t + '_month'] || items[t + '_year']);
@@ -3979,26 +3986,42 @@ function clubShop(items, club, btc = {}) {
     .sort((a, b) => (items[a] || btc[a]).bolts - (items[b] || btc[b]).bolts);
   const anyBtc = packs.some((k) => btc[k]), anyCard = packs.some((k) => items[k]);
   const paid = club && club.paid;
-  return html`${tiers.length ? html`<section class="club-shop">
-      <h2>Boltworks Club</h2>
-      <p class="muted">Extras for people who want to support Guts&amp;Bolts. Playing, making games and uploading stay free for everyone.</p>
-      ${club && club.earlyDiscount && !paid ? html`<p class="ok"><b>You're on the early list:</b> your early-list discount is taken off at checkout, for good.</p>` : ''}
-      ${paid ? html`<p class="club-member">${raw(clubSvg(paid, 22))} You're a member of <b>${CLUB[paid].name}</b>. Thank you!</p>` : ''}
-      ${club && club.canManage ? html`<p><button class="btn" data-act="clubManage">Manage membership</button> <span class="small muted">Change tier, update your card or cancel.</span></p>` : ''}
-      <div class="club-tiers">${tiers.map((t) => html`<div class="club-tier club-tier-${t}">
-        <div class="club-tier-head">${raw(clubSvg(t, 34))}<div><strong>${CLUB[t].name}</strong><small>${CLUB[t].short}</small></div></div>
-        <ul>${CLUB_PERKS[t].map((p) => html`<li>${p}</li>`)}</ul>
-        <div class="club-tier-buy">${items[t + '_month'] ? html`<a class="btn gold" href="${buyLink(t + '_month')}">${money(items[t + '_month']) ? money(items[t + '_month']) + ' a month' : 'Monthly'}</a>` : ''}
-          ${items[t + '_year'] ? html`<a class="btn" href="${buyLink(t + '_year')}">${money(items[t + '_year']) ? money(items[t + '_year']) + ' a year' : 'Yearly'}</a>` : ''}</div>
+  // "+20% more": how many more Bolts each dollar gets you than in the smallest pack.
+  const pack = (k) => items[k] || btc[k];
+  const perDollar = (k) => (pack(k).amount ? pack(k).bolts / pack(k).amount : 0);
+  const base = packs.length ? perDollar(packs[0]) : 0;
+  const bonus = (k) => (base && perDollar(k) ? Math.round((perDollar(k) / base - 1) * 100) : 0);
+  const popular = packs.length >= 3 ? packs[Math.floor((packs.length - 1) / 2)] : '';
+  const best = packs.length >= 2 ? packs[packs.length - 1] : '';
+  const yearSave = (t) => (items[t + '_month'] && items[t + '_year'] && items[t + '_month'].amount && items[t + '_year'].amount
+    ? items[t + '_month'].amount * 12 - items[t + '_year'].amount : 0);
+  return html`${packs.length ? html`<section class="bolts-packs bw-section">
+      <div class="bw-head"><div><h2>Buy Bolts</h2><p class="muted">Paid once. The Bolts go straight into your wallet.</p></div>${payWays(anyCard, anyBtc)}</div>
+      <div class="bw-packs">${packs.map((k, i) => html`<div class="bw-pack${k === popular ? ' bw-pack-hot' : ''}${k === best ? ' bw-pack-best' : ''}">
+        ${k === popular ? html`<span class="bw-ribbon">Most popular</span>` : k === best ? html`<span class="bw-ribbon">Best value</span>` : ''}
+        ${coinPile(Math.min(5, i + 1))}
+        <strong class="bw-pack-n">${pack(k).bolts.toLocaleString('en-US')}</strong><span class="bw-pack-unit">Bolts</span>
+        ${bonus(k) >= 5 ? html`<span class="bw-bonus">+${bonus(k)}% more Bolts</span>` : html`<span class="bw-bonus bw-bonus-none">Paid once</span>`}
+        ${items[k] ? html`<a class="bw-buy" href="${buyLink(k)}">${money(items[k]) || 'Buy'}</a>` : html`<span class="bw-price">${money(btc[k])}</span>`}
+        ${btc[k] ? html`<button class="bolts-btc" data-act="bitcoinBuy" data-item="${k}">₿ Pay with Bitcoin</button>` : ''}</div>`)}</div>
+      <p class="small muted bw-fine">${anyCard ? 'Card, Apple Pay, Google Pay and the other options in the payment form go through Stripe; Guts&Bolts never sees your card number. ' : ''}${anyBtc ? 'Bitcoin payments go through Blockonomics and can\'t be undone, so check the pack before you pay. ' : ''}See <a href="#/terms">the Terms</a>, section 4.</p></section>` : ''}
+    ${tiers.length ? html`<section class="club-shop bw-section">
+      <div class="bw-head"><div><h2>Boltworks Club</h2><p class="muted">Extras for people who want to support Guts&amp;Bolts. Playing, making games and uploading stay free for everyone.</p></div></div>
+      ${club && club.earlyDiscount && !paid ? html`<p class="bw-note bw-note-ok"><b>You're on the early list:</b> your early-list discount is taken off at checkout, for good.</p>` : ''}
+      ${paid ? html`<div class="club-member">${raw(clubSvg(paid, 30))}<div><b>You're a member of ${CLUB[paid].name}.</b> Thank you for keeping Guts&amp;Bolts going!</div>
+        ${club && club.canManage ? html`<button class="btn" data-act="clubManage">Manage membership</button>` : ''}</div>`
+        : club && club.canManage ? html`<p class="bw-note"><button class="btn" data-act="clubManage">Manage membership</button> <span class="small muted">Change tier, update your card or cancel.</span></p>` : ''}
+      <div class="club-tiers">${tiers.map((t) => html`<div class="club-tier club-tier-${t}${t === 'tbc' ? ' club-tier-hot' : ''}${paid === t ? ' club-tier-mine' : ''}">
+        ${paid === t ? html`<span class="bw-ribbon">Your plan</span>` : t === 'tbc' ? html`<span class="bw-ribbon">Most popular</span>` : ''}
+        <div class="club-tier-head">${raw(clubSvg(t, 44))}<div><strong>${CLUB[t].name}</strong><small>${CLUB[t].short}</small></div></div>
+        ${items[t + '_month'] && money(items[t + '_month']) ? html`<div class="club-price"><strong>${money(items[t + '_month'])}</strong><span>a month</span></div>`
+          : items[t + '_year'] && money(items[t + '_year']) ? html`<div class="club-price"><strong>${money(items[t + '_year'])}</strong><span>a year</span></div>` : ''}
+        <ul class="club-perks">${CLUB_PERKS[t].map((p) => html`<li>${p}</li>`)}</ul>
+        <div class="club-tier-buy">${items[t + '_month'] ? html`<a class="bw-buy" href="${buyLink(t + '_month')}">Join monthly</a>` : ''}
+          ${items[t + '_year'] ? html`<a class="club-year" href="${buyLink(t + '_year')}">${money(items[t + '_year']) ? 'Or ' + money(items[t + '_year']) + ' a year' : 'Or pay yearly'}${yearSave(t) > 0 ? html` <b>Save ${money({ amount: yearSave(t), currency: items[t + '_year'].currency })}</b>` : ''}</a>` : ''}</div>
       </div>`)}</div>
-      <p class="small muted">Paid with a card or wallet (like Apple Pay or Google Pay) through Stripe; Guts&amp;Bolts never sees your card number. Cancel any time. See <a href="#/terms">the Terms</a>, section 4.</p>
-    </section>` : ''}
-    ${packs.length ? html`<section class="bolts-packs"><h2>Buy Bolts</h2>
-      <div class="bolts-pack-grid">${packs.map((k) => html`<div class="bolts-pack-wrap">${items[k]
-        ? html`<a class="bolts-pack" href="${buyLink(k)}"><strong>${items[k].bolts.toLocaleString('en-US')}</strong><span>Bolts</span><b>${money(items[k]) || 'Buy'}</b></a>`
-        : html`<div class="bolts-pack"><strong>${btc[k].bolts.toLocaleString('en-US')}</strong><span>Bolts</span><b>${money(btc[k])}</b></div>`}
-        ${btc[k] ? html`<button class="btn bolts-btc" data-act="bitcoinBuy" data-item="${k}">₿ Buy with Bitcoin</button>` : ''}</div>`)}</div>
-      <p class="small muted">Paid once.${anyCard ? ' Card, Apple Pay, Google Pay and the other options in the payment form go through Stripe.' : ''}${anyBtc ? ' Bitcoin payments go through Blockonomics; Bitcoin payments can\'t be undone, so check the pack before you pay.' : ''} See <a href="#/terms">the Terms</a>, section 4.</p></section>` : ''}`;
+      <p class="small muted bw-fine">Paid with a card or wallet (like Apple Pay or Google Pay) through Stripe; Guts&amp;Bolts never sees your card number. Cancel any time. See <a href="#/terms">the Terms</a>, section 4.</p>
+    </section>` : ''}`;
 }
 
 pages.bolts = async () => {
@@ -4011,16 +4034,22 @@ pages.bolts = async () => {
   const onSale = Object.keys(items).length > 0 || Object.keys(btc).length > 0;
   const justPaid = new URLSearchParams(location.search).has('checkout');
   const btcBack = new URLSearchParams(location.search).has('bitcoin') || btcPending().length > 0;
-  show(html`<h1>Bolts</h1>
-    ${justPaid ? html`<p class="ok">Thanks for your payment! It can take a minute to show up here.</p>` : ''}
-    ${btcBack ? html`<p class="muted" id="btcStatus">Checking your Bitcoin payment...</p>` : ''}
+  const daily = me && me.levels ? me.levels.nextDaily : 25;
+  show(html`<div class="bw">
+    ${justPaid ? html`<p class="bw-note bw-note-ok">Thanks for your payment! It can take a minute to show up here.</p>` : ''}
+    ${btcBack ? html`<p class="bw-note" id="btcStatus">Checking your Bitcoin payment...</p>` : ''}
     <section class="bolts-hero">
-      <div class="bolts-hero-copy"><span class="bolts-eyebrow">YOUR GUTS &amp; BOLTS WALLET</span><h2>Make every Bolt count.</h2><p>Earn Bolts by playing, create things worth buying, and spend them across the platform.</p></div>
-      <div class="bolts-balance"><span>YOUR BALANCE</span><strong>${bolts(signedIn() ? me.bolts : 0)}</strong>
-        ${!signedIn() || me.canDaily ? html`<button class="btn green" data-act="daily">Claim today's ${me.levels ? me.levels.nextDaily : 25} Bolts</button>` : html`<span class="muted">Daily reward claimed. Come back tomorrow.</span>`}
-        ${signedIn() ? raw(streakLine(me.levels)) : ''}</div>
+      <div class="bolts-hero-copy"><span class="bolts-eyebrow">YOUR GUTS &amp; BOLTS WALLET</span><h1>Bolts</h1>
+        <p>Earn Bolts by playing, make things worth buying, and spend them all over Guts&amp;Bolts.</p>
+        <div class="bw-earn">
+          <div><span aria-hidden="true">⚡</span><b>Show up daily</b><small>25 Bolts a day, up to 60 on a streak</small></div>
+          <div><span aria-hidden="true">🎮</span><b>Play games</b><small>5 Bolts every 5 minutes, up to 50 a day</small></div>
+          <div><span aria-hidden="true">🛠️</span><b>Make stuff</b><small>Earn when people buy your creations</small></div>
+        </div></div>
+      <div class="bolts-balance"><span class="bw-label">YOUR BALANCE</span><strong class="bw-balance">${boltIcon}${Number(signedIn() ? me.bolts : 0).toLocaleString()}</strong>
+        ${!signedIn() || me.canDaily ? html`<button class="btn green bw-claim" data-act="daily">Claim today's ${daily} Bolts</button>` : html`<span class="bw-claimed">✓ Daily reward claimed. Come back tomorrow!</span>`}
+        ${signedIn() ? raw(streakLine(me.levels)) : html`<a class="small" href="#/signup">New here? Sign up and start with 100 Bolts.</a>`}</div>
     </section>
-    <div class="bolts-earn-grid"><div class="bolts-earn-card"><span class="bolts-earn-icon">⚡</span><strong>Show up daily</strong><p>Claim 25 Bolts every day, and up to 60 when you come back days in a row.</p></div><div class="bolts-earn-card"><span class="bolts-earn-icon">🎮</span><strong>Play games</strong><p>Earn 5 Bolts every 5 minutes, up to 50 a day.</p></div><div class="bolts-earn-card"><span class="bolts-earn-icon">🛠️</span><strong>Make stuff</strong><p>Earn Bolts when people buy your creations.</p></div></div>
     ${onSale ? clubShop(items, club, btc) : html`<section class="boltworks-teaser">
       <div class="boltworks-topline"><span class="boltworks-stamp">COMING LATER</span><span class="boltworks-mini">G&amp;B MEMBERSHIP</span></div>
       <div class="boltworks-content"><div class="boltworks-emblem" aria-hidden="true"><span>✦</span><b>B</b><i></i></div><div class="boltworks-copy">
@@ -4031,8 +4060,12 @@ pages.bolts = async () => {
           <span class="boltworks-note">${signedIn() ? 'Register now to qualify for a discount when memberships launch. No payment today.' : 'Create a free account to reserve your early-registration discount. No payment today.'}</span></div>
       </div></div><div class="boltworks-footer"><span>NOT AVAILABLE YET</span><span>EARLY REGISTRATION = FUTURE DISCOUNT ELIGIBILITY</span></div>
     </section>`}
-    <h2>Redeem a code</h2><form class="row" data-form="redeem"><input type="text" name="code" placeholder="Type your code here" style="max-width:360px"><button class="btn blue">Redeem</button></form><p class="small"><a href="#/redeem">Got a promo code? Redeem it here</a></p>
-    <h2>Transaction history</h2><div class="list bolts-history">${r.ok && r.history.length ? r.history.slice().reverse().map((h) => html`<div>${h.gift ? html`<span class="note-icon" aria-hidden="true">🎁</span>` : ''}<span class="grow">${h.reason}</span>${h.gift === 'got' && !h.amount ? html`<span class="ok">Gift</span>` : html`<span class="${h.amount >= 0 ? 'ok' : 'error'}">${h.amount >= 0 ? '+' : ''}${h.amount}</span>`}<span class="small muted">${ago(h.time)}</span></div>`) : html`<p class="muted">${signedIn() ? 'Nothing yet.' : 'Log in to see your Bolts. New accounts start with 100!'}</p>`}</div>`);
+    <div class="bw-lower">
+      <section class="bw-card bw-redeem"><h2>Redeem a code</h2><p class="small muted">Got a promo code? Type it here for free Bolts or items.</p>
+        <form class="bw-redeem-form" data-form="redeem"><input type="text" name="code" placeholder="Type your code here" autocomplete="off" spellcheck="false" class="notranslate"><button class="btn blue">Redeem</button></form>
+</section>
+      <section class="bw-card"><h2>Transaction history</h2><div class="list bolts-history">${r.ok && r.history.length ? r.history.slice().reverse().map((h) => html`<div>${h.gift ? html`<span class="note-icon" aria-hidden="true">🎁</span>` : ''}<span class="grow">${h.reason}</span>${h.gift === 'got' && !h.amount ? html`<span class="ok">Gift</span>` : html`<span class="bw-amt ${h.amount >= 0 ? 'ok' : 'error'}">${h.amount >= 0 ? '+' : ''}${h.amount}</span>`}<span class="small muted">${ago(h.time)}</span></div>`) : html`<p class="muted">${signedIn() ? 'Nothing yet.' : 'Log in to see your Bolts. New accounts start with 100!'}</p>`}</div></section>
+    </div></div>`);
   if (btcBack && signedIn()) {
     const st = await btcCheckPending();
     const el = document.getElementById('btcStatus');
