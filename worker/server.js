@@ -39,6 +39,7 @@ import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // P
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
+import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
 import { installVideos, VIDEO_LOOK_ONLY, VIDEO_COSTLY } from './videos.js';   // G&B Videos: upload and watch videos
@@ -7148,7 +7149,7 @@ export class GbServerObject extends DurableObject {
     const t = Date.now();
     if (!c.window || t - c.window >= 10000) { c.window = t; c.sent = 0; }
     const reply = ++c.sent > kWsRequestsPer10s ? Object.assign(fail('Whoa, that\'s a lot of requests. Slow down a little.'), { slowDown: true })
-      : this.handle(req, { ip: c.ip });
+      : this.handle(req, { ip: c.ip, device: c.device });
     if (reply.ok && reply.moderationActor) {
       this.trackBackgroundTask(
         this.scanModerationSubmission(req, reply.moderationActor, reply),
@@ -7177,7 +7178,7 @@ export class GbServerObject extends DurableObject {
       const ws = pair[1];
       ws.accept();
       const c = { id: randomHex(8), ws, mode: 'request', account: '', session: '', ticket: '', peer: '', since: now(), lastActive: now(),
-        ip: request.headers.get('x-gb-ip') || '' };   // (worker/shield.js says who it is)
+        ip: request.headers.get('x-gb-ip') || '', device: request.headers.get('x-gb-device') || '' };   // (worker/shield.js says who it is)
       this.conns.set(c.id, c);
       // Messages are handled one at a time, in order (some arrive as Blobs, which take a moment to read).
       let queue = Promise.resolve();
@@ -7308,7 +7309,8 @@ export class GbServerObject extends DurableObject {
     if (!req || typeof req !== 'object' || Array.isArray(req)) return json(fail('That wasn\'t a proper request.'), 400);
     if (typeof req.op === 'string' && req.op.startsWith('relay.')) return json(fail('Multiplayer needs the Guts&Bolts app.'));
     const h = request.headers;   // (set by worker/shield.js, which replaces anything a visitor sent in them)
-    let answer = this.handle(req, { ip: h.get('x-gb-ip') || '', web: h.get('x-gb-web') === '1', human: h.get('x-gb-human') === '1', sitekey: h.get('x-gb-sitekey') || '' });
+    let answer = this.handle(req, { ip: h.get('x-gb-ip') || '', web: h.get('x-gb-web') === '1', human: h.get('x-gb-human') === '1', sitekey: h.get('x-gb-sitekey') || '',
+      device: h.get('x-gb-device') || '' });   // (device: the website's gb_dev cookie, for farmguard.js)
     if (answer.ok && answer.moderationActor) {
       this.trackBackgroundTask(
         this.scanModerationSubmission(req, answer.moderationActor, answer),
@@ -7403,3 +7405,4 @@ installVideos(GbServerObject);
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
 installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last)
+installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

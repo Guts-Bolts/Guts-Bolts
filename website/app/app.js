@@ -18,6 +18,7 @@ import { ratingPill, mountGameRating, mountRatingWhy, mountRatingLimit } from '.
 import { mountLaunchpad, mountLaunchpadShelf, launchpadPill } from './launchpad.js';   // Launchpad creator program
 import { backgroundStyle, mountBackgroundPicker } from './backgrounds.js';   // profile backgrounds
 import { levelPill, levelBox, streakLine, mountShowcase, mountWall } from './levels.js';   // levels, streaks, walls, showcases
+import { mountLinkedAccounts } from './farmguard.js';   // Staff > Linked accounts (no farming free Bolts)
 import { mountAssetVersions } from './versions.js';
 import { artPages } from './art.js';   // the Art portal's pages
 import { audioPages } from './audio.js';   // the Audio portal's pages (and its player bar)
@@ -3689,7 +3690,7 @@ const GIVE_BADGES = [['tester', 'Tester'], ['bughunter', 'Bug Hunter'], ['featur
   ['obc', 'Overclocked Boltworks Club (OBC)']];
 const OTHER_BADGES = { tester: 'Tester', bughunter: 'Bug Hunter', featured: 'Featured Creator' };
 const STAFF_TABS = [['home', 'Overview'], ['tickets', 'Tickets'], ['uploads', 'Uploads'], ['reports', 'Reports'], ['appeals', 'Appeals'],
-  ['ideas', 'Ideas'], ['people', 'People'], ['numbers', 'Numbers'], ['log', 'Staff log'], ['tools', 'Tools'], ['fyxa', 'Fyxa AI'], ['moderation', 'Fyxa moderation'], ['database', 'Database']];
+  ['ideas', 'Ideas'], ['people', 'People'], ['linked', 'Linked accounts'], ['numbers', 'Numbers'], ['log', 'Staff log'], ['tools', 'Tools'], ['fyxa', 'Fyxa AI'], ['moderation', 'Fyxa moderation'], ['database', 'Database']];
 // Staff > Numbers: how the site is doing. Now from the server; history (a reading every few
 // minutes, kept by day) and the week's top games from Supabase.
 function staffNumbersBox(r) {
@@ -3796,6 +3797,7 @@ pages.staff = async () => {
     <div class="list">${r.ok ? r.users.map((u) => html`<div>
       <a class="grow" href="#/user/${u.id}"><b>${u.username || u.name}</b></a>${verified(u.verified)}${club(u)}${partner(u)}
       <span class="small muted">${u.userId ? '#' + u.userId : 'not signed up'}${u.staff ? ' · staff' : ''}${u.banned ? ' · banned' : ''}</span>
+      ${u.linked ? html`<a class="small" href="#/staff?tab=linked&who=${u.id}" title="Other accounts on the same device or network">🔗 ${u.linked} linked</a>` : ''}
       ${(u.badges || []).filter((b) => OTHER_BADGES[b]).map((b) => html`<span class="badge-pill">${OTHER_BADGES[b]}${me.official
         ? html` <button class="btn small" data-act="staff" data-op="revoke" data-key="${b}" data-id="${u.id}" title="Take the ${OTHER_BADGES[b]} badge away">x</button>` : ''}</span>`)}
       ${u.official ? '' : html`
@@ -3815,7 +3817,8 @@ pages.staff = async () => {
         <a class="btn small" href="#/staff?log=${u.userId || u.id}" title="What staff did to or by them">Log</a>
       </div>`) : html`<p class="error">${r.error}</p>`}</div>
     </div>`;
-  } else if (tab === 'numbers') body = staffNumbersBox(await pageCall('admin.numbers', {}));
+  } else if (tab === 'linked') body = html`<div id="farmBox"></div>`;   // (farmguard.js fills it in below)
+  else if (tab === 'numbers') body = staffNumbersBox(await pageCall('admin.numbers', {}));
   else if (tab === 'log') body = staffLogBox(await pageCall('admin.log', logFor ? { user: logFor } : {}), logFor);
   else if (tab === 'database') {
     const r = await pageCall('staff.database.stats', {});
@@ -3864,6 +3867,7 @@ pages.staff = async () => {
   }
   show(html`<h1>Staff</h1>${tabs}${body}`);
   if (tab === 'uploads') loadReviewPreviews();
+  if (tab === 'linked') mountLinkedAccounts($('#farmBox'), { call, toast, who: params.get('who') || '' });
 };
 
 // The ideas people suggested for the roadmap (most votes first), for staff to answer.
@@ -4790,7 +4794,7 @@ const actions = {
   },
   async daily() {
     const r = await call('bolts.daily', {});
-    toast(r.ok ? 'You got ' + (r.got || 25) + ' Bolts!' + (r.streak > 1 ? ' ' + r.streak + ' days in a row!' : '') : r.error);
+    toast(r.ok ? r.heldNote || 'You got ' + (r.got || 25) + ' Bolts!' + (r.streak > 1 ? ' ' + r.streak + ' days in a row!' : '') : r.error);
     render();
   },
   // Play: games run in the Guts&Bolts app, so the website opens it with a
@@ -5712,7 +5716,7 @@ const forms = {
   async redeem(f) {
     const r = await call('bolts.redeem', { code: f.code.value });
     const msg = $('#redeemMsg');
-    const rewardMessage = r.rewardType === 'item' ? 'You got ' + (r.itemName || 'an exclusive item') + '!' : 'You got ' + r.got + ' Bolts!';
+    const rewardMessage = r.rewardType === 'item' ? 'You got ' + (r.itemName || 'an exclusive item') + '!' : r.heldNote || 'You got ' + r.got + ' Bolts!';
     if (msg) { msg.className = r.ok ? 'ok' : 'error'; msg.textContent = r.ok ? rewardMessage : r.error; }
     toast(r.ok ? rewardMessage : r.error);
     if (r.ok) { if (r.me) setMe(r.me); f.code.value = ''; if (!msg) render(); }
