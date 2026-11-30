@@ -121,8 +121,20 @@ json GbServer::handle(const json& req, const From& from) {
     try {
         openGiftBoxes();   // (ServerItems.cpp)
         finishAuctions();
+        // Farm Guard (ServerFarm.cpp): remember the device and network, hold free Bolts for farmed accounts.
+        const bool signingUp = name == "account.signup" && me->userId == 0;
+        if (me->userId > 0 || signingUp) farmRecord(*me, from, signingUp);
+        m_farmHeldNow = 0;
         json reply = op(name, *me, args);
+        if (signingUp && me->userId == 0 && me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
         if (reply.value("ok", false)) levelsEarn(name, *me);   // XP for doing things (ServerLevels.cpp)
+        if (m_farmHeldNow > 0 && reply.value("ok", false)) {
+            reply["held"] = m_farmHeldNow;
+            reply["heldNote"] = "Your " + std::to_string(m_farmHeldNow) + " free Bolts are waiting for a quick check, because lots of accounts were made on this device or network. "
+                                "Staff will look soon. Everything else works as normal.";
+            if (reply.contains("me")) reply["me"] = meJson(*me);
+        }
+        m_farmHeldNow = 0;
         if (reply.value("ok", false) || isGuess(name)) for (Costly* c : counters) ++c->n;
         return reply;
     } catch (const std::exception& e) {
@@ -217,10 +229,14 @@ long long GbServer::balance(const User& u) const {
 
 bool GbServer::hasRef(const User& u, const std::string& ref) const {
     for (const Entry& e : u.ledger) if (e.ref == ref) return true;
+    // (held free Bolts count as got: no claiming today's daily Bolts over and over; ServerFarm.cpp)
+    if (u.farm.is_object() && u.farm.contains("held") && u.farm["held"].is_array())
+        for (const json& e : u.farm["held"]) if (e.is_array() && e.size() >= 4 && e[3] == ref) return true;
     return false;
 }
 
 void GbServer::add(User& u, long long amount, const std::string& reason, const std::string& ref) {
+    if (farmHolds(u, amount, reason, ref)) return;   // free Bolts for a farmed account wait for staff (ServerFarm.cpp)
     u.ledger.push_back({amount, reason, Online::unixNow(), ref});
     if (u.ledger.size() > 2000) {   // keep the history short, but keep the balance
         long long old = 0;
@@ -331,6 +347,7 @@ json GbServer::meJson(const User& u) const {
     std::string today = Online::utcDay(Online::unixNow());
     j["canDaily"] = !hasRef(u, "daily:" + today);
     j["levels"] = levelsJson(u);   // level, XP, streak (ServerLevels.cpp)
+    if (const long long held = farmHeldTotal(u)) j["heldBolts"] = held;   // free Bolts waiting for a check (ServerFarm.cpp)
     j["playEarnedToday"] = u.playDay == today ? u.playEarned : 0;
     j["uploadsLeft"] = isVerified(u) ? -1
                      : Online::kDailyUploadsUnverified - (u.uploadDay == today ? u.uploadsToday : 0);
@@ -977,6 +994,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
                 {
                     json j = publicUser(u);
                     j["badges"] = badgesOf(u);   // (so the Staff page can show and take away badges)
+                    if (const long long n = farmLinkedCount(u)) j["linked"] = n;   // other accounts on its device/network (ServerFarm.cpp)
                     list.push_back(j);
                 }
             }
@@ -1042,6 +1060,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             }
             json r = okay(); r["log"] = staffLogJson(who); return r;
         }
+        if (name == "admin.farmList" || name == "admin.farmWho" || name == "admin.farmRelease" || name == "admin.farmDrop" || name == "admin.farmTrust")
+            return farmOp(name, me, args);   // Staff > Linked accounts (ServerFarm.cpp)
         if (name == "admin.promos" || name == "admin.promoMake" || name == "admin.promoStop")
             return isOfficial(me) ? promoAdmin(name, me, args) : fail("Only the official Guts account can do that.");
         if (name == "admin.roadmapSave" || name == "admin.roadmapRemove" || name == "admin.ideaAnswer" || name == "admin.ideaRemove")
@@ -2009,6 +2029,7 @@ void GbServer::saveUsers() {
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
+        if (u.farm.is_object() && !u.farm.empty()) all[id]["farm"] = u.farm;
         all[id]["gear"] = u.gear;
         if (!u.emotes.empty()) all[id]["emotes"] = u.emotes;
         if (!u.animPack.empty()) all[id]["animPack"] = u.animPack;
@@ -2238,6 +2259,7 @@ void GbServer::load() {
                 u.dnd = j.value("dnd", false) == true;
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
+                if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];
                 u.ratingLimit = j.contains("ratingLimit") && j["ratingLimit"].is_string() ? j["ratingLimit"].get<std::string>() : std::string();
                 if (j.contains("outfits") && j["outfits"].is_array()) u.outfits = j["outfits"];
                 if (j.contains("inbox") && j["inbox"].is_array()) u.inbox = j["inbox"];

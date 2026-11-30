@@ -112,6 +112,7 @@ GbServer::From GbServer::fromOf(const Client& c, const json& req) const {
         f.web = w.value("web", false);
         f.human = w.value("human", false);
         f.sitekey = w.value("sitekey", std::string());
+        f.device = w.value("device", std::string());   // (the website's gb_dev cookie: ServerFarm.cpp)
     }
     return f;
 }
