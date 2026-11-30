@@ -1762,6 +1762,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(ArteryTests tests/ArteryTests.cpp)
     target_link_libraries(ArteryTests PRIVATE gb_engine)
     add_test(NAME ArteryTests COMMAND ArteryTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene")
+    # Ragdolls that don't spaz out or get thrown, round parts that collide round, hats that stay on.
+    add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
+    target_link_libraries(RagdollCalmTests PRIVATE gb_engine)
+    add_test(NAME RagdollCalmTests COMMAND RagdollCalmTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Shiny parts mirroring the world, height fog, round cylinders that roll, air and wind.
     add_executable(MirrorsMistRollingTests tests/MirrorsMistRollingTests.cpp)
     target_link_libraries(MirrorsMistRollingTests PRIVATE gb_engine)

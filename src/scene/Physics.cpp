@@ -42,6 +42,91 @@ bool rayAABB(const glm::vec3& ro, const glm::vec3& rd,
     return tHit >= 0.0f;
 }
 
+// Round parts are round: a ray against a Ball (radius 0.5) or a Cylinder (radius 0.5
+// across X and Z, 1 long along Y) in the part's own -0.5..0.5 space. Without this they
+// were hit like the box round them: bullets hit the empty corners next to a ball, and a
+// raycast onto a log stopped in mid-air beside it.
+bool rayRound(PrimitiveType type, const glm::vec3& ro, const glm::vec3& rd, float& tHit) {
+    float best = 1e30f;
+    auto take = [&](float t) { if (t >= 0.0f && t < best) best = t; };
+    if (type == PrimitiveType::Sphere) {
+        const float a = glm::dot(rd, rd), b = glm::dot(ro, rd), c = glm::dot(ro, ro) - 0.25f;
+        const float disc = b * b - a * c;
+        if (a < 1e-12f || disc < 0.0f) return false;
+        const float sq = std::sqrt(disc);
+        take((-b - sq) / a);
+        if (best > 1e29f) take((-b + sq) / a);   // (starting inside: where it comes out)
+    } else {
+        // The round side...
+        const float a = rd.x * rd.x + rd.z * rd.z, b = ro.x * rd.x + ro.z * rd.z, c = ro.x * ro.x + ro.z * ro.z - 0.25f;
+        if (a > 1e-12f) {
+            const float disc = b * b - a * c;
+            if (disc >= 0.0f) {
+                const float sq = std::sqrt(disc);
+                for (float t : {(-b - sq) / a, (-b + sq) / a})
+                    if (std::abs(ro.y + rd.y * t) <= 0.5f) take(t);
+            }
+        }
+        // ...and the flat ends.
+        if (std::abs(rd.y) > 1e-12f)
+            for (float y : {-0.5f, 0.5f}) {
+                const float t = (y - ro.y) / rd.y;
+                const float x = ro.x + rd.x * t, z = ro.z + rd.z * t;
+                if (x * x + z * z <= 0.25f) take(t);
+            }
+    }
+    if (best > 1e29f) return false;
+    tHit = best;
+    return true;
+}
+
+bool isRound(const SceneNode* n) {
+    return n->primitiveType == PrimitiveType::Sphere || n->primitiveType == PrimitiveType::Cylinder;
+}
+
+// A ball of radius r (centre `local`, in a part's own frame with half-sizes `half`) against
+// a round part: where it should be to just touch it (true if it was touching or inside)
+// and which way out is. Balls and cylinders like RigidBodies sees them: a ball as big as
+// its average half-size (stretched ones: an egg), a cylinder round across X and Z.
+bool pushOutRound(PrimitiveType type, const glm::vec3& half, glm::vec3& local, float r, glm::vec3& nl) {
+    if (type == PrimitiveType::Sphere) {
+        const glm::vec3 q = local / glm::max(half, glm::vec3(1e-4f));
+        const float len = glm::length(q);
+        if (len < 1e-5f) { nl = {0, 1, 0}; local = {0, half.y + r, 0}; return true; }
+        const glm::vec3 surface = local / len;                     // the shell, straight out from the middle
+        const float out = (len - 1.0f) * glm::length(surface);     // how far outside it (negative: inside)
+        if (out >= r) return false;
+        nl = glm::normalize(local / glm::max(half * half, glm::vec3(1e-8f)));   // square to the shell
+        local += nl * (r - out);
+        return true;
+    }
+    const float R = (half.x + half.z) * 0.5f, H = half.y;
+    glm::vec2 rad(local.x, local.z);
+    const float rl = glm::length(rad);
+    const glm::vec2 dir = rl > 1e-6f ? rad / rl : glm::vec2(1.0f, 0.0f);
+    if (rl <= R && std::abs(local.y) <= H) {
+        // Inside: out through the side or an end, whichever is nearer.
+        const float side = R - rl, end = H - std::abs(local.y);
+        if (side < end) { nl = {dir.x, 0.0f, dir.y}; local += nl * (side + r); }
+        else { nl = {0.0f, local.y >= 0.0f ? 1.0f : -1.0f, 0.0f}; local.y = nl.y * (H + r); }
+        return true;
+    }
+    const glm::vec2 cr = rl > R ? dir * R : rad;
+    const glm::vec3 closest(cr.x, std::clamp(local.y, -H, H), cr.y);
+    const glm::vec3 d = local - closest;
+    const float dist = glm::length(d);
+    if (dist >= r || dist < 1e-7f) return false;
+    nl = d / dist;
+    local = closest + nl * r;
+    return true;
+}
+
+bool insideRound(PrimitiveType type, const glm::vec3& half, const glm::vec3& local) {
+    if (type == PrimitiveType::Sphere) return glm::length(local / glm::max(half, glm::vec3(1e-4f))) < 1.0f;
+    const float R = (half.x + half.z) * 0.5f;
+    return std::abs(local.y) < half.y && local.x * local.x + local.z * local.z < R * R;
+}
+
 bool hasDynamicAncestor(const SceneNode* n) {
     for (const SceneNode* p = n->parent; p; p = p->parent)
         if (p->isPart() && !p->anchored) return true;
@@ -92,7 +177,7 @@ SceneNode* Physics::raycastIf(Scene& scene, const glm::vec3& ro, const glm::vec3
         localBounds(node->primitiveType, bmin, bmax);
 
         float tLocal;
-        if (rayAABB(lro, lrd, bmin, bmax, tLocal)) {
+        if (rayAABB(lro, lrd, bmin, bmax, tLocal) && (!isRound(node) || rayRound(node->primitiveType, lro, lrd, tLocal))) {
             // Compare in world space so objects of different scales are fair.
             glm::vec3 hit = glm::vec3(world * glm::vec4(lro + lrd * tLocal, 1.0f));
             float d = glm::dot(hit - ro, rd);
@@ -259,7 +344,7 @@ void Physics::gather(Scene& scene) {
             bool rot = isRotated(m);
             m_colliders.push_back({n, worldBounds(n), n->canCollide,
                                    !n->anchored && !hasDynamicAncestor(n), rot,
-                                   rot ? worldOBB(n) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0});
+                                   rot || isRound(n) ? worldOBB(n) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0});
             const Collider& c = m_colliders.back();
             if (c.solid && !c.dynamic) {   // the navmesh only cares about these
                 auto mix = [&](float f) { uint32_t u; std::memcpy(&u, &f, 4); hash = (hash ^ u) * 1099511628211ull; };
@@ -328,6 +413,13 @@ bool Physics::solidAt(const glm::vec3& p) const {
         if (!(c.solid && p.x > c.box.min.x && p.x < c.box.max.x && p.y > c.box.min.y &&
               p.y < c.box.max.y && p.z > c.box.min.z && p.z < c.box.max.z))
             continue;
+        if (isRound(c.node)) {
+            const OBB& o = c.obb;   // (always filled in for round parts: a log turned 90 degrees too)
+            const glm::vec3 d = p - o.center;
+            if (insideRound(c.node->primitiveType, o.half, {glm::dot(d, o.axis[0]), glm::dot(d, o.axis[1]), glm::dot(d, o.axis[2])}))
+                return true;
+            continue;
+        }
         if (!c.rotated) return true;
         glm::vec3 d = p - c.obb.center;
         bool inside = true;
@@ -353,6 +445,21 @@ bool Physics::resolveSphere(glm::vec3& c, float r, glm::vec3* normal) const {
     }
     for (const auto& col : m_colliders) {
         if (!col.solid) continue;
+        if (isRound(col.node)) {
+            // Balls and cylinders: round, not the box round them (a body lying on a ball
+            // rested on thin air at the box's corners).
+            if (c.x < col.box.min.x - r || c.x > col.box.max.x + r || c.y < col.box.min.y - r ||
+                c.y > col.box.max.y + r || c.z < col.box.min.z - r || c.z > col.box.max.z + r)
+                continue;
+            const OBB& o = col.obb;
+            const glm::vec3 rel = c - o.center;
+            glm::vec3 local(glm::dot(rel, o.axis[0]), glm::dot(rel, o.axis[1]), glm::dot(rel, o.axis[2])), nl;
+            if (!pushOutRound(col.node->primitiveType, o.half, local, r, nl)) continue;
+            c = o.center + o.axis[0] * local.x + o.axis[1] * local.y + o.axis[2] * local.z;
+            if (normal) *normal = o.axis[0] * nl.x + o.axis[1] * nl.y + o.axis[2] * nl.z;
+            hit = true;
+            continue;
+        }
         if (col.rotated) {
             // Work in the box's own coordinates.
             const OBB& o = col.obb;

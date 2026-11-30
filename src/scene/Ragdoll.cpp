@@ -5,6 +5,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/euler_angles.hpp>
+#include <glm/gtx/norm.hpp>
 #include <algorithm>
 #include <functional>
 #include <cmath>
@@ -18,6 +19,10 @@ enum { ShL, ShR, HipL, HipR, Chest, Head, HeadTop,
 
 // Friction on a surface, per step (0.75 every 60th of a second, as it always was).
 const float kSlide = std::pow(0.75f, Ragdoll::kStep * 60.0f);
+// How fast (studs / second) a part that started inside something is eased out of it.
+const float kEaseOut = 6.0f;
+// Slower than this (studs / second) on a floor or a gentle slope, a part sticks instead of sliding.
+const float kGrip = 1.5f;
 
 const char* kLimbNames[4] = {"Left Arm", "Right Arm", "Left Leg", "Right Leg"};
 const int   kLimbTop[4]   = {LArm0, RArm0, LLeg0, RLeg0};
@@ -195,6 +200,7 @@ void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
     m_hasWound = glm::length(impulse) > 0.5f;
     if (m_hasWound) m_wound = glm::transpose(torsoFrame()) * (-glm::normalize(impulse) * 0.7f);
 
+    m_fresh = true;
     // The root becomes a plain container at the origin; parts move in world space.
     root->transform = Transform{};
     m_active = true;
@@ -307,7 +313,10 @@ void Ragdoll::solve(const Physics& physics) {
     // distance as speed, dragging the rest along: the body was flung across the map or
     // kept twitching.
     float before[kPointCount];
-    for (size_t i = 0; i < kPointCount && i < m_points.size(); ++i) before[i] = glm::length(m_points[i].pos - m_points[i].prev);
+    for (size_t i = 0; i < kPointCount && i < m_points.size(); ++i) {
+        before[i] = glm::length(m_points[i].pos - m_points[i].prev);
+        m_points[i].eased = 0.0f;
+    }
     for (int iter = 0; iter < 10; ++iter) {
         for (const auto& s : m_sticks) {
             if (!s.alive) continue;
@@ -323,23 +332,52 @@ void Ragdoll::solve(const Physics& physics) {
             Point& p = m_points[i];
             glm::vec3 n;
             if (iter == 0) p.touching = false;
+            glm::vec3 was = p.pos;
             bool hit = physics.resolveSphere(p.pos, p.radius, &n);
+            if (p.stuck) {
+                // Started inside something (an arm through a wall the body was leaning on):
+                // it comes out gently, not shot out in one go.
+                const float d = glm::length(p.pos - was), room = std::max(0.0f, kEaseOut * kStep - p.eased);
+                if (d > room) p.pos = was + (p.pos - was) * (room / d);
+                p.eased += std::min(d, room);
+                if (iter == 9 && !hit) p.stuck = false;
+            }
             if (hit) { p.touching = true; p.contactN = n; }
             if (hit && iter == 9) {
                 // Friction: slow sliding along the surface.
                 glm::vec3 v = p.pos - p.prev;
                 glm::vec3 vn = n * glm::dot(v, n);
                 glm::vec3 vt = v - vn;
-                p.prev = p.pos - (vt * kSlide + (glm::dot(v, n) < 0.0f ? -vn * 0.2f : vn));
+                // Grip: lying on something not too steep and hardly sliding, it stops (real
+                // friction holds a resting body still). With only the slowing-down above, a
+                // body on a slope or across the edges of some stairs never quite stopped: it
+                // crept downhill for ever, and woke itself up again whenever it tried to rest.
+                const bool grip = n.y > 0.45f && glm::length(vt) < kGrip * kStep;
+                p.prev = p.pos - ((grip ? glm::vec3(0.0f) : vt * kSlide) + (glm::dot(v, n) < 0.0f ? -vn * 0.2f : vn));
             }
         }
     }
     // No faster than before (plus a little: a limb can still swing).
+    float energyBefore = 0.0f, energyNow = 0.0f;
     for (size_t i = 0; i < kPointCount && i < m_points.size(); ++i) {
         Point& p = m_points[i];
         const glm::vec3 v = p.pos - p.prev;
         const float now = glm::length(v), most = before[i] + 2.0f * kStep;
         if (now > most) p.prev = p.pos - v * (most / now);
+        energyBefore += before[i] * before[i];
+        energyNow += glm::length2(p.pos - p.prev);
+    }
+    // ...and the body as a whole never gains energy from being put right. One point may
+    // speed up (a swinging arm that the shoulder stops whips its hand round), but only by
+    // taking it from the rest. The "+ a little" above, given every step, used to add up:
+    // a body lying in an awkward heap (head down at the bottom of some stairs, wedged in a
+    // V) kept pushing itself round in slow circles for ever and never came to rest.
+    if (energyNow > energyBefore + 1e-12f) {
+        const float scale = std::sqrt(energyBefore / energyNow);
+        for (size_t i = 0; i < kPointCount && i < m_points.size(); ++i) {
+            Point& p = m_points[i];
+            p.prev = p.pos - (p.pos - p.prev) * scale;
+        }
     }
 }
 
@@ -361,6 +399,15 @@ void Ragdoll::update(float dt, Scene& scene, const Physics& physics) {
     // Small, fixed steps: a body thrown hard doesn't pass through the floor, and it
     // moves the same however fast the computer is.
     sleepCheck(dt, physics);
+    if (m_fresh) {
+        // Which parts of the body start inside something (the character's box is only as
+        // wide as the torso, so arms often poke into a wall it stands against).
+        m_fresh = false;
+        for (auto& p : m_points) {
+            glm::vec3 q = p.pos;
+            p.stuck = physics.resolveSphere(q, p.radius * 0.9f) && glm::length(q - p.pos) > p.radius * 0.35f;
+        }
+    }
     if (!m_asleep) {
         m_accum += std::min(dt, 1.0f / 15.0f);
         int steps = 0;
@@ -617,6 +664,9 @@ void Ragdoll::muscles(float dt, const Physics& physics) {
     }
 
     const float k = 1.0f - std::exp(-(m_alive ? 14.0f : 10.0f) * strength * dt);
+    // How fast every point was going before the muscles pulled (to take back any spin they add).
+    glm::vec3 before[kPointCount];
+    for (int i = 0; i < kPointCount; ++i) before[i] = m_points[i].pos - m_points[i].prev;
     // Muscles only move the body's parts against each other: whatever they push one
     // way, the rest of the body gets pushed back (otherwise reaching out could fly).
     glm::vec3 moved(0.0f), sped(0.0f);
@@ -643,11 +693,51 @@ void Ragdoll::muscles(float dt, const Physics& physics) {
         moved += corr;
         sped  += corr * 0.4f;
     }
-    const float n = (float)m_points.size();
-    for (auto& p : m_points) {
-        p.pos  -= moved / n;
-        p.prev -= moved / n - sped / n;
+    // The push back goes to the parts still joined to the body (not a leg lying over there).
+    bool joined[kPointCount];
+    int count = 0;
+    for (int i = 0; i < kPointCount; ++i) {
+        joined[i] = !(m_cut[4] && (i == Head || i == HeadTop));
+        for (int l = 0; l < 4; ++l)
+            if (m_cut[l] && (i == kLimbTop[l] || i == kLimbTop[l] + 1)) joined[i] = false;
+        count += joined[i];
     }
+    const float n = (float)std::max(count, 1);
+    for (int i = 0; i < kPointCount; ++i) {
+        if (!joined[i]) continue;
+        m_points[i].pos  -= moved / n;
+        m_points[i].prev -= moved / n - sped / n;
+    }
+    // ...and the same for turning: muscles can't spin the body round. Pulling a limb one
+    // way turns the rest of the body a little the other way, so taken together it doesn't
+    // start (or keep) turning. Without this, every pull added a little spin that nothing
+    // took away: a body lying face down on the floor, pushing to get up, slowly started
+    // turning, then spun round and round on its belly like a breakdancer (two turns a
+    // second), and a dying one thrashed and rolled about instead of going still.
+    removeSpin(before, joined);
+}
+
+// Take away whatever turning the body as a whole picked up since `before` (each point's
+// speed then), round its middle, among the `joined` points.
+void Ragdoll::removeSpin(const glm::vec3* before, const bool* joined) {
+    glm::vec3 mid(0.0f);
+    int count = 0;
+    for (int i = 0; i < kPointCount; ++i) if (joined[i]) { mid += m_points[i].pos; ++count; }
+    if (count < 3) return;
+    mid /= (float)count;
+    glm::vec3 spin(0.0f);   // angular momentum gained (every point weighs the same)
+    glm::mat3 inertia(0.0f);
+    for (int i = 0; i < kPointCount; ++i) {
+        if (!joined[i]) continue;
+        const glm::vec3 r = m_points[i].pos - mid;
+        const glm::vec3 dv = (m_points[i].pos - m_points[i].prev) - before[i];
+        spin += glm::cross(r, dv);
+        inertia += glm::mat3(glm::dot(r, r)) - glm::outerProduct(r, r);
+    }
+    if (std::abs(glm::determinant(inertia)) < 1e-8f) return;
+    const glm::vec3 w = glm::inverse(inertia) * spin;
+    for (int i = 0; i < kPointCount; ++i)
+        if (joined[i]) m_points[i].prev += glm::cross(w, m_points[i].pos - mid);
 }
 
 // Joints only bend the ways a body can, and limbs can't pass through the torso.
