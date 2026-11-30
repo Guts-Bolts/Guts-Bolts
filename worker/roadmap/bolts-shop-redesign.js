@@ -1,4 +1,4 @@
 export default {
-  id: 'bolts-shop-redesign', title: 'Nicer Bolts page and payment pages', status: 'working', version: '', pr: 0, time: 1796070168,
+  id: 'bolts-shop-redesign', title: 'Nicer Bolts page and payment pages', status: 'working', version: '', pr: 457, time: 1796070168,
   text: 'A cleaner red and white look for the Bolts page (wallet, Bolts packs, Boltworks Club plans) and the card and Bitcoin payment pages, on computers and phones.',
 };
