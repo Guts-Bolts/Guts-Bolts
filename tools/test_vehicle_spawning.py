@@ -147,8 +147,15 @@ def main():
            f"{opts.players}:{opts.seconds}"]
     print("running:", " ".join(cmd))
     try:
+        env = dict(__import__("os").environ)
+        # Force Mesa software rendering for Xvfb on headless CI/WSL runners.
+        # Without this, Mesa may select Zink and fail to initialize EGL/GLEW
+        # before the multiplayer test can start.
+        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        env["GALLIUM_DRIVER"] = "llvmpipe"
         proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, cwd=build_dir, timeout=opts.seconds + 90)
+                              text=True, cwd=build_dir, timeout=opts.seconds + 90,
+                              env=env)
     except subprocess.TimeoutExpired as exc:
         print(exc.stdout or "")
         sys.exit("FAIL: multiplayer vehicle test timed out")

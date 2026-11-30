@@ -34,18 +34,25 @@ jobs:
         run: for f in worker/*.js website/*.js website/*.mjs website/app/*.js website/server/*.js tools/generate-remote-push-keys.mjs; do node --check "$f" || exit 1; done
       - name: Gather the update log and the built-in roadmap
         run: node worker/gather-updates.mjs
+      - name: Validate Fyxa knowledge fixtures, retrieval, and training gates
+        run: |
+          python3 -m py_compile tools/validate_fyxa_eval.py tools/evaluate_fyxa_retrieval.py tools/validate_fyxa_training_manifest.py tools/evaluate_fyxa_models.py tests/test_fyxa_training_manifest.py
+          python3 tools/validate_fyxa_eval.py
+          python3 tools/evaluate_fyxa_retrieval.py
+          python3 tests/test_fyxa_training_manifest.py
       - name: Run the tests
         run: node --no-warnings --import ./worker/test/register.mjs --test 'worker/test/*.test.mjs'
 
   remote-agent-syntax:
     name: Windows remote agent PowerShell syntax
+    # This lightweight parser check remains hosted to avoid executing PR scripts on personal hardware.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Parse server scripts without executing them
-        shell: pwsh
+        shell: powershell
         run: |
           foreach ($path in @("tools/Remote Server Agent.ps1", "tools/Install-GutsAndBoltsServer.ps1", "tools/G&B Nexus Infrastructure Agent.ps1")) {
             $source = Get-Content -LiteralPath $path -Raw
@@ -201,7 +208,8 @@ jobs:
     # Linux remains the representative native compile/test gate on every PR.
     if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release v')
     name: Linux
-    runs-on: ubuntu-22.04
+    # Trusted pushes/main use the local WSL runner; PRs stay on GitHub-hosted for safety.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-22.04' || fromJSON('["self-hosted", "Linux", "X64", "WSL2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -212,8 +220,11 @@ jobs:
           path: ~/.cache/gb-fetchcontent
           key: linux-fetchcontent-${{ hashFiles('CMakeLists.txt') }}
           restore-keys: linux-fetchcontent-
-      - name: Install libraries
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libglfw3-dev libglew-dev libglm-dev libx11-dev xvfb
+      - name: Install libraries and Mesa software-rendering runtime
+        if: runner.name != 'STRAT-PC-LINUX'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libglfw3-dev libglew-dev libglm-dev libx11-dev xvfb libgl1-mesa-dri libglx-mesa0 libegl1-mesa libgbm1 mesa-utils
+      - name: Diagnose Xvfb OpenGL context before integration test
+        run: xvfb-run -a glxinfo -B
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
@@ -237,9 +248,9 @@ jobs:
           path: GutsAndBolts-Linux.tar.gz
 
   windows:
-    # Windows packaging is a required PR gate: catch installer and server-bundle regressions before merge.
+    # Trusted pushes/main use the local Windows runner; PRs stay on GitHub-hosted for safety.
     name: Windows
-    runs-on: windows-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'windows-latest' || fromJSON('["self-hosted", "Windows", "X64"]') }}
     defaults:
       run:
         shell: msys2 {0}
@@ -260,10 +271,10 @@ jobs:
           key: windows-fetchcontent-${{ hashFiles('CMakeLists.txt') }}
           restore-keys: windows-fetchcontent-
       - name: Validate Windows installer entry point
-        shell: pwsh
+        shell: cmd
         run: |
           py -3 -m py_compile install.py
-          & .\Install.bat --check
+          .\\Install.bat --check
       - name: Build Studio, Player and both server executables
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"

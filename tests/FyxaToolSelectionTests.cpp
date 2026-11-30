@@ -53,6 +53,12 @@ int main() {
     CHECK(!containsName(scene, "publish_game"));
     CHECK(!containsName(scene, "create_script"));
 
+    const json city = FyxaToolSelection::selectNative(native, "Build a city map with roads and buildings", {}, 24);
+    CHECK(containsName(city, "get_game_tree"));
+    CHECK(containsName(city, "insert_object"));
+    CHECK(containsName(city, "set_property"));
+    CHECK(!containsName(city, "publish_game"));
+
     const json scripting = FyxaToolSelection::selectNative(native, "Write a Lua script for the door", {}, 24);
     CHECK(containsName(scripting, "create_script"));
     CHECK(!containsName(scripting, "publish_game"));
@@ -70,6 +76,11 @@ int main() {
 
     const json bounded = FyxaToolSelection::selectNative(native, "Build a game with scripts and publish it", {}, 3);
     CHECK(bounded.size() <= 3);
+
+    CHECK(FyxaToolSelection::looksLikePseudoToolOutput("[build parts: { shape: Block, position: [0, 10, 0], size: [100, 10, 100] }]"));
+    CHECK(FyxaToolSelection::looksLikePseudoToolOutput("[build, terrain generate, get_game_tree, screenshot]"));
+    CHECK(!FyxaToolSelection::looksLikePseudoToolOutput("I will build a city with roads and buildings."));
+    CHECK(!FyxaToolSelection::looksLikePseudoToolOutput("The build tool is available."));
 
     std::cout << "Fyxa dynamic tool selection tests passed\n";
     return EXIT_SUCCESS;
