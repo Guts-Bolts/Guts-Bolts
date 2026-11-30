@@ -757,6 +757,8 @@ void Player::respawn(bool firstSpawn) {
     m_ragdoll.release(*m_scene);
     m_knockTool = 0;
     m_heldState.clear();
+    JointRagdoll::restore(*m_scene, r);   // (a script switched its Motor6Ds off: new ones)
+    m_joints.update(r);
     m_knockTime = 0.0f;
     m_pendingForce = 0.0f;
     m_pendingImpulse = glm::vec3(0.0f);
@@ -1388,6 +1390,8 @@ bool Player::waterAt(Scene& scene, const glm::vec3& p, float* top, glm::vec3* fl
 void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& physics) {
     SceneNode* r = root();
     if (!r) return;
+    // A script switched the body's Motor6Ds off (Roblox's ragdoll): floppy until they're back.
+    m_joints.update(r);
     // Knocked over (tripped, flung) or PlatformStand: the controls do nothing.
     const bool knocked = tripped();
     // (No keys pushed: a script's humanoid:Move(direction) walks us instead.)
@@ -2192,6 +2196,7 @@ const char* Player::stateName() const {
     if (m_dead) return "Dead";
     if (!m_heldState.empty()) return m_heldState.c_str();
     if (m_humanoid.platformStand) return "PlatformStanding";
+    if (m_joints.limp || m_humanoid.heldByHost) return "Physics";   // (its Motor6Ds are off)
     if (m_tripTime > 0.0f) return "FallingDown";
     if (m_getUp > 0.0f) return "GettingUp";
     if (sitting()) return "Seated";

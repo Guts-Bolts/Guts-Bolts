@@ -272,7 +272,7 @@ json humanoidJson(const Humanoid& h) {
     return {{"health", h.health}, {"maxHealth", h.maxHealth}, {"walkSpeed", h.walkSpeed},
             {"jumpPower", h.jumpPower}, {"jumpHeight", h.jumpHeight}, {"useJumpPower", h.useJumpPower},
             {"hipHeight", h.hipHeight}, {"maxSlopeAngle", h.maxSlopeAngle},
-            {"art", arteryJson(h.artery)}};
+            {"art", arteryJson(h.artery)}, {"held", h.heldByHost}};
 }
 void humanoidFrom(Humanoid& h, const json& j) {
     h.maxHealth = j.value("maxHealth", h.maxHealth);
@@ -284,6 +284,7 @@ void humanoidFrom(Humanoid& h, const json& j) {
     h.hipHeight = j.value("hipHeight", h.hipHeight);
     h.maxSlopeAngle = j.value("maxSlopeAngle", h.maxSlopeAngle);
     if (j.contains("art")) arteryFrom(h.artery, j["art"]);   // (an older host never sends one)
+    h.heldByHost = j.value("held", false);
 }
 
 // A player's camera options (CameraMode and zoom limits).
@@ -1255,7 +1256,7 @@ void NetServer::handle(Client& c, const std::string& text) {
         if (m.contains("seat") && m["seat"].is_number_unsigned())
             if (SceneNode* seat = m_scene->findById(m["seat"].get<uint64_t>()))
                 seated = glm::length(glm::vec3(seat->worldMatrix()[3]) - pose.root.position) < 8.0f;
-        guardMove(c, *rc, pose.root.position, !rc->alive || m.value("dead", false) || seated || rc->humanoid.platformStand ||
+        guardMove(c, *rc, pose.root.position, !rc->alive || m.value("dead", false) || seated || rc->humanoid.heldByHost ||
                                              Disasters::near(*m_scene, pose.root.position));   // (a tornado or a wave really does carry them)
         double now = m_session->scripts().time();
         // Their own damage (e.g. fall damage) counts, unless a script just changed it.
@@ -1279,6 +1280,8 @@ void NetServer::handle(Client& c, const std::string& text) {
             rc->alive = true;
             rc->humanoid.health = rc->humanoid.maxHealth;
             rc->humanoid.artery.clear();   // (a fresh body)
+            // (and fresh joints, if a script switched them off for a ragdoll: JointRagdoll.h)
+            if (SceneNode* rig = m_scene->findById(c.rootId)) JointRagdoll::restore(*m_scene, rig);
             m_session->joinerRespawned(c.rootId);
         }
         // Their keys for the VehicleSeat they're in (it must be near them).
@@ -1844,6 +1847,12 @@ void NetServer::sendTick() {
             SceneNode* held = Player::heldTool(m_scene->findById(c->rootId));
             std::string tools = json{{"t", "tools"}, {"held", held ? held->id : 0}, {"list", list}}.dump();
             if (tools != c->toolsSent) { c->conn->send(tools); c->toolsSent = std::move(tools); }
+            // Held down by a script here: PlatformStand, or it switched their Motor6Ds off (a
+            // Roblox-style ragdoll script). Their computer runs their body, so tell it.
+            if (SceneNode* body = m_scene->findById(c->rootId)) {
+                const bool held = rc->alive && (rc->humanoid.platformStand || rc->joints.update(body));
+                if (held != rc->humanoid.heldByHost) { rc->humanoid.heldByHost = held; rc->humanoidDirty = true; }
+            }
             if (rc->humanoidDirty) {
                 c->conn->send(json{{"t", "hum"}, {"h", humanoidJson(rc->humanoid)}}.dump());
                 rc->humanoidDirty = false;
