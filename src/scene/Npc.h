@@ -8,6 +8,7 @@
 #include "SceneNode.h"
 #include "Player.h"
 #include "Ragdoll.h"
+#include "JointRagdoll.h"
 #include "NavMesh.h"
 
 class Scene;
@@ -62,6 +63,11 @@ struct Npc {
     float     pendingForce = 0.0f;
     glm::vec3 pendingImpulse{0.0f};
     Ragdoll   ragdoll;
+    // Held down as a floppy ragdoll, alive: PlatformStand, humanoid:ChangeState(Ragdoll / Physics)
+    // (heldState), or a script switched its Motor6Ds off (Roblox's ragdoll, JointRagdoll.h).
+    // Let go, it stands back up where the body lies.
+    std::string heldState;
+    JointRagdoll::Watch joints;
     BloodyFeet feet;                    // stepped in blood: leaves footprints
     struct Impact { uint64_t partId = 0; glm::vec3 point{0.0f}, normal{0, 1, 0}, velocity{0.0f}; };
     std::vector<Impact> impacts;
@@ -104,6 +110,9 @@ private:
     glm::vec3 followRoute(Npc& npc, const glm::vec3& feet, float dt, Scene& scene, Physics& physics);
     void animate(Npc& npc, SceneNode* root, float dt, float groundSpeed);
     void startDeath(Npc& npc, SceneNode* root, Scene& scene);
+    // Held down (see Npc::heldState): the body is a floppy ragdoll until let go, then stands up.
+    void holdDown(Npc& npc, SceneNode* root, bool hold, float dt, Scene& scene, Physics& physics);
+    void getUp(Npc& npc, SceneNode* root, Scene& scene);
     void updateDeath(Npc& npc, SceneNode* root, float dt, Scene& scene, Physics& physics);
 
     std::vector<std::unique_ptr<Npc>> m_npcs;

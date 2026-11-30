@@ -199,6 +199,7 @@ struct RemoteCharacter {
     BloodyFeet  feet;                    // the host walks their feet through blood too (footprints everyone sees)
     float       feetY = 0.0f;            // (where their feet were last tick: on the ground or not)
     float       bledHealth = -1.0f;      // their health when the host last checked (lower now: they bleed)
+    JointRagdoll::Watch joints;          // a script on the host switched their Motor6Ds off: humanoid.heldByHost
 };
 
 // A visual effect to show on every player's screen (multiplayer).
