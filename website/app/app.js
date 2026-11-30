@@ -3867,7 +3867,7 @@ pages.staff = async () => {
   }
   show(html`<h1>Staff</h1>${tabs}${body}`);
   if (tab === 'uploads') loadReviewPreviews();
-  if (tab === 'linked') mountLinkedAccounts($('#farmBox'), { call, toast, who: params.get('who') || '' });
+  if (tab === 'linked') mountLinkedAccounts($('#farmBox'), { call, toast, who: params.get('who') || '', reasons: BAN_REASONS });
 };
 
 // The ideas people suggested for the roadmap (most votes first), for staff to answer.

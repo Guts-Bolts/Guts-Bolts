@@ -142,3 +142,52 @@ test('real sign ups: the 4th account made in one browser gets its welcome Bolts 
   assert.equal(s.farmFrom, null, 'cleared after the request');
   assert.ok(!JSON.stringify(last.u.farm).includes('198.51.100'), 'no raw IP saved');
 });
+
+test('poison ban: one click bans every account on the device, and blocks new ones there', () => {
+  const s = makeServer();
+  const place = { ip: '198.51.100.7', device: DEV };
+  const alts = [0, 1, 2].map((i) => makeAccount(s, 'alt' + i, place));
+  const sameNet = makeAccount(s, 'sibling', { ip: '198.51.100.7', device: DEV2 });   // same house, own laptop
+  const family = makeAccount(s, 'mum', place);
+  s.call(s.staff, 'admin.farmTrust', { to: family.id, on: true });
+  assert.equal(s.call(alts[0], 'admin.farmBanAll', { to: alts[1].id, reason: 'exploit' }).ok, false, 'staff only');
+  assert.equal(s.call(s.staff, 'admin.farmBanAll', { to: alts[0].id }).ok, false, 'needs a reason');
+
+  const r = s.call(s.staff, 'admin.farmBanAll', { to: alts[0].id, reason: 'exploit', note: 'Bolts farm', days: 0 });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.banned.map((u) => u.username).sort(), ['alt0', 'alt1', 'alt2']);
+  assert.ok(alts.every((u) => u.banned), 'every account on the device is banned');
+  assert.equal(sameNet.banned, false, 'same network only: left alone unless staff ask');
+  assert.equal(family.banned, false, 'accounts marked fine are skipped');
+  assert.equal(s.call(s.staff, 'admin.farmWho', { to: alts[0].id }).poisoned, true);
+  assert.ok(s.staffLog.some((x) => /Poison ban on alt0/.test(x.text)));
+
+  // A brand new account in the same browser can't be made.
+  const auth = 'c'.repeat(64);
+  const d = device(s, 77);
+  const up = s.handle(d.request('account.signup', { username: 'alt9', salt: '1'.repeat(32), auth, key: '2'.repeat(208) }), place);
+  assert.equal(up.ok, false);
+  assert.match(up.error, /New accounts can't be made here/);
+  // A different browser on the same network still can (the network wasn't included).
+  const d2 = device(s, 78);
+  const ok = s.handle(d2.request('account.signup', { username: 'neighbour', salt: '1'.repeat(32), auth, key: '2'.repeat(208) }), { ip: '198.51.100.7', device: 'a'.repeat(32) });
+  assert.ok(ok.ok, ok.error);
+
+  // Lifting the block lets the device sign up again (the bans stay).
+  assert.ok(s.call(s.staff, 'admin.farmUnpoison', { to: alts[0].id }).unblocked > 0);
+  const again = s.handle(d.request('account.signup', { username: 'alt9', salt: '1'.repeat(32), auth, key: '2'.repeat(208) }), place);
+  assert.ok(again.ok, again.error);
+  assert.ok(alts[0].banned);
+});
+
+test('poison ban with the network: also bans same-network accounts and blocks that network', () => {
+  const s = makeServer();
+  const a = makeAccount(s, 'a', { ip: '203.0.113.5', device: DEV });
+  const b = makeAccount(s, 'b', { ip: '203.0.113.5', device: DEV2 });
+  const r = s.call(s.staff, 'admin.farmBanAll', { to: a.id, reason: 'exploit', network: true, days: 7 });
+  assert.ok(r.ok, r.error);
+  assert.ok(b.banned && b.bannedUntil > 0, 'a timed ban for both');
+  const d = device(s, 90);
+  const up = s.handle(d.request('account.signup', { username: 'c', salt: '1'.repeat(32), auth: 'c'.repeat(64), key: '2'.repeat(208) }), { ip: '203.0.113.5', device: 'b'.repeat(32) });
+  assert.equal(up.ok, false, 'the whole network is blocked while the ban lasts');
+});

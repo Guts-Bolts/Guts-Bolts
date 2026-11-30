@@ -1,6 +1,7 @@
 // Staff > Linked accounts (worker/farmguard.js does the work): who made lots of accounts on one
 // device or network, whose free Bolts are waiting for a check, and the buttons to sort it out.
-//   mountLinkedAccounts(box, { call, toast, who })   who: an account id to open straight away
+//   mountLinkedAccounts(box, { call, toast, who, reasons })   who: an account id to open straight away;
+//                                                    reasons: the ban reasons [[key, text]...] for a poison ban
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
@@ -16,7 +17,7 @@ const buttons = (id) => '<button class="btn small green" data-farm="release" dat
   '<button class="btn small" data-farm="drop" data-id="' + esc(id) + '">Throw them away</button> ' +
   '<button class="btn small" data-farm="trust" data-id="' + esc(id) + '" title="For a family, school or club: nothing is held for them again">They\'re fine</button>';
 
-export function mountLinkedAccounts(box, { call, toast, who = '' }) {
+export function mountLinkedAccounts(box, { call, toast, who = '', reasons = [['other', 'Breaking the rules']] }) {
   if (!box) return;
   let open = who;
 
@@ -44,6 +45,20 @@ export function mountLinkedAccounts(box, { call, toast, who = '' }) {
         if (one.held) out += '<p><b>' + fmt(one.held) + '</b> free Bolts are waiting (' + esc(one.why) + '). ' + buttons(one.user.id) + '</p>';
         else if (!one.fine) out += '<p><button class="btn small" data-farm="trust" data-id="' + esc(one.user.id) + '">They\'re fine</button></p>';
         else out += '<p><button class="btn small" data-farm="untrust" data-id="' + esc(one.user.id) + '">Take away "fine"</button></p>';
+        if (one.poisoned) out += '<p class="small">🚫 New accounts can\'t be made on their device' + ' (poison ban). ' +
+          '<button class="btn small" data-farm="unpoison" data-id="' + esc(one.user.id) + '">Let it make accounts again</button></p>';
+        if (!one.user.official && !one.user.staff) {
+          const onDevice = one.linked.filter((x) => x.how.includes('device') && !x.user.banned).length;
+          out += '<details class="farm-poison"><summary><b>Poison ban</b>: ban them and every account on the same device</summary>' +
+            '<form data-farm-ban data-id="' + esc(one.user.id) + '"><p class="small muted">This bans ' + esc(one.user.username || one.user.name) +
+            ' and the ' + onDevice + ' other account' + (onDevice === 1 ? '' : 's') + ' on their device, then stops anyone making new accounts on that device. ' +
+            'Staff and accounts marked fine are skipped. Each ban shows in the staff log and can be undone one by one.</p>' +
+            '<p><select name="reason" style="max-width:240px">' + reasons.map(([k, t]) => '<option value="' + esc(k) + '"' + (k === 'exploit' ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select> ' +
+            '<select name="days" style="max-width:140px"><option value="0">For good</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></p>' +
+            '<p><input name="note" placeholder="Note (they see this)" maxlength="200" style="max-width:320px"></p>' +
+            '<p class="small"><label><input type="checkbox" name="network"> Also every account on the same <b>network</b> (careful: that can be a whole school or family)</label></p>' +
+            '<button class="btn small red">Ban all linked accounts</button></form></details>';
+        }
         if (one.linked.length) out += '<div class="list">' + one.linked.map((x) => '<div><span class="grow">' + person(x.user) + '</span>' +
           '<span class="small muted">same ' + x.how.join(' and ') + (x.made ? ' (made there)' : '') + (x.held ? ', ' + fmt(x.held) + ' Bolts waiting' : '') + '</span> ' +
           '<button class="btn small" data-farm="open" data-id="' + esc(x.user.id) + '">Look</button></div>').join('') + '</div>';
@@ -66,6 +81,15 @@ export function mountLinkedAccounts(box, { call, toast, who = '' }) {
   }
 
   box.addEventListener('submit', async (e) => {
+    const ban = e.target.closest('[data-farm-ban]');
+    if (ban) {
+      e.preventDefault();
+      if (!confirm('Ban all these accounts' + (ban.network.checked ? ', including everyone on the same network' : '') + '? You can unban them one by one later.')) return;
+      const r = await call('admin.farmBanAll', { to: ban.dataset.id, reason: ban.reason.value, days: Number(ban.days.value), note: ban.note.value, network: ban.network.checked });
+      toast(r.ok ? 'Banned ' + r.banned.length + ' account' + (r.banned.length === 1 ? '' : 's') + (r.skipped.length ? ' (' + r.skipped.length + ' already banned or skipped)' : '') + '.' : r.error);
+      show();
+      return;
+    }
     const f = e.target.closest('[data-farm-form]');
     if (!f) return;
     e.preventDefault();
@@ -79,9 +103,10 @@ export function mountLinkedAccounts(box, { call, toast, who = '' }) {
     if (act === 'open') { open = id; show(); window.scrollTo(0, 0); return; }
     if (act === 'drop' && !confirm('Throw these free Bolts away? They can\'t be given back after.')) return;
     b.disabled = true;
-    const op = { release: 'admin.farmRelease', drop: 'admin.farmDrop', trust: 'admin.farmTrust', untrust: 'admin.farmTrust' }[act];
+    const op = { release: 'admin.farmRelease', drop: 'admin.farmDrop', trust: 'admin.farmTrust', untrust: 'admin.farmTrust', unpoison: 'admin.farmUnpoison' }[act];
     const r = await call(op, act === 'untrust' ? { to: id, on: false } : act === 'trust' ? { to: id, on: true } : { to: id });
     toast(!r.ok ? r.error : act === 'release' ? 'Gave them ' + fmt(r.released) + ' Bolts.' : act === 'drop' ? 'Threw away ' + fmt(r.dropped) + ' Bolts.'
+      : act === 'unpoison' ? 'Their device can make accounts again.'
       : act === 'trust' ? 'Marked fine' + (r.released ? ' and gave them ' + fmt(r.released) + ' Bolts.' : '.') : 'No longer marked fine.');
     show();
   });

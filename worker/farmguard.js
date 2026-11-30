@@ -25,6 +25,12 @@
 //   admin.farmRelease  {to}             give them their held Bolts
 //   admin.farmDrop     {to}             throw their held Bolts away
 //   admin.farmTrust    {to, on}         "this person is fine": release, and never hold for them again (on: false undoes it)
+//   admin.farmBanAll   {to, reason, note, days, network}
+//                      a "poison ban": bans them AND every account on the same device (and, with network: true,
+//                      the same network too; careful, that can be a whole school). Staff and accounts marked fine
+//                      are skipped. Their devices (and networks) are then "poisoned": nobody can SIGN UP there
+//                      until the ban ends (days 0 = for good) or staff lift it.
+//   admin.farmUnpoison {to}             let their devices and networks make new accounts again (doesn't unban anyone)
 // Everyone: "me" has heldBolts; a reply that held something has held (how many) and heldNote.
 // admin.find results get linked (how many other accounts share a device or network with them).
 
@@ -198,6 +204,26 @@ export function installFarmGuard(GbServerObject, hashHex) {
     try { return handle.call(this, req, from); } finally { this.farmFrom = null; }
   };
 
+  // Poisoned fingerprints (meta farmPoison): {dev: {hash: {until, at, by, about}}, net: {...}}. until 0 = for good.
+  P.farmPoison = function () {
+    if (!this.farmPoisonMap) {
+      const m = this.getMeta('farmPoison', null);
+      this.farmPoisonMap = m && typeof m === 'object' ? { dev: m.dev || {}, net: m.net || {} } : { dev: {}, net: {} };
+    }
+    return this.farmPoisonMap;
+  };
+  P.farmPoisonSave = function () {
+    this.sql.exec('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'farmPoison', JSON.stringify(this.farmPoisonMap));
+  };
+  P.farmIsPoisoned = function (kind, h, t = now()) {
+    const x = h && this.farmPoison()[kind][h];
+    return !!x && (!x.until || x.until > t);
+  };
+  P.farmUserPoisoned = function (u) {
+    const f = u.farm || {};
+    return (f.dev || []).some((h) => this.farmIsPoisoned('dev', h)) || (f.net || []).some((h) => this.farmIsPoisoned('net', h));
+  };
+
   P.farmUserJson = function (u) { return Object.assign(this.publicUser(u), { created: u.created || 0 }); };
   P.farmOp = function (name, me, args) {
     if (!this.isStaff(me)) return fail('Only staff can do that.');
@@ -228,7 +254,8 @@ export function installFarmGuard(GbServerObject, hashHex) {
         return { user: this.farmUserJson(v), how: [how.dev ? 'device' : '', how.net ? 'network' : ''].filter(Boolean),
           made: !!(v.farm && f.madeNet && v.farm.madeNet === f.madeNet), held: this.farmHeldTotal(v) };
       }).sort((a, b) => a.user.userId - b.user.userId);
-      return okay({ user: this.farmUserJson(to), held: this.farmHeldTotal(to), why: why[f.why] || '', fine: !!f.ok, linked: linked.slice(0, 200), total: linked.length });
+      return okay({ user: this.farmUserJson(to), held: this.farmHeldTotal(to), why: why[f.why] || '', fine: !!f.ok, linked: linked.slice(0, 200), total: linked.length,
+        poisoned: this.farmUserPoisoned(to) });
     }
     const label = (to.username || to.name) + ' (#' + to.userId + ')';
     if (name === 'admin.farmRelease') {
@@ -253,19 +280,61 @@ export function installFarmGuard(GbServerObject, hashHex) {
         : 'Took away ' + label + '\'s "fine" mark in the linked accounts check', to.id);
       return okay({ fine: on, released: n });
     }
+    if (name === 'admin.farmBanAll') {
+      const network = args.network === true, t = now();
+      const days = Math.max(0, Math.min(3650, Math.trunc(Number(args.days)) || 0));
+      const targets = [to];
+      for (const [id, how] of this.farmLinked(to)) {
+        const v = this.users.get(id);
+        if (!how.dev && !network) continue;   // (only the same network: left alone unless asked)
+        if (this.isStaff(v) || this.isOfficial(v) || (v.farm && v.farm.ok)) continue;
+        targets.push(v);
+      }
+      const banned = [], skipped = [];
+      for (const v of targets) {
+        if (v.banned) { skipped.push(this.farmUserJson(v)); continue; }
+        const problem = this.setBan(me, v, true, { reason: args.reason, note: args.note, days });
+        if (problem) { if (v === to) return fail(problem); skipped.push(this.farmUserJson(v)); continue; }
+        banned.push(this.farmUserJson(v));
+      }
+      // Poison every device (and network) these accounts used, so no new accounts can be made there.
+      const poison = this.farmPoison(), until = days ? t + days * 86400 : 0;
+      let spots = 0;
+      for (const v of targets) for (const kind of network ? ['dev', 'net'] : ['dev']) for (const h of (v.farm && v.farm[kind]) || []) {
+        poison[kind][h] = { until, at: t, by: me.id, about: to.id };
+        spots++;
+      }
+      this.farmPoisonSave();
+      this.staffDid(me, 'ban', 'Poison ban on ' + label + ': banned ' + banned.length + ' linked account' + (banned.length === 1 ? '' : 's') +
+        (network ? ' (same device or network)' : ' (same device)') + ', and blocked new accounts there' + (days ? ' for ' + days + ' days' : ''), to.id);
+      return okay({ banned, skipped, blocked: spots });
+    }
+    if (name === 'admin.farmUnpoison') {
+      const poison = this.farmPoison();
+      let n = 0;
+      for (const kind of ['dev', 'net']) for (const h of f[kind] || []) if (poison[kind][h]) { delete poison[kind][h]; n++; }
+      this.farmPoisonSave();
+      this.staffDid(me, 'unban', 'Let ' + label + '\'s devices and networks make new accounts again', to.id);
+      return okay({ unblocked: n });
+    }
     return fail('Unknown request.');
   };
 
   const op = P.op;
   P.op = function (name, me, args) {
-    if (name === 'admin.farmList' || name === 'admin.farmWho' || name === 'admin.farmRelease' || name === 'admin.farmDrop' || name === 'admin.farmTrust')
-      return this.farmOp(name, me, args || {});
+    if (name.startsWith('admin.farm')) return this.farmOp(name, me, args || {});
     const from = this.farmFrom;
     const signingUp = name === 'account.signup' && me && me.userId === 0;
     if (from && me && (me.userId > 0 || signingUp)) {
       const p = this.farmRecord(me, from);
       // A new account: remember the network it was made on (the welcome Bolts are checked against it).
       if (signingUp && p && p.net) Object.assign(this.farmOf(me), { madeNet: p.net, madeAt: now() });
+      // A poison ban (admin.farmBanAll) blocks new accounts on that device or network.
+      if (signingUp && p && !this.isOfficial(me) && (this.farmIsPoisoned('dev', p.dev) || this.farmIsPoisoned('net', p.net))) {
+        delete me.farm.madeNet; delete me.farm.madeAt;
+        return fail('New accounts can\'t be made here, because accounts from this device or network were banned. ' +
+          'If you think that\'s a mistake, send a support ticket.');
+      }
     }
     this.farmHeldNow = 0;
     const reply = op.call(this, name, me, args);

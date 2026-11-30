@@ -355,6 +355,11 @@ private:
     const From* m_farmFrom = nullptr;   // where the request being handled came from
     long long   m_farmHeldNow = 0;      // free Bolts held during this request
     std::string m_farmSalt;             // farm_salt.txt
+    nlohmann::json m_farmPoison;        // farm_poison.json: {dev: {hash: {until, at, by, about}}, net: {...}} (poison bans)
+    nlohmann::json& farmPoison();
+    bool farmIsPoisoned(const char* kind, const std::string& h, long long now) ;
+    bool farmUserPoisoned(const User& u);
+    bool farmSignupBlocked(const From& from);
     // ServerStream.cpp: G&B Live (streams.json; pieces only in memory), same rules as worker/streams.js.
     nlohmann::json streamOp(const std::string& name, User* me, const nlohmann::json& args);
     nlohmann::json streamJson(const nlohmann::json& s, const User* me, long long t);

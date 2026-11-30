@@ -6,6 +6,8 @@
 // Other accounts work normally, but their free Bolts (welcome, daily, playing, levels, promo codes)
 // are held in User::farm until staff release them, drop them, or mark the person as fine.
 //   admin.farmList {}, admin.farmWho {to}, admin.farmRelease {to}, admin.farmDrop {to}, admin.farmTrust {to, on}
+//   admin.farmBanAll {to, reason, note, days, network}: a poison ban (ban everyone on their device, or network too,
+//   and block new accounts there until the ban ends); admin.farmUnpoison {to} lifts the block.
 #include "Server.h"
 #include "ServerUtil.h"
 #include "../core/Account.h"
@@ -77,6 +79,39 @@ std::string GbServer::farmPrint(const std::string& kind, const std::string& valu
         else { m_farmSalt = Account::randomHex(16); writeFile(m_opts.data / "farm_salt.txt", m_farmSalt); }
     }
     return Account::hashHex(m_farmSalt + "|" + kind + "|" + value).substr(0, 24);
+}
+
+json& GbServer::farmPoison() {
+    if (m_farmPoison.is_null()) {
+        std::string text;
+        if (readFile(m_opts.data / "farm_poison.json", text)) {
+            try { m_farmPoison = json::parse(text); } catch (...) { m_farmPoison = nullptr; }
+        }
+        if (!m_farmPoison.is_object()) m_farmPoison = json::object();
+        for (const char* k : {"dev", "net"}) if (!m_farmPoison.contains(k) || !m_farmPoison[k].is_object()) m_farmPoison[k] = json::object();
+    }
+    return m_farmPoison;
+}
+
+bool GbServer::farmIsPoisoned(const char* kind, const std::string& h, long long now) {
+    if (h.empty()) return false;
+    const json& m = farmPoison()[kind];
+    if (!m.contains(h)) return false;
+    const long long until = m[h].value("until", 0LL);
+    return !until || until > now;
+}
+
+bool GbServer::farmUserPoisoned(const User& u) {
+    const long long t = Online::unixNow();
+    for (const char* k : {"dev", "net"})
+        for (const json& h : arr(u.farm, k)) if (h.is_string() && farmIsPoisoned(k, h.get<std::string>(), t)) return true;
+    return false;
+}
+
+bool GbServer::farmSignupBlocked(const From& from) {
+    const long long t = Online::unixNow();
+    const std::string dev = isHex(from.device, 32, 32) ? farmPrint("dev", lower(from.device)) : "";
+    return farmIsPoisoned("dev", dev, t) || farmIsPoisoned("net", farmPrint("net", networkOf(from.ip)), t);
 }
 
 void GbServer::farmRecord(User& u, const From& from, bool signingUp) {
@@ -219,7 +254,7 @@ json GbServer::farmOp(const std::string& name, User& me, const json& args) {
         const size_t total = linked.size();
         if (linked.size() > 200) linked.erase(linked.begin() + 200, linked.end());
         json r = okay(); r["user"] = userJson(*to); r["held"] = farmHeldTotal(*to); r["why"] = whyText(to->farm.value("why", std::string()));
-        r["fine"] = to->farm.value("ok", false); r["linked"] = linked; r["total"] = total;
+        r["fine"] = to->farm.value("ok", false); r["linked"] = linked; r["total"] = total; r["poisoned"] = farmUserPoisoned(*to);
         return r;
     }
     if (name == "admin.farmRelease") {
@@ -247,6 +282,54 @@ json GbServer::farmOp(const std::string& name, User& me, const json& args) {
         staffDid(me, "bolts", on ? "Marked " + label + " as fine in the linked accounts check" + (n ? " and gave them " + std::to_string(n) + " held Bolts" : "")
                                  : "Took away " + label + "'s \"fine\" mark in the linked accounts check", to->id);
         json r = okay(); r["fine"] = on; r["released"] = n; return r;
+    }
+    if (name == "admin.farmBanAll") {
+        const bool network = args.contains("network") && args["network"] == true;
+        const long long t = Online::unixNow();
+        long long days = args.contains("days") && args["days"].is_number() ? (long long)args["days"].get<double>() : 0;
+        days = std::max(0LL, std::min(3650LL, days));
+        std::vector<User*> targets = {to};
+        for (auto& [id, v] : m_users) {
+            if (id == to->id || !counts(v) || isStaff(v) || isOfficial(v) || (v.farm.is_object() && v.farm.value("ok", false))) continue;
+            bool dev = false, net = false;
+            for (const json& a : arr(to->farm, "dev")) for (const json& b : arr(v.farm, "dev")) if (a == b) dev = true;
+            for (const json& a : arr(to->farm, "net")) for (const json& b : arr(v.farm, "net")) if (a == b) net = true;
+            if (dev || (network && net)) targets.push_back(&v);
+        }
+        json banned = json::array(), skipped = json::array();
+        json banArgs = {{"reason", args.value("reason", std::string())}, {"note", args.value("note", std::string())}, {"days", days}};
+        for (User* v : targets) {
+            if (v->banned) { skipped.push_back(userJson(*v)); continue; }
+            if (std::string problem = setBan(me, *v, true, banArgs); !problem.empty()) {
+                if (v == to) return fail(problem);
+                skipped.push_back(userJson(*v));
+                continue;
+            }
+            banned.push_back(userJson(*v));
+        }
+        json& poison = farmPoison();
+        long long spots = 0;
+        for (User* v : targets) for (const char* k : {"dev", "net"}) {
+            if (std::string(k) == "net" && !network) continue;
+            for (const json& h : arr(v->farm, k)) if (h.is_string()) {
+                poison[k][h.get<std::string>()] = {{"until", days ? t + days * 86400 : 0}, {"at", t}, {"by", me.id}, {"about", to->id}};
+                ++spots;
+            }
+        }
+        writeFile(m_opts.data / "farm_poison.json", poison.dump(1));
+        saveUsers();
+        staffDid(me, "ban", "Poison ban on " + label + ": banned " + std::to_string(banned.size()) + " linked account" + (banned.size() == 1 ? "" : "s") +
+                 (network ? " (same device or network)" : " (same device)") + ", and blocked new accounts there" + (days ? " for " + std::to_string(days) + " days" : ""), to->id);
+        json r = okay(); r["banned"] = banned; r["skipped"] = skipped; r["blocked"] = spots; return r;
+    }
+    if (name == "admin.farmUnpoison") {
+        json& poison = farmPoison();
+        long long n = 0;
+        for (const char* k : {"dev", "net"})
+            for (const json& h : arr(to->farm, k)) if (h.is_string() && poison[k].contains(h.get<std::string>())) { poison[k].erase(h.get<std::string>()); ++n; }
+        writeFile(m_opts.data / "farm_poison.json", poison.dump(1));
+        staffDid(me, "unban", "Let " + label + "'s devices and networks make new accounts again", to->id);
+        json r = okay(); r["unblocked"] = n; return r;
     }
     return fail("Unknown request.");
 }

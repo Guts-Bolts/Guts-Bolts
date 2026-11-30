@@ -124,6 +124,20 @@ int main() {
     json trust = ask(s, "admin.farmTrust", {{"to", altNum}, {"on", true}});
     check(trust.value("fine", false), "mark them fine");
 
+    // Poison ban: everyone on the device is banned, and the device can't make new accounts.
+    json bad = ask(s, "admin.farmBanAll", {{"to", altNum}, {"reason", "exploit"}, {"note", "Bolts farm"}});
+    check(bad.value("ok", false) && bad["banned"].size() == 4, "a poison ban bans them and the 3 other accounts on the device: " + error(bad));
+    check(askAs(s, alts[0], "hello")["me"].value("banned", false), "alt0 is banned");
+    check(!askAs(s, alts[4], "hello")["me"].value("banned", true), "the account on another device isn't");
+    check(ask(s, "admin.farmWho", {{"to", altNum}}).value("poisoned", false), "farmWho says the device is blocked");
+    Other fresh, fresh2;
+    json blocked = signUp(s, fresh, "newalt", farm);
+    check(!blocked.value("ok", true) && error(blocked).find("New accounts can't be made here") != std::string::npos, "the banned device can't sign up again");
+    GbServer::From neighbour; neighbour.ip = "198.51.100.7"; neighbour.device = std::string(32, 'a');
+    check(signUp(s, fresh2, "neighbour", neighbour).value("ok", false), "another browser on the same network still can");
+    check(ask(s, "admin.farmUnpoison", {{"to", altNum}}).value("unblocked", 0) > 0, "staff can lift the block");
+    check(signUp(s, fresh, "newalt", farm).value("ok", false), "then the device can sign up again");
+
     server.reset();
     fs::remove_all(dir);
     std::cout << (failures ? "FAILED: " + std::to_string(failures) : std::string("all good")) << "\n";

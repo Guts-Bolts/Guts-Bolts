@@ -124,6 +124,11 @@ json GbServer::handle(const json& req, const From& from) {
         // Farm Guard (ServerFarm.cpp): remember the device and network, hold free Bolts for farmed accounts.
         const bool signingUp = name == "account.signup" && me->userId == 0;
         if (me->userId > 0 || signingUp) farmRecord(*me, from, signingUp);
+        if (signingUp && !isOfficial(*me) && farmSignupBlocked(from)) {   // a poison ban (ServerFarm.cpp)
+            if (me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
+            return fail("New accounts can't be made here, because accounts from this device or network were banned. "
+                        "If you think that's a mistake, send a support ticket.");
+        }
         m_farmHeldNow = 0;
         json reply = op(name, *me, args);
         if (signingUp && me->userId == 0 && me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
@@ -1060,7 +1065,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             }
             json r = okay(); r["log"] = staffLogJson(who); return r;
         }
-        if (name == "admin.farmList" || name == "admin.farmWho" || name == "admin.farmRelease" || name == "admin.farmDrop" || name == "admin.farmTrust")
+        if (name.rfind("admin.farm", 0) == 0)
             return farmOp(name, me, args);   // Staff > Linked accounts (ServerFarm.cpp)
         if (name == "admin.promos" || name == "admin.promoMake" || name == "admin.promoStop")
             return isOfficial(me) ? promoAdmin(name, me, args) : fail("Only the official Guts account can do that.");
