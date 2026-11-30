@@ -254,7 +254,8 @@ public:
     // file holding it; "" = the normal body. Parts it doesn't change keep the normal shape.
     void        setBody(const std::string& body);
     void        setBodyParts(const std::map<std::string, std::string>& parts);
-    static void applyBody(Scene& scene, SceneNode* root, const std::string& body, const std::map<std::string, std::string>& parts = {});
+    static void applyBody(Scene& scene, SceneNode* root, const std::string& body, const std::map<std::string, std::string>& parts = {},
+                          std::unordered_map<uint64_t, Transform>* rest = nullptr);
     // One rig part's shape as a bundle stores it (Online::bundleBody), and back.
     static nlohmann::json bodyPartJson(const SceneNode& part);
     static bool           setBodyPart(SceneNode& part, const nlohmann::json& j);
@@ -274,7 +275,19 @@ public:
     static nlohmann::json lookOf(Scene& scene, const SceneNode* root);
 
     // An accessory file's contents -> its objects (placed relative to the character's feet).
+    // Always a Model (an accessory saved as a single Part is put inside one).
     static std::unique_ptr<SceneNode> accessoryFrom(const std::string& json);
+    // Hats and accessories are made for the normal body (the mannequin's head and torso).
+    // Worn on a body part that's bigger, smaller or somewhere else (a bundle's head), they
+    // move and resize to fit it instead of floating where the normal head would be.
+    // on: "head" or "body" (neck / shoulder / waist ones). from / to: that body part's spot
+    // and size before and now. only: just these worn parts (default: all on that body part).
+    // rest: also fit their rest pose (a character in Play).
+    static void fitWorn(SceneNode* root, const std::string& on, const Transform& from, const Transform& to,
+                        const std::function<bool(const SceneNode*)>& only = {},
+                        std::unordered_map<uint64_t, Transform>* rest = nullptr);
+    // The normal body's spot and size for a rig part ("Head", "Torso").
+    static Transform standardPlace(const char* part);
 
     static const char* hatName(HatStyle s);
 
