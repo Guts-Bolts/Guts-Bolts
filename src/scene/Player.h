@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 #include "SceneNode.h"
 #include "Ragdoll.h"
+#include "JointRagdoll.h"
 
 class Scene;
 class Physics;
@@ -47,6 +48,9 @@ struct Humanoid {
     float minGroundY() const { return std::cos(glm::radians(std::clamp(maxSlopeAngle, 0.0f, 89.0f))); }
     // An open artery (Artery.h): bleeding out. The host decides it and sends it along.
     ArteryWound artery;
+    // Multiplayer: the server's script holds this player's character down (PlatformStand, or
+    // it switched the body's Motor6Ds off: JointRagdoll.h). The host works it out and sends it.
+    bool  heldByHost = false;
 };
 
 // The six body colours of an R6 character.
@@ -153,7 +157,12 @@ public:
     // Held down by a script: PlatformStand, or humanoid:ChangeState(Enum.HumanoidStateType.Ragdoll
     // / Physics) until GettingUp / Running. The body goes limp as a real ragdoll (pushed around,
     // tumbling down slopes) and stays down until it's let go, like Roblox.
-    bool       heldDown() const { return m_humanoid.platformStand || !m_heldState.empty(); }
+    bool       heldDown() const {
+        return m_humanoid.platformStand || !m_heldState.empty() || m_joints.limp || m_humanoid.heldByHost;
+    }
+    // A script switched the body's Motor6Ds off, Roblox's way of making a ragdoll (JointRagdoll.h).
+    bool       jointsLimp() const { return m_joints.limp; }
+    bool       ragdolled() const { return m_ragdoll.active(); }   // lying as a ragdoll right now (alive or dead)
     void       setHeldState(const std::string& state) { m_heldState = state; }
     // Roblox's HumanoidStateType names: Running, Jumping, Freefall, Climbing,
     // Swimming, Seated, FallingDown, GettingUp, PlatformStanding, Dead.
@@ -471,6 +480,7 @@ private:
     // Knocked over as a ragdoll (alive): how long we've been down, and the tool to hold again after.
     float     m_knockTime = 0.0f;
     std::string m_heldState;   // "Ragdoll" / "Physics" from ChangeState ("" = not held down)
+    JointRagdoll::Watch m_joints;   // the body's Motor6Ds: switched off by a script = floppy
     bool      canHoldDown() const;
     bool      knockedOffSeat(Physics& physics);   // while sitting: a big shove or the seat tipping over
     uint64_t  m_knockTool = 0;

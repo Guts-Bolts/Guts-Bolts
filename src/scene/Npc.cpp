@@ -193,6 +193,11 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
     n.lastHealth = h.health;
     if (h.health <= 0.0f) { startDeath(n, r, scene); return; }
 
+    // Held down: PlatformStand, the Ragdoll / Physics state, or its Motor6Ds switched off.
+    const bool limp = n.joints.update(r);
+    const bool hold = (h.platformStand || !n.heldState.empty() || limp) && r->findChild("Torso") && r->findChild("Head");
+    if (hold || n.ragdoll.active()) { holdDown(n, r, hold, dt, scene, physics); return; }
+
     glm::vec3 pos = r->transform.position;
 
     // Where to go: a PathfindTo route, a MoveTo point, or a Move direction.
@@ -306,6 +311,45 @@ void NpcSystem::animate(Npc& n, SceneNode* r, float dt, float groundSpeed) {
         limb->transform.position = pivot + glm::vec3(0.0f, -hh * std::cos(a), -hh * std::sin(a));
         limb->transform.rotation = rest.rotation + glm::vec3(angles[i], 0.0f, 0.0f);
     }
+}
+
+void NpcSystem::holdDown(Npc& n, SceneNode* r, bool hold, float dt, Scene& scene, Physics& physics) {
+    if (!hold) { getUp(n, r, scene); return; }
+    if (!n.ragdoll.active()) {
+        n.ragdoll.start(scene, r, n.velocity, glm::vec3(0.0f), 0.0f, true);   // alive: no gore
+        n.stagger.reset();
+    }
+    n.ragdoll.setHeld(true);   // floppy, and it doesn't try to get up by itself
+    n.ragdoll.update(dt, scene, physics);
+    n.velocity = glm::vec3(0.0f);
+    n.groundSpeed = 0.0f;
+    if (n.ragdoll.center().y < scene.world().fallenPartsHeight) n.humanoid.health = 0.0f;
+}
+
+// Let go: stand up where the body lies, facing the way it fell.
+void NpcSystem::getUp(Npc& n, SceneNode* r, Scene& scene) {
+    const glm::vec3 c = n.ragdoll.center();
+    const glm::mat3 f = n.ragdoll.bodyFrame();
+    n.ragdoll.release(scene);
+    for (auto& ch : r->children) {
+        auto it = n.rest.find(ch->id);
+        if (it != n.rest.end()) ch->transform = it->second;
+    }
+    glm::vec3 fwd = f[1] * (f[2].y < 0.0f ? 1.0f : -1.0f);   // face down: the head is in front of the feet
+    fwd.y = 0.0f;
+    fwd = glm::length(fwd) > 1e-3f ? glm::normalize(fwd) : glm::vec3(0, 0, 1);
+    glm::vec3 feet = c;
+    float dist = 0.0f;
+    const glm::vec3 from = c + glm::vec3(0.0f, 0.5f, 0.0f);
+    if (Physics::raycast(scene, from, glm::vec3(0, -1, 0), &dist, r) && dist < 6.0f) feet.y = from.y - dist;
+    else feet.y = c.y - 0.6f;
+    const glm::mat4 parentW = r->parent ? r->parent->worldMatrix() : glm::mat4(1.0f);
+    r->transform.position = glm::vec3(glm::inverse(parentW) * glm::vec4(feet, 1.0f));
+    r->transform.rotation = glm::vec3(0.0f, glm::degrees(std::atan2(fwd.x, fwd.z)), 0.0f);
+    n.velocity = glm::vec3(0.0f);
+    n.grounded = false;
+    n.walkPhase = n.swing = n.air = 0.0f;
+    scene.markDirty();
 }
 
 void NpcSystem::startDeath(Npc& n, SceneNode* r, Scene& scene) {

@@ -4327,20 +4327,32 @@ int hum_getState(lua_State* L) {
     else if (mine && p->climbing()) st = "Climbing";
     else if (mine && p->swimming()) st = "Swimming";
     else if (mine && !p->grounded()) st = "Freefall";
-    else if (Npc* n = E(L)->scene()->npcs().find(humRoot(L)); n && !n->grounded) st = "Freefall";
+    else if (Npc* n = E(L)->scene()->npcs().find(humRoot(L))) {
+        if (!n->heldState.empty()) st = n->heldState.c_str();
+        else if (n->humanoid.platformStand) st = "PlatformStanding";
+        else if (n->joints.limp) st = "Physics";   // (a script switched its Motor6Ds off)
+        else if (!n->grounded) st = "Freefall";
+    }
     lua_pushstring(L, st);
     return 1;
 }
 
-// humanoid:ChangeState(Enum.HumanoidStateType.FallingDown): "FallingDown" knocks the character
+// humanoid:ChangeState(Enum.HumanoidStateType.FallingDown): "FallingDown" knocks the player's character
 // over for a couple of seconds; "Ragdoll" / "Physics" make it a limp ragdoll until "GettingUp"
-// (or "Running") stands it back up, like PlatformStand; "Dead" kills it.
+// (or "Running") stands it back up, like PlatformStand (NPCs too); "Dead" kills it.
 int hum_changeState(lua_State* L) {
     const char* st = luaL_checkstring(L, 2);
     Player* p = E(L)->scene()->player();
     const bool mine = p && p->rootId() == humRoot(L);
     if (is(st, "Dead")) { hum(L).health = 0.0f; return 0; }
-    if (!mine) return 0;
+    if (!mine) {   // an NPC: held down as a ragdoll, and let go
+        Npc* n = E(L)->scene()->npcs().find(humRoot(L));
+        if (!n) return 0;
+        if (is(st, "Ragdoll") || is(st, "Physics")) n->heldState = is(st, "Ragdoll") ? "Ragdoll" : "Physics";
+        else if (is(st, "GettingUp") || is(st, "Running")) { n->heldState.clear(); hum(L).platformStand = false; }
+        else if (is(st, "PlatformStanding")) hum(L).platformStand = true;
+        return 0;
+    }
     if (is(st, "FallingDown")) p->trip(2.0f);
     else if (is(st, "Ragdoll") || is(st, "Physics")) p->setHeldState(is(st, "Ragdoll") ? "Ragdoll" : "Physics");
     else if (is(st, "GettingUp") || is(st, "Running")) { p->trip(0.0f); p->setHeldState(""); hum(L).platformStand = false; }
