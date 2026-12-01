@@ -333,7 +333,7 @@ void Ragdoll::solve(const Physics& physics) {
             glm::vec3 n;
             if (iter == 0) p.touching = false;
             glm::vec3 was = p.pos;
-            bool hit = physics.resolveSphere(p.pos, p.radius, &n);
+            bool hit = physics.resolveSphere(p.pos, p.radius, &n, m_clearNode);
             if (p.stuck) {
                 // Started inside something (an arm through a wall the body was leaning on):
                 // it comes out gently, not shot out in one go.
@@ -390,12 +390,76 @@ void Ragdoll::step(float h, const Physics& physics) {
         p.pos += v + g;
     }
     m_time += h;
+    const glm::vec3 before = bodyVelocity();
+    m_pulled = false;
     muscles(h, physics);
     solve(physics);
+    // (A living body: a dying one only fights for a moment, then rests where it fell.)
+    if (m_pulled && m_alive) noPushingOff(before);
+}
+
+glm::vec3 Ragdoll::bodyVelocity() const {
+    glm::vec3 v(0.0f);
+    int n = 0;
+    for (int i = 0; i < kPointCount && i < (int)m_points.size(); ++i) {
+        if ((m_cut[4] && (i == Head || i == HeadTop))) continue;
+        bool loose = false;
+        for (int l = 0; l < 4; ++l) if (m_cut[l] && (i == kLimbTop[l] || i == kLimbTop[l] + 1)) loose = true;
+        if (loose) continue;
+        v += m_points[i].pos - m_points[i].prev;
+        ++n;
+    }
+    return n ? v / (float)n : v;
+}
+
+// Muscles only bend the body: they can't make it go anywhere. In the air that's already so
+// (whatever they push one way, the rest of the body is pushed back), but on the floor a
+// pushing hand or knee that grips the floor turned that push back into motion: a body
+// knocked over (thrown out of a crashing car, say) skated along the ground on its hands and
+// knees faster and faster, flipping over and over, and never slowed down enough to get up.
+// So, taken as a whole, a body touching something leaves a step no faster than it started it
+// (after gravity): only slowed or turned by what it hits, and no faster along the ground than
+// before (except what a slope turns its fall into).
+void Ragdoll::noPushingOff(const glm::vec3& before) {
+    float slope = 0.0f;
+    bool touching = false;
+    for (const auto& p : m_points)
+        if (p.touching) { touching = true; slope = std::max(slope, std::sqrt(std::max(0.0f, 1.0f - p.contactN.y * p.contactN.y))); }
+    if (!touching) return;
+    const glm::vec3 now = bodyVelocity();
+    glm::vec3 want = now;
+    // Along the ground: no faster than before, plus what falling onto a slope turns sideways.
+    const glm::vec2 hBefore(before.x, before.z), hNow(now.x, now.z);
+    const float fallStopped = std::max(0.0f, std::min(now.y, 0.0f) - std::min(before.y, 0.0f));
+    const float hMost = glm::length(hBefore) + fallStopped * slope;
+    if (glm::length(hNow) > hMost && glm::length(hNow) > 1e-9f) {
+        const glm::vec2 h = hNow * (hMost / glm::length(hNow));
+        want.x = h.x; want.z = h.y;
+    }
+    // And no faster overall.
+    const float most = glm::length(before);
+    if (glm::length(want) > most && glm::length(want) > 1e-9f) want *= most / glm::length(want);
+    const glm::vec3 take = now - want;
+    if (glm::length2(take) < 1e-14f) return;
+    for (int i = 0; i < kPointCount && i < (int)m_points.size(); ++i) {
+        if ((m_cut[4] && (i == Head || i == HeadTop))) continue;
+        bool loose = false;
+        for (int l = 0; l < 4; ++l) if (m_cut[l] && (i == kLimbTop[l] || i == kLimbTop[l] + 1)) loose = true;
+        if (!loose) m_points[i].prev += take;
+    }
+}
+
+void Ragdoll::clearOf(Scene& scene, const SceneNode* model, float seconds) {
+    m_clearOf = model ? model->id : 0;
+    m_clearTime = seconds;
+    m_clearNode = model ? scene.findById(m_clearOf) : nullptr;
 }
 
 void Ragdoll::update(float dt, Scene& scene, const Physics& physics) {
     if (!m_active) return;
+    m_clearNode = nullptr;
+    if (m_clearOf && (m_clearTime -= dt) > 0.0f) m_clearNode = scene.findById(m_clearOf);
+    else m_clearOf = 0;
     // Small, fixed steps: a body thrown hard doesn't pass through the floor, and it
     // moves the same however fast the computer is.
     sleepCheck(dt, physics);
@@ -405,7 +469,7 @@ void Ragdoll::update(float dt, Scene& scene, const Physics& physics) {
         m_fresh = false;
         for (auto& p : m_points) {
             glm::vec3 q = p.pos;
-            p.stuck = physics.resolveSphere(q, p.radius * 0.9f) && glm::length(q - p.pos) > p.radius * 0.35f;
+            p.stuck = physics.resolveSphere(q, p.radius * 0.9f, nullptr, m_clearNode) && glm::length(q - p.pos) > p.radius * 0.35f;
         }
     }
     if (!m_asleep) {
@@ -607,6 +671,7 @@ void Ragdoll::muscles(float dt, const Physics& physics) {
     if (m_held) strength = 0.2f;   // held down: floppy, just enough to keep the limbs from folding up
     if (m_alive && m_fading) strength = 0.55f;   // bleeding out: weak, and too far gone to get up
     if (strength <= 0.01f) return;
+    m_pulled = true;
     if (!m_alive) strength = strength * strength * (3.0f - 2.0f * strength);   // (fades out smoothly)
 
     const glm::mat3 F = torsoFrame();

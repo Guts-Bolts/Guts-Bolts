@@ -30,7 +30,7 @@ public:
     // Put parts inside accessory models back where they were in them (call before the
     // character is put back together: respawning, getting up). Then stop().
     void release(Scene& scene);
-    void stop() { m_active = false; m_held = false; m_fading = false; m_asleep = false; m_still = 0.0f; m_points.clear(); m_sticks.clear(); m_bones.clear(); m_stumps.clear(); }
+    void stop() { m_clearOf = 0; m_clearTime = 0.0f; m_clearNode = nullptr; m_active = false; m_held = false; m_fading = false; m_asleep = false; m_still = 0.0f; m_points.clear(); m_sticks.clear(); m_bones.clear(); m_stumps.clear(); }
     // The cut ends (Gore::cutEnd) put on when limbs came off: taken off by release / unhide.
     const std::vector<uint64_t>& cutEnds() const { return m_caps; }
     bool active() const { return m_active; }
@@ -52,6 +52,10 @@ public:
     // Dead and gone still: the body has stopped moving and is no longer simulated until
     // something under it changes (it doesn't twitch, jitter or creep about).
     bool      asleep() const { return m_asleep; }
+    // Thrown out of a car (its seat tipped over): for a moment the body passes through that
+    // car's parts. It starts inside them (sitting in it), and the car rolling over would
+    // otherwise bat it about or stop it dead while the car flew on.
+    void      clearOf(Scene& scene, const SceneNode* model, float seconds);
 
     // Cut a limb loose: 0 L arm, 1 R arm, 2 L leg, 3 R leg, 4 head.
     void dismember(Scene& scene, int limb);
@@ -93,6 +97,13 @@ private:
     void muscles(float dt, const Physics& physics);   // (bottom of Ragdoll.cpp)
     void jointLimits();                     // (inside solve)
     void removeSpin(const glm::vec3* before, const bool* joined);   // (muscles can't spin the body)
+    // (muscles can't move the body along the floor: see step)
+    glm::vec3 bodyVelocity() const;     // of the parts still joined to the body, per step
+    void      noPushingOff(const glm::vec3& before);
+    bool      m_pulled = false;         // the muscles pulled this step
+    uint64_t  m_clearOf = 0;            // the car it was thrown out of (see clearOf)
+    float     m_clearTime = 0.0f;
+    const SceneNode* m_clearNode = nullptr;   // (looked up each update)
     glm::mat3 torsoFrame() const;
     void place(Scene& scene);
 
