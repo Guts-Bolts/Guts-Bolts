@@ -335,6 +335,59 @@ export async function signUp(username, password) {
   return r;
 }
 
+// Recovery-key protected web signup. The private recovery key is exported before
+// signup and never sent to the server; only the public key and proof are.
+export async function signUpWithRecovery(username, password) {
+  try {
+    if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues)
+      return { ok: false, error: 'This browser does not support secure recovery-key signup. Please use an up-to-date browser.' };
+    const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+    const publicBytes = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const privateBytes = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+    const toBase64 = bytes => {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    };
+    const recoveryFile = JSON.stringify({
+      format: 'GutsAndBoltsRecoveryKey', version: 1, username,
+      publicKey: hex(publicBytes), privateKeyPkcs8Base64: toBase64(privateBytes),
+      createdAt: new Date().toISOString(),
+      warning: 'Keep this file private. Anyone with it may be able to recover your account. Do not upload or share it.'
+    }, null, 2);
+    const url = URL.createObjectURL(new Blob([recoveryFile], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'GutsAndBolts-RecoveryKey-' + username.replace(/[^a-z0-9_-]/gi, '_') + '.json';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    if (!confirm('A recovery-key file has been downloaded. Save it securely and preferably make a second backup. Guts&Bolts cannot recover this private key if you lose it. Confirm you saved the file to continue signup.'))
+      return { ok: false, error: 'Signup cancelled. Your recovery key was not confirmed.' };
+
+    const salt = randomHex(16);
+    const keys = await passwordKeys(password, salt);
+    if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
+    const keyBlob = await lockKey(keys.lock, await loadKey());
+    const prepared = await call('account.signup.prepareRecovery', {
+      username, salt, auth: keys.auth, key: keyBlob, recoveryPublicKey: hex(publicBytes)
+    });
+    if (!prepared.ok) return prepared;
+    const signatureBytes = new Uint8Array(await crypto.subtle.sign(
+      { name: 'Ed25519' }, pair.privateKey, enc.encode(prepared.challenge.message)
+    ));
+    const finalized = await call('account.signup.finalizeRecovery', {
+      pendingId: prepared.pendingId, nonce: prepared.challenge.nonce, proof: hex(signatureBytes)
+    });
+    if (finalized.ok) await call('hello', { name: username, grants: [], protocol: 1 });
+    return finalized;
+  } catch {
+    return { ok: false, error: 'Recovery-key signup could not be completed. Please try again in a secure, up-to-date browser.' };
+  }
+}
+
 // `code`: the emailed code, for accounts with two-step verification (r.needCode asks for it).
 export async function logIn(username, password, code = '') {
   const s = await call('account.salt', { username });
