@@ -158,7 +158,14 @@ bool GbServer::farmHolds(User& u, long long amount, const std::string& reason, c
     if (w.empty()) return false;
     json held = arr(u.farm, "held");
     held.push_back(json::array({amount, reason, Online::unixNow(), ref}));
-    if (held.size() > kHeldMax) held.erase(held.begin(), held.begin() + (long)(held.size() - kHeldMax));
+    if (held.size() > kHeldMax) {   // a very long list: fold the oldest together, so no held Bolts are ever lost
+        const size_t cut = held.size() - kHeldMax + 1;
+        long long sum = 0;
+        for (size_t i = 0; i < cut; ++i) sum += held[i][0].get<long long>();
+        const json first = held[0].size() > 2 ? held[0][2] : json(0);
+        held.erase(held.begin(), held.begin() + (long)cut);
+        held.insert(held.begin(), json::array({sum, "Earlier free Bolts", first, "farmcarry"}));
+    }
     u.farm["held"] = held;
     u.farm["why"] = w;
     m_farmHeldNow += amount;

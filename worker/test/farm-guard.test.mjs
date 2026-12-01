@@ -191,3 +191,30 @@ test('poison ban with the network: also bans same-network accounts and blocks th
   const up = s.handle(d.request('account.signup', { username: 'c', salt: '1'.repeat(32), auth: 'c'.repeat(64), key: '2'.repeat(208) }), { ip: '203.0.113.5', device: 'b'.repeat(32) });
   assert.equal(up.ok, false, 'the whole network is blocked while the ban lasts');
 });
+
+test('old fingerprints are forgotten: an account that moved on is no longer linked through them', () => {
+  const s = makeServer();
+  const a = makeAccount(s, 'a', { ip: '192.0.2.1', device: DEV });
+  const b = makeAccount(s, 'b', { ip: '192.0.2.200', device: DEV2 });
+  s.farmRecord(b, { ip: '192.0.2.1' });   // b once used a's network
+  assert.ok(s.farmLinked(a).has(b.id));
+  for (let i = 0; i < 10; i++) s.farmRecord(b, { ip: '198.18.0.' + i });   // then 10 other networks
+  assert.ok(!b.farm.net.includes(s.farmPrint('net', '192.0.2.1')), 'only the newest 8 are kept');
+  assert.ok(!s.farmLinked(a).has(b.id), 'and the old link is gone');
+  delete s.farmIdx;   // (same answer when the index is built again from saved data)
+  assert.ok(!s.farmLinked(a).has(b.id));
+});
+
+test('a very long list of held Bolts is folded together, never lost', () => {
+  const s = makeServer();
+  const place = { ip: '198.51.100.7', device: DEV };
+  const people = [];
+  for (let i = 0; i < kDeviceFree + 1; i++) people.push(makeAccount(s, 'farm' + i, place));
+  const extra = people[kDeviceFree];
+  for (let i = 0; i < 250; i++) s.add(extra, 5, 'Playing games', 'play:test' + i);
+  assert.equal(s.farmHeldTotal(extra), 100 + 250 * 5, 'every Bolt is still there');
+  assert.ok(extra.farm.held.length <= 200);
+  assert.equal(extra.farm.held[0][3], 'farmcarry');
+  assert.equal(s.call(s.staff, 'admin.farmRelease', { to: extra.id }).released, 1350);
+  assert.equal(s.balance(extra), 1350);
+});

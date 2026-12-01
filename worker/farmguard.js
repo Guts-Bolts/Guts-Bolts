@@ -115,10 +115,17 @@ export function installFarmGuard(GbServerObject, hashHex) {
     if (!dev && !net) return;
     const f = this.farmOf(u);
     let changed = false;
+    const dropped = [];
     for (const [kind, h] of [['dev', dev], ['net', net]]) {
       if (!h || f[kind][0] === h) continue;
-      f[kind] = [h, ...f[kind].filter((x) => x !== h)].slice(0, kKeep);
+      const all = [h, ...f[kind].filter((x) => x !== h)];
+      f[kind] = all.slice(0, kKeep);
+      for (const old of all.slice(kKeep)) dropped.push([kind, old]);   // (too old: forget it, in the index too)
       changed = true;
+    }
+    if (dropped.length && this.farmIdx) for (const [kind, old] of dropped) {
+      const set = this.farmIdx[kind].get(old);
+      if (set) { set.delete(u.id); if (!set.size) this.farmIdx[kind].delete(old); }
     }
     if (changed) { this.farmIndex(); this.farmIndexAdd(u); this.saveUser(u); }
     return { dev, net };
@@ -130,7 +137,7 @@ export function installFarmGuard(GbServerObject, hashHex) {
     for (const kind of ['dev', 'net']) for (const h of f[kind] || []) for (const id of idx[kind].get(h) || []) {
       if (id === u.id) continue;
       const v = this.users.get(id);
-      if (!counts(v)) continue;
+      if (!counts(v) || !(v.farm && (v.farm[kind] || []).includes(h))) continue;   // (only fingerprints they still have)
       if (!out.has(id)) out.set(id, { dev: false, net: false });
       out.get(id)[kind] = true;
     }
@@ -173,7 +180,11 @@ export function installFarmGuard(GbServerObject, hashHex) {
       if (w) {
         const f = this.farmOf(u);
         f.held.push([amount, reason, now(), ref]);
-        if (f.held.length > kHeldMax) f.held.splice(0, f.held.length - kHeldMax);
+        // A very long list: fold the oldest ones together, so no held Bolts are ever lost.
+        if (f.held.length > kHeldMax) {
+          const old = f.held.splice(0, f.held.length - kHeldMax + 1);
+          f.held.unshift([old.reduce((n, e) => n + e[0], 0), 'Earlier free Bolts', old[0][2], 'farmcarry']);
+        }
         f.why = w;
         this.farmHeldNow = (this.farmHeldNow || 0) + amount;
         this.saveUser(u);
