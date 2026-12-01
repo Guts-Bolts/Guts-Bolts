@@ -362,7 +362,7 @@ own roadmap and update-log file, and goes in both servers.
 | # | PR | Fixes | Protocol change? |
 |---|---|---|---|
 | 0 | **This audit** | - | No |
-| 1 | **Quick safety fixes**: reset needs the authenticator when it's on; email change/removal always needs the password; ticket codes stored hashed and shown once, no ticket reset for authenticator/recovery-key accounts, a reason required; `pwVersion` field; no `MAIL_DEBUG` on the live site | H2, H3 (part), H4, M3, M6 | Tiny (app sends password on email change) |
+| 1 | **Quick safety fixes** (H2, H3 part and H4 are done in PR #460; `pwVersion` and `MAIL_DEBUG` still to do): reset needs the authenticator when it's on; email change/removal always needs the password; ticket codes stored hashed and shown once, no ticket reset for authenticator/recovery-key accounts, a reason required; `pwVersion` field; no `MAIL_DEBUG` on the live site | H2, H3 (part), H4, M3, M6 | Tiny (app sends password on email change) |
 | 2 | **Security events + emails**: `security_events` table, emails on password/email/2FA changes, "Recent security activity" on the account page | M1 | No |
 | 3 | **Finish PR #454**: real "I saved it" check, Turnstile and Farm Guard on the new ops, C++ server, Player support, roadmap file | Plan: signup recovery key | Yes, additive |
 | 4 | **Recovery with the recovery key** (+ add one to an existing account, replace it) | L3, plan section 4 | Yes, additive |

@@ -3591,13 +3591,14 @@ function ticketsBox(tk, closed) {
         <span class="small muted">· from ${x.from ? person(x.from) : 'someone who isn\'t logged in'}${x.contact ? html` (${x.contact})` : ''} · ${ago(x.at)}</span></p>
       <p class="report-note">"${x.message}"</p>
       ${x.replies.map((y) => html`<p class="ticket-reply"><b>${y.by ? y.by.name : 'Staff'}:</b> ${y.text} <span class="small muted">${ago(y.at)}</span></p>`)}
-      ${x.resetSent ? html`<p class="small ok">A reset code is waiting for them on their Support page.</p>` : ''}
-      ${x.resetUsed ? html`<p class="small ok">They reset their password with the code.</p>` : ''}
+      ${x.resetSent ? html`<p class="small ok">A password reset is waiting for them on their Support page.</p>` : ''}
+      ${x.resetUsed ? html`<p class="small ok">They picked a new password.</p>` : ''}
+      ${x.topic === 'password' && x.about && x.resetBlocked ? html`<p class="small muted">${x.resetBlocked}</p>` : ''}
       <p>${closed ? html`<span class="small muted">Closed${x.closedBy ? html` by ${person(x.closedBy)}` : ''} ${ago(x.closedAt)}</span>
           <button class="btn small" data-act="replyTicket" data-id="${x.id}">Answer (reopens it)</button>`
         : html`<button class="btn small blue" data-act="replyTicket" data-id="${x.id}">Answer</button>
-          ${x.topic === 'password' && x.about ? html`<button class="btn small green" data-act="ticketReset" data-id="${x.id}" data-name="${x.about.username}"
-            >${x.resetSent ? 'Send a new reset code' : 'Send a reset code'}</button>` : ''}
+          ${x.topic === 'password' && x.about && !x.resetBlocked ? html`<button class="btn small green" data-act="ticketReset" data-id="${x.id}" data-name="${x.about.username}"
+            >${x.resetSent ? 'OK a new password reset' : 'OK a password reset'}</button>` : ''}
           <button class="btn small" data-act="closeTicket" data-id="${x.id}">Close</button>`}</p></div>`;
   return html`<div class="box"><h2 class="boxhead">Support tickets${closed ? '' : html` (${tk.tickets.length})`}</h2>
     <p>${tabs}</p>
@@ -4099,6 +4100,8 @@ pages.forgot = async () => {
       <p><button class="btn blue">Email me a code</button></p><p id="forgotMsg"></p></form>
     <form data-form="reset" id="resetForm" hidden><input type="hidden" name="username">
       <label>Code from your email</label><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="app-code" hidden><label>Code from your authenticator app</label>
+        <input type="text" name="appCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
       <label>New password</label><input type="password" name="password" autocomplete="new-password" required>
       <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
       <p><button class="btn green big" style="width:100%">Set new password</button></p><p class="error" id="resetMsg"></p>
@@ -4117,26 +4120,26 @@ pages.support = async () => {
   const topic = new URLSearchParams(location.hash.split('?')[1] || '').get('topic') || (signedIn() ? 'account' : 'password');
   const r = await pageCall('support.mine', {});
   const tickets = r.ok ? r.tickets : [];
-  const withCode = tickets.find((x) => x.resetCode);
+  const withCode = tickets.find((x) => x.resetReady);
   const topicName = (k) => (TICKET_TOPICS.find((x) => x[0] === k) || ['', k])[1];
   const ticket = (x) => html`<div class="report">
       <p><b>${topicName(x.topic)}</b>${x.about ? html` (${x.about.username || x.about.name})` : ''}
         <span class="small muted">· ${ago(x.at)} · ${x.status === 'open' ? 'waiting for staff' : 'closed'}</span></p>
       <p class="report-note">"${x.message}"</p>
       ${x.replies.map((y) => html`<p class="ticket-reply"><b>Staff:</b> ${y.text} <span class="small muted">${ago(y.at)}</span></p>`)}
-      ${x.resetCode ? html`<p class="ok">Staff sent a reset code for <b>${x.resetUsername}</b>: use the form at the top of this page.</p>` : ''}
-      ${x.resetUsed ? html`<p class="ok">Your password was reset with the code staff sent.</p>` : ''}</div>`;
+      ${x.resetReady ? html`<p class="ok">Staff OK'd a password reset for <b>${x.resetUsername}</b>: use the form at the top of this page.</p>` : ''}
+      ${x.resetUsed ? html`<p class="ok">Your new password is set.</p>` : ''}</div>`;
   show(html`<div class="form" style="margin:0 auto;max-width:640px">
     <h1>Support</h1>
     ${withCode && !signedIn() ? html`<div class="box info"><h2 class="boxhead">Pick a new password for ${withCode.resetUsername}</h2>
       <form data-form="reset"><input type="hidden" name="username" value="${withCode.resetUsername}">
-        <input type="hidden" name="code" value="${withCode.resetCode}">
+        <input type="hidden" name="ticket" value="${withCode.id}">
         <label>New password</label><input type="password" name="password" autocomplete="new-password" required>
         <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
         <p><button class="btn green big" style="width:100%">Set new password</button></p><p class="error" id="resetMsg"></p>
-        <p class="small muted">The code staff sent works until ${new Date(withCode.resetUntil * 1000).toLocaleString()}, only in this browser.
+        <p class="small muted">This works until ${new Date(withCode.resetUntil * 1000).toLocaleString()}, only in this browser.
           This logs your other devices out: log in on them again with the new password.</p></form></div>` : ''}
-    ${withCode && signedIn() ? html`<p class="box gold small">Staff sent a reset code for ${withCode.resetUsername}. Log out first, then come back here to use it.</p>` : ''}
+    ${withCode && signedIn() ? html`<p class="box gold small">Staff OK'd a password reset for ${withCode.resetUsername}. Log out first, then come back here to use it.</p>` : ''}
     <p class="muted">Stuck? Ask Guts&amp;Bolts staff. They'll answer here, so come back to this page in this browser.
       ${signedIn() ? '' : 'You don\'t need to be logged in.'}</p>
     <form data-form="supportSend">
@@ -4193,7 +4196,8 @@ pages.settings = async () => {
           Add one so you can reset your password and turn on two-step verification.`}</p>
         <form class="form" data-form="setEmail"><label>${me.email ? 'Change email' : 'Add an email'}</label>
           <input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
-          ${me.twoStep ? html`<label>Password</label><input type="password" name="password" autocomplete="current-password" required>` : ''}
+          ${noPw ? '' : html`<label>Password</label><input type="password" name="password" autocomplete="current-password" required>`}
+          ${me.authApp ? html`<label>Code from your authenticator app</label><input type="text" name="appCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>` : ''}
           <p><button class="btn blue">Send a code</button> <span id="emailMsg"></span></p></form>
         <form class="form" data-form="verifyEmail" ${me.emailPending ? '' : 'hidden'} id="verifyForm">
           <label>Code we sent to <span id="pendingTo">${me.emailPending}</span></label>
@@ -4201,6 +4205,7 @@ pages.settings = async () => {
           <p><button class="btn green">Confirm email</button> <span id="verifyMsg"></span></p></form>
         ${me.email ? html`<form class="form" data-form="removeEmail"><label>Remove your email</label>
           ${noPw ? '' : html`<input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>`}
+          ${me.authApp ? html`<input type="text" name="appCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code from your authenticator app" required>` : ''}
           <p><button class="btn red small">Remove email</button></p></form>` : ''}</div>
       <div class="box"><h2 class="boxhead">Two-step verification</h2>
         <p>${me.twoStep ? html`<b class="ok">On.</b> Logging in on a new device needs your password <i>and</i> a code we email you.`
@@ -5170,9 +5175,12 @@ const actions = {
     if (r.ok) render();
   },
   async ticketReset(d) {
-    if (!confirm('Send a password reset code for ' + d.name + '?\n\nOnly do this if you\'re sure this is really them. Whoever sent the ticket can take over the account with it.')) return;
-    const r = await call('admin.ticketReset', { id: d.id });
-    toast(r.ok ? 'Sent: it shows up on their Support page.' : r.error);
+    const reason = prompt('Let whoever sent this ticket pick a new password for ' + d.name + '?\n\n'
+      + 'Whoever sent it takes over the account. Only do this if you\'re sure it\'s really them.\n'
+      + 'Write why you\'re sure (it goes in the staff log):', '');
+    if (reason === null) return;
+    const r = await call('admin.ticketReset', { id: d.id, reason });
+    toast(r.ok ? 'Done: it shows up on their Support page.' : r.error);
     if (r.ok) render();
   },
   async closeTicket(d) {
@@ -5500,8 +5508,16 @@ const forms = {
     if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
     if (f.agree && !f.agree.checked) { msg.textContent = 'Tick the box to say you\'re 18+ and agree to the Terms.'; return; }
     msg.className = 'muted'; msg.textContent = 'Setting your new password...';
-    const r = await gb.resetPassword(f.username.value, f.code.value.trim(), f.password.value);
-    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
+    const extra = {};
+    if (f.appCode && f.appCode.value.trim()) extra.appCode = f.appCode.value.trim();
+    if (f.ticket) extra.ticket = f.ticket.value;
+    const r = await gb.resetPassword(f.username.value, f.code ? f.code.value.trim() : '', f.password.value, extra);
+    if (!r.ok) {
+      msg.className = 'error'; msg.textContent = r.error;
+      const box = f.querySelector('.app-code');
+      if (r.needAppCode && box) { box.hidden = false; f.appCode.focus(); }
+      return;
+    }
     await hello();
     toast('Your password is changed, ' + me.username + '. You\'re logged in.', 6000);
     location.hash = '#/';
@@ -5511,6 +5527,7 @@ const forms = {
     msg.className = 'muted'; msg.textContent = 'Sending...';
     const args = { email: f.email.value.trim() };
     if (f.password) args.auth = await gb.passwordProof(me.username, f.password.value);
+    if (f.appCode) args.appCode = f.appCode.value.trim();
     const r = await call('account.email', args);
     if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
     msg.className = 'ok'; msg.textContent = 'Sent! Check your inbox (and spam).';
@@ -5525,7 +5542,9 @@ const forms = {
   },
   async removeEmail(f) {
     if (!confirm('Remove your email? You won\'t be able to reset your password, and two-step verification turns off.')) return;
-    const r = await call('account.emailRemove', f.password ? { auth: await gb.passwordProof(me.username, f.password.value) } : {});
+    const args = f.password ? { auth: await gb.passwordProof(me.username, f.password.value) } : {};
+    if (f.appCode) args.appCode = f.appCode.value.trim();
+    const r = await call('account.emailRemove', args);
     if (!r.ok) { toast(r.error); return; }
     me = r.me; toast('Email removed.'); render();
   },

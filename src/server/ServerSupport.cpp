@@ -2,8 +2,9 @@
 // can't log in, can ask staff for help, like "I forgot my password". A ticket belongs to
 // the device that sent it: only that device sees staff's answers.
 //
-// The website's server can also send a password reset code from a ticket. This server
-// has no password resets yet, so staff answer with what to do instead.
+// The website's server can also let staff OK a password reset from a ticket (no code: it only
+// works from the ticket's device). This server has no password resets yet, so staff answer
+// with what to do instead.
 // Tickets go in tickets.json, and staff work through them on the website's Staff page.
 #include "Server.h"
 #include "ServerUtil.h"
