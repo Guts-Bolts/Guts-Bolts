@@ -240,7 +240,7 @@ const char* jointParent(const std::string& n) {
 // The built-in hats are parts named "Hat..." in the character; the ones made in
 // Studio's Accessory window are an "Accessory (<kind>)" model of parts.
 // Returns "head", "body", "waist" or "" (not worn).
-std::string wornOn(const SceneNode* n, const SceneNode* rig) {
+std::string wornOnPart(const SceneNode* n, const SceneNode* rig) {
     if (n->parent == rig) return n->name.rfind("Hat", 0) == 0 ? "head" : "";
     for (const SceneNode* p = n->parent; p && p != rig; p = p->parent)
         if (p->kind == NodeKind::Model && p->name.rfind("Accessory (", 0) == 0) {
@@ -354,7 +354,7 @@ struct Solver {
             return it == byName.end() || it->second == n || nested(it->second) ? nullptr : it->second;
         };
         if (const char* pn = jointParent(n->name)) return find(pn);
-        const std::string on = wornOn(n, rig);
+        const std::string on = wornOnPart(n, rig);
         if (on.empty()) return nullptr;
         if (on == "head") return find("Head");
         const SceneNode* p = find(on == "waist" ? "LowerTorso" : "UpperTorso");   // (R15)
@@ -517,12 +517,14 @@ std::vector<SceneNode*> rigParts(SceneNode* rig) {
     return out;
 }
 
+std::string wornOn(const SceneNode* n, const SceneNode* rig) { return n && rig ? wornOnPart(n, rig) : std::string(); }
+
 std::vector<SceneNode*> wornParts(SceneNode* rig) {
     std::vector<SceneNode*> all, out;
     if (!rig) return out;
     collectParts(rig, all);
     for (SceneNode* n : all)
-        if (!wornOn(n, rig).empty()) out.push_back(n);
+        if (!wornOnPart(n, rig).empty()) out.push_back(n);
     return out;
 }
 

@@ -68,6 +68,8 @@ private:
         glm::vec3 contactN{0.0f, 1.0f, 0.0f};
         float     blood = 0.0f;         // how bloody this bit of the body is (it smears what it slides on)
         float     slid = 0.0f;          // distance slid since its last smear
+        bool      stuck = false;        // started inside something: eased out of it (see solve)
+        float     eased = 0.0f;         // how far it has been eased out this step
     };
     struct Stick { int a, b; float length; int limb; bool alive; };   // limb -1 = body
     struct Bone  {
@@ -90,6 +92,7 @@ private:
     void step(float h, const Physics& physics);
     void muscles(float dt, const Physics& physics);   // (bottom of Ragdoll.cpp)
     void jointLimits();                     // (inside solve)
+    void removeSpin(const glm::vec3* before, const bool* joined);   // (muscles can't spin the body)
     glm::mat3 torsoFrame() const;
     void place(Scene& scene);
 
@@ -118,6 +121,7 @@ private:
     bool      m_hasWound = false;
     float     m_phase = 0.0f;               // (so writhing bodies don't all move in step)
     float     m_accum = 0.0f;               // time not yet stepped
+    bool      m_fresh = false;              // just started: not yet checked what it starts inside of
     int       m_onGround = 0;               // how many points are resting on something
     GoreKind  m_goreKind = GoreKind::Blood;
     Gore::Look m_look;                       // this character's blood (its own colour / amount, or the game's)

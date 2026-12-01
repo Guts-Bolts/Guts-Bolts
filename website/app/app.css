@@ -849,19 +849,13 @@ table.forum a { color: var(--link); }
 @media (max-width: 480px) { .try-on-dialog { padding: 12px; } .try-on-render { min-height: 250px; } }
 
 /* Bolts wallet and Boltworks Club teaser */
-.bolts-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:24px;align-items:center;padding:28px;border:1px solid #b8c7da;border-radius:8px;background:linear-gradient(125deg,#f8fbff 0%,#e7effb 55%,#d3e4fb 100%);box-shadow:0 3px 12px #17365d18;margin:12px 0 18px;overflow:hidden}
-.bolts-hero-copy{max-width:520px}.bolts-eyebrow,.boltworks-kicker{font-size:10px;font-weight:800;letter-spacing:1.6px;color:#4a6384}.bolts-hero h2{font-size:26px;line-height:1.15;margin:8px 0;color:#183b68}.bolts-hero-copy p{font-size:13px;max-width:430px;color:#50627a}
-.bolts-balance{background:#fff;border:1px solid #c6d4e6;border-radius:7px;padding:18px;box-shadow:0 4px 12px #1b36551a;display:flex;flex-direction:column;gap:8px}.bolts-balance>span:first-child{font-size:10px;font-weight:bold;letter-spacing:1.2px;color:#66768c}.bolts-balance strong{font-size:28px}.bolts-balance .price{font-size:28px}
-.bolts-earn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 24px}.bolts-earn-card{padding:14px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}.bolts-earn-card strong{display:block;margin:5px 0}.bolts-earn-card p{margin:0;color:var(--muted);font-size:11px}.bolts-earn-icon{font-size:20px}
 .boltworks-teaser{position:relative;overflow:hidden;margin:26px 0 30px;border:1px solid #6e5121;border-radius:9px;color:#f9f1de;background:radial-gradient(ellipse at 90% 10%,#62471b 0%,transparent 38%),linear-gradient(130deg,#171b24 0%,#252a33 58%,#12151c 100%);box-shadow:0 8px 24px #0002}
 .boltworks-topline,.boltworks-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid #ffffff18;font-size:9px;letter-spacing:1.4px;font-weight:bold;color:#c5b58e}.boltworks-stamp{padding:5px 8px;border:1px solid #d6aa48;border-radius:3px;color:#ffd56e;background:#4d3819}.boltworks-mini{color:#b7bec9}
 .boltworks-content{display:grid;grid-template-columns:130px minmax(0,1fr);gap:24px;padding:28px 26px 30px;align-items:start}.boltworks-emblem{position:relative;width:112px;height:128px;margin:8px auto 0;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0,91% 16%,85% 74%,50% 100%,15% 74%,9% 16%);background:linear-gradient(145deg,#f9db83,#a66d18 50%,#5b3a12);filter:drop-shadow(0 5px 10px #0008)}.boltworks-emblem:before{content:"";position:absolute;inset:5px;clip-path:inherit;border:2px solid #fff2;background:linear-gradient(145deg,#fff4c7,#9c681e)}.boltworks-emblem b{position:relative;font-family:var(--gb-font);font-size:66px;color:#29221a;text-shadow:1px 2px #fff6}.boltworks-emblem span{position:absolute;top:12px;color:#fff5ce;font-size:17px;z-index:1}.boltworks-emblem i{position:absolute;bottom:12px;width:32px;height:3px;background:#fff0bb}
 .boltworks-kicker{color:#e5bf68;margin:0 0 4px}.boltworks-copy h2{font-family:var(--gb-font);font-size:clamp(28px,4vw,42px);letter-spacing:.5px;color:#ffe08a;margin:0 0 5px;text-shadow:0 2px #0008}.boltworks-lede{font-size:15px;font-weight:bold;color:#fff2ce;margin:0 0 12px}.boltworks-copy>p:not(.boltworks-kicker):not(.boltworks-lede){max-width:680px;color:#c6cbd4;line-height:1.65}
 .boltworks-tier-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0 22px}.boltworks-tier-preview>div{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #ffffff20;border-radius:4px;background:linear-gradient(145deg,#ffffff0c,#0000001c)}.boltworks-tier-preview span{font-size:10px;color:#d8ad52;font-weight:bold}.boltworks-tier-preview strong{font-size:10px;letter-spacing:.7px;color:#f5e6bd}.boltworks-tier-preview small{font-size:10px;color:#9da6b5}
 .boltworks-cta{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}.btn.gold{background:linear-gradient(#f9d778,#c38a25);border:1px solid #8c5d13;color:#211808;text-shadow:0 1px #fff5;font-weight:bold;box-shadow:0 2px 0 #5c3b0c}.boltworks-note{display:block;max-width:260px;color:#aeb7c4;font-size:10px;line-height:1.5}.boltworks-registered{display:inline-flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #4c8d65;border-radius:4px;background:#193d2c;color:#c4f4d3;font-weight:bold}.boltworks-registered b{font-size:16px}.boltworks-footer{border-top:1px solid #ffffff14;border-bottom:0;background:#0002;color:#aeb5c0;font-size:8px}
-.bolts-history>div{align-items:center}
-@media(max-width:620px){.bolts-hero{grid-template-columns:1fr;padding:20px;gap:14px}.bolts-hero h2{font-size:23px}.bolts-earn-grid{grid-template-columns:1fr}.boltworks-content{grid-template-columns:1fr;padding:22px 18px}.boltworks-emblem{width:86px;height:98px;margin:0 auto}.boltworks-emblem b{font-size:52px}.boltworks-tier-preview{grid-template-columns:1fr}.boltworks-topline,.boltworks-footer{align-items:flex-start;flex-direction:column;gap:6px}.boltworks-cta{flex-direction:column}.boltworks-note{max-width:none}}
-@media(prefers-color-scheme:dark){.bolts-eyebrow{color:#9db8dc}.bolts-hero{background:linear-gradient(125deg,#1c2b3e,#1d2735 60%,#25354a);border-color:#3b4c62}.bolts-hero h2{color:#eaf2ff}.bolts-hero-copy p{color:#bdc9d9}.bolts-balance{background:#1b2431;border-color:#3b4c62}.bolts-balance>span:first-child{color:#9fb1c9}.bolts-earn-card{background:var(--panel);border-color:var(--line)}}
+@media(max-width:620px){.boltworks-content{grid-template-columns:1fr;padding:22px 18px}.boltworks-emblem{width:86px;height:98px;margin:0 auto}.boltworks-emblem b{font-size:52px}.boltworks-tier-preview{grid-template-columns:1fr}.boltworks-topline,.boltworks-footer{align-items:flex-start;flex-direction:column;gap:6px}.boltworks-cta{flex-direction:column}.boltworks-note{max-width:none}}
 
 /* Forum archive search: compact, old-school thread results with usable mobile layout. */
 .forum-search { margin: 12px 0; padding: 12px; border: 1px solid var(--line); background: var(--panel2); }
@@ -1216,18 +1210,6 @@ h1 .club-icon{vertical-align:-4px}
 /* Forum media attachments */
 .forum-media { display: block; max-width: min(100%, 520px); max-height: 420px; width: auto; height: auto; object-fit: contain; margin: 8px 0; border: 1px solid var(--line); background: var(--panel2); }
 /* Boltworks Club tiers and Bolts packs for sale (Bolts page, clubShop in app.js) */
-.club-shop,.bolts-packs{margin:18px 0}.club-member{display:flex;align-items:center;gap:8px;font-size:15px}
-.club-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
-.club-tier{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line,#d6d6d6);border-top:4px solid #2478e6;border-radius:4px;background:var(--panel,#fff)}
-.club-tier-tbc{border-top-color:#f5a300}.club-tier-obc{border-top-color:#d9161c}
-.club-tier-head{display:flex;align-items:center;gap:10px}.club-tier-head strong{display:block;font-size:15px}.club-tier-head small{color:#888;font-weight:bold;letter-spacing:.6px}
-.club-tier ul{margin:0;padding-left:18px;flex:1}.club-tier li{margin:3px 0}
-.club-tier-buy{display:flex;flex-wrap:wrap;gap:6px}
-.bolts-pack-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:10px 0}
-.bolts-pack{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px;border:1px solid var(--line,#d6d6d6);border-radius:4px;background:var(--panel,#fff);text-decoration:none;color:inherit}
-.bolts-pack-wrap{display:flex;flex-direction:column;gap:6px}.bolts-pack-wrap .bolts-pack{flex:1}.bolts-btc{width:100%}
-.bolts-pack:hover{border-color:#d4202a}.bolts-pack strong{font-size:22px}.bolts-pack span{color:#888;font-size:12px}.bolts-pack b{margin-top:6px;color:#d4202a}
-@media(max-width:620px){.club-tiers{grid-template-columns:1fr}}
 .timed-tag.club-tag{background:#2478e6}.club-item-note{display:flex;align-items:center;gap:6px}
 
 /* Footer Socials dropdown */
@@ -1239,10 +1221,3 @@ h1 .club-icon{vertical-align:-4px}
 .foot-socials-menu a:hover { background:var(--panel2); }
 
 /* Bitcoin purchase controls: prominent, accessible tap targets */
-.bolts-btc{min-height:46px;padding:11px 14px!important;font-size:14px!important;font-weight:800!important;letter-spacing:.01em;background:linear-gradient(180deg,#ffbd62,#f7931a)!important;color:#211607!important;border:1px solid #d98312!important;border-radius:9px!important;box-shadow:0 3px 0 #8c4f05,0 5px 14px rgba(247,147,26,.18);transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}
-.bolts-btc:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 4px 0 #8c4f05,0 8px 20px rgba(247,147,26,.28)}
-.bolts-btc:active{transform:translateY(1px);box-shadow:0 1px 0 #8c4f05}
-.bolts-btc:focus-visible{outline:3px solid #ffd58e;outline-offset:3px}
-.bolts-pack-wrap:has(.bolts-btc){gap:9px}
-.bolts-packs h2{margin-bottom:6px}
-@media(max-width:620px){.bolts-btc{min-height:48px;font-size:13px!important;padding:10px 8px!important}}

@@ -122,6 +122,14 @@ std::unique_ptr<SceneNode> Player::accessoryFrom(const std::string& text) {
     if (!j.is_object() || j.value("format", std::string()) != "gbaccessory" || !j.contains("node")) return nullptr;
     auto n = Serializer::nodeFromString(j["node"].dump(), true);
     if (!n) return nullptr;
+    if (n->kind != NodeKind::Model) {
+        // One Part on its own (an imported hat): put it in a Model like the Accessory window
+        // makes. Left as a bare part it wasn't known as a hat at all: it didn't turn with the
+        // head, and a ragdoll carried it on the chest, floating beside the head.
+        auto model = std::make_unique<SceneNode>(n->name, NodeKind::Model);
+        model->addChild(std::move(n));
+        n = std::move(model);
+    }
     // Worn things don't bump into anything or fall off.
     std::vector<SceneNode*> stack{n.get()};
     while (!stack.empty()) {
@@ -142,7 +150,13 @@ void Player::applyAccessories(Scene& scene, SceneNode* r, const Accessories& acc
         auto n = accessoryFrom(readSource(src));
         if (!n) continue;   // not downloaded yet
         n->name = "Accessory (" + kind + ")";
-        r->addChild(std::move(n));   // placed relative to the feet, like the classic hats
+        SceneNode* worn = r->addChild(std::move(n));   // placed relative to the feet, like the classic hats
+        // ...for the normal head and torso: fitted to this character's.
+        const bool onBody = kind == "neck" || kind == "shoulder" || kind == "waist";
+        const char* on = onBody ? "Torso" : "Head";
+        if (SceneNode* bp = r->findChild(on))
+            fitWorn(r, onBody ? "body" : "head", standardPlace(on), bp->transform,
+                    [worn](const SceneNode* p) { return worn->isAncestorOf(p); });
     }
     hideBuiltInHat(r);
     scene.markDirty();
@@ -175,12 +189,12 @@ void Player::applyHeadless(SceneNode* r, bool on) {
 
 void Player::setBody(const std::string& body) {
     m_body = body;
-    if (SceneNode* r = root()) applyBody(*m_scene, r, m_body, m_bodyParts);
+    if (SceneNode* r = root()) applyBody(*m_scene, r, m_body, m_bodyParts, m_rest.empty() ? nullptr : &m_rest);
 }
 
 void Player::setBodyParts(const std::map<std::string, std::string>& parts) {
     m_bodyParts = parts;
-    if (SceneNode* r = root()) applyBody(*m_scene, r, m_body, m_bodyParts);
+    if (SceneNode* r = root()) applyBody(*m_scene, r, m_body, m_bodyParts, m_rest.empty() ? nullptr : &m_rest);
 }
 
 nlohmann::json Player::bodyPartJson(const SceneNode& part) {
@@ -244,7 +258,18 @@ void Player::resetBodyPart(SceneNode& part) {
     part.transform.scale = size;
 }
 
-void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, const std::map<std::string, std::string>& bodyParts) {
+void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, const std::map<std::string, std::string>& bodyParts,
+                       std::unordered_map<uint64_t, Transform>* rest) {
+    // Where the head and torso are before (at rest, in Play: not mid-animation).
+    auto placeOf = [&](const char* n, Transform& t) {
+        SceneNode* p = r->findChild(n);
+        if (!p) return false;
+        t = p->transform;
+        if (rest) if (auto it = rest->find(p->id); it != rest->end()) { t.position = it->second.position; t.scale = it->second.scale; }
+        return true;
+    };
+    Transform headWas, torsoWas;
+    const bool hadHead = placeOf("Head", headWas), hadTorso = placeOf("Torso", torsoWas);
     // Checked like the server checks it (a file someone handed us could say anything).
     nlohmann::json j = body.empty() ? nlohmann::json() : nlohmann::json::parse(readSource(body), nullptr, false);
     nlohmann::json parts;
@@ -265,8 +290,52 @@ void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, cons
         if (!part) continue;
         if (parts.contains(name)) setBodyPart(*part, parts[name]);
         else resetBodyPart(*part);
+        if (rest) if (auto it = rest->find(part->id); it != rest->end()) {   // (its new rest spot)
+            it->second.position = part->transform.position;
+            it->second.scale = part->transform.scale;
+        }
     }
+    // Hats and accessories follow the head / torso to its new spot and size (a bigger
+    // bundle head used to leave them floating, or sunk into it).
+    if (SceneNode* head = r->findChild("Head"); head && hadHead) fitWorn(r, "head", headWas, head->transform, {}, rest);
+    if (SceneNode* torso = r->findChild("Torso"); torso && hadTorso) fitWorn(r, "body", torsoWas, torso->transform, {}, rest);
     scene.markDirty();
+}
+
+Transform Player::standardPlace(const char* part) {
+    Transform t;
+    glm::vec3 pos(0.0f), size(1.0f);
+    if (std::string(part) == "Head") { pos = {0.0f, 2.325f, 0.0f}; size = {0.72f, 0.65f, 0.72f}; }
+    else if (std::string(part) == "Torso") { pos = {0.0f, 1.5f, 0.0f}; size = {1.0f, 1.0f, 0.5f}; }
+    PlayerModel::placement(part, pos, size);
+    t.position = pos;
+    t.scale = size;
+    return t;
+}
+
+void Player::fitWorn(SceneNode* r, const std::string& on, const Transform& from, const Transform& to,
+                     const std::function<bool(const SceneNode*)>& only, std::unordered_map<uint64_t, Transform>* rest) {
+    if (!r) return;
+    const glm::vec3 ratio = glm::clamp(to.scale / glm::max(from.scale, glm::vec3(1e-4f)), glm::vec3(0.25f), glm::vec3(4.0f));
+    if (glm::length(to.position - from.position) < 1e-4f && glm::length(ratio - glm::vec3(1.0f)) < 1e-4f) return;
+    const float grow = (ratio.x + ratio.z) * 0.5f;   // (sizes grow evenly: a hat stays hat-shaped)
+    for (SceneNode* p : Anim::wornParts(r)) {
+        const std::string w = Anim::wornOn(p, r);
+        if ((on == "head") != (w == "head")) continue;
+        if (only && !only(p)) continue;
+        // Between the character and the part: the accessory model (and any group in it).
+        glm::mat4 chain(1.0f);
+        for (const SceneNode* c = p->parent; c && c != r; c = c->parent) chain = c->transform.matrix() * chain;
+        const glm::mat4 back = glm::inverse(chain);
+        auto fit = [&](Transform& t) {
+            const glm::vec3 at = glm::vec3(chain * glm::vec4(t.position, 1.0f));   // in the character's space
+            const glm::vec3 moved = to.position + (at - from.position) * ratio;
+            t.position = glm::vec3(back * glm::vec4(moved, 1.0f));
+            t.scale *= grow;
+        };
+        fit(p->transform);
+        if (rest) if (auto it = rest->find(p->id); it != rest->end()) fit(it->second);
+    }
 }
 
 void Player::removeOldFace(Scene& scene, SceneNode* head) {
@@ -502,6 +571,10 @@ void Player::applyHat(Scene& scene, SceneNode* r, HatStyle style, glm::vec3 tint
         }
         default: break;
     }
+    // Made for the normal head: fitted to this one (a bundle's bigger or taller head).
+    if (SceneNode* head = r->findChild("Head"))
+        fitWorn(r, "head", standardPlace("Head"), head->transform,
+                [r](const SceneNode* p) { return p->parent == r && p->name.rfind("Hat", 0) == 0; });
     hideBuiltInHat(r);
     scene.markDirty();
 }
@@ -512,10 +585,19 @@ CharacterPose Player::capturePose(const SceneNode* r) {
     pose.forceField = r->hasForceField();
     for (auto& c : r->children) {
         if (c->isPart()) pose.parts.push_back({c->name, c->transform});
-        // Accessories' parts too, so they turn with the head for everyone ("Accessory (hat)/Brim").
-        if (c->kind == NodeKind::Model && c->name.rfind("Accessory (", 0) == 0)
-            for (auto& k : c->children)
-                if (k->isPart()) pose.parts.push_back({c->name + "/" + k->name, k->transform});
+        // Accessories' parts too, so they turn with the head for everyone ("Accessory (hat)/Brim"),
+        // however deep in the accessory they are ("Accessory (hat)/Feather/Quill"). Only the
+        // top ones used to be sent: parts in a group inside an accessory stayed where they
+        // were on everyone else's screen, floating in the air when the body fell over.
+        if (c->kind == NodeKind::Model && c->name.rfind("Accessory (", 0) == 0) {
+            std::function<void(const SceneNode*, const std::string&)> add = [&](const SceneNode* m, const std::string& path) {
+                for (auto& k : m->children) {
+                    if (k->isPart()) pose.parts.push_back({path + "/" + k->name, k->transform});
+                    if (k->isPart() || k->kind == NodeKind::Model) add(k.get(), path + "/" + k->name);
+                }
+            };
+            add(c.get(), c->name);
+        }
     }
     return pose;
 }
@@ -530,9 +612,15 @@ void Player::applyPose(SceneNode* r, const CharacterPose& pose) {
             if (c->kind == NodeKind::ForceField) { r->removeChild(c.get()); break; }
     }
     for (const auto& [name, t] : pose.parts) {
-        const size_t slash = name.find('/');
-        SceneNode* c = r->findChild(name.substr(0, slash));
-        if (c && slash != std::string::npos) c = c->findChild(name.substr(slash + 1));
+        // "Accessory (hat)/Feather/Quill": down the path, one name at a time.
+        SceneNode* c = r;
+        size_t from = 0;
+        while (c) {
+            const size_t slash = name.find('/', from);
+            c = c->findChild(name.substr(from, slash == std::string::npos ? std::string::npos : slash - from));
+            if (slash == std::string::npos) break;
+            from = slash + 1;
+        }
         if (c) c->transform = t;
     }
 }
@@ -669,6 +757,8 @@ void Player::respawn(bool firstSpawn) {
     m_ragdoll.release(*m_scene);
     m_knockTool = 0;
     m_heldState.clear();
+    JointRagdoll::restore(*m_scene, r);   // (a script switched its Motor6Ds off: new ones)
+    m_joints.update(r);
     m_knockTime = 0.0f;
     m_pendingForce = 0.0f;
     m_pendingImpulse = glm::vec3(0.0f);
@@ -1300,6 +1390,8 @@ bool Player::waterAt(Scene& scene, const glm::vec3& p, float* top, glm::vec3* fl
 void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& physics) {
     SceneNode* r = root();
     if (!r) return;
+    // A script switched the body's Motor6Ds off (Roblox's ragdoll): floppy until they're back.
+    m_joints.update(r);
     // Knocked over (tripped, flung) or PlatformStand: the controls do nothing.
     const bool knocked = tripped();
     // (No keys pushed: a script's humanoid:Move(direction) walks us instead.)
@@ -2104,6 +2196,7 @@ const char* Player::stateName() const {
     if (m_dead) return "Dead";
     if (!m_heldState.empty()) return m_heldState.c_str();
     if (m_humanoid.platformStand) return "PlatformStanding";
+    if (m_joints.limp || m_humanoid.heldByHost) return "Physics";   // (its Motor6Ds are off)
     if (m_tripTime > 0.0f) return "FallingDown";
     if (m_getUp > 0.0f) return "GettingUp";
     if (sitting()) return "Seated";

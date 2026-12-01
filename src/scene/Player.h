@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 #include "SceneNode.h"
 #include "Ragdoll.h"
+#include "JointRagdoll.h"
 
 class Scene;
 class Physics;
@@ -47,6 +48,9 @@ struct Humanoid {
     float minGroundY() const { return std::cos(glm::radians(std::clamp(maxSlopeAngle, 0.0f, 89.0f))); }
     // An open artery (Artery.h): bleeding out. The host decides it and sends it along.
     ArteryWound artery;
+    // Multiplayer: the server's script holds this player's character down (PlatformStand, or
+    // it switched the body's Motor6Ds off: JointRagdoll.h). The host works it out and sends it.
+    bool  heldByHost = false;
 };
 
 // The six body colours of an R6 character.
@@ -153,7 +157,12 @@ public:
     // Held down by a script: PlatformStand, or humanoid:ChangeState(Enum.HumanoidStateType.Ragdoll
     // / Physics) until GettingUp / Running. The body goes limp as a real ragdoll (pushed around,
     // tumbling down slopes) and stays down until it's let go, like Roblox.
-    bool       heldDown() const { return m_humanoid.platformStand || !m_heldState.empty(); }
+    bool       heldDown() const {
+        return m_humanoid.platformStand || !m_heldState.empty() || m_joints.limp || m_humanoid.heldByHost;
+    }
+    // A script switched the body's Motor6Ds off, Roblox's way of making a ragdoll (JointRagdoll.h).
+    bool       jointsLimp() const { return m_joints.limp; }
+    bool       ragdolled() const { return m_ragdoll.active(); }   // lying as a ragdoll right now (alive or dead)
     void       setHeldState(const std::string& state) { m_heldState = state; }
     // Roblox's HumanoidStateType names: Running, Jumping, Freefall, Climbing,
     // Swimming, Seated, FallingDown, GettingUp, PlatformStanding, Dead.
@@ -254,7 +263,8 @@ public:
     // file holding it; "" = the normal body. Parts it doesn't change keep the normal shape.
     void        setBody(const std::string& body);
     void        setBodyParts(const std::map<std::string, std::string>& parts);
-    static void applyBody(Scene& scene, SceneNode* root, const std::string& body, const std::map<std::string, std::string>& parts = {});
+    static void applyBody(Scene& scene, SceneNode* root, const std::string& body, const std::map<std::string, std::string>& parts = {},
+                          std::unordered_map<uint64_t, Transform>* rest = nullptr);
     // One rig part's shape as a bundle stores it (Online::bundleBody), and back.
     static nlohmann::json bodyPartJson(const SceneNode& part);
     static bool           setBodyPart(SceneNode& part, const nlohmann::json& j);
@@ -274,7 +284,19 @@ public:
     static nlohmann::json lookOf(Scene& scene, const SceneNode* root);
 
     // An accessory file's contents -> its objects (placed relative to the character's feet).
+    // Always a Model (an accessory saved as a single Part is put inside one).
     static std::unique_ptr<SceneNode> accessoryFrom(const std::string& json);
+    // Hats and accessories are made for the normal body (the mannequin's head and torso).
+    // Worn on a body part that's bigger, smaller or somewhere else (a bundle's head), they
+    // move and resize to fit it instead of floating where the normal head would be.
+    // on: "head" or "body" (neck / shoulder / waist ones). from / to: that body part's spot
+    // and size before and now. only: just these worn parts (default: all on that body part).
+    // rest: also fit their rest pose (a character in Play).
+    static void fitWorn(SceneNode* root, const std::string& on, const Transform& from, const Transform& to,
+                        const std::function<bool(const SceneNode*)>& only = {},
+                        std::unordered_map<uint64_t, Transform>* rest = nullptr);
+    // The normal body's spot and size for a rig part ("Head", "Torso").
+    static Transform standardPlace(const char* part);
 
     static const char* hatName(HatStyle s);
 
@@ -458,6 +480,7 @@ private:
     // Knocked over as a ragdoll (alive): how long we've been down, and the tool to hold again after.
     float     m_knockTime = 0.0f;
     std::string m_heldState;   // "Ragdoll" / "Physics" from ChangeState ("" = not held down)
+    JointRagdoll::Watch m_joints;   // the body's Motor6Ds: switched off by a script = floppy
     bool      canHoldDown() const;
     bool      knockedOffSeat(Physics& physics);   // while sitting: a big shove or the seat tipping over
     uint64_t  m_knockTool = 0;
