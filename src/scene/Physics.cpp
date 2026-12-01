@@ -430,7 +430,7 @@ bool Physics::solidAt(const glm::vec3& p) const {
     return false;
 }
 
-bool Physics::resolveSphere(glm::vec3& c, float r, glm::vec3* normal) const {
+bool Physics::resolveSphere(glm::vec3& c, float r, glm::vec3* normal, const SceneNode* ignore) const {
     bool hit = false;
     float ground;
     if (m_terrain && m_terrain->heightAt(c.x, c.z, ground)) {
@@ -445,6 +445,7 @@ bool Physics::resolveSphere(glm::vec3& c, float r, glm::vec3* normal) const {
     }
     for (const auto& col : m_colliders) {
         if (!col.solid) continue;
+        if (ignore && col.node && ignore->isAncestorOf(col.node)) continue;
         if (isRound(col.node)) {
             // Balls and cylinders: round, not the box round them (a body lying on a ball
             // rested on thin air at the box's corners).
