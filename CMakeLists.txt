@@ -1769,6 +1769,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(MotorRagdollTests PRIVATE gb_engine)
     add_test(NAME MotorRagdollTests COMMAND MotorRagdollTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # A driver thrown out of a crashing car: the body tumbles, comes to rest, gets up.
+    add_executable(RagdollCrashTests tests/RagdollCrashTests.cpp)
+    target_include_directories(RagdollCrashTests PRIVATE src/)
+    target_link_libraries(RagdollCrashTests PRIVATE gb_engine)
+    add_test(NAME RagdollCrashTests COMMAND RagdollCrashTests "${CMAKE_SOURCE_DIR}/games/Suspension Proving Ground.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Ragdolls that don't spaz out or get thrown, round parts that collide round, hats that stay on.
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
     target_link_libraries(RagdollCalmTests PRIVATE gb_engine)

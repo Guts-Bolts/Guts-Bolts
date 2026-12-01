@@ -162,7 +162,8 @@ public:
     // Is this point inside any solid part?
     bool  solidAt(const glm::vec3& p) const;
     // Push a sphere out of solid parts. Returns true (and the push normal) on contact.
-    bool  resolveSphere(glm::vec3& center, float radius, glm::vec3* normal = nullptr) const;
+    // `ignore`: parts inside this model don't count (a body just thrown out of a car).
+    bool  resolveSphere(glm::vec3& center, float radius, glm::vec3* normal = nullptr, const SceneNode* ignore = nullptr) const;
     // Everything the physics world knows about (for explosions etc.).
     template <typename F> void forEachCollider(F&& f) const {
         for (const auto& c : m_colliders) f(c.node, c.box, c.dynamic);

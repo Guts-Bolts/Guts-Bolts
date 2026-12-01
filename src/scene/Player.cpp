@@ -1122,6 +1122,8 @@ void Player::sit(SceneNode* seat) {
     if (!seat || m_dead || !isSeat(seat) || seatDisabled(seat)) return;
     m_seatId = seat->id;
     m_velocity = glm::vec3(0.0f);
+    m_seatVel = glm::vec3(0.0f);
+    m_seatTracked = false;
     m_climbing = m_swimming = false;
     footsteps(false, glm::vec3(0.0f));
 }
@@ -1139,7 +1141,7 @@ void Player::sitDown() {
     footsteps(false, glm::vec3(0.0f));
 }
 
-void Player::standUp(bool jumpOff) {
+void Player::standUp(bool jumpOff, bool thrown) {
     m_sitPending = false;
     if (m_sitHere) {   // up off the floor
         m_sitHere = false;
@@ -1153,14 +1155,21 @@ void Player::standUp(bool jumpOff) {
     SceneNode* seat = m_scene->findById(m_seatId);
     m_seatId = 0;
     m_seatCooldown = 1.0f;   // (or you'd sit straight back down)
-    if (r && seat) {
+    // Thrown out of a seat that tipped over: the body tumbles out from where it sits (not
+    // first popped up on top of a seat that is now on its side).
+    if (r && seat && !thrown) {
         glm::vec3 top; float yaw;
         seatFrame(seat, top, yaw);
         r->transform.position = top + glm::vec3(0.0f, 0.05f, 0.0f);   // up on top of the seat
     }
+    // We were going as fast as the car: we keep going (a driver thrown from a crash flies on
+    // with it, instead of stopping dead in the air while the car carries on without them).
+    m_velocity = m_seatTracked ? m_seatVel : glm::vec3(0.0f);
+    m_seatVel = glm::vec3(0.0f);
+    m_seatTracked = false;
     m_grounded = false;
     m_groundId = 0;
-    if (jumpOff) m_velocity.y = m_humanoid.launchSpeed(m_scene->world().gravity);
+    if (jumpOff) m_velocity.y = std::max(m_velocity.y, 0.0f) + m_humanoid.launchSpeed(m_scene->world().gravity);
 }
 
 // Sitting isn't glued on: a big enough shove (something crashing into you, a car hitting
@@ -1170,8 +1179,15 @@ bool Player::knockedOffSeat(Physics& physics) {
     if (!r) return false;
     if (SceneNode* seat = m_seatId ? m_scene->findById(m_seatId) : nullptr)
         if (glm::normalize(glm::vec3(seat->worldMatrix()[1])).y < 0.3f) {   // tipped over (more than ~70 degrees)
-            standUp(false);
+            standUp(false, true);
             trip(1.2f, glm::vec3(150.0f, 0.0f, 0.0f));
+            // Thrown out of the car: the body starts inside it, so for a moment it passes
+            // through the car's parts instead of being batted about by the roll cage.
+            if (m_ragdoll.active()) {
+                const SceneNode* car = seat;
+                while (car->parent && car->parent->parent) car = car->parent;   // (the whole car model)
+                m_ragdoll.clearOf(*m_scene, car, 0.6f);
+            }
             return true;
         }
     const glm::vec3 at = m_seatId || m_sitHere ? r->transform.position + glm::vec3(0.0f, 0.75f, 0.0f) : r->transform.position;
@@ -1181,7 +1197,7 @@ bool Player::knockedOffSeat(Physics& physics) {
         if (l < 1e-3f || s.speed < 6.0f) continue;
         dir /= l;
         standUp(false);
-        m_velocity = dir * s.speed + glm::vec3(0.0f, s.speed * 0.35f * m_scene->world().launchScale(), 0.0f);
+        m_velocity += dir * s.speed + glm::vec3(0.0f, s.speed * 0.35f * m_scene->world().launchScale(), 0.0f);
         m_grounded = false;
         m_groundId = 0;
         const float fwd = glm::dot(dir, glm::vec3(std::sin(glm::radians(r->transform.rotation.y)), 0.0f,
@@ -1199,6 +1215,16 @@ void Player::sitStep(float dt, bool jump, Physics& physics) {
     if (knockedOffSeat(physics)) return;
     glm::vec3 top; float yaw;
     seatFrame(seat, top, yaw);
+    // How fast the seat is going (smoothed a little: one bumpy frame isn't the car's speed).
+    if (dt > 0.0f) {
+        if (m_seatTracked) {
+            glm::vec3 v = (top - m_seatLast) / dt;
+            if (glm::length(v) > 400.0f) v = m_seatVel;   // (moved by a script: not a speed)
+            m_seatVel = glm::mix(m_seatVel, v, std::min(1.0f, dt * 30.0f));
+        }
+        m_seatLast = top;
+        m_seatTracked = true;
+    }
     // The hips on the seat (the root is at the feet; standing, the hips are 1 up),
     // a little sunk in, facing the seat's front. The seat carries us if it moves.
     r->transform.position = top - glm::vec3(0.0f, 0.75f, 0.0f);

@@ -370,7 +370,8 @@ public:
     // Sit down right where you stand, no seat needed (Humanoid.Sit = true, or "/e sit").
     // In the air you sit as soon as you land. Jump to get up.
     void        sitDown();
-    void        standUp(bool jumpOff = false);
+    // `thrown`: out of a seat that tipped over (the body tumbles out from where it sits).
+    void        standUp(bool jumpOff = false, bool thrown = false);
 private:
     bool     m_respawnedFlag = false;
     Scene*   m_scene  = nullptr;
@@ -423,6 +424,12 @@ private:
     float m_climbCooldown = 0.0f;   // just jumped off: don't grab straight back on
     uint64_t m_seatId = 0;          // the seat we're sitting on (0 = standing)
     float m_seatCooldown = 0.0f;    // just got up: don't sit straight back down
+    // How fast the seat (and the car it's in) is going, so getting out, being knocked off
+    // or thrown out keeps that speed: a driver thrown from a crashing car flies on with it
+    // instead of stopping dead in the air (studs / second).
+    glm::vec3 m_seatVel{0.0f};
+    glm::vec3 m_seatLast{0.0f};
+    bool      m_seatTracked = false;
     float m_sitBlend = 0.0f;        // 0 standing .. 1 sitting (the pose)
     std::string m_emote;            // playing now ("" = none)
     bool  m_scriptJump = false;      // humanoid.Jump = true (next update)
