@@ -86,6 +86,20 @@ inline std::string clean(const std::string& text) {
     return s.size() == size_t(kGroups * 4) ? s : "";
 }
 
+// One typed group ("ab1o") -> "AB10", or "" if it isn't 4 key letters.
+inline std::string cleanGroup(const std::string& typed) {
+    std::string s;
+    for (char ch : typed) {
+        char c = (char)std::toupper((unsigned char)ch);
+        if (c == ' ' || c == '-') continue;
+        if (c == 'O') c = '0';
+        if (c == 'I' || c == 'L') c = '1';
+        if (!c || !std::strchr(kAlphabet, c)) return "";
+        s += c;
+    }
+    return s.size() == 4 ? s : "";
+}
+
 // Typed text -> the key pair, if it's a real key (the check group matches). Else false.
 inline bool read(const std::string& text, Pair& out, std::string* formatted = nullptr) {
     const std::string s = clean(text);
