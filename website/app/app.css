@@ -1221,3 +1221,19 @@ h1 .club-icon{vertical-align:-4px}
 .foot-socials-menu a:hover { background:var(--panel2); }
 
 /* Bitcoin purchase controls: prominent, accessible tap targets */
+
+/* Recovery keys (sign up, Account Settings, #/recover) */
+.modal > div.popup.rk-popup { text-align: left; }
+.rk-popup p, .rk-popup .rk-groups { text-align: center; }
+.rk-popup .popup-title { text-align: center; }
+.rk-key { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 20px; font-weight: bold; letter-spacing: 1px;
+  text-align: center; word-break: break-word; background: var(--panel2); border: 2px dashed var(--line); padding: 12px; margin: 12px 0;
+  user-select: all; }
+.rk-tips { margin: 12px 0; padding-left: 20px; }
+.rk-groups { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 12px 0; }
+.rk-groups label { display: flex; flex-direction: column; align-items: center; font-size: 13px; }
+.rk-groups input { width: 84px; text-align: center; font-family: ui-monospace, Consolas, monospace; font-size: 20px; text-transform: uppercase; }
+.rk-input { font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
+.linkish { color: var(--link, #0b62c4); text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { .rk-key { font-size: 16px; } }
+label.linkish { display: inline; font-weight: normal; margin: 0; }

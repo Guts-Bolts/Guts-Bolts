@@ -3,6 +3,8 @@
 // Monocypher compiled to WebAssembly: gbcrypto.wasm), and logging in unlocks
 // the account key with the password (Argon2id), which never leaves the page.
 
+import * as RK from './recoverykey.js';
+
 const enc = new TextEncoder();
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (s) => {
@@ -325,67 +327,82 @@ export async function call(op, args = {}, again = true) {
 
 // --- signing up and logging in (like PlayerLogin.cpp) ---------------------------
 
-export async function signUp(username, password) {
+export async function signUp(username, password, recovery = null) {
   const salt = randomHex(16);
   const keys = await passwordKeys(password, salt);
   if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
   const blob = await lockKey(keys.lock, await loadKey());
-  const r = await call('account.signup', { username, salt, auth: keys.auth, key: blob });
+  const args = { username, salt, auth: keys.auth, key: blob };
+  if (recovery) {   // the recovery key proves itself: a signature bound to this browser and this username
+    const me = await accountId();
+    args.recoveryKey = recovery.pub;
+    args.recoveryProof = await recoverySign(recovery, { purpose: 'signup', account: me, device: me, username, key: recovery.pub });
+  }
+  const r = await call('account.signup', args);
   if (r.ok) await call('hello', { name: username, grants: [], protocol: 1 });
   return r;
 }
 
-// Recovery-key protected web signup. The private recovery key is exported before
-// signup and never sent to the server; only the public key and proof are.
-export async function signUpWithRecovery(username, password) {
-  try {
-    if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues)
-      return { ok: false, error: 'This browser does not support secure recovery-key signup. Please use an up-to-date browser.' };
-    const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
-    const publicBytes = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
-    const privateBytes = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
-    const toBase64 = bytes => {
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      return btoa(binary);
-    };
-    const recoveryFile = JSON.stringify({
-      format: 'GutsAndBoltsRecoveryKey', version: 1, username,
-      publicKey: hex(publicBytes), privateKeyPkcs8Base64: toBase64(privateBytes),
-      createdAt: new Date().toISOString(),
-      warning: 'Keep this file private. Anyone with it may be able to recover your account. Do not upload or share it.'
-    }, null, 2);
-    const url = URL.createObjectURL(new Blob([recoveryFile], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'GutsAndBolts-RecoveryKey-' + username.replace(/[^a-z0-9_-]/gi, '_') + '.json';
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-    if (!confirm('A recovery-key file has been downloaded. Save it securely and preferably make a second backup. Guts&Bolts cannot recover this private key if you lose it. Confirm you saved the file to continue signup.'))
-      return { ok: false, error: 'Signup cancelled. Your recovery key was not confirmed.' };
+// --- recovery keys (website/app/recoverykey.js has the text format) ---------------
+// The key only ever lives in this page's memory: never in localStorage, IndexedDB or the
+// server. Only its public half and signatures are sent.
 
-    const salt = randomHex(16);
-    const keys = await passwordKeys(password, salt);
-    if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
-    const keyBlob = await lockKey(keys.lock, await loadKey());
-    const prepared = await call('account.signup.prepareRecovery', {
-      username, salt, auth: keys.auth, key: keyBlob, recoveryPublicKey: hex(publicBytes)
-    });
-    if (!prepared.ok) return prepared;
-    const signatureBytes = new Uint8Array(await crypto.subtle.sign(
-      { name: 'Ed25519' }, pair.privateKey, enc.encode(prepared.challenge.message)
-    ));
-    const finalized = await call('account.signup.finalizeRecovery', {
-      pendingId: prepared.pendingId, nonce: prepared.challenge.nonce, proof: hex(signatureBytes)
-    });
-    if (finalized.ok) await call('hello', { name: username, grants: [], protocol: 1 });
-    return finalized;
-  } catch {
-    return { ok: false, error: 'Recovery-key signup could not be completed. Please try again in a secure, up-to-date browser.' };
-  }
+async function hashBytes(data) {
+  await crypt();
+  const m = io();
+  m.set(data, 128);
+  wasm.hash(data.length);
+  return io().slice(64, 96);
+}
+async function recoveryPair(entropy) {
+  const seed = await hashBytes(RK.recoverySeedInput(entropy));
+  const { secret, pub } = await keyPair(seed);
+  return { secret, pub: hex(pub), pubBytes: pub };
+}
+// A brand-new recovery key: { text, pub, secret }.
+export async function makeRecoveryKey() {
+  const entropy = random(RK.RECOVERY_ENTROPY_BYTES);
+  const p = await recoveryPair(entropy);
+  return { text: RK.formatRecoveryKey(entropy, p.pubBytes), pub: p.pub, secret: p.secret };
+}
+// A typed (or loaded) recovery key -> { text, pub, secret }, or null if it has a typo.
+export async function readRecoveryKey(text) {
+  const parsed = RK.parseRecoveryKey(text);
+  if (!parsed) return null;
+  const p = await recoveryPair(parsed.entropy);
+  if (!RK.recoveryCheckMatches(parsed.check, p.pubBytes)) { p.secret.fill(0); return null; }
+  return { text: RK.formatRecoveryKey(parsed.entropy, p.pubBytes), pub: p.pub, secret: p.secret };
+}
+export function forgetRecoveryKey(recovery) { if (recovery && recovery.secret) recovery.secret.fill(0); }
+async function recoverySign(recovery, fields) {
+  return hex(await signBytes(recovery.secret, enc.encode(RK.recoveryProofMessage(fields))));
+}
+
+// Make (or replace) the recovery key of the signed-in account. Needs the password (+ authenticator code).
+export async function setRecoveryKey(username, accountIdOfMe, password, code, recovery) {
+  const auth = await passwordProof(username, password);
+  if (!auth) return { ok: false, error: 'Wrong password.' };
+  const recoveryProof = await recoverySign(recovery, { purpose: 'rotate', account: accountIdOfMe, key: recovery.pub });
+  const args = { auth, recoveryKey: recovery.pub, recoveryProof };
+  if (code) args.code = code;
+  return call('account.recoveryKey.set', args);
+}
+
+// Lost your password: prove you have the recovery key, then this browser's key takes over the
+// account with a new password (every other device is logged out, like a password reset).
+export async function recoverAccount(username, recovery, password) {
+  const start = await call('account.recover.start', { username });
+  if (!start.ok) return start;
+  const device = await accountId();
+  const proof = await recoverySign(recovery, { purpose: 'recover', account: String(start.account).toLowerCase(), device,
+    key: recovery.pub, nonce: start.nonce, expires: start.expires });
+  const salt = randomHex(16);
+  const keys = await passwordKeys(password, salt);
+  if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
+  const r = await call('account.recover.finish', { username, nonce: start.nonce, proof, salt, auth: keys.auth,
+    key: await lockKey(keys.lock, await loadKey()) });
+  if (r.ok) await call('hello', { name: username, grants: [], protocol: 1 });
+  return r;
 }
 
 // `code`: the emailed code, for accounts with two-step verification (r.needCode asks for it).
