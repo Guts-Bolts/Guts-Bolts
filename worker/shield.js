@@ -175,10 +175,27 @@ export async function passCheck(request, env, url) {
 
 // The request passed on to the server, with what the check found out. (Anything a visitor
 // sent in these headers themselves is replaced, so the server can trust them.)
+// The website's device id (Farm Guard, worker/farmguard.js): a random gb_dev cookie that stays
+// when someone logs out and signs up again, so the server can tell many accounts share one browser.
+export const deviceOf = (request) => {
+  const m = /(?:^|;\s*)gb_dev=([0-9a-f]{32})(?:;|$)/.exec(request.headers.get('cookie') || '');
+  return m ? m[1] : '';
+};
+// Give a browser its gb_dev cookie if it hasn't got one (on an /api answer). Returns the answer.
+export function withDevice(request, response, url) {
+  if (deviceOf(request)) return response;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const r = new Response(response.body, response);
+  r.headers.append('set-cookie', 'gb_dev=' + id + '; Path=/; Max-Age=' + 400 * 86400 + '; HttpOnly; SameSite=Lax' + (url.protocol === 'https:' ? '; Secure' : ''));
+  return r;
+}
+
 export function tagged(request, info) {
   const h = new Headers(request.headers);
-  for (const k of ['x-gb-ip', 'x-gb-web', 'x-gb-human', 'x-gb-sitekey']) h.delete(k);
+  for (const k of ['x-gb-ip', 'x-gb-web', 'x-gb-human', 'x-gb-sitekey', 'x-gb-device']) h.delete(k);
   h.set('x-gb-ip', info.ip || '');
+  const device = deviceOf(request);
+  if (device) h.set('x-gb-device', device);
   if (info.web) h.set('x-gb-web', '1');
   if (info.human) h.set('x-gb-human', '1');
   if (info.sitekey) h.set('x-gb-sitekey', info.sitekey);

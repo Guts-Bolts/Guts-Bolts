@@ -27,7 +27,7 @@ public:
         bool        behindWorker = false;  // the website's worker passes requests on: trust the "from" it adds (who's really asking)
     };
     // Who sent a request, for the risk check's limits (ServerShield.cpp; worker/shield.js finds it out).
-    struct From { std::string ip, sitekey; bool web = false, human = false; };
+    struct From { std::string ip, sitekey, device; bool web = false, human = false; };   // device: the website's gb_dev cookie (ServerFarm.cpp)
 
     explicit GbServer(Options opts);
     ~GbServer();
@@ -102,6 +102,7 @@ private:
         std::string privacyInventory = "everyone";           // who can see what you own (and trade with you)
         std::string blurb;                                   // "About me"
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)
+        nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
         std::string statusDay; int statusesToday = 0;
         // ServerSafety.cpp: people you blocked, and how many reports you sent today.
@@ -350,6 +351,22 @@ private:
     bool wallCanPost(const User& me, const User& owner) const;
     void levelsEarn(const std::string& name, User& me);   // XP after a request worked
     long long giveXp(User& u, long long amount);
+    // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
+    void farmRecord(User& u, const From& from, bool signingUp);
+    std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"
+    bool farmHolds(User& u, long long amount, const std::string& reason, const std::string& ref);   // add() asks first
+    long long farmHeldTotal(const User& u) const;
+    long long farmLinkedCount(const User& u) const;
+    nlohmann::json farmOp(const std::string& name, User& me, const nlohmann::json& args);
+    std::string farmPrint(const std::string& kind, const std::string& value);
+    const From* m_farmFrom = nullptr;   // where the request being handled came from
+    long long   m_farmHeldNow = 0;      // free Bolts held during this request
+    std::string m_farmSalt;             // farm_salt.txt
+    nlohmann::json m_farmPoison;        // farm_poison.json: {dev: {hash: {until, at, by, about}}, net: {...}} (poison bans)
+    nlohmann::json& farmPoison();
+    bool farmIsPoisoned(const char* kind, const std::string& h, long long now) ;
+    bool farmUserPoisoned(const User& u);
+    bool farmSignupBlocked(const From& from);
     // ServerStream.cpp: G&B Live (streams.json; pieces only in memory), same rules as worker/streams.js.
     nlohmann::json streamOp(const std::string& name, User* me, const nlohmann::json& args);
     nlohmann::json streamJson(const nlohmann::json& s, const User* me, long long t);

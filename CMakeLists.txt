@@ -43,6 +43,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
     src/server/ServerLevels.cpp
+    src/server/ServerFarm.cpp
     src/server/ServerLeaderboards.cpp
     src/server/ServerVideo.cpp
     src/server/ServerStream.cpp
@@ -1187,6 +1188,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerLevelsTests gb_version)
     target_link_libraries(ServerLevelsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerLevelsTests COMMAND ServerLevelsTests)
+
+    # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
+    add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerFarmTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerFarmTests gb_version)
+    target_link_libraries(ServerFarmTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerFarmTests COMMAND ServerFarmTests)
 
     # G&B Videos: upload in pieces, the staff check, likes, comments, followers, watching (ServerVideo.cpp).
     add_executable(ServerVideoTests tests/ServerVideoTests.cpp ${GB_SERVER_TEST_SOURCES})

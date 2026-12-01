@@ -3483,6 +3483,7 @@
 "Orthographic view: turn on"
 "Other"
 "Other AI apps and connected apps still ask. This turns itself off when Studio closes."
+"Other accounts on the same device or network"
 "Other scripts change a number like: player.leaderstats."
 "Others behind"
 "Our moderators have found that your account broke the Guts&Bolts rules."
