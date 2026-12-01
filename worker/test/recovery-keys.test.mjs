@@ -71,6 +71,15 @@ test('a recovery key is 9 groups of 4, reads back, and catches typos', () => {
   assert.equal(RK.cleanRecoveryText(rk.text.replace(/0/g, 'O').replace(/1/g, 'l')), rk.text.replace(/-/g, ''));
 });
 
+test('the key text, public key and signature match the apps (src/core/RecoveryKey.h) byte for byte', () => {
+  const entropy = Uint8Array.from({ length: 20 }, (_, i) => i * 13 + 7);
+  const p = pairFromEntropy(entropy), pub = hexOf(p.pubBytes);
+  assert.equal(RK.formatRecoveryKey(entropy, p.pubBytes), '0WA2-2BHV-91AP-4VVW-H6BA-7C5X-SBBY-9WFY-50EA');
+  assert.equal(pub, '281cad80c657002819d96d532b1e3d33e31892a69987022937ed9a857c94ab68');
+  assert.equal(signWith(p.secret, { purpose: 'signup', account: 'a'.repeat(64), device: 'a'.repeat(64), username: 'Sam', key: pub }),
+    '3c34e4b490a2ecfd7138fa84d385cd1e2143b66e5007db1e97a024df5209d88fb93c8b221b2b2eea00de199ef86f8df93e05c7c650e1e1d3b3bb77dcc85af40f');
+});
+
 test('the "I saved it" check asks for 3 groups and needs every one right', () => {
   const rk = newRecoveryKey(), groups = rk.text.split('-');
   for (let i = 0; i < 50; i++) {

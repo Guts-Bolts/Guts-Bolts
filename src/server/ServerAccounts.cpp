@@ -12,12 +12,15 @@
 // and can't unlock the copy ourselves.
 #include <cctype>
 #include "../core/Totp.h"
+#include "../core/RecoveryKey.h"
 #include "Server.h"
 #include "ServerUtil.h"
 #include "../core/Account.h"
 #include "../online/Protocol.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <iterator>
 
 using json = nlohmann::json;
 using namespace ServerUtil;
@@ -169,6 +172,30 @@ json GbServer::accountOp(const std::string& name, User& me, const json& args) {
         std::string auth = lower(str("auth"));
         return !me.keyBlob.empty() && isHex(auth, 64, 64) && Account::hashHex(auth) == me.pwHash;
     };
+    if (name == "account.recoveryKey.set") {
+        // Make (or replace) your recovery key (worker/server.js the same). Needs the password, and the
+        // authenticator code if it's on, so a logged-in device alone can't swap in its own key.
+        if (me.userId == 0) return fail("Sign up first.");
+        if (isOfficial(me)) return fail("The Guts account doesn't use a recovery key.");
+        if (me.keyBlob.empty()) return fail("Set a password first, then make a recovery key.");
+        if (!provePassword()) return fail("Wrong password.");
+        if (!me.totpSecret.empty()) {
+            long long step = Totp::check(me.totpSecret, str("code"), Online::unixNow(), me.totpLast);
+            if (step < 0) { json r = fail("Type the newest 6-digit code from your authenticator app."); r["needCode"] = true; r["app"] = true; return r; }
+            me.totpLast = step;
+        }
+        const std::string key = lower(str("recoveryKey"));
+        if (!RecoveryKey::isHex(key, 64) ||
+            !RecoveryKey::verify(key, RecoveryKey::proofMessage("rotate", me.id, "", "", key, "", 0), lower(str("recoveryProof"))))
+            return fail("That recovery key didn't check out. Make a new one and try again.");
+        const bool replaced = !me.recoveryPublicKey.empty();
+        me.recoveryPublicKey = key;
+        me.recoveryKeyAt = Online::unixNow();
+        notify(&me, "security", replaced ? "You made a new recovery key. The old one doesn't work any more."
+                                         : "You made a recovery key. Keep it somewhere safe.", "", false);
+        saveUsers();
+        json r = okay(); r["me"] = meJson(me); r["replaced"] = replaced; return r;
+    }
     if (name == "account.privacy") {   // who sees you online / can join you (worker/server.js)
         if (me.userId == 0) return fail("Sign up first.");
         auto ok = [](const std::string& v) { return v == "everyone" || v == "friends" || v == "nobody"; };
@@ -315,6 +342,18 @@ json GbServer::accountOp(const std::string& name, User& me, const json& args) {
         bool official = isOfficial(me);
         if (me.userId > 0 && !(official && me.keyBlob.empty()))
             return fail("This device is already signed up as " + me.username + ".");
+        // The recovery key (core/RecoveryKey.h): proved by a signature bound to this device and this
+        // username; only the public half is kept. Older apps may sign up without one until
+        // GB_RECOVERY_KEY_REQUIRED=1 (worker/server.js: RECOVERY_KEY_REQUIRED).
+        const std::string recoveryKey = lower(str("recoveryKey")), recoveryProof = lower(str("recoveryProof"));
+        if (recoveryKey.empty() && recoveryProof.empty()) {
+            const char* required = std::getenv("GB_RECOVERY_KEY_REQUIRED");
+            if (required && std::string(required) == "1" && !official)
+                return fail("Signing up needs a recovery key now. Update the app and try again.");
+        } else if (!RecoveryKey::isHex(recoveryKey, 64) ||
+                   !RecoveryKey::verify(recoveryKey, RecoveryKey::proofMessage("signup", me.id, me.id, username, recoveryKey, "", 0), recoveryProof)) {
+            return fail("Your recovery key didn't check out. Go back a step and make a new one.");
+        }
         if (official) {
             // Guts just sets a password (the name and number are already theirs).
             if (lower(username) != "guts") return fail("The staff account's username is Guts.");
@@ -331,6 +370,7 @@ json GbServer::accountOp(const std::string& name, User& me, const json& args) {
         me.pwSalt = salt;
         me.pwHash = Account::hashHex(auth);
         me.keyBlob = blob;
+        if (!recoveryKey.empty()) { me.recoveryPublicKey = recoveryKey; me.recoveryKeyAt = Online::unixNow(); }
         saveIds();
         if (!hasRef(me, "welcome")) add(me, 100, "Welcome to Guts&Bolts!", "welcome");   // (also saves)
         else saveUsers();
@@ -349,6 +389,53 @@ json GbServer::accountOp(const std::string& name, User& me, const json& args) {
         return "That account hasn't set a password yet, so it only works on the device it was made on. On that device, open the "
                "Guts&Bolts Player, go to Avatar > Your account and press \"Set a password\". Then you can log in here.";
     };
+    // "Recover my account" with a recovery key (worker/server.js the same; works with no email).
+    // Step 1: a one-use challenge bound to the account and this device. Step 2: the key signs it, a new
+    // password is set, this device takes over and every other device is logged out. Staff can't do it.
+    if (name == "account.recover.start") {
+        if (me.userId > 0) return fail("Log out first: this device is signed in as " + me.username + ".");
+        if (!u || u->deleted) return fail("There's no account with that username.");
+        if (isOfficial(*u)) return fail("The Guts account can't be recovered this way.");
+        if (u->recoveryPublicKey.empty()) return fail("That account doesn't have a recovery key. If it has an email, use \"Forgot password\" on the website instead.");
+        const long long now = Online::unixNow();
+        for (auto it = m_recoveryChallenges.begin(); it != m_recoveryChallenges.end();)   // old ones, and this device's last one
+            it = it->second.expires <= now || (it->second.account == u->id && it->second.device == me.id) ? m_recoveryChallenges.erase(it) : std::next(it);
+        const std::string nonce = Account::randomHex(32);
+        m_recoveryChallenges[nonce] = {u->id, me.id, now, now + RecoveryKey::kChallengeSeconds};
+        json r = okay(); r["account"] = u->id; r["nonce"] = nonce; r["expires"] = now + RecoveryKey::kChallengeSeconds; return r;
+    }
+    if (name == "account.recover.finish") {
+        const std::string wrong = "That recovery key didn't work. Check it and start again.";
+        if (me.userId > 0) return fail("Log out first: this device is signed in as " + me.username + ".");
+        if (!u || u->deleted || u->recoveryPublicKey.empty() || isOfficial(*u)) return fail(wrong);
+        const std::string salt = lower(str("salt")), auth = lower(str("auth")), blob = lower(str("key"));
+        if (!isHex(salt, 32, 32) || !isHex(auth, 64, 64) || !isHex(blob, 208, 208)) return fail("Something was missing. Try again.");
+        // The challenge is used up whether the proof is right or not: no second tries on one challenge.
+        auto it = m_recoveryChallenges.find(lower(str("nonce")));
+        if (it == m_recoveryChallenges.end()) return fail("That took too long (or was already used). Start again.");
+        const RecoveryChallenge c = it->second;
+        const std::string nonce = it->first;
+        m_recoveryChallenges.erase(it);
+        const long long now = Online::unixNow();
+        if (c.account != u->id || c.device != me.id || c.expires <= now) return fail("That took too long (or was already used). Start again.");
+        if (!RecoveryKey::verify(u->recoveryPublicKey, RecoveryKey::proofMessage("recover", u->id, me.id, "", u->recoveryPublicKey, nonce, c.expires),
+                                 lower(str("proof"))))
+            return fail(wrong);
+        if (u->banned) return fail(Online::banMessage(u->banReason, u->banNote));
+        for (const std::string& k : u->keys) m_aliases.erase(k);
+        u->keys = {me.id};
+        m_aliases[me.id] = u->id;
+        u->keyRevoked = true;
+        u->pwSalt = salt;
+        u->pwHash = Account::hashHex(auth);
+        u->keyBlob = blob;
+        u->recoveredAt = now;
+        m_failedLogins.erase(lower(u->username));
+        notify(u, "security", "Your account was recovered with your recovery key. Every other device was logged out.", "", false);
+        saveUsers();
+        log("recovered with a recovery key: #" + std::to_string(u->userId) + " " + u->username);
+        json r = okay(); r["me"] = meJson(*u); return r;
+    }
     if (name == "account.salt") {
         if (!u || u->keyBlob.empty()) return fail(noLogin(u));
         json r = okay();
@@ -387,6 +474,7 @@ json GbServer::accountOp(const std::string& name, User& me, const json& args) {
         log("log in: #" + std::to_string(u->userId) + " " + u->username + " on a new device");
         json r = okay();
         r["account"] = u->id;
+        r["keyAccount"] = u->keys.empty() ? u->id : u->keys[0];   // after a recovery, the key is a newer one
         r["key"] = u->keyBlob;
         r["username"] = u->username;
         r["name"] = u->name;
@@ -437,6 +525,7 @@ void GbServer::deleteAccount(User& u) {
         if (x.value("from", std::string()) == u.id || x.value("about", std::string()) == u.id) { x["contact"] = ""; x.erase("code"); }
     disconnectApps(u.id, "");   // connected apps (like Lyreto) lose their link, and the avatar picture goes (ServerConnect.cpp)
     // What's left: the ID (so its requests are refused), when it was made, and its Limited copies.
+    for (const std::string& k : u.keys) m_aliases.erase(k);   // devices logged in after a recovery
     User left;
     left.id = u.id;
     left.name = "Deleted user";

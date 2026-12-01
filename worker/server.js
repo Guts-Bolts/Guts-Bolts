@@ -487,7 +487,7 @@ const COSTLY = {
   'account.signup':      [3, 20, 3600],
   'account.recover.start':  [10, 30, 3600],   // recovery keys: every try counts (GUESSES)
   'account.recover.finish': [10, 30, 3600],
-  'account.recoveryKey.set': [5, 15, 3600],
+  'account.recoveryKey.set': [6, 20, 3600],
   'account.salt':        [30, 120, 600],   // (the first half of logging in)
   'account.login':       [20, 60, 600],    // (wrong passwords also lock the account for a while)
   'account.forgot':      [3, 10, 3600],    // these send an email
