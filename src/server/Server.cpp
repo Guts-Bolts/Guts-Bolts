@@ -149,8 +149,12 @@ json GbServer::checkRequest(const json& req, User*& out) {
     if (m_seenNonces.count(key)) return fail("That request was already sent once.");
     m_seenNonces[key] = now;
 
-    User& me = user(account);
+    // After "recover my account", a new device key signs for the account (worker/server.js aliases).
+    auto alias = m_aliases.find(account);
+    User& me = alias != m_aliases.end() && m_users.count(alias->second) ? m_users[alias->second] : user(account);
     if (me.deleted) return fail("This account was deleted.");
+    if (alias == m_aliases.end() && me.keyRevoked)
+        return fail("This device was logged out because the account's password was reset. Log in again with the new password.");
     me.lastSeen = now;
     if (me.banned && me.bannedUntil > 0 && now >= me.bannedUntil) {   // a timed ban is over
         me.banned = false;
@@ -312,6 +316,8 @@ json GbServer::meJson(const User& u) const {
     j["bolts"] = balance(u);
     j["hasPassword"] = !u.keyBlob.empty();   // can log in on other devices
     j["authApp"] = !u.totpSecret.empty();    // logging in needs an authenticator-app code
+    j["recoveryKey"] = !u.recoveryPublicKey.empty();   // has a recovery key (never the key itself)
+    j["recoveryKeyAt"] = u.recoveryKeyAt;
     j["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
     j["dnd"] = u.dnd;   // Do Not Disturb (ServerChats.cpp)
     long long unread = 0;
@@ -2004,6 +2010,10 @@ void GbServer::saveUsers() {
         if (u.deleted) all[id]["deleted"] = u.deleted;
         if (!u.totpSecret.empty()) { all[id]["totpSecret"] = u.totpSecret; all[id]["totpLast"] = u.totpLast; }
         if (!u.totpPending.empty()) all[id]["totpPending"] = u.totpPending;
+        if (!u.recoveryPublicKey.empty()) { all[id]["recoveryPublicKey"] = u.recoveryPublicKey; all[id]["recoveryKeyAt"] = u.recoveryKeyAt; }
+        if (u.recoveredAt) all[id]["recoveredAt"] = u.recoveredAt;
+        if (!u.keys.empty()) all[id]["keys"] = u.keys;
+        if (u.keyRevoked) all[id]["keyRevoked"] = true;
         all[id]["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
         if (u.dnd) all[id]["dnd"] = true;
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
@@ -2280,6 +2290,12 @@ void GbServer::load() {
                 u.totpSecret = j.value("totpSecret", std::string());
                 u.totpPending = j.value("totpPending", std::string());
                 u.totpLast = j.value("totpLast", -1LL);
+                u.recoveryPublicKey = j.value("recoveryPublicKey", std::string());
+                u.recoveryKeyAt = j.value("recoveryKeyAt", 0LL);
+                u.recoveredAt = j.value("recoveredAt", 0LL);
+                if (j.contains("keys") && j["keys"].is_array())
+                    for (const auto& k : j["keys"]) if (k.is_string()) u.keys.push_back(k.get<std::string>());
+                u.keyRevoked = j.value("keyRevoked", false);
                 u.uploadDay = j.value("uploadDay", std::string());
                 u.uploadsToday = j.value("uploadsToday", 0);
                 u.playDay = j.value("playDay", std::string());
@@ -2308,6 +2324,7 @@ void GbServer::load() {
                     if (j.contains(k) && j[k].is_array())
                         for (const auto& f : j[k]) if (f.is_string()) set.insert(f.get<std::string>());
                 }
+                for (const std::string& k : u.keys) m_aliases[k] = id;
                 m_users[id] = std::move(u);
             }
     }

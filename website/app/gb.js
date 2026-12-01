@@ -3,6 +3,8 @@
 // Monocypher compiled to WebAssembly: gbcrypto.wasm), and logging in unlocks
 // the account key with the password (Argon2id), which never leaves the page.
 
+import * as RK from './recoverykey.js';
+
 const enc = new TextEncoder();
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (s) => {
@@ -325,12 +327,80 @@ export async function call(op, args = {}, again = true) {
 
 // --- signing up and logging in (like PlayerLogin.cpp) ---------------------------
 
-export async function signUp(username, password) {
+export async function signUp(username, password, recovery = null) {
   const salt = randomHex(16);
   const keys = await passwordKeys(password, salt);
   if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
   const blob = await lockKey(keys.lock, await loadKey());
-  const r = await call('account.signup', { username, salt, auth: keys.auth, key: blob });
+  const args = { username, salt, auth: keys.auth, key: blob };
+  if (recovery) {   // the recovery key proves itself: a signature bound to this browser and this username
+    const me = await accountId();
+    args.recoveryKey = recovery.pub;
+    args.recoveryProof = await recoverySign(recovery, { purpose: 'signup', account: me, device: me, username, key: recovery.pub });
+  }
+  const r = await call('account.signup', args);
+  if (r.ok) await call('hello', { name: username, grants: [], protocol: 1 });
+  return r;
+}
+
+// --- recovery keys (website/app/recoverykey.js has the text format) ---------------
+// The key only ever lives in this page's memory: never in localStorage, IndexedDB or the
+// server. Only its public half and signatures are sent.
+
+async function hashBytes(data) {
+  await crypt();
+  const m = io();
+  m.set(data, 128);
+  wasm.hash(data.length);
+  return io().slice(64, 96);
+}
+async function recoveryPair(entropy) {
+  const seed = await hashBytes(RK.recoverySeedInput(entropy));
+  const { secret, pub } = await keyPair(seed);
+  return { secret, pub: hex(pub), pubBytes: pub };
+}
+// A brand-new recovery key: { text, pub, secret }.
+export async function makeRecoveryKey() {
+  const entropy = random(RK.RECOVERY_ENTROPY_BYTES);
+  const p = await recoveryPair(entropy);
+  return { text: RK.formatRecoveryKey(entropy, p.pubBytes), pub: p.pub, secret: p.secret };
+}
+// A typed (or loaded) recovery key -> { text, pub, secret }, or null if it has a typo.
+export async function readRecoveryKey(text) {
+  const parsed = RK.parseRecoveryKey(text);
+  if (!parsed) return null;
+  const p = await recoveryPair(parsed.entropy);
+  if (!RK.recoveryCheckMatches(parsed.check, p.pubBytes)) { p.secret.fill(0); return null; }
+  return { text: RK.formatRecoveryKey(parsed.entropy, p.pubBytes), pub: p.pub, secret: p.secret };
+}
+export function forgetRecoveryKey(recovery) { if (recovery && recovery.secret) recovery.secret.fill(0); }
+async function recoverySign(recovery, fields) {
+  return hex(await signBytes(recovery.secret, enc.encode(RK.recoveryProofMessage(fields))));
+}
+
+// Make (or replace) the recovery key of the signed-in account. Needs the password (+ authenticator code).
+export async function setRecoveryKey(username, accountIdOfMe, password, code, recovery) {
+  const auth = await passwordProof(username, password);
+  if (!auth) return { ok: false, error: 'Wrong password.' };
+  const recoveryProof = await recoverySign(recovery, { purpose: 'rotate', account: accountIdOfMe, key: recovery.pub });
+  const args = { auth, recoveryKey: recovery.pub, recoveryProof };
+  if (code) args.code = code;
+  return call('account.recoveryKey.set', args);
+}
+
+// Lost your password: prove you have the recovery key, then this browser's key takes over the
+// account with a new password (every other device is logged out, like a password reset).
+export async function recoverAccount(username, recovery, password) {
+  const start = await call('account.recover.start', { username });
+  if (!start.ok) return start;
+  const device = await accountId();
+  const proof = await recoverySign(recovery, { purpose: 'recover', account: String(start.account).toLowerCase(), device,
+    key: recovery.pub, nonce: start.nonce, expires: start.expires });
+  const salt = randomHex(16);
+  const keys = await passwordKeys(password, salt);
+  if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
+  const r = await call('account.recover.finish', { username, nonce: start.nonce, proof, salt, auth: keys.auth,
+    key: await lockKey(keys.lock, await loadKey()) });
   if (r.ok) await call('hello', { name: username, grants: [], protocol: 1 });
   return r;
 }

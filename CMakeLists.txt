@@ -1203,6 +1203,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     target_link_libraries(ServerAcademyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerAcademyTests COMMAND ServerAcademyTests)
 
+    # Recovery keys: same key text as the website, signing up with one, "recover my account" (ServerAccounts.cpp).
+    add_executable(ServerRecoveryKeyTests tests/ServerRecoveryKeyTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerRecoveryKeyTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerRecoveryKeyTests gb_version)
+    target_link_libraries(ServerRecoveryKeyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerRecoveryKeyTests COMMAND ServerRecoveryKeyTests)
+
     # Early testers: a testers-only game, tester notes, going public (ServerTesters.cpp).
     add_executable(ServerTestersTests tests/ServerTestersTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerTestersTests PRIVATE src/ ${GB_GENERATED})

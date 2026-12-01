@@ -2,6 +2,7 @@
 // create, friends, people, groups, Bolts, sign up / log in) in a browser.
 // Pages are picked by the address after '#', like #/games or #/user/12.
 import * as gb from './gb.js';
+import * as RK from './recoverykey.js';   // recovery keys: the text format and the "I saved it" check
 import { openMediaPicker, safeMediaUrl, REACTIONS } from './media-picker.js';
 import { renderInline, embedCards, fillEmbeds } from './embeds.js';
 import { mountAvatar, avatarPicture, itemPicture, itemCamera } from './avatar3d.js';
@@ -4103,6 +4104,8 @@ pages.forgot = async () => {
       <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
       <p><button class="btn green big" style="width:100%">Set new password</button></p><p class="error" id="resetMsg"></p>
       <p class="small muted">This logs your other devices out. Log in on them again with the new password.</p></form>
+    <div class="box"><h2 class="boxhead">Have your recovery key?</h2>
+      <p>It works even with no email: <a class="btn small green" href="#/recover">Recover my account</a></p></div>
     <div class="box"><h2 class="boxhead">No email on your account, or the code never came?</h2>
       <p>Ask Guts&amp;Bolts staff for help: <a class="btn small blue" href="#/support?topic=password">Open a support ticket</a></p>
       <p class="small muted">Or log in on a device where you're still logged in (like the Guts&amp;Bolts app)
@@ -4232,6 +4235,16 @@ pages.settings = async () => {
       <div class="box" id="ratingLimit"></div>
       <div class="box" id="fyxaBox"><h2 class="boxhead">Fyxa and your uploads</h2>
         <p class="small muted">Loading...</p></div>
+      ${me.official ? '' : html`<div class="box" id="recoveryBox"><h2 class="boxhead">Recovery key</h2>
+        ${me.recoveryKey ? html`<p><b class="ok">On.</b> Made ${me.recoveryKeyAt ? new Date(me.recoveryKeyAt * 1000).toLocaleDateString() : ''}.
+            If you lose your password, use it on <a href="#/recover">Recover my account</a>. Lost the key, or think someone saw it?
+            Make a new one: the old one stops working.</p>`
+          : html`<p><b>Not made yet.</b> A recovery key gets you back in if you ever lose your password, even with no email.
+            Staff can't reset your account for you, so this is your backup.</p>`}
+        ${noPw ? html`<p class="muted small">Set a password first.</p>` : html`<form class="form" data-form="recoveryKey">
+          <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
+          ${me.authApp ? html`<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code from your authenticator app" required>` : ''}
+          <p><button class="btn ${me.recoveryKey ? '' : 'green'}">${me.recoveryKey ? 'Make a new recovery key' : 'Make a recovery key'}</button> <span id="recoveryMsg"></span></p></form>`}</div>`}
       <div class="box"><h2 class="boxhead">Authenticator app</h2>
         ${me.authApp ? html`<p><b class="ok">On.</b> Logging in on a new device needs your password <i>and</i> the 6-digit code
             from your authenticator app (Google Authenticator, Authy, 2FAS, Aegis, Microsoft Authenticator...).</p>
@@ -4636,6 +4649,145 @@ pages.terms = async () => {
   </div>`);
 };
 
+// "Recover my account": the recovery key gets you back in when the password is lost (no email needed).
+// Like a password reset: this browser takes over, and every other device is logged out.
+pages.recover = async () => {
+  if (signedIn()) { show(html`<h1>Recover your account</h1><p>You're logged in as ${me.username}. Your recovery key is in
+    <a href="#/settings">Account Settings</a>.</p>`); return; }
+  show(html`<div class="form" style="margin:0 auto">
+    <h1>Recover your account</h1>
+    <p class="muted">Lost your password? Your recovery key gets you back in, even with no email.</p>
+    <form data-form="recover">
+      <label>Username</label><input type="text" name="username" autocomplete="username" required maxlength="20">
+      <label>Recovery key</label><input type="text" name="key" class="rk-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+        placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" required>
+      <p class="small">Saved it as a file? <label class="linkish">Open the file<input type="file" id="rkFile" accept=".txt,text/plain" hidden></label></p>
+      <label>New password</label><input type="password" name="password" autocomplete="new-password" required>
+      <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
+      <p><button class="btn green big" style="width:100%">Recover my account</button></p><p class="error" id="recoverMsg"></p>
+      <p class="small muted">This logs your other devices out. Your username, Bolts, items and games all stay. Your recovery key
+        keeps working afterwards.</p></form>
+    <p class="small"><a href="#/forgot">Use my email instead</a> · <a href="#/support?topic=password">Get help from staff</a></p></div>`);
+  const file = $('#rkFile');
+  file.addEventListener('change', async () => {
+    const text = file.files[0] ? await file.files[0].text() : '';
+    file.value = '';
+    const key = RK.recoveryKeyFromFile(text), form = view.querySelector('form[data-form=recover]');
+    if (key) form.key.value = key;
+    else { const m = $('#recoverMsg'); m.className = 'error'; m.textContent = 'That file doesn\'t have a recovery key in it.'; }
+    const name = /Username:\s*(\S+)/.exec(text);
+    if (key && name && !form.username.value) form.username.value = name[1];
+  });
+};
+
+// A recovery key being made (signing up, or Account Settings). It only lives in this page's memory:
+// kept for a retry after an error (so nobody saves two keys), wiped once it's sent or the page closes.
+let pendingRecovery = null;   // { for, rk }
+function forgetPendingRecovery() { if (pendingRecovery) gb.forgetRecoveryKey(pendingRecovery.rk); pendingRecovery = null; }
+async function recoveryKeyFor(purpose, username) {
+  if (pendingRecovery && pendingRecovery.for === purpose) return pendingRecovery.rk;
+  forgetPendingRecovery();
+  const rk = await saveRecoveryKeyFlow(username);
+  if (rk) pendingRecovery = { for: purpose, rk };
+  return rk;
+}
+// Step 1 shows the new key (download, copy or write it down). Step 2 hides it and asks for 3 of its
+// groups back, or the saved file: "I saved it" is checked, not just ticked. Resolves the key, or null.
+function saveRecoveryKeyFlow(username) {
+  return new Promise((done) => {
+    gb.makeRecoveryKey().then((rk) => {
+      const box = document.createElement('div');
+      box.className = 'modal';
+      document.body.appendChild(box);
+      let ask = RK.pickGroupsToAsk(), finished = false;
+      const finish = (ok) => {
+        if (finished) return;
+        finished = true;
+        box.remove();
+        if (!ok) gb.forgetRecoveryKey(rk);
+        done(ok ? rk : null);
+      };
+      const stepOne = () => {
+        box.innerHTML = html`<div class="popup wide rk-popup"><button class="popup-x" aria-label="Close">\u00d7</button>
+          <div class="popup-title">Save your recovery key</div>
+          <p>If you ever lose your password, this key gets you back into <b>${username}</b>, even with no email.</p>
+          <p class="rk-key">${rk.text}</p>
+          <div class="popup-buttons"><button class="btn blue" data-rk="file">Download as a file</button>
+            <button class="btn" data-rk="copy">Copy</button></div>
+          <ul class="rk-tips small">
+            <li>Write it on paper, or keep the file somewhere safe (not next to your password).</li>
+            <li>Anyone who has it can take over your account. Never share it, not even with staff.</li>
+            <li>Staff can't see it and can't get it back for you.</li></ul>
+          <label class="check"><input type="checkbox" id="rkAgree"> <span>I understand: if I lose this key and my password,
+            nobody can get my account back.</span></label>
+          <p><button class="btn green big" data-rk="next" disabled>I saved it</button></p></div>`.s;
+        $('#rkAgree', box).onchange = (e) => { $('[data-rk=next]', box).disabled = !e.target.checked; };
+        $('[data-rk=file]', box).onclick = () => {
+          const url = URL.createObjectURL(new Blob([RK.recoveryFileText(username, rk.text)], { type: 'text/plain' }));
+          const a = document.createElement('a');
+          a.href = url; a.download = 'GutsAndBolts-recovery-key-' + username.replace(/[^a-z0-9_-]/gi, '_') + '.txt';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        };
+        $('[data-rk=copy]', box).onclick = async () => {
+          try { await navigator.clipboard.writeText(rk.text); toast('Copied. Paste it somewhere safe, then clear your clipboard.'); }
+          catch { toast('Couldn\'t copy: write it down instead.'); }
+        };
+        $('[data-rk=next]', box).onclick = stepTwo;
+        $('.popup-x', box).onclick = () => finish(false);
+      };
+      const stepTwo = () => {
+        box.innerHTML = html`<div class="popup wide rk-popup"><button class="popup-x" aria-label="Close">\u00d7</button>
+          <div class="popup-title">Check you saved it</div>
+          <p>Type groups <b>${ask[0]}</b>, <b>${ask[1]}</b> and <b>${ask[2]}</b> of your recovery key
+            (each group is the 4 letters and numbers between the dashes).</p>
+          <div class="rk-groups">${ask.map((g) => html`<label>Group ${g}<input type="text" maxlength="4" data-g="${g}"
+            autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`)}</div>
+          <p class="small">Or <label class="linkish">open the file you saved<input type="file" id="rkCheckFile" accept=".txt,text/plain" hidden></label></p>
+          <p class="error" id="rkMsg"></p>
+          <div class="popup-buttons"><button class="btn" data-rk="back">Show the key again</button>
+            <button class="btn green" data-rk="check">Check</button></div></div>`.s;
+        const say = (t) => { $('#rkMsg', box).textContent = t; };
+        $('input[data-g]', box).focus();
+        $('[data-rk=back]', box).onclick = () => { ask = RK.pickGroupsToAsk(); stepOne(); };
+        $('[data-rk=check]', box).onclick = () => {
+          const typed = {};
+          box.querySelectorAll('input[data-g]').forEach((i) => { typed[i.dataset.g] = i.value; });
+          if (RK.groupsMatch(rk.text, typed)) finish(true);
+          else say('That doesn\'t match. Check your saved key, or press "Show the key again".');
+        };
+        $('#rkCheckFile', box).onchange = async (e) => {
+          const f = e.target.files[0];
+          const key = f ? RK.recoveryKeyFromFile(await f.text()) : null;
+          e.target.value = '';
+          if (key === rk.text) finish(true);
+          else say(key ? 'That file has a different recovery key in it (an old one?).' : 'That file doesn\'t have a recovery key in it.');
+        };
+        $('.popup-x', box).onclick = () => finish(false);
+      };
+      stepOne();
+    }).catch(() => { toast('Couldn\'t make a recovery key in this browser. Try an up-to-date browser.'); done(null); });
+  });
+}
+// After logging in: players who signed up before recovery keys are offered one (never forced).
+// "Not now" waits a week before asking again.
+function recoveryNudge() {
+  if (!signedIn() || me.recoveryKey || !me.hasPassword || me.official) return;
+  try { if (Date.now() < Number(localStorage.getItem('gb.recoveryNudge') || 0)) return; } catch { /* private window */ }
+  const box = document.createElement('div');
+  box.className = 'modal';
+  box.innerHTML = html`<div class="popup"><button class="popup-x" aria-label="Close">\u00d7</button>
+    <div class="popup-title">Make a recovery key?</div>
+    <p>It gets you back into your account if you ever lose your password, even without email. It takes a minute.</p>
+    <div class="popup-buttons"><a class="btn green" href="#/settings" data-rk="go">Make one now</a>
+      <button class="btn" data-rk="later">Not now</button></div></div>`.s;
+  document.body.appendChild(box);
+  const later = () => { try { localStorage.setItem('gb.recoveryNudge', String(Date.now() + 7 * 86400000)); } catch { /* fine */ } box.remove(); };
+  $('[data-rk=later]', box).onclick = later;
+  $('.popup-x', box).onclick = later;
+  $('[data-rk=go]', box).onclick = () => { box.remove(); setTimeout(() => { const b = $('#recoveryBox'); if (b) b.scrollIntoView({ block: 'center' }); }, 300); };
+}
+
 function loginPage(signup) {
   if (signedIn()) { show(html`<h1>You're signed in as ${me.username}.</h1><p><a class="btn" href="#/">Home</a></p>`); return; }
   show(html`<div class="form" style="margin:0 auto">
@@ -4650,7 +4802,7 @@ function loginPage(signup) {
       ${signup ? html`<label>Password again</label><input type="password" name="password2" autocomplete="new-password" required>`
         : html`<div id="codeBox" hidden><label>Code from your email</label>
           <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits"></div>
-          <p class="small"><a href="#/forgot">Forgot your password?</a> · <a href="#/support">Get help from staff</a></p>`}
+          <p class="small"><a href="#/forgot">Forgot your password?</a> · <a href="#/recover">I have a recovery key</a> · <a href="#/support">Get help from staff</a></p>`}
       ${signup ? html`<div class="mature-note"><b>Heads up: Guts&amp;Bolts is for adults (18+).</b> It's the
           uncensored, R-rated cousin of the blocky-game genre: games can have strong language, crude humour,
           cartoon gore and violence, and swearing in chat isn't filtered. It's a free hobby project, not
@@ -4659,7 +4811,7 @@ function loginPage(signup) {
           <a href="#/terms" target="_blank">Terms of Service</a>.</span></label>` : ''}
       <p><button class="btn green big" style="width:100%">${signup ? 'Sign Up' : 'Log In'}</button></p>
       <p class="error" id="loginMsg"></p></form>
-    <p class="small muted">${signup ? 'Usernames can\'t be changed. Your password never leaves this page: if you forget it, nobody can get it back, so write it down somewhere safe.'
+    <p class="small muted">${signup ? 'Usernames can\'t be changed. Your password never leaves this page. Next you\'ll get a recovery key: it\'s how you get back in if you ever lose your password, so you\'ll need to save it.'
       : 'Use the same username and password as in the Guts&Bolts app.'}</p></div>`);
   if (signup) {
     const input = view.querySelector('input[name=username]'), out = $('#nameCheck');
@@ -5506,6 +5658,33 @@ const forms = {
     toast('Your password is changed, ' + me.username + '. You\'re logged in.', 6000);
     location.hash = '#/';
   },
+  async recover(f) {
+    const msg = $('#recoverMsg');
+    if (f.password.value.length < 8) { msg.textContent = 'Your password needs at least 8 characters.'; return; }
+    if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
+    const rk = await gb.readRecoveryKey(f.key.value);
+    if (!rk) { msg.className = 'error'; msg.textContent = 'That recovery key has a typo (or isn\'t a recovery key). Check every group of 4.'; return; }
+    msg.className = 'muted'; msg.textContent = 'Checking your recovery key...';
+    const r = await gb.recoverAccount(f.username.value.trim(), rk, f.password.value);
+    gb.forgetRecoveryKey(rk);
+    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
+    f.key.value = '';
+    await hello();
+    toast('You\'re back in, ' + me.username + '! Your other devices were logged out. If someone else might have your recovery key, make a new one in Account Settings.', 9000);
+    location.hash = '#/settings';
+  },
+  async recoveryKey(f) {
+    const msg = $('#recoveryMsg');
+    const rk = await recoveryKeyFor('set:' + me.id, me.username);
+    if (!rk) { msg.className = 'error'; msg.textContent = 'Nothing changed: saving the key is part of making it.'; return; }
+    msg.className = 'muted'; msg.textContent = 'Saving...';
+    const r = await gb.setRecoveryKey(me.username, me.id, f.password.value, f.code ? f.code.value.trim() : '', rk);
+    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error + ' (Your new key is kept: fix that and press the button again.)'; return; }
+    forgetPendingRecovery();
+    me = r.me;
+    toast(r.replaced ? 'New recovery key saved. The old one doesn\'t work any more.' : 'Recovery key saved. Keep it somewhere safe!', 6000);
+    render();
+  },
   async setEmail(f) {
     const msg = $('#emailMsg');
     msg.className = 'muted'; msg.textContent = 'Sending...';
@@ -5783,14 +5962,25 @@ const forms = {
     await hello();
     toast('Welcome back, ' + me.username + '!');
     afterLogin();
+    setTimeout(recoveryNudge, 400);   // (after the new page is drawn: changing pages closes popups)
   },
   async signup(f) {
     const msg = $('#loginMsg');
     if (f.password.value.length < 8) { msg.textContent = 'Your password needs at least 8 characters.'; return; }
     if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
-    msg.className = 'muted'; msg.textContent = 'Signing up...';
-    const r = await gb.signUp(f.username.value.trim(), f.password.value);
-    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
+    const username = f.username.value.trim();
+    msg.className = 'muted'; msg.textContent = 'Checking your username...';
+    const check = await gb.call('account.check', { username });
+    if (check.ok && !check.available) { msg.className = 'error'; msg.textContent = check.problem; return; }
+    // The recovery key: shown once, then checked (3 groups typed back, or the saved file) before the
+    // account is made. Kept in memory only, so a retry after an error doesn't make a second key.
+    msg.textContent = 'Save your recovery key to finish signing up.';
+    const rk = await recoveryKeyFor('signup:' + username.toLowerCase(), username);
+    if (!rk) { msg.className = 'error'; msg.textContent = 'You\'re not signed up yet: saving your recovery key is the last step. Press Sign Up to try again.'; return; }
+    msg.textContent = 'Signing up...';
+    const r = await gb.signUp(username, f.password.value, rk);
+    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error + ' (Your recovery key is kept: you won\'t need to save it again.)'; return; }
+    forgetPendingRecovery();
     await hello();
     toast('Welcome to Guts&Bolts, ' + me.username + '! You\'re user #' + me.userId + '.', 6000);
     afterLogin();

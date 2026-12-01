@@ -72,7 +72,14 @@ private:
         long long   userId = 0;                  // 0 = hasn't signed up
         std::string pwSalt, pwHash, keyBlob;
         std::string totpSecret, totpPending;    // authenticator app (base32), on / being set up
-        long long   totpLast = -1;              // the newest 30-second step used (no reusing a code)     // pwHash = hash of the login token (we never see the password)
+        long long   totpLast = -1;              // the newest 30-second step used (no reusing a code)
+        // Recovery key (core/RecoveryKey.h): only its PUBLIC half, never the key. worker/server.js the same.
+        std::string recoveryPublicKey;
+        long long   recoveryKeyAt = 0, recoveredAt = 0;
+        // After "recover my account": the device key that now signs for this account (the account ID
+        // stays the same), and every older device is logged out. (worker/server.js u.keys / keyRevoked)
+        std::vector<std::string> keys;
+        bool        keyRevoked = false;     // pwHash = hash of the login token (we never see the password)
         nlohmann::json avatar;                   // colours (0-255), hat, hatColor, wearing, updated; null = never set
         nlohmann::json gameBadges = nlohmann::json::array();   // [badge id, game id, when] earned in games
         nlohmann::json learnProgress = {{"completed", nlohmann::json::array()}, {"current", ""}, {"step", 0}, {"updatedAt", 0}}; // synced Studio Learn progress
@@ -632,6 +639,10 @@ private:
     long long m_nextUserId = 2;                      // 1 is Guts (the staff account)
     std::set<std::string> m_takenNames;              // every username ever used (lower case)
     std::map<std::string, std::vector<long long>> m_failedLogins;   // username -> times of wrong passwords
+    std::map<std::string, std::string> m_aliases;   // a device key -> the account it signs for (after a recovery)
+    // One-use "recover my account" challenges (worker/recovery-challenges.js): nonce -> who and when.
+    struct RecoveryChallenge { std::string account, device; long long issued = 0, expires = 0; };
+    std::map<std::string, RecoveryChallenge> m_recoveryChallenges;
     std::map<std::string, long long> m_lastPost;     // account -> when they last wrote on a wall
     std::map<std::string, long long> m_seenNonces;   // account+nonce -> when, to stop replays
     // ServerShield.cpp: Step 3 of the risk check, limits on the slow, expensive requests (worker/server.js COSTLY).
