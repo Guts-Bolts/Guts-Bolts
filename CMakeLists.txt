@@ -661,9 +661,14 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
 set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
+# GitHub's release downloads sometimes fail for a moment (CI saw errors 500 and 618), which
+# used to fail the whole build. CMake tries each URL in turn, so the same one listed a few
+# times means a few tries. The hash makes sure whatever arrives is the real file.
+set(GB_MBEDTLS_URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2)
 FetchContent_Declare(
     mbedtls
-    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+    URL ${GB_MBEDTLS_URL} ${GB_MBEDTLS_URL} ${GB_MBEDTLS_URL}
+    URL_HASH SHA256=8b54fb9bcf4d5a7078028e0520acddefb7900b3e66fec7f7175bb5b7d85ccdca
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(mbedtls)

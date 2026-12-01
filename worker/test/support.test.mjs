@@ -29,22 +29,22 @@ test('tickets need a real account and a real message', () => {
   assert.equal(s.call(device, 'support.send', { topic: 'password', username: 'Guts', message: 'I forgot my password' }).ok, false);
 });
 
-test('staff send a reset code; it works once, only on the device that asked', () => {
+test('staff OK a reset; it works once, only on the device that asked', () => {
   const s = makeServer();
   const bob = s.signUp('bob'), device = guest(s), other = s.user('e'.repeat(64));
   const id = s.call(device, 'support.send', { topic: 'password', username: 'bob', message: 'I forgot my password, sorry!' }).ticket.id;
-  assert.ok(s.call(s.staff, 'admin.ticketReset', { id }).ok);
+  assert.ok(s.call(s.staff, 'admin.ticketReset', { id, reason: 'I know them from the forum' }).ok);
   const mine = s.call(device, 'support.mine').tickets[0];
-  assert.match(mine.resetCode, /^[0-9]{6}$/);
+  assert.equal(mine.resetReady, true);
   assert.equal(mine.resetUsername, 'bob');
-  const reset = (who, code) => s.call(who, 'account.reset', { username: 'bob', code, salt: hex(32), auth: hex(64), key: hex(208) });
-  assert.equal(reset(other, mine.resetCode).ok, false, 'another device can\'t use it');
-  const r = reset(device, mine.resetCode);
+  const reset = (who) => s.call(who, 'account.reset', { username: 'bob', ticket: id, salt: hex(32), auth: hex(64), key: hex(208) });
+  assert.equal(reset(other).ok, false, 'another device can\'t use it');
+  const r = reset(device);
   assert.ok(r.ok, r.error);
   assert.equal(bob.keys[0], device.id, 'the device that asked takes over the account');
-  assert.equal(reset(device, mine.resetCode).ok, false, 'used up');
+  assert.equal(reset(device).ok, false, 'used up');
   const after = s.call(device, 'support.mine').tickets[0];
-  assert.equal(after.resetCode, undefined);
+  assert.equal(after.resetReady, undefined);
   assert.equal(after.status, 'closed');
 });
 

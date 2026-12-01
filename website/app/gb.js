@@ -439,11 +439,17 @@ export async function changePassword(username, current, next) {
 }
 
 // Forgot password: with the emailed code, this browser's key takes over the account.
-export async function resetPassword(username, code, password) {
+// extra: { appCode } when the account uses an authenticator app (r.needAppCode asks for it),
+// { ticket } instead of a code when staff OK'd a reset for this browser's support ticket.
+export async function resetPassword(username, code, password, extra = {}) {
   const salt = randomHex(16);
   const keys = await passwordKeys(password, salt);
   if (!keys) return { ok: false, error: 'Something went wrong. Try again.' };
-  return call('account.reset', { username, code, salt, auth: keys.auth, key: await lockKey(keys.lock, await loadKey()) });
+  const args = { username, salt, auth: keys.auth, key: await lockKey(keys.lock, await loadKey()) };
+  if (code) args.code = code;
+  if (extra.appCode) args.appCode = extra.appCode;
+  if (extra.ticket) args.ticket = extra.ticket;
+  return call('account.reset', args);
 }
 
 // Files for uploads, as base64.
