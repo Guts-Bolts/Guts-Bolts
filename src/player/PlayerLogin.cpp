@@ -7,6 +7,8 @@
 #include "PlayerApp.h"
 #include "SiteUi.h"
 #include "../core/Account.h"
+#include "../core/FileDialog.h"
+#include "../core/RecoveryKey.h"
 #include "../game/Profile.h"
 #include "../online/OnlineClient.h"
 #include "../online/Protocol.h"
@@ -19,6 +21,12 @@
 #include <misc/cpp/imgui_stdlib.h>
 #include <algorithm>
 #include <cstdio>
+#include <cctype>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 using namespace Site;
 using json = nlohmann::json;
@@ -36,10 +44,21 @@ void PlayerApp::signUp(const std::string& username, const std::string& password)
     std::string salt = Account::randomHex(16), lock, auth;
     if (!Account::passwordKeys(password, salt, lock, auth)) { m_loginMsg = "Something went wrong. Try again."; return; }
     std::string blob = Account::backupKey(lock);
+    json args = {{"username", username}, {"salt", salt}, {"auth", auth}, {"key", blob}};
+    // The recovery key (saved and checked in drawRecoveryKeyWindow) proves itself with a signature bound
+    // to this device and this username. Only its public half goes to the server.
+    if (!Account::iAmStaff() && m_rkChecked && !m_rkText.empty()) {
+        RecoveryKey::Pair p;
+        if (RecoveryKey::read(m_rkText, p)) {
+            const std::string pub = RecoveryKey::hexOf(p.pub, 32);
+            args["recoveryKey"] = pub;
+            args["recoveryProof"] = RecoveryKey::sign(p, RecoveryKey::proofMessage("signup", Account::id(), Account::id(), username, pub, "", 0));
+            crypto_wipe(p.secret, sizeof p.secret);
+        }
+    }
     m_busy = true;
     m_loginMsg = "Signing up...";
-    Online::request("account.signup", {{"username", username}, {"salt", salt}, {"auth", auth}, {"key", blob}},
-                    [this, username](const json& r) {
+    Online::request("account.signup", args, [this, username](const json& r) {
         m_busy = false;
         if (!r.value("ok", false)) {
             m_loginMsg = r.value("error", std::string("Couldn't sign up."));
@@ -50,6 +69,7 @@ void PlayerApp::signUp(const std::string& username, const std::string& password)
         m_loginMsg.clear();
         m_loginPass.clear();
         m_loginPass2.clear();
+        forgetRecoveryKey();
         long long id = r.contains("me") ? r["me"].value("userId", 0LL) : 0;
         std::printf("SIGNUP ok %s #%lld\n", username.c_str(), id);
         std::fflush(stdout);
@@ -192,8 +212,135 @@ static void drawTermsWindow(bool& open) {
     Classic::popLight();
 }
 
+void PlayerApp::forgetRecoveryKey() {
+    if (!m_rkText.empty()) crypto_wipe(m_rkText.data(), m_rkText.size());
+    m_rkText.clear();
+    m_rkFor.clear();
+    for (std::string& t : m_rkTyped) t.clear();
+    m_rkStep = 0;
+    m_rkChecked = m_rkAgree = false;
+}
+
+// Sign up, step 2: the recovery key (website/app/app.js saveRecoveryKeyFlow does the same).
+// First it's shown once (save it as a file, copy it, or write it down); then it's hidden and three of
+// its groups must be typed back (or the saved file opened), so "I saved it" is checked, not just ticked.
+void PlayerApp::drawRecoveryKeyWindow() {
+    if (m_rkStep == 0) return;
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(560.0f, vp->WorkSize.x - 20), 0), ImGuiCond_Appearing);
+    Classic::pushLight();
+    bool open = true;
+    const char* title = m_rkStep == 1 ? "Save your recovery key###rk" : "Check you saved it###rk";
+    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::PushTextWrapPos(std::min(540.0f, vp->WorkSize.x - 40));
+        if (m_rkStep == 1) {
+            ImGui::TextWrapped("If you ever lose your password, this key gets you back into %s, even with no email.", m_rkFor.c_str());
+            ImGui::Spacing();
+            ImGui::SetWindowFontScale(1.5f);
+            ImGui::TextUnformatted(m_rkText.c_str());
+            ImGui::SetWindowFontScale(1.0f);
+            ImGui::Spacing();
+            if (FileDialog::available() && Classic::button("Save as a file...", Classic::kBlue, ImVec2(170, 30))) {
+                std::string name = m_rkFor;
+                for (char& c : name) if (!std::isalnum((unsigned char)c) && c != '_' && c != '-') c = '_';
+                const char* home = std::getenv("USERPROFILE") ? std::getenv("USERPROFILE") : std::getenv("HOME");
+                const std::string path = FileDialog::saveAny("Save your recovery key",
+                    (std::filesystem::path(home ? home : ".") / ("GutsAndBolts-recovery-key-" + name + ".txt")).string(), "Text file", "*.txt");
+                if (!path.empty()) {
+                    char date[16];
+                    std::time_t t = std::time(nullptr);
+                    std::strftime(date, sizeof date, "%Y-%m-%d", std::gmtime(&t));
+                    std::ofstream f(path, std::ios::binary);
+                    f << RecoveryKey::fileText(m_rkFor, m_rkText, date);
+                    m_rkMsg = f ? "Saved. Keep that file somewhere safe (not next to your password)." : "Couldn't save the file there.";
+                }
+            }
+            if (FileDialog::available()) ImGui::SameLine();
+            if (ImGui::Button("Copy", ImVec2(90, 30))) {
+                ImGui::SetClipboardText(m_rkText.c_str());
+                m_rkMsg = "Copied. Paste it somewhere safe, then copy something else so it's not left on the clipboard.";
+            }
+            ImGui::Spacing();
+            ImGui::BulletText("Write it on paper, or keep the file somewhere safe.");
+            ImGui::BulletText("Anyone who has it can take over your account. Never share it, not even with staff.");
+            ImGui::BulletText("Staff can't see it and can't get it back for you.");
+            ImGui::Spacing();
+            ImGui::Checkbox("I understand: if I lose this key and my password, nobody can get my account back.", &m_rkAgree);
+            ImGui::BeginDisabled(!m_rkAgree);
+            if (Classic::button("I saved it", Classic::kPlay, ImVec2(160, 34))) {
+                // Ask for three different groups (never the last one: that's just a typo check).
+                std::string r = Account::randomHex(16);
+                int n = 0;
+                for (size_t i = 0; i + 1 < r.size() && n < 3; i += 2) {
+                    int g = 1 + std::stoi(r.substr(i, 2), nullptr, 16) % (RecoveryKey::kGroups - 1);
+                    if (std::find(m_rkAsk, m_rkAsk + n, g) == m_rkAsk + n) m_rkAsk[n++] = g;
+                }
+                for (int g = 1; n < 3; ++g) if (std::find(m_rkAsk, m_rkAsk + n, g) == m_rkAsk + n) m_rkAsk[n++] = g;
+                std::sort(m_rkAsk, m_rkAsk + 3);
+                for (std::string& t : m_rkTyped) t.clear();
+                m_rkMsg.clear();
+                m_rkStep = 2;
+            }
+            ImGui::EndDisabled();
+        } else {
+            ImGui::TextWrapped("Type groups %d, %d and %d of your recovery key (each group is the 4 letters and numbers between the dashes).",
+                               m_rkAsk[0], m_rkAsk[1], m_rkAsk[2]);
+            ImGui::Spacing();
+            for (int i = 0; i < 3; ++i) {
+                if (i) ImGui::SameLine();
+                ImGui::BeginGroup();
+                ImGui::Text("Group %d", m_rkAsk[i]);
+                ImGui::SetNextItemWidth(90);
+                ImGui::InputText(("##rkg" + std::to_string(i)).c_str(), &m_rkTyped[i], ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_CharsNoBlank);
+                ImGui::EndGroup();
+            }
+            ImGui::Spacing();
+            const std::string clean = RecoveryKey::clean(m_rkText);
+            auto passed = [&]() {
+                m_rkChecked = true;
+                m_rkStep = 0;
+                m_rkMsg.clear();
+                signUp(m_loginUser, m_loginPass);
+            };
+            if (Classic::button("Check", Classic::kPlay, ImVec2(110, 32))) {
+                bool ok = clean.size() == size_t(RecoveryKey::kGroups * 4);
+                for (int i = 0; i < 3 && ok; ++i) {
+                    ok = RecoveryKey::cleanGroup(m_rkTyped[i]) == clean.substr(size_t(m_rkAsk[i] - 1) * 4, 4);
+                }
+                if (ok) passed();
+                else m_rkMsg = "That doesn't match. Check your saved key, or press \"Show the key again\".";
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Show the key again", ImVec2(170, 32))) { m_rkStep = 1; m_rkMsg.clear(); }
+            if (FileDialog::available()) {
+                ImGui::SameLine();
+                if (ImGui::Button("Open the saved file...", ImVec2(180, 32))) {
+                    const std::string path = FileDialog::openAny("Open your recovery key file", "Text file", "*.txt");
+                    if (!path.empty()) {
+                        std::ifstream f(path, std::ios::binary);
+                        std::stringstream ss;
+                        ss << f.rdbuf();
+                        const std::string text = ss.str();
+                        const size_t at = text.find("Recovery key:");
+                        const std::string line = at == std::string::npos ? std::string() : text.substr(at + 13, text.find('\n', at) - at - 13);
+                        if (RecoveryKey::clean(line) == clean && !clean.empty()) passed();
+                        else m_rkMsg = line.empty() ? "That file doesn't have a recovery key in it." : "That file has a different recovery key in it.";
+                    }
+                }
+            }
+        }
+        if (!m_rkMsg.empty()) { ImGui::Spacing(); ImGui::TextColored(ImVec4(0.75f, 0.2f, 0.1f, 1), "%s", m_rkMsg.c_str()); }
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::End();
+    Classic::popLight();
+    if (!open) { m_rkStep = 0; m_loginMsg = "You're not signed up yet: saving your recovery key is the last step. Press Sign Up to try again."; }
+}
+
 void PlayerApp::drawLogin() {
     drawTermsWindow(m_showTerms);
+    drawRecoveryKeyWindow();
     const bool official = Account::iAmStaff();
     const float w = std::min(420.0f, ImGui::GetContentRegionAvail().x);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (ImGui::GetContentRegionAvail().x - w) * 0.5f));
@@ -295,7 +442,28 @@ void PlayerApp::drawLogin() {
             if (m_loginTab == 1) logIn(m_loginUser, m_loginPass);
             else if (m_loginPass != m_loginPass2) m_loginMsg = "The two passwords don't match.";
             else if (!m_signupAgree) m_loginMsg = "Tick the box to say you're 18+ and agree to the Terms.";
-            else signUp(m_loginUser, m_loginPass);
+            else if (Account::iAmStaff()) signUp(m_loginUser, m_loginPass);   // (the Guts account doesn't use a recovery key)
+            else if (std::string problem = Online::usernameProblem(m_loginUser, false); !problem.empty()) m_loginMsg = problem;
+            else if (m_loginPass.size() < Online::kMinPassword) m_loginMsg = "Your password needs at least 8 characters.";
+            else {
+                // Step 2: the recovery key. Made once per username and kept (in memory only) for a retry
+                // after an error, so nobody has to save two keys.
+                auto lowered = [](std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; };
+                if (m_rkText.empty() || lowered(m_rkFor) != lowered(m_loginUser)) {
+                    forgetRecoveryKey();
+                    std::string hex = Account::randomHex(RecoveryKey::kEntropyBytes);
+                    uint8_t entropy[RecoveryKey::kEntropyBytes];
+                    for (int i = 0; i < RecoveryKey::kEntropyBytes; ++i) entropy[i] = (uint8_t)std::stoi(hex.substr(i * 2, 2), nullptr, 16);
+                    RecoveryKey::Pair p = RecoveryKey::pairFromEntropy(entropy);
+                    m_rkText = RecoveryKey::format(entropy, p.pub);
+                    crypto_wipe(p.secret, sizeof p.secret);
+                    crypto_wipe(entropy, sizeof entropy);
+                    crypto_wipe(hex.data(), hex.size());
+                    m_rkFor = m_loginUser;
+                }
+                if (m_rkChecked) signUp(m_loginUser, m_loginPass);
+                else { m_rkStep = 1; m_rkAgree = false; m_rkMsg.clear(); }
+            }
         }
         ImGui::EndDisabled();
         if (!m_loginMsg.empty()) {
@@ -307,8 +475,8 @@ void PlayerApp::drawLogin() {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w);
         if (m_loginTab == 0)
             ImGui::TextDisabled("Usernames are never reused. You can change yours later for 1,000 Bolts (on the website's Settings page). "
-                                "Your password never leaves this device. Add an email in Account Settings on the "
-                                "website, so you can reset it if you forget it.%s",
+                                "Your password never leaves this device. Next you'll get a recovery key: it's how you get back in "
+                                "if you ever lose your password (on the website: Recover my account).%s",
                                 official ? "\n\nThis is the staff computer: sign up as Guts to add a password to user #1." : "");
         else
             ImGui::TextDisabled("Logging in makes this device your account. Whatever it was playing as before "
