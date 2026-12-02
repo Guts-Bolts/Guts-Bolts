@@ -45,7 +45,7 @@ struct GraphicsSettings {
 
     // Content
     bool  allowGore   = true;   // false hides blood / gore in every game
-    bool  seasonTheme = true;   // the Player dresses up for the season (Gutstober in October)
+    bool  seasonTheme = true;   // the Player dresses up for the season (its logo, and Gutstober colours in October)
     bool  checkUpdates = true;  // look for a newer version on GitHub at startup
     int   breakMinutes = 0;     // take-a-break reminder after this many minutes of playing (0 = off)
     static constexpr int kBreakChoices = 6;        // Off, 30 min, 45 min, 1 hour, 1.5 hours, 2 hours

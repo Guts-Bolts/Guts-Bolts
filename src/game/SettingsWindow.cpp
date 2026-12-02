@@ -82,7 +82,7 @@ void draw(bool* open) {
     ImGui::SeparatorText("Content");
     ImGui::Checkbox("Show blood & gore", &s.allowGore);
     help("Turn off to hide blood, oil and gibs in every game.");
-    ImGui::Checkbox("Gutstober theme (October)", &s.seasonTheme);
+    ImGui::Checkbox("Seasonal looks (Halloween, autumn, Christmas)", &s.seasonTheme);
     help("In October the app dresses up for Halloween: orange and purple, a pumpkin and bats. Turn off for the usual blue.");
     {
         int bi = GraphicsSettings::breakChoiceOf(s.breakMinutes);

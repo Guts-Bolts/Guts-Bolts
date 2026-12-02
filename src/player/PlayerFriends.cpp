@@ -489,7 +489,7 @@ void PlayerApp::drawFriends() {
                                    pl.value("private", false) ? " (private server)" : "");
             } else if (f.value("online", false)) {
                 statusDot(IM_COL32(40, 120, 220, 255));
-                ImGui::TextColored(ImVec4(0.1f, 0.35f, 0.7f, 1), "Online");
+                ImGui::TextColored(Classic::kLink, "Online");
             } else {
                 statusDot(IM_COL32(160, 165, 175, 255));
                 ImGui::TextDisabled("Offline");

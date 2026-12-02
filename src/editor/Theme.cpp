@@ -1,5 +1,6 @@
 #include "Theme.h"
 #include "UiFont.h"
+#include "../core/Brand.h"
 
 #include <imgui.h>
 #include <cstdio>
@@ -12,20 +13,20 @@
 namespace EditorTheme {
 
 namespace {
-// Palette ---------------------------------------------------------------------
-constexpr ImVec4 kAccent      = {0.26f, 0.55f, 0.96f, 1.00f};
-constexpr ImVec4 kAccentHover = {0.33f, 0.62f, 1.00f, 1.00f};
+// Palette: the website's dark mode (src/core/Brand.h), red instead of the old blue.
+constexpr ImVec4 kAccent      = Brand::kDarkRed;
+constexpr ImVec4 kAccentHover = Brand::kDarkRedHover;
 
-constexpr ImVec4 kText        = {0.90f, 0.91f, 0.93f, 1.00f};
-constexpr ImVec4 kTextDim     = {0.46f, 0.49f, 0.55f, 1.00f};
+constexpr ImVec4 kText        = Brand::kDarkText;
+constexpr ImVec4 kTextDim     = Brand::kDarkMuted;
 
-constexpr ImVec4 kBgDarkest   = {0.094f, 0.102f, 0.122f, 1.00f}; // menu/title bars
-constexpr ImVec4 kBgWindow    = {0.122f, 0.133f, 0.157f, 1.00f};
-constexpr ImVec4 kBgPopup     = {0.137f, 0.149f, 0.176f, 1.00f};
-constexpr ImVec4 kFrame       = {0.169f, 0.184f, 0.216f, 1.00f};
-constexpr ImVec4 kFrameHover  = {0.212f, 0.231f, 0.271f, 1.00f};
-constexpr ImVec4 kFrameActive = {0.247f, 0.271f, 0.318f, 1.00f};
-constexpr ImVec4 kBorder      = {1.00f, 1.00f, 1.00f, 0.055f};
+constexpr ImVec4 kBgDarkest   = Brand::kDarkDeep;    // menu/title bars
+constexpr ImVec4 kBgWindow    = Brand::kDarkBg;
+constexpr ImVec4 kBgPopup     = Brand::kDarkBg2;
+constexpr ImVec4 kFrame       = Brand::kDarkFrame;
+constexpr ImVec4 kFrameHover  = Brand::kDarkFrameHi;
+constexpr ImVec4 kFrameActive = Brand::kDarkFrameOn;
+constexpr ImVec4 kBorder      = {1.00f, 1.00f, 1.00f, 0.07f};
 
 ImVec4 withAlpha(ImVec4 c, float a) { c.w = a; return c; }
 
@@ -171,27 +172,28 @@ void apply() {
     ImGuiStyle& s = ImGui::GetStyle();
 
     // Metrics -----------------------------------------------------------------
-    s.WindowPadding     = {10, 10};
-    s.FramePadding      = {8, 5};
-    s.ItemSpacing       = {8, 7};
+    // Rounder and roomier, like the website's boxes, buttons and text boxes.
+    s.WindowPadding     = {14, 12};
+    s.FramePadding      = {10, 6};
+    s.ItemSpacing       = {8, 8};
     s.ItemInnerSpacing  = {6, 5};
-    s.CellPadding       = {6, 4};
+    s.CellPadding       = {8, 5};
     s.IndentSpacing     = 20;
     s.ScrollbarSize     = 12;
-    s.GrabMinSize       = 10;
+    s.GrabMinSize       = 12;
 
     s.WindowBorderSize  = 1;
     s.ChildBorderSize   = 1;
     s.PopupBorderSize   = 1;
     s.FrameBorderSize   = 0;
 
-    s.WindowRounding    = 6;
-    s.ChildRounding     = 6;
-    s.FrameRounding     = 5;
-    s.PopupRounding     = 5;
-    s.ScrollbarRounding = 9;
-    s.GrabRounding      = 5;
-    s.TabRounding       = 6;
+    s.WindowRounding    = Brand::kRadiusMd;
+    s.ChildRounding     = Brand::kRadiusSm;
+    s.FrameRounding     = Brand::kRadiusSm;
+    s.PopupRounding     = Brand::kRadiusSm;
+    s.ScrollbarRounding = 12;
+    s.GrabRounding      = Brand::kRadiusSm;
+    s.TabRounding       = 8;
 
     s.WindowTitleAlign  = {0.0f, 0.5f};
     s.WindowMenuButtonPosition = ImGuiDir_None;
@@ -264,6 +266,9 @@ void applyStudio() {
     s.ItemSpacing = {6, 5};
     s.IndentSpacing = 16;
     s.TabBarBorderSize = 1;
+    s.CellPadding = {6, 4};       // (Studio keeps its own tight look: apply() got roomier for the Player)
+    s.GrabMinSize = 10;
+    s.ItemInnerSpacing = {6, 5};
 
     auto c8 = [](int r, int g, int b, int a = 255) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f); };
     const ImVec4 blue = c8(0, 162, 255);
@@ -303,6 +308,13 @@ void applyStudio() {
     c[ImGuiCol_DockingEmptyBg]       = c8(30, 30, 30);
     c[ImGuiCol_TextSelectedBg]       = ImVec4(blue.x, blue.y, blue.z, 0.35f);
     c[ImGuiCol_NavCursor]            = blue;
+    // apply() is red now (the Player); Studio stays blue everywhere.
+    c[ImGuiCol_SeparatorHovered]     = ImVec4(blue.x, blue.y, blue.z, 0.6f);
+    c[ImGuiCol_SeparatorActive]      = blue;
+    c[ImGuiCol_ResizeGripHovered]    = ImVec4(blue.x, blue.y, blue.z, 0.5f);
+    c[ImGuiCol_ResizeGripActive]     = blue;
+    c[ImGuiCol_WindowBg]             = c8(46, 46, 46);
+    c[ImGuiCol_ChildBg]              = ImVec4(0, 0, 0, 0);
 }
 
 } // namespace EditorTheme

@@ -884,7 +884,7 @@ void PlayerApp::drawStats() {
             const float bh = v ? std::max(2.0f, h * (float)v / (float)top) : 0.0f;
             const ImVec2 a(p.x + i * step + 1, p.y + h - bh), b(p.x + (i + 1) * step - 1, p.y + h);
             const bool hot = ImGui::IsItemHovered() && ImGui::GetIO().MousePos.x >= a.x - 1 && ImGui::GetIO().MousePos.x < b.x + 1;
-            if (bh > 0) dl->AddRectFilled(a, b, hot ? IM_COL32(22, 163, 74, 255) : IM_COL32(29, 111, 216, 255));
+            if (bh > 0) dl->AddRectFilled(a, b, hot ? IM_COL32(22, 163, 74, 255) : Brand::u32(Classic::kBlue));
             if (hot && i < (int)days.size()) ImGui::SetTooltip("%s: %lld %s", days[i].get<std::string>().c_str(), v, unit);
         }
     };
@@ -946,7 +946,7 @@ void PlayerApp::drawCreate() {
     ImGui::Spacing();
     if (!m_createMsg.empty()) {
         ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(ImVec4(0.1f, 0.35f, 0.7f, 1), "%s", m_createMsg.c_str());
+        ImGui::TextColored(Classic::kLink, "%s", m_createMsg.c_str());
         ImGui::PopTextWrapPos();
     }
 
@@ -979,7 +979,7 @@ void PlayerApp::drawCreate() {
     if (verified) {
         Badges::check();
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.05f, 0.35f, 0.7f, 1), "You're Verified!");
+        ImGui::TextColored(Classic::kLink, "You're Verified!");
         ImGui::TextDisabled("Uploading is free, there's no daily limit, and you can sell what you make.");
     } else {
         ImGui::TextUnformatted("Uploading costs a few Bolts (decals 5, clothes 10, audio 20, plugins 20).");
@@ -1171,7 +1171,7 @@ void PlayerApp::drawComments(const std::string& gameId) {
         ImGui::PushID(cid.c_str());
         if (i) ImGui::Separator();
         ImGui::TextUnformatted(who.c_str());
-        if (c.value("creator", false)) { ImGui::SameLine(); ImGui::TextColored(ImVec4(0.1f, 0.35f, 0.7f, 1), "Creator"); }
+        if (c.value("creator", false)) { ImGui::SameLine(); ImGui::TextColored(Classic::kLink, "Creator"); }
         ImGui::SameLine();
         ImGui::TextDisabled("%s", ago(c.value("at", 0LL)).c_str());
         ImGui::PushTextWrapPos(0);
@@ -1574,7 +1574,7 @@ void PlayerApp::drawWardrobe() {
             bool hover = ImGui::IsItemHovered();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->AddRectFilled(p, ImVec2(p.x + tile, p.y + tile), IM_COL32(255, 255, 255, 255), 4);
-            ImU32 edge = on ? IM_COL32(30, 150, 70, 255) : hover ? IM_COL32(40, 120, 230, 255) : IM_COL32(170, 175, 185, 255);
+            ImU32 edge = on ? IM_COL32(30, 150, 70, 255) : hover ? IM_COL32(225, 29, 42, 255) : IM_COL32(170, 175, 185, 255);
             dl->AddRect(p, ImVec2(p.x + tile, p.y + tile), edge, 4, 0, on || hover ? 2.5f : 1.0f);
             itemPicture(dl, ImVec2(p.x + tile * 0.5f, p.y + tile * 0.5f), tile * 0.8f, it);
             if (on) {

@@ -95,7 +95,7 @@ bool groupRow(const json& g, int index) {
     float w = ImGui::GetContentRegionAvail().x;
     bool clicked = ImGui::InvisibleButton("##g", ImVec2(w, 64));
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (ImGui::IsItemHovered()) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + 64), IM_COL32(40, 120, 230, 20), 6);
+    if (ImGui::IsItemHovered()) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + 64), IM_COL32(225, 29, 42, 20), 6);
     dl->AddRect(p, ImVec2(p.x + w, p.y + 64), IM_COL32(200, 205, 215, 255), 6);
     emblem(dl, ImVec2(p.x + 8, p.y + 8), 48, g.value("color", 0x3A7BD5), g.value("name", std::string()));
     ImGui::SetCursorScreenPos(ImVec2(p.x + 66, p.y + 7));
@@ -198,7 +198,7 @@ void PlayerApp::drawPeople() {
         bool hover = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, ImVec2(p.x + cw, p.y + ch), IM_COL32(255, 255, 255, 255), 6);
-        dl->AddRect(p, ImVec2(p.x + cw, p.y + ch), hover ? IM_COL32(40, 120, 230, 255) : IM_COL32(190, 195, 205, 255), 6,
+        dl->AddRect(p, ImVec2(p.x + cw, p.y + ch), hover ? IM_COL32(225, 29, 42, 255) : IM_COL32(190, 195, 205, 255), 6,
                     0, hover ? 2.0f : 1.0f);
         std::string name = u.value("name", std::string());
         avatarCircle(dl, ImVec2(p.x + cw * 0.5f, p.y + 48), 34, u.value("id", std::string()), name);
@@ -257,14 +257,15 @@ void PlayerApp::buildProfileStage(const json& av, const json& wearing) {
 }
 
 namespace {
-// A box with a blue title bar, like the classic Roblox profile.
+// A box title like the site's: a short red bar, the title, and a hairline under it.
 void boxTitle(const char* title) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetTextLineHeight() + 10.0f;
-    dl->AddRectFilledMultiColor(p, ImVec2(p.x + w, p.y + h), Classic::kNavTop, Classic::kNavTop, Classic::kNavBottom, Classic::kNavBottom);
-    dl->AddText(ImVec2(p.x + 8, p.y + 5), IM_COL32(255, 255, 255, 255), title);
-    ImGui::Dummy(ImVec2(w, h + 4));
+    dl->AddRectFilled(ImVec2(p.x, p.y + 4), ImVec2(p.x + 4, p.y + h - 4), Brand::u32(Classic::kBlue), 2.0f);
+    dl->AddText(ImVec2(p.x + 12, p.y + 5), Brand::u32(Classic::kInk), title);
+    dl->AddLine(ImVec2(p.x, p.y + h + 1), ImVec2(p.x + w, p.y + h + 1), Brand::u32(Brand::kLine));
+    ImGui::Dummy(ImVec2(w, h + 6));
 }
 } // namespace
 
@@ -532,7 +533,7 @@ void PlayerApp::drawProfile() {
             if (ImGui::InvisibleButton("##f", ImVec2(cw, ch))) openProfile(f.value("id", std::string()));
             bool hover = ImGui::IsItemHovered();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            if (hover) dl->AddRectFilled(p, ImVec2(p.x + cw, p.y + ch), IM_COL32(40, 120, 230, 30), 6);
+            if (hover) dl->AddRectFilled(p, ImVec2(p.x + cw, p.y + ch), IM_COL32(225, 29, 42, 30), 6);
             std::string fname = f.value("name", std::string());
             avatarCircle(dl, ImVec2(p.x + cw * 0.5f, p.y + 40), 32, f.value("id", std::string()), fname);
             ImU32 dot = f.value("online", false) ? IM_COL32(34, 179, 94, 255) : IM_COL32(170, 170, 170, 255);
