@@ -1,5 +1,5 @@
 export default {
-  id: 'roll-camera', name: 'Roll Camera', version: '', time: 1795101186, tag: 'Website',
+  id: 'roll-camera', name: 'Roll Camera', version: '0.8.2', time: 1795101186, tag: 'Website',
   summary: 'G&B Videos is open: upload videos about anything and watch what other people made.',
   items: [
     'A new Videos tab with its own home feed: newest, trending this week, most liked and most watched, plus categories and search',

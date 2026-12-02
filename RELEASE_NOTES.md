@@ -1,3 +1,49 @@
+# Guts&Bolts 0.8.2: Let the Bodies Hit the Floor (December 2, 2026)
+
+Bodies are the star of this one. Characters go floppy the Roblox way,
+car crashes throw drivers like they should, and the two player bodies
+got their own names. Around them: a big graphics clean-up, Videos and
+Live, and a lot more on the website.
+
+## New in games
+- Roblox-style ragdolls: switch a character's Motor6D joints off and it
+  goes limp, switch them on and it gets back up. B15 bodies go limp when
+  they die too.
+- Ragdolls stop spinning out, hats stay on, and balls are finally round.
+- Crash a car and the driver flies out with it instead of skating along
+  the road on their hands and knees. Cars have real suspension now.
+- The player bodies are called B6 and B15. Games pick B6, B15 or their
+  own StarterCharacter. Old "R6"/"R15" games still work.
+- Clean lighting and water: no more odd spots, stripes or shimmer.
+- Six more Roblox constraints, rope winches, the whole Luau library,
+  about 90 more Instance.new classes and about 120 more Roblox
+  properties and methods.
+- Roblox UI properties that did nothing now really work.
+- Name tags, the health bar and welds on characters work properly.
+- Battery saver and smarter phone graphics.
+
+## New in Studio
+- No character in your way until you press Play.
+- A plain NPC in Insert Object, and AI helpers can play-test your game
+  like a real player.
+
+## New on the website
+- G&B Videos with a proper video player, and G&B Live for streaming.
+  Shared videos play right inside Discord.
+- Audio, Image and Boards portals.
+- Levels, daily Bolts streaks, profile walls, Leaderboards and 8 new
+  achievements.
+- A modern forum with GIFs and reactions, an events calendar, Press
+  news and polls. Groups and People got a makeover.
+- Boltworks Club tiers and Bolts packs with a card, Bitcoin, Apple Pay
+  or Google Pay, and a nicer Bolts page.
+- Recovery keys and safer account recovery. Farming Bolts with lots of
+  accounts no longer works.
+- The site fills your whole screen, has a busy front page and shows up
+  on Google.
+
+Playing, making games and uploading stay free for everyone.
+
 # Guts&Bolts 0.8.1: Stairway to Heaven (November 18, 2026)
 
 You can finally walk up stairs. Which is handy, because there is now a

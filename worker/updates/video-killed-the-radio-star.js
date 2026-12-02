@@ -1,5 +1,5 @@
 export default {
-  id: 'video-killed-the-radio-star', name: 'Video Killed the Radio Star', time: 1795100783, tag: 'Website',
+  id: 'video-killed-the-radio-star', name: 'Video Killed the Radio Star', version: '0.8.2', time: 1795100783, tag: 'Website',
   summary: 'ContentForge 0.7.0 is out: the first version of the video maker you can download and install.',
   items: [
     'Download ContentForge from the Products page and double-click it, with no terminal needed',

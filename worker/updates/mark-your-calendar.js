@@ -1,5 +1,5 @@
 export default {
-  id: 'mark-your-calendar', name: 'Mark Your Calendar', time: 1795550600, tag: 'Website',
+  id: 'mark-your-calendar', name: 'Mark Your Calendar', version: '0.8.2', time: 1795550600, tag: 'Website',
   summary: 'A calendar for game jams, art contests and live shows, a Press page for news and creator spotlights, and polls on the forum and in groups.',
   items: [
     'New Calendar (Communities > Calendar): put a game jam, art contest, live show, meetup or launch on it, and press "I\'m going"',

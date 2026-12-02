@@ -1,5 +1,5 @@
 export default {
-  id: 'small-print', name: 'The Small Print', time: 1795568000, tag: 'Website',
+  id: 'small-print', name: 'The Small Print', version: '0.8.2', time: 1795568000, tag: 'Website',
   summary: 'The Terms of Service now cover Boltworks Club memberships and buying Bolts with a card.',
   items: [
     'Memberships renew by themselves until you cancel, and you keep your perks until the end of the time you paid for',

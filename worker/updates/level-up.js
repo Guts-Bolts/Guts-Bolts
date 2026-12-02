@@ -1,5 +1,5 @@
 export default {
-  id: 'level-up', name: 'Level Up', time: 1795550014, tag: 'Website',
+  id: 'level-up', name: 'Level Up', version: '0.8.2', time: 1795550014, tag: 'Website',
   summary: 'Levels, daily streaks, profile walls and a showcase for your best stuff.',
   items: [
     'You now have a level. Earn XP by playing games, posting on the forum, commenting, writing on walls and making things',

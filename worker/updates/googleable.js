@@ -1,5 +1,5 @@
 export default {
-  id: 'googleable', name: 'Googleable', version: '', time: 1795494589, tag: 'Website',
+  id: 'googleable', name: 'Googleable', version: '0.8.2', time: 1795494589, tag: 'Website',
   summary: 'Games, videos, art, pastes, courses, groups and profiles now have real pages Google can find, with the right titles, pictures and share cards.',
   items: [
     'Every public game, video, art piece, paste, course, group and profile has its own address Google can read, like gutsandbolts.net/games/1001, with a big button that opens it on the site',

@@ -1,5 +1,5 @@
 export default {
-  id: 'crystal-clear', name: 'Crystal Clear', time: 1795677850, tag: 'Engine',
+  id: 'crystal-clear', name: 'Crystal Clear', version: '0.8.2', time: 1795677850, tag: 'Engine',
   summary: 'A big graphics clean-up: the strange spots, stripes and shimmer in lighting and on water are gone, and light, sky and water act more like the real thing.',
   items: [
     'Shadows have smooth edges with no stair-steps or crawling dots, and stay sharp up close on every surface',

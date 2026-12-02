@@ -1,5 +1,5 @@
 export default {
-  id: 'steady-bodies', name: 'Steady Bodies', time: 1796062168, tag: 'Engine',
+  id: 'steady-bodies', name: 'Steady Bodies', version: '0.8.2', time: 1796062168, tag: 'Engine',
   summary: 'Ragdolls stop spazzing out and spinning, hats stay on heads, and balls and cylinders are finally round when things hit them.',
   items: [
     'Fixed knocked-over players spinning round and round on their belly like a breakdancer: the ragdoll\'s muscles can no longer spin the whole body',

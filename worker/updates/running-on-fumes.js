@@ -1,5 +1,5 @@
 export default {
-  id: 'running-on-fumes', name: 'Running on Fumes', time: 1795099211, tag: 'Engine',
+  id: 'running-on-fumes', name: 'Running on Fumes', version: '0.8.2', time: 1795099211, tag: 'Engine',
   summary: 'Phones and laptops run cooler and last longer: a new battery saver, smarter phone graphics and a hint when a game is too heavy.',
   items: [
     'New Battery Saver setting: 30 FPS and simpler clouds, fog, reflections and shadows, so your device stays cooler and the battery lasts longer',

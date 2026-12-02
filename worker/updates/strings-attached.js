@@ -1,5 +1,5 @@
 export default {
-  id: 'strings-attached', name: 'Strings Attached', time: 1795550000, tag: 'Engine',
+  id: 'strings-attached', name: 'Strings Attached', version: '0.8.2', time: 1795550000, tag: 'Engine',
   summary: 'Six Roblox constraints that used to do nothing now really work, ropes can winch, and parts know which assembly they belong to.',
   items: [
     'RigidConstraint holds two attachments together, turned the same way, and can snap with DestructionEnabled',

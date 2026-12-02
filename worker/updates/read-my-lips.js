@@ -1,5 +1,5 @@
 export default {
-  id: 'read-my-lips', name: 'Read My Lips', time: 1795100047, tag: 'Website',
+  id: 'read-my-lips', name: 'Read My Lips', version: '0.8.2', time: 1795100047, tag: 'Website',
   summary: 'ContentForge now writes captions from what people say, cuts people out of pictures, and makes every video in three shapes at once.',
   items: [
     'New Talking video recipe: your clips keep their sound, music sits quietly underneath, and the shot jumps closer on every new sentence',

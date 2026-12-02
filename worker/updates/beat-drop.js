@@ -1,5 +1,5 @@
 export default {
-  id: 'beat-drop', name: 'Beat Drop', time: 1795053530, tag: 'Website',
+  id: 'beat-drop', name: 'Beat Drop', version: '0.8.2', time: 1795053530, tag: 'Website',
   summary: 'ContentForge can now make the beat-synced edits and memes people post of their friends, pets and favorite characters.',
   items: [
     'New Edit Room screen: drop in your own clips, pictures and a song, and every cut lands on the beat',

@@ -209,7 +209,9 @@ jobs:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release v')
     name: Linux
     # Trusted pushes/main use the local WSL runner; PRs stay on GitHub-hosted for safety.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-22.04' || fromJSON('["self-hosted", "Linux", "X64", "WSL2"]') }}
+    # Release builds ("[release v" in the commit) also use GitHub-hosted, so a published
+    # release never depends on the home PC being on and set up.
+    runs-on: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'ubuntu-22.04' || fromJSON('["self-hosted", "Linux", "X64", "WSL2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -250,7 +252,8 @@ jobs:
   windows:
     # Trusted pushes/main use the local Windows runner; PRs stay on GitHub-hosted for safety.
     name: Windows
-    runs-on: ${{ github.event_name == 'pull_request' && 'windows-latest' || fromJSON('["self-hosted", "Windows", "X64"]') }}
+    # Release builds use GitHub-hosted too (see the Linux job).
+    runs-on: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'windows-latest' || fromJSON('["self-hosted", "Windows", "X64"]') }}
     defaults:
       run:
         shell: msys2 {0}

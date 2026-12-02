@@ -1,5 +1,5 @@
 export default {
-  id: 'money-for-nothing', name: 'Money for Nothing', time: 1795552079, tag: 'Website',
+  id: 'money-for-nothing', name: 'Money for Nothing', version: '0.8.2', time: 1795552079, tag: 'Website',
   summary: 'Boltworks Club tiers and Bolts packs can now be bought with a card, and everything you pay for shows up by itself.',
   items: [
     'The Bolts page sells all three Boltworks Club tiers (monthly or yearly) once payments are switched on',

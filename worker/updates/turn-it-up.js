@@ -1,5 +1,5 @@
 export default {
-  id: 'turn-it-up', name: 'Turn It Up', version: '', time: 1795549905, tag: 'Website',
+  id: 'turn-it-up', name: 'Turn It Up', version: '0.8.2', time: 1795549905, tag: 'Website',
   summary: 'The Audio portal is open: music, loops and sound effects to listen to and put in your games.',
   items: [
     'A new Audio tab with charts: newest, best this week, most faved and most played, plus music, loops, sound effects, genres, tags and search',

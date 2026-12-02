@@ -1,5 +1,5 @@
 export default {
-  id: 'instance-new-everything', name: 'Instance.new Everything', time: 1795502400, tag: 'Engine',
+  id: 'instance-new-everything', name: 'Instance.new Everything', version: '0.8.2', time: 1795502400, tag: 'Engine',
   summary: 'About 90 more Roblox classes can be made with Instance.new, so scripts that build them no longer stop with "unknown class".',
   items: [
     'ObjectValue, CFrameValue, BrickColorValue and Configuration work, with .Changed giving the new Value like Roblox',

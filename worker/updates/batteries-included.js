@@ -1,5 +1,5 @@
 export default {
-  id: 'batteries-included', name: 'Batteries Included', time: 1795498930, tag: 'Engine',
+  id: 'batteries-included', name: 'Batteries Included', version: '0.8.2', time: 1795498930, tag: 'Engine',
   summary: 'Scripts written for Roblox now find the whole Luau library: bit32, buffer, table.freeze, debug.traceback and more.',
   items: [
     'bit32, buffer and vector work, so scripts that pack data into bytes or do bit maths no longer stop with "attempt to index a nil value"',

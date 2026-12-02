@@ -1,5 +1,5 @@
 export default {
-  id: 'fits-like-a-glove', name: 'Fits Like a Glove', time: 1796224477, tag: 'Engine',
+  id: 'fits-like-a-glove', name: 'Fits Like a Glove', version: '0.8.2', time: 1796224477, tag: 'Engine',
   summary: 'Roblox UI properties that used to be kept but did nothing now really work, so menus and shops made for Roblox look and act right. And B15 characters go limp when they die instead of freezing on the spot.',
   items: [
     'AutomaticSize: labels grow to fit their text, and frames grow to fit what is inside them (with UIListLayout and UIPadding too)',
