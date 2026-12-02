@@ -941,6 +941,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaKnowledge.cpp
     src/editor/FyxaMemoryStore.cpp
     src/editor/FyxaProviderCapabilities.cpp
+    src/editor/FyxaPromptBudget.cpp
     src/editor/AiToolsRun.cpp
     src/editor/AiMeshTools.cpp
     src/editor/AiGameTools.cpp
@@ -1363,6 +1364,15 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(FyxaProviderCapabilitiesTests PRIVATE src/)
     target_link_libraries(FyxaProviderCapabilitiesTests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME FyxaProviderCapabilitiesTests COMMAND FyxaProviderCapabilitiesTests)
+endif()
+
+# Fyxa keeps what it sends a model small: compact tool notes, shortened old results, Ollama's context size.
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(FyxaPromptBudgetTests tests/FyxaPromptBudgetTests.cpp src/editor/FyxaPromptBudget.cpp src/editor/AiTools.cpp)
+    target_include_directories(FyxaPromptBudgetTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(FyxaPromptBudgetTests gb_version)
+    target_link_libraries(FyxaPromptBudgetTests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME FyxaPromptBudgetTests COMMAND FyxaPromptBudgetTests)
 endif()
 
 # Fyxa exposes only relevant native and external tools, with explicit discovery for omitted capabilities.
