@@ -84,8 +84,10 @@ int main(int argc, char** argv) {
            "local w = Instance.new('WeldConstraint') w.Part0 = workspace.RmModel.A w.Part1 = workspace.RmModel.B w.Parent = workspace.RmModel.A "
            "local c = workspace.RmModel.A:GetConnectedParts() print(#c, c[1] == workspace.RmModel.B)",
            "1 true");
-    expect(session, "CanQuery / CanTouch / Massless are kept",
-           "local p = workspace.RmModel.A p.CanQuery = false p.Massless = true print(p.CanQuery, p.CanTouch, p.Massless)", "false true true");
+    // (CanQuery / CanTouch are real now; a kept property like Massless says once that it does nothing yet.)
+    expect(session, "CanQuery / CanTouch are real, Massless is kept (and warns once)",
+           "local p = workspace.RmModel.A p.CanQuery = false p.Massless = true p.Massless = true print(p.CanQuery, p.CanTouch, p.Massless)",
+           "Part.Massless is kept but doesn't change anything in Guts and Bolts yet (your script carries on).\nfalse true true");
     expect(session, "Attachment.WorldCFrame and WorldPosition agree",
            "local a = Instance.new('Attachment') a.Position = Vector3.new(0, 1, 0) a.Parent = workspace.RmModel.B "
            "print((a.WorldCFrame.Position - a.WorldPosition).Magnitude < 0.001, a.WorldAxis) "
@@ -120,9 +122,9 @@ int main(int argc, char** argv) {
     expect(session, "kept GUI properties read back",
            "local i = Instance.new('ImageLabel') i.ImageRectOffset = Vector2.new(16, 32) i.ScaleType = Enum.ScaleType.Slice "
            "print(i.ImageRectOffset, i.ScaleType, i.SliceCenter, i.AutomaticSize)",
-           "16, 32 Slice 0, 0, 0, 0 None");
+           "ImageLabel.ImageRectOffset is kept but doesn't change anything in Guts and Bolts yet (your script carries on).\nImageLabel.ScaleType is kept but doesn't change anything in Guts and Bolts yet (your script carries on).\n16, 32 Slice 0, 0, 0, 0 None");
     expect(session, "workspace extras", "print(workspace.FallenPartsDestroyHeight, workspace:GetRealPhysicsFPS(), type(workspace:GetServerTimeNow()), workspace.DistributedGameTime >= 0)",
-           "-500 60 number true");
+           "-100 60 number true");   // (the engine's real height: -50 units = -100 studs)
     expect(session, "Camera extras",
            "local c = workspace.CurrentCamera print(c.DiagonalFieldOfView > c.FieldOfView, type(c:GetPartsObscuringTarget({Vector3.new(0, 0, 0)}, {})), c.NearPlaneZ)",
            "true table -0.1");
