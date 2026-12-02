@@ -19,7 +19,7 @@ namespace Realism {
 // Body parts, in Player's limb order, plus the torso.
 enum Limb { LeftArm = 0, RightArm = 1, LeftLeg = 2, RightLeg = 3, Torso = 4, None = -1 };
 constexpr int kLimbCount = 5;
-// Which limb a body part is ("Left Leg", R15's "LeftUpperLeg", "LeftFoot", "LeftHand"...).
+// Which limb a body part is ("Left Leg", B15's "LeftUpperLeg", "LeftFoot", "LeftHand"...).
 Limb limbOf(const std::string& partName);
 
 struct Injuries {

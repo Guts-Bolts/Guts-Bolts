@@ -514,7 +514,7 @@ bool Physics::resolveSphere(glm::vec3& c, float r, glm::vec3* normal, const Scen
     return hit;
 }
 
-// The character is a box shaped like a Roblox R6 body (as wide as the torso,
+// The character is a box shaped like the classic B6 body (as wide as the torso,
 // half as deep, feet to the top of the head) that turns with the character.
 // Every solid part is tested against it with the separating-axis test, so it
 // fits through gaps sideways, brushes past corners and stands on ramps.

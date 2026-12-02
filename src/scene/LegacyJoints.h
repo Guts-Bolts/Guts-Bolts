@@ -16,7 +16,7 @@ void update(Scene& scene, float dt);
 // hand) holds the other end where it was when the game started, like Roblox. The physics
 // can't: a character's parts are moved by its Humanoid, not by forces. Play forgets them.
 void reset();
-// The joints every character gets (Roblox's R6 names), made by Player::buildRig.
+// The joints every character gets (the classic B6 names, same as Roblox's), made by Player::buildRig.
 void addCharacterJoints(Scene& scene, SceneNode* rig);
 // A part's place in the world without its size: rotation + position.
 glm::mat4 frameOf(const SceneNode* n);

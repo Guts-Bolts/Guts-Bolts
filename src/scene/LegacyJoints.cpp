@@ -171,7 +171,7 @@ void addCharacterJoints(Scene& scene, SceneNode* rig) {
     auto part = [&](const char* name) { return rig->findChild(name); };
     SceneNode *root = part("HumanoidRootPart"), *torso = part("Torso"), *head = part("Head");
     if (!root || !torso) return;
-    // Roblox's R6 joints, turned the same way (so C0 * CFrame.Angles(0, 0, a) swings a limb the
+    // The classic B6 joints, turned the same way (so C0 * CFrame.Angles(0, 0, a) swings a limb the
     // way Roblox scripts expect), with the joint points where this character's limbs meet.
     const glm::mat4 side = glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), {0, 1, 0});    // right limbs
     const glm::mat4 sideL = glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), {0, 1, 0});  // left limbs

@@ -1476,7 +1476,7 @@ json settingsJson(Scene& scene) {
                   {"streaming", ws.streaming}, {"streamRadius", ws.streamRadius}};
     if (!ws.collisionGroups.isDefault())   // (only games that use them)
         j["world"]["collisionGroups"] = Serializer::collisionGroupsToJson(ws.collisionGroups);
-    if (ws.avatarType == AvatarType::R15) j["world"]["avatarType"] = "R15";   // (only games that changed it)
+    if (ws.avatarType == AvatarType::B15) j["world"]["avatarType"] = "B15";   // (only games that changed it)
     if (ws.playerCamera != CameraOptions{})   // (only games that changed them)
         j["world"]["playerCamera"] = {{"lockFirstPerson", ws.playerCamera.lockFirstPerson},
                                       {"minZoom", ws.playerCamera.minZoom}, {"maxZoom", ws.playerCamera.maxZoom}};
@@ -1530,7 +1530,10 @@ void applySettings(Scene& scene, const json& j) {
         w.spawnForceField   = get<float>(j["world"], "spawnForceField", w.spawnForceField);
         w.fallDamageScale   = get<float>(j["world"], "fallDamageScale", w.fallDamageScale);
         w.playerCollisions  = get<bool>(j["world"], "playerCollisions", w.playerCollisions);
-        w.avatarType        = get<std::string>(j["world"], "avatarType", "R6") == "R15" ? AvatarType::R15 : AvatarType::R6;
+        {   // (games saved before the rename say "R15")
+            const std::string t = get<std::string>(j["world"], "avatarType", "B6");
+            w.avatarType = (t == "B15" || t == "R15") ? AvatarType::B15 : AvatarType::B6;
+        }
         w.voiceChat         = get<bool>(j["world"], "voiceChat", w.voiceChat);
         w.orthographic      = get<bool>(j["world"], "orthographic", w.orthographic);
         w.orthographicSize  = std::clamp(get<float>(j["world"], "orthographicSize", w.orthographicSize), 0.0f, 2000.0f);

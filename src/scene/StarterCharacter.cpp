@@ -26,7 +26,7 @@ void collectParts(SceneNode* n, std::vector<SceneNode*>& out) {
 
 } // namespace
 
-void addR15Joints(Scene& scene, SceneNode* rig) {
+void addB15Joints(Scene& scene, SceneNode* rig) {
     struct J { const char* name; const char* p0; const char* p1; };
     static const J joints[] = {
         {"Root", "HumanoidRootPart", "LowerTorso"}, {"Waist", "LowerTorso", "UpperTorso"}, {"Neck", "UpperTorso", "Head"},
@@ -68,15 +68,15 @@ SceneNode* find(Scene& scene) {
 }
 
 bool changesBody(Scene& scene) {
-    return find(scene) || scene.world().avatarType == AvatarType::R15;
+    return find(scene) || scene.world().avatarType == AvatarType::B15;
 }
 
 const char* describe(Scene& scene) {
     if (find(scene)) return "Custom";
-    return scene.world().avatarType == AvatarType::R15 ? "R15" : "R6";
+    return scene.world().avatarType == AvatarType::B15 ? "B15" : "B6";
 }
 
-SceneNode* buildR15(Scene& scene, const std::string& name, const glm::vec3& feet) {
+SceneNode* buildB15(Scene& scene, const std::string& name, const glm::vec3& feet) {
     auto model = std::make_unique<SceneNode>(name, NodeKind::Model);
     model->transform.position = feet;
     SceneNode* r = scene.insert(std::move(model));
@@ -109,14 +109,14 @@ SceneNode* buildR15(Scene& scene, const std::string& name, const glm::vec3& feet
     }
     Player::usePlayerModel(*head);   // the same round head as the classic body
     Player::addFace(head);
-    addR15Joints(scene, r);
+    addB15Joints(scene, r);
     scene.markDirty();
     return r;
 }
 
 SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet) {
     SceneNode* tpl = find(scene);
-    if (!tpl) return scene.world().avatarType == AvatarType::R15 ? buildR15(scene, name, feet)
+    if (!tpl) return scene.world().avatarType == AvatarType::B15 ? buildB15(scene, name, feet)
                                                                  : Player::buildRig(scene, name, feet);
     auto copy = Serializer::clone(*tpl);
     if (!copy) return Player::buildRig(scene, name, feet);
@@ -168,15 +168,15 @@ void useFor(Scene& scene, Player& player) {
     const glm::vec3 feet = old ? old->transform.position : player.spawn();
     const bool custom = find(scene) != nullptr;
     SceneNode* rig = build(scene, old ? old->name : std::string("Player"), feet);
-    // Like Roblox: your own avatar (colours, hats, face) goes on the R15 body, not on a
+    // Like Roblox: your own avatar (colours, hats, face) goes on the B15 body, not on a
     // game's own StarterCharacter.
     player.useRig(rig, !custom);
 }
 
-SceneNode* make(Scene& scene, bool r15) {
+SceneNode* make(Scene& scene, bool b15) {
     if (SceneNode* have = find(scene)) return have;
     SceneNode* sp = scene.serviceFolder("StarterPlayer", true);
-    SceneNode* rig = r15 ? buildR15(scene, "StarterCharacter", glm::vec3(0.0f))
+    SceneNode* rig = b15 ? buildB15(scene, "StarterCharacter", glm::vec3(0.0f))
                          : Player::buildRig(scene, "StarterCharacter", glm::vec3(0.0f));
     Player::addAnimateScript(scene, rig);
     scene.reparent(rig, sp);

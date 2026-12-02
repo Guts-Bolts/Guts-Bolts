@@ -12,16 +12,16 @@ namespace {
 
 constexpr float kScale = 0.5f;   // Roblox characters are twice the size of ours
 
-// A Roblox R6 joint: the turn of its C1 (columns) and where it bends on the part,
-// as a fraction of the part's size (-0.5..0.5), from the standard R6 Motor6Ds.
-struct R6Joint { glm::mat3 c1; glm::vec3 pivot; };
+// A classic six-part (B6) joint: the turn of its C1 (columns) and where it bends on the part,
+// as a fraction of the part's size (-0.5..0.5), from the standard B6 Motor6Ds.
+struct B6Joint { glm::mat3 c1; glm::vec3 pivot; };
 
-const R6Joint* r6Joint(const std::string& part) {
+const B6Joint* b6Joint(const std::string& part) {
     // Columns of each C1's turn (Roblox writes CFrames as rows: R00 R01 R02 / R10 ...).
     static const glm::mat3 kNeck(glm::vec3(-1, 0, 0), glm::vec3(0, 0, 1), glm::vec3(0, 1, 0));
     static const glm::mat3 kRight(glm::vec3(0, 0, -1), glm::vec3(0, 1, 0), glm::vec3(1, 0, 0));
     static const glm::mat3 kLeft(glm::vec3(0, 0, 1), glm::vec3(0, 1, 0), glm::vec3(-1, 0, 0));
-    static const std::map<std::string, R6Joint> joints = {
+    static const std::map<std::string, B6Joint> joints = {
         {"Torso",     {kNeck,  {0.0f, 0.0f, 0.0f}}},     // RootJoint, C1 (0, 0, 0) on a 2x2x1 torso
         {"Head",      {kNeck,  {0.0f, -0.5f, 0.0f}}},    // Neck, C1 (0, -0.5, 0) on a 2x1x1 head
         {"Right Arm", {kRight, {-0.5f, 0.25f, 0.0f}}},   // Right Shoulder, C1 (-0.5, 0.5, 0) on a 1x2x1 arm
@@ -46,7 +46,7 @@ Motion motionOf(const std::string& name, const Pose& p, RigKind source) {
     Motion m;
     m.style = p.style;
     m.dir = p.dir;
-    const R6Joint* j = source == RigKind::R6 ? r6Joint(name) : nullptr;
+    const B6Joint* j = source == RigKind::B6 ? b6Joint(name) : nullptr;
     if (j) {
         // Part1 = Part0 * C0 * T * C1:Inverse(), so on the part itself the pose is C1 * T * C1:Inverse().
         m.rot = j->c1 * p.rot * glm::transpose(j->c1);
@@ -54,7 +54,7 @@ Motion motionOf(const std::string& name, const Pose& p, RigKind source) {
         m.pivot = j->pivot;
         m.hasPivot = true;
     } else {
-        // R15 joints are lined up with their parts, so the pose is already in the part's axes.
+        // B15 joints are lined up with their parts, so the pose is already in the part's axes.
         m.rot = p.rot;
         m.pos = p.pos;
     }
@@ -110,21 +110,21 @@ const glm::mat3 kFlip(glm::vec3(1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, -1
 } // namespace
 
 const char* rigKindName(RigKind k) {
-    return k == RigKind::R6 ? "R6" : k == RigKind::R15 ? "R15" : "custom";
+    return k == RigKind::B6 ? "B6" : k == RigKind::B15 ? "B15" : "custom";
 }
 
 RigKind kindOfNames(const std::vector<std::string>& names) {
-    int r6 = 0, r15 = 0;
-    static const std::set<std::string> kR6 = {"Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"};
-    static const std::set<std::string> kR15 = {"LowerTorso", "UpperTorso", "LeftUpperArm", "RightUpperArm", "LeftLowerArm",
+    int b6 = 0, b15 = 0;
+    static const std::set<std::string> kB6 = {"Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"};
+    static const std::set<std::string> kB15 = {"LowerTorso", "UpperTorso", "LeftUpperArm", "RightUpperArm", "LeftLowerArm",
                                                "RightLowerArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg",
                                                "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"};
     for (const std::string& n : names) {
-        if (kR6.count(n)) ++r6;
-        if (kR15.count(n)) ++r15;
+        if (kB6.count(n)) ++b6;
+        if (kB15.count(n)) ++b15;
     }
-    if (r6 == 0 && r15 == 0) return RigKind::Other;
-    return r15 > r6 ? RigKind::R15 : RigKind::R6;
+    if (b6 == 0 && b15 == 0) return RigKind::Other;
+    return b15 > b6 ? RigKind::B15 : RigKind::B6;
 }
 
 RigKind kindOfClip(const Clip& clip) {
@@ -142,15 +142,15 @@ Target targetOf(SceneNode* rig) {
         t.parts[p->name] = {Anim::jointPivot(p) * p->transform.scale, p->transform.scale};
     }
     t.kind = kindOfNames(names);
-    // Our own dummies (R6) face +Z; R15 bodies here come from Roblox files and still face -Z.
-    t.mirror = t.kind != RigKind::R15;
+    // Our own dummies (B6) face +Z; B15 bodies here come from Roblox files and still face -Z.
+    t.mirror = t.kind != RigKind::B15;
     return t;
 }
 
 Target dummyTarget() {
     // The sizes Player::buildRig gives a dummy, and where Anim::jointPivot bends them.
     Target t;
-    t.kind = RigKind::R6;
+    t.kind = RigKind::B6;
     t.mirror = true;
     const glm::vec3 limb(0.5f, 1.0f, 0.5f);
     t.parts["HumanoidRootPart"] = {glm::vec3(0.0f), {1.0f, 1.0f, 0.5f}};
@@ -173,8 +173,8 @@ Anim::Clip convert(const Clip& src, const Target& target, std::vector<std::strin
     };
     if (from != to && from != RigKind::Other)
         note(std::string("Made for ") + rigKindName(from) + ", fitted to this " + rigKindName(to) + " body.");
-    if (from == RigKind::R15 && to == RigKind::R6)
-        note("R6 arms and legs are one piece each, so elbow, knee, hand and foot bends are left out.");
+    if (from == RigKind::B15 && to == RigKind::B6)
+        note("B6 arms and legs are one piece each, so elbow, knee, hand and foot bends are left out.");
 
     for (const Keyframe& k : src.keys) {
         std::map<std::string, std::pair<Motion, bool>> moved;   // our part name -> (motion, retargeted)
@@ -184,8 +184,8 @@ Anim::Clip convert(const Clip& src, const Target& target, std::vector<std::strin
         };
         auto at = [&](const char* n) { return has(n) ? k.poses.at(n) : sampleAt(src, n, k.time); };
 
-        if (from == RigKind::R15 && to == RigKind::R6) {
-            // The R6 torso is both R15 torso halves; the R6 limbs are the upper limbs.
+        if (from == RigKind::B15 && to == RigKind::B6) {
+            // The B6 torso is both B15 torso halves; the B6 limbs are the upper limbs.
             if (has("LowerTorso") || has("UpperTorso")) {
                 Motion lower = motionOf("LowerTorso", at("LowerTorso"), from);
                 Motion upper = motionOf("UpperTorso", at("UpperTorso"), from);
@@ -200,22 +200,22 @@ Anim::Clip convert(const Clip& src, const Target& target, std::vector<std::strin
             const std::pair<const char*, const char*> limbs[] = {
                 {"Head", "Head"}, {"LeftUpperArm", "Left Arm"}, {"RightUpperArm", "Right Arm"},
                 {"LeftUpperLeg", "Left Leg"}, {"RightUpperLeg", "Right Leg"}};
-            for (auto [r15, r6] : limbs) {
-                if (!has(r15)) continue;
-                Motion m = motionOf(r15, k.poses.at(r15), from);
-                // R15 legs hang off the lower torso, R6 ones off the whole torso (which has the waist's turn in it).
-                if (std::string(r6).find("Leg") != std::string::npos) m.rot = glm::transpose(waist) * m.rot;
-                moved[r6] = {m, true};
+            for (auto [b15, b6] : limbs) {
+                if (!has(b15)) continue;
+                Motion m = motionOf(b15, k.poses.at(b15), from);
+                // B15 legs hang off the lower torso, B6 ones off the whole torso (which has the waist's turn in it).
+                if (std::string(b6).find("Leg") != std::string::npos) m.rot = glm::transpose(waist) * m.rot;
+                moved[b6] = {m, true};
             }
-        } else if (from == RigKind::R6 && to == RigKind::R15) {
+        } else if (from == RigKind::B6 && to == RigKind::B15) {
             const std::pair<const char*, const char*> parts[] = {
                 {"Torso", "LowerTorso"}, {"Head", "Head"}, {"Left Arm", "LeftUpperArm"}, {"Right Arm", "RightUpperArm"},
                 {"Left Leg", "LeftUpperLeg"}, {"Right Leg", "RightUpperLeg"}};
-            for (auto [r6, r15] : parts) {
-                if (!has(r6)) continue;
-                Motion m = motionOf(r6, k.poses.at(r6), from);
-                m.hasPivot = false;   // (R6 joints sit elsewhere on the part)
-                moved[r15] = {m, true};
+            for (auto [b6, b15] : parts) {
+                if (!has(b6)) continue;
+                Motion m = motionOf(b6, k.poses.at(b6), from);
+                m.hasPivot = false;   // (B6 joints sit elsewhere on the part)
+                moved[b15] = {m, true};
             }
         } else {
             for (const auto& [name, p] : k.poses) {

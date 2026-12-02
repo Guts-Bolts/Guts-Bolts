@@ -258,7 +258,7 @@ const std::vector<Entry>& all() {
         {"Motor6D", "local m = Instance.new(\"Motor6D\") m.Part0 = a m.Part1 = b m.C0 = CFrame.new(0, 1, 0)", "Holds Part1 at Part0.CFrame * C0 * C1:Inverse(); DesiredAngle + MaxVelocity turn it (also Weld, ManualWeld, Motor)", false},
         {"C0", "joint.C0 = CFrame.new(...) * CFrame.Angles(...)", "Where a Weld / Motor6D holds Part1, from Part0 (C1 is the same from Part1)", false},
         {"DesiredAngle", "motor.DesiredAngle = math.rad(90)", "The angle a Motor / Motor6D turns to, MaxVelocity radians a frame (CurrentAngle is where it is now)", false},
-        {"Right Shoulder", "character.Torso[\"Right Shoulder\"].C0", "Characters' R6 joints (Motor6D): Right/Left Shoulder, Right/Left Hip, Neck, HumanoidRootPart.RootJoint. Change C0 to pose a limb", false},
+        {"Right Shoulder", "character.Torso[\"Right Shoulder\"].C0", "Characters' B6 joints (Motor6D): Right/Left Shoulder, Right/Left Hip, Neck, HumanoidRootPart.RootJoint. Change C0 to pose a limb", false},
         {"Ragdoll", "for _, m in ipairs(character:GetDescendants()) do if m:IsA(\"Motor6D\") then m.Enabled = false end end", "Roblox-style ragdoll: switch a character's Motor6Ds off and the body goes floppy; switch them back on and it gets up", false},
         {"LimitsEnabled", "hinge.LimitsEnabled = true hinge.UpperAngle = 45 hinge.LowerAngle = -45", "Stops a HingeConstraint turning past those angles (degrees)", false},
         {"CylinderMesh", "Instance.new(\"CylinderMesh\", part)", "Makes the part a cylinder (SpecialMesh with MeshType Sphere / Cylinder works too)", false},

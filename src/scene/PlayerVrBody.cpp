@@ -9,7 +9,7 @@
 // and torso keep doing what they were doing (walking, jumping, sitting), and
 // the Player app turns the whole body to follow the head.
 //
-// The arms are single blocks (R6), so "reaching" is aiming the arm from the
+// The arms are single blocks (B6), so "reaching" is aiming the arm from the
 // shoulder at the hand. Every part's pose is sent over the network as usual,
 // so other players see your head and arms move.
 

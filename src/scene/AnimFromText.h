@@ -14,7 +14,7 @@
 //   - looping:      loop, forever, over and over (a walk or a dance can play on repeat)
 // Steps go one after another: split them with "then", commas or full stops.
 //
-// Poses are made for the classic body (Torso, Head, Left Arm...). On an R15 body (UpperTorso,
+// Poses are made for the classic body (Torso, Head, Left Arm...). On a B15 body (UpperTorso,
 // LeftUpperArm...) they're moved to the matching parts. Studio's Animation Editor ("Make from
 // words..."), and the AI tool make_animation use this. Fyxa can also send its own keyframes
 // to make_animation for a motion that isn't on the list.
@@ -36,14 +36,14 @@ struct Result {
     std::string              error;       // set when nothing could be made
 };
 
-// `rigParts`: the names of the rig's parts (to pick classic or R15 names). Empty = classic.
+// `rigParts`: the names of the rig's parts (to pick classic or B15 names). Empty = classic.
 Result make(const std::string& text, const std::vector<std::string>& rigParts = {});
 
 // Every motion it knows, for help text: {"wave", "say hi with one arm"}...
 struct Motion { const char* name; const char* about; };
 const std::vector<Motion>& motions();
 
-// Fit a clip made for the classic body to this rig (R15 names), dropping parts it doesn't have.
+// Fit a clip made for the classic body to this rig (B15 names), dropping parts it doesn't have.
 // The names that weren't there go in `missing`.
 void fitToRig(Anim::Clip& clip, const std::vector<std::string>& rigParts, std::vector<std::string>* missing = nullptr);
 

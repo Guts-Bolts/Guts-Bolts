@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     {
         using namespace Realism;
         check(limbOf("Left Leg") == LeftLeg && limbOf("RightLowerLeg") == RightLeg && limbOf("LeftHand") == LeftArm &&
-              limbOf("UpperTorso") == Torso && limbOf("Head") == None, "body parts map to limbs (R6 and R15 names)");
+              limbOf("UpperTorso") == Torso && limbOf("Head") == None, "body parts map to limbs (B6 and B15 names)");
         Injuries inj;
         inj.add(LeftLeg, 30.0f);
         check(inj.limp(LeftLeg) > 0.5f && inj.limpingLeg() == LeftLeg, "a bullet in the leg makes it limp");

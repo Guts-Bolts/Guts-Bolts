@@ -147,8 +147,8 @@ itself. Physics got steadier and phones run smoother too.
 - More Blender in Studio: an eye in the Explorer to hide things while you
   build (H / Alt+H), G and R to move and turn with the mouse, and a
   "Blender keys" switch for S, A, Shift+D and Shift+A.
-- Import Roblox animations: they're turned, shrunk and fitted onto our R6
-  or R15 dummies by themselves.
+- Import Roblox animations: they're turned, shrunk and fitted onto our B6
+  or B15 dummies by themselves.
 - X-ray (Alt+Z), view styles, Four Views and a workspace you can arrange.
 
 ## New on the website
@@ -1103,7 +1103,7 @@ Real water you can pour, swim in, dive under and float things on.
 - They work in multiplayer, and in Roblox files (import and export).
 
 **Character physics**
-- The character's hitbox is now shaped like Roblox's R6 body (2 x 1 studs,
+- The character's hitbox is now shaped like the classic B6 body (2 x 1 studs,
   turning with you), and each body part fires `Touched` on its own.
 - The walk animation speeds up and slows down with how fast you really move.
 - Loose parts knock you back; spinning platforms carry and turn you; jumping

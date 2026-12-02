@@ -67,7 +67,7 @@ struct Humanoid {
     bool stateOn(const std::string& s) const { return std::find(statesOff.begin(), statesOff.end(), s) == statesOff.end(); }
 };
 
-// The six body colours of an R6 character.
+// The six body colours of a B6 character.
 struct BodyColors {
     glm::vec3 head, torso, leftArm, rightArm, leftLeg, rightLeg;
 };
@@ -83,7 +83,7 @@ struct CharacterPose {
     bool forceField = false;
 };
 
-// A Roblox-style R6 character: HumanoidRootPart, Torso, Head (with a smiley
+// A Roblox-style B6 character: HumanoidRootPart, Torso, Head (with a smiley
 // face), two arms and two legs, plus an optional hat. In Play mode it walks
 // with swinging limbs, jumps, stands on parts, and falls apart when it dies.
 //
@@ -250,7 +250,7 @@ public:
     // --- Appearance ----------------------------------------------------------
     BodyColors bodyColors() const;
     void       setBodyColors(const BodyColors& c);
-    // Swap to another body (StarterCharacter.h: R15, or the game's own StarterCharacter) as the
+    // Swap to another body (StarterCharacter.h: B15, or the game's own StarterCharacter) as the
     // game starts. The scripts inside the old one come along; dress = put your look on it too.
     void       useRig(SceneNode* rig, bool dress);
     HatStyle   hat() const { return m_hat; }

@@ -8,6 +8,6 @@ export default {
     'Split the steps with "then" or commas, and they play one after another',
     'It runs right on your computer, free, with no AI service needed',
     'Fyxa can make animations too with the new make_animation tool, even moves that aren\'t on the list',
-    'Works on classic and R15 bodies',
+    'Works on classic and B15 bodies',
   ],
 };

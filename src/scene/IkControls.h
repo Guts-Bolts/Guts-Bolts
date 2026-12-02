@@ -9,7 +9,7 @@
 //   ik.Target = workspace.Button
 //   ik.Parent = character.Humanoid
 //
-// On the normal (R6) character each arm and leg turns at its shoulder or hip, and the
+// On the normal (B6) character each arm and leg turns at its shoulder or hip, and the
 // head at its neck. Types:
 //   Position / Transform  the end of the limb (or the EndEffector attachment) swings
 //                         towards the Target

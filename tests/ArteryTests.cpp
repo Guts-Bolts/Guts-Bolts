@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
     int pw = 0, ph = 0;
     ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &pw, &ph);
 
-    // --- Which hits are on an artery (a plain R6 body, standing) ---
+    // --- Which hits are on an artery (a plain B6 body, standing) ---
     {
         Scene s;
         SceneNode* leg = addPart(s, "Left Leg", {-0.25f, 0.5f, 0.0f}, {0.5f, 1.0f, 0.5f});

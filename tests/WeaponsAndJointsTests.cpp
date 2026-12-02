@@ -1,4 +1,4 @@
-// The "Lock and Load" additions: old-style joints (Weld, Motor6D and the character's R6
+// The "Lock and Load" additions: old-style joints (Weld, Motor6D and the character's B6
 // joints), hinge limits, mesh stand-ins, Roblox's lower-case CFrame names, fast parts that
 // no longer fly through things, and the ready-made Blaster gun.
 //
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
         workspace:SetAttribute("ArmY", ch["Right Arm"].Position.Y - t.Position.Y)
         t["Right Shoulder"].C0 = t["Right Shoulder"].C0 * CFrame.Angles(0, 0, math.rad(90))
     )");
-    check(out.find("Motor6D,Motor6D,Motor6D,Motor6D,Motor6D true true") != std::string::npos, "characters have Roblox's R6 joints (" + out + ")");
+    check(out.find("Motor6D,Motor6D,Motor6D,Motor6D,Motor6D true true") != std::string::npos, "characters have the classic B6 joints (" + out + ")");
     frames(session, 10);
     out = run(session, R"(
         local ch = game:GetService("Players").LocalPlayer.Character

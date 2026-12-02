@@ -1689,10 +1689,16 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(CharacterTests PRIVATE gb_engine)
     add_test(NAME CharacterTests COMMAND CharacterTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
-    # Avatar Settings: R6 / R15 / the game's own StarterCharacter (src/scene/StarterCharacter.h).
+    # Avatar Settings: B6 / B15 / the game's own StarterCharacter (src/scene/StarterCharacter.h).
     add_executable(StarterCharacterTests tests/StarterCharacterTests.cpp)
     target_link_libraries(StarterCharacterTests PRIVATE gb_engine)
     add_test(NAME StarterCharacterTests COMMAND StarterCharacterTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+    # The bodies are called B6 / B15; old "R15" saves and Roblox scripts' Enum names still work.
+    add_executable(BodyNameTests tests/BodyNameTests.cpp)
+    target_link_libraries(BodyNameTests PRIVATE gb_engine)
+    add_test(NAME BodyNameTests COMMAND BodyNameTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # A character's footing: speeds up to WalkSpeed, brakes on the ground, and
@@ -1818,7 +1824,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME BoneRigTests COMMAND BoneRigTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
-    # Roblox animations (KeyframeSequence) fitted to our characters: R6 and R15, facing and size.
+    # Roblox animations (KeyframeSequence) fitted to our characters: B6 and B15, facing and size.
     add_executable(RobloxAnimTests tests/RobloxAnimTests.cpp)
     target_link_libraries(RobloxAnimTests PRIVATE gb_engine)
     add_test(NAME RobloxAnimTests COMMAND RobloxAnimTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
