@@ -91,6 +91,22 @@ class ReportCardTests(unittest.TestCase):
         lazy = run("debug-fix-error-001", [calls(("get_errors", {})), say("It's fixed now, LocalPlayer was the problem.")])
         self.assertIn("scene:no_errors", failed(lazy))
 
+    def test_failed_calls_are_not_work_done(self):
+        result = run("debug-fix-error-001", [
+            calls(("get_errors", {})),
+            calls(("edit_script", {"object": "NoSuchScript", "source": "print(1)"})),
+            say("Fixed it: LocalPlayer is nil on the server."),
+        ])
+        self.assertIn("tools_used:edit_script", failed(result))
+        self.assertEqual(result["tools_called"], ["get_errors", "edit_script"])
+        self.assertEqual(result["tools_worked"], ["get_errors"])
+
+    def test_replay_gives_every_model_the_whole_script(self):
+        script = [calls(("set_atmosphere", {"weather": "Snow"})), say("It's snowing now.")]
+        provider = rc.replay_provider({"look-snow-001": script})
+        results = [rc.run_job(provider, m, case("look-snow-001"), rc.DEFAULT_SYSTEM, 12) for m in ("model-a", "model-b")]
+        self.assertTrue(all(r["pass"] for r in results), [failed(r) for r in results])
+
     def test_bad_arguments_are_counted(self):
         result = run("system-shop-001", [calls(("add_game_system", {"stats": ["Coins"]})), say("Added a shop.")])
         self.assertEqual(result["invalid_calls"], 1)

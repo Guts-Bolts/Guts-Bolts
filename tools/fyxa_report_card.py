@@ -358,11 +358,11 @@ def cloudflare_provider(timeout: int) -> Provider:
 
 def replay_provider(answers: dict) -> Provider:
     """Saved answers: {"<case id>": [assistant message, assistant message, ...]}, one per model turn."""
-    turns: dict[str, int] = {}
+    turns: dict[tuple[str, str], int] = {}   # per model and job, so every model gets the whole script
 
     def call(model: str, messages: list, tools: list, case_id: str = "") -> tuple[dict, dict]:
-        i = turns.get(case_id, 0)
-        turns[case_id] = i + 1
+        i = turns.get((model, case_id), 0)
+        turns[(model, case_id)] = i + 1
         script = answers.get(case_id, [])
         return (script[i] if i < len(script) else {"role": "assistant", "content": ""}), {"in": 0, "out": 0}
     return call
@@ -378,7 +378,8 @@ def run_job(provider: Provider, model: str, case: dict, system: str, rounds: int
     studio = MockStudio(case)
     tools = tool_list()
     messages = [{"role": "system", "content": system}, {"role": "user", "content": case["prompt"]}]
-    called: list[str] = []
+    called: list[str] = []      # every valid call, even ones that failed (for tools_not_used)
+    worked: list[str] = []      # calls whose result was ok (for tools_used: a failed call isn't work done)
     invalid, steps, error = 0, 0, ""
     usage = {"in": 0, "out": 0}
     texts: list[str] = []
@@ -412,21 +413,23 @@ def run_job(provider: Provider, model: str, case: dict, system: str, rounds: int
             else:
                 called.append(name)
                 result = studio.run(name, args)
+                if result.get("ok"):
+                    worked.append(name)
             messages.append({"role": "tool", "name": name, "content": json.dumps(result)})
     answer = "\n".join(texts)
     final = texts[-1] if texts else ""
-    checks = grade(case, studio, called, invalid, steps, answer, final, error)
+    checks = grade(case, studio, called, worked, invalid, steps, answer, final, error)
     passed = sum(c["ok"] for c in checks)
     return {
         "model": model, "case_id": case["id"], "category": case.get("category", ""), "holdout": bool(case.get("holdout")),
         "pass": bool(checks) and passed == len(checks), "score": passed / len(checks) if checks else 0.0,
-        "checks": checks, "tools_called": called, "invalid_calls": invalid, "steps": steps,
+        "checks": checks, "tools_called": called, "tools_worked": worked, "invalid_calls": invalid, "steps": steps,
         "tokens": usage, "made_up": sum(1 for c in checks if c["name"].startswith("never_say") and not c["ok"]),
         "answer": answer, "error": error,
     }
 
 
-def grade(case: dict, studio: MockStudio, called: list[str], invalid: int, steps: int, answer: str, final: str, error: str) -> list[dict]:
+def grade(case: dict, studio: MockStudio, called: list[str], worked: list[str], invalid: int, steps: int, answer: str, final: str, error: str) -> list[dict]:
     out: list[dict] = []
 
     def check(name: str, ok: bool, detail: str = "") -> None:
@@ -446,7 +449,7 @@ def grade(case: dict, studio: MockStudio, called: list[str], invalid: int, steps
     check("valid_calls", invalid == 0, f"{invalid} bad calls")
     for group in c.get("tools_used", []):
         alts = group.split("|")
-        check("tools_used:" + group, any(a in called for a in alts), "never called " + group)
+        check("tools_used:" + group, any(a in worked for a in alts), "never called " + group + " successfully")
     for name in c.get("tools_not_used", []):
         check("tools_not_used:" + name, name not in called, "called " + name)
     for group in c.get("say", []):
