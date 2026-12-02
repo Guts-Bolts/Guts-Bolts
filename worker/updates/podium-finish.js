@@ -1,5 +1,5 @@
 export default {
-  id: 'podium-finish', name: 'Podium Finish', version: '', time: 1795536397, tag: 'Website',
+  id: 'podium-finish', name: 'Podium Finish', version: '0.8.2', time: 1795536397, tag: 'Website',
   summary: 'New Leaderboards page with the top creators, most played games and most faved art, plus 8 new achievements on profiles.',
   items: [
     'New Leaderboards page (Communities > Leaderboards): top creators, most played games and most faved art',

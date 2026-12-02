@@ -1,5 +1,5 @@
 export default {
-  id: 'spring-loaded', name: 'Spring Loaded', time: 1795457122, tag: 'Engine',
+  id: 'spring-loaded', name: 'Spring Loaded', version: '0.8.2', time: 1795457122, tag: 'Engine',
   summary: 'Cars get real suspension: every wheel bounces on its own spring.',
   items: [
     'Name loose parts "Wheel" in a model with a VehicleSeat and each one hangs from the car on a spring, no hinges or scripts needed',

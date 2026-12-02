@@ -1,5 +1,5 @@
 export default {
-  id: 'full-house', name: 'Full House', time: 1795535981, tag: 'Website',
+  id: 'full-house', name: 'Full House', version: '0.8.2', time: 1795535981, tag: 'Website',
   summary: 'The Home page now shows what people are doing all over Guts&Bolts, not just a list of products.',
   items: [
     'Home shows who is live right now, new videos, the best art this week, hot forum threads, new games and new Academy courses',

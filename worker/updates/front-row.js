@@ -1,5 +1,5 @@
 export default {
-  id: 'front-row', name: 'Front Row Seat', version: '', time: 1795494000, tag: 'Website',
+  id: 'front-row', name: 'Front Row Seat', version: '0.8.2', time: 1795494000, tag: 'Website',
   summary: 'Videos get a real player, like YouTube: a red seek bar, speed, theater mode, full screen and keyboard keys.',
   items: [
     'New video player on every video: big play button, a red seek bar that shows what has loaded, and the time and a little picture when you point at it',

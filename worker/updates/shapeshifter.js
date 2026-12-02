@@ -1,5 +1,5 @@
 export default {
-  id: 'shapeshifter', name: 'Shapeshifter', time: 1796173830, tag: 'Studio',
+  id: 'shapeshifter', name: 'Shapeshifter', version: '0.8.2', time: 1796173830, tag: 'Studio',
   summary: 'Games pick what players spawn as: the classic B6 body, the new B15 body, or a character you build yourself. And like Roblox, the character stays out of the way in Studio until you press Play.',
   items: [
     'New Avatar button on the Home tab (and Avatar Settings on the Avatar tab): choose B6 or B15 for your game',

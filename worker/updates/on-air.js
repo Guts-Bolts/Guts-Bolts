@@ -1,5 +1,5 @@
 export default {
-  id: 'on-air', name: 'On Air', version: '', time: 1795477416, tag: 'Website',
+  id: 'on-air', name: 'On Air', version: '0.8.2', time: 1795477416, tag: 'Website',
   summary: 'Go live from your browser: stream your camera or your screen, and chat with the people watching.',
   items: [
     'New Live section in Videos: see who is live now, and watch a stream right on the website',

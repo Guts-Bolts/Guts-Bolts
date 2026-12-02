@@ -1,5 +1,5 @@
 export default {
-  id: 'signed-sealed-delivered', name: 'Signed, Sealed, Delivered', time: 1795052093, tag: 'Website',
+  id: 'signed-sealed-delivered', name: 'Signed, Sealed, Delivered', version: '0.8.2', time: 1795052093, tag: 'Website',
   summary: 'The website got its paperwork in order: privacy choices for everyone, a Cookie Policy, a Copyright Policy and a Contact page.',
   items: [
     'New "Privacy choices" link at the bottom of every page: in Europe, pick whether Google may use ad cookies; everywhere else, pick "Do not sell or share my personal information" to get only non-personalized ads',

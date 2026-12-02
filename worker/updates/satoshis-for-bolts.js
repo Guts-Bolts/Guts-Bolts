@@ -1,5 +1,5 @@
 export default {
-  id: 'satoshis-for-bolts', name: 'Satoshis for Bolts', version: '', time: 1795574412, tag: 'Website',
+  id: 'satoshis-for-bolts', name: 'Satoshis for Bolts', version: '0.8.2', time: 1795574412, tag: 'Website',
   summary: 'More ways to pay for Bolts: Bitcoin, Apple Pay, Google Pay and friends.',
   items: [
     'Bolts packs have a "Pay with Bitcoin" button: pay with Bitcoin through the Blockonomics checkout widget',

@@ -1,5 +1,5 @@
 export default {
-  id: 'bodies-by-bolts', name: 'Bodies by Bolts', time: 1796218857, tag: 'Studio',
+  id: 'bodies-by-bolts', name: 'Bodies by Bolts', version: '0.8.2', time: 1796218857, tag: 'Studio',
   summary: 'The two player bodies have our own names now: B6 (the classic six-part body) and B15 (fifteen parts).',
   items: [
     'Avatar Settings, the Avatar button and the help text say B6 and B15',

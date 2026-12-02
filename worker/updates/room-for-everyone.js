@@ -1,5 +1,5 @@
 export default {
-  id: 'room-for-everyone', name: 'Room for Everyone', time: 1795631238, tag: 'Website',
+  id: 'room-for-everyone', name: 'Room for Everyone', version: '0.8.2', time: 1795631238, tag: 'Website',
   summary: 'Groups and the People page got a full makeover: group icons, banners, announcements, members by rank, and people cards with avatars.',
   items: [
     'Groups can pick an icon and a wide banner from any decal in the Library (free), and show up as big cards in the group list',

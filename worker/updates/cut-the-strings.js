@@ -1,5 +1,5 @@
 export default {
-  id: 'cut-the-strings', name: 'Cut the Strings', time: 1796068356, tag: 'Engine',
+  id: 'cut-the-strings', name: 'Cut the Strings', version: '0.8.2', time: 1796068356, tag: 'Engine',
   summary: 'Roblox-style ragdoll scripts work now: switch a character\'s Motor6D joints off and the body goes floppy, switch them back on and it gets up.',
   items: [
     'The usual Roblox ragdoll script (turn each Motor6D off and put a BallSocketConstraint in its place) now really ragdolls the character instead of doing nothing',

@@ -1,5 +1,5 @@
 export default {
-  id: 'locked-doors', name: 'Locked Doors', time: 1796140000, tag: 'Website',
+  id: 'locked-doors', name: 'Locked Doors', version: '0.8.2', time: 1796140000, tag: 'Website',
   summary: 'Your account is harder to take over: getting into your email is no longer enough, and support tickets can no longer hand an account to whoever asks.',
   items: [
     'If you use an authenticator app, "Forgot password" now asks for a code from the app as well as the one from your email',

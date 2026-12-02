@@ -1,5 +1,5 @@
 export default {
-  id: 'front-page-of-the-forum', name: 'Front Page of the Forum', version: '', time: 1795477733, tag: 'Website',
+  id: 'front-page-of-the-forum', name: 'Front Page of the Forum', version: '0.8.2', time: 1795477733, tag: 'Website',
   summary: 'The forum got a modern makeover with votes and sorting, and chats and posts now have working GIFs, stickers, emoji reactions and link cards.',
   items: [
     'The forum looks new: post cards with a picture preview, a board banner, a sidebar with every board, and a feed of all boards at once',

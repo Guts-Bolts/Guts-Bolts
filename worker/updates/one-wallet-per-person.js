@@ -1,5 +1,5 @@
 export default {
-  id: 'one-wallet-per-person', name: 'One Wallet Per Person', time: 1796079988, tag: 'Website',
+  id: 'one-wallet-per-person', name: 'One Wallet Per Person', version: '0.8.2', time: 1796079988, tag: 'Website',
   summary: 'Making a pile of new accounts no longer gets you a pile of free Bolts.',
   items: [
     'The server notices when lots of accounts are made on one device or one network',

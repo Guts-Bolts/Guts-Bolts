@@ -1,5 +1,5 @@
 export default {
-  id: 'spare-key', name: 'Spare Key', time: 1796159142, tag: 'Website',
+  id: 'spare-key', name: 'Spare Key', version: '0.8.2', time: 1796159142, tag: 'Website',
   summary: 'Recovery keys: a key you save when you sign up that gets you back into your account if you ever lose your password, even with no email.',
   items: [
     'Signing up now gives you a recovery key: 9 groups of 4 letters and numbers. Download it, copy it or write it down',

@@ -1,5 +1,5 @@
 export default {
-  id: 'shop-around', name: 'Shop Around', time: 1796070168, tag: 'Website',
+  id: 'shop-around', name: 'Shop Around', version: '0.8.2', time: 1796070168, tag: 'Website',
   summary: 'The Bolts page and the payment pages got a big makeover.',
   items: [
     'The Bolts page has a big red wallet card with your balance, the daily reward and your streak right at the top',

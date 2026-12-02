@@ -1,5 +1,5 @@
 export default {
-  id: 'members-only', name: 'Members Only', time: 1795568800, tag: 'Website',
+  id: 'members-only', name: 'Members Only', version: '0.8.2', time: 1795568800, tag: 'Website',
   summary: 'Boltworks Club items, a for-good early-list discount, and bans or deleted accounts now stop paid memberships.',
   items: [
     'Staff can make catalog items that Boltworks Club members get for free (BWC, TBC or OBC and up)',
