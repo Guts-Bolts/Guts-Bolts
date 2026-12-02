@@ -78,7 +78,8 @@ private:
     struct Stick { int a, b; float length; int limb; bool alive; };   // limb -1 = body
     struct Bone  {
         uint64_t  id;
-        int       kind;            // 0 torso, 1 head, 2 limb, 3 attached to the head, 4 attached to the torso
+        int       kind;            // 0 torso, 1 head, 2 limb, 3 attached to the head, 4 attached to the torso,
+                                   // 5 a piece of a B15 limb (offset: relative to the limb's line)
         int       a, b;            // points (limb: top, bottom)
         glm::vec3 right;           // remembered sideways axis (for detached parts)
         glm::mat4 offset{1.0f};    // attached: transform relative to the head / torso

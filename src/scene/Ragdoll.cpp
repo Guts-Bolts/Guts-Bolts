@@ -26,6 +26,11 @@ const float kGrip = 1.5f;
 
 const char* kLimbNames[4] = {"Left Arm", "Right Arm", "Left Leg", "Right Leg"};
 const int   kLimbTop[4]   = {LArm0, RArm0, LLeg0, RLeg0};
+// The B15 body (StarterCharacter.h): each limb is three parts, top to bottom.
+const char* kB15Limbs[4][3] = {{"LeftUpperArm", "LeftLowerArm", "LeftHand"},
+                               {"RightUpperArm", "RightLowerArm", "RightHand"},
+                               {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"},
+                               {"RightUpperLeg", "RightLowerLeg", "RightFoot"}};
 
 float rnd(float a, float b) {
     static std::mt19937 r{4242u};
@@ -71,9 +76,18 @@ glm::mat3 Ragdoll::torsoFrame() const {
 void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
                     const glm::vec3& impulse, float force, bool alive) {
     stop();
+    // Which body is this? The classic B6 one has a Torso. A B15 body has an UpperTorso and
+    // a LowerTorso, and three parts to each arm and leg (they go limp as one straight
+    // limb each). Anything else (a game's own StarterCharacter with other part names)
+    // falls as one piece round its HumanoidRootPart, instead of standing there frozen.
     SceneNode* torso = root->findChild("Torso");
+    SceneNode* upper = torso ? nullptr : root->findChild("UpperTorso");
+    SceneNode* lower = upper ? root->findChild("LowerTorso") : nullptr;
+    if (!torso && !upper) torso = root->findChild("HumanoidRootPart");
     SceneNode* head  = root->findChild("Head");
-    if (!torso || !head) return;
+    if ((!torso && !upper) || !head) return;
+    const bool b15 = upper != nullptr;
+    if (b15) torso = upper;   // (the frame for limbs that are missing, hats on the body, the wound...)
 
     m_look     = Gore::lookFor(scene, root);   // (a robot NPC can bleed oil, aliens green...)
     m_gore     = m_look.on && !alive;
@@ -95,15 +109,27 @@ void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
     glm::mat4 H = head->worldMatrix();
     m_points.resize(kPointCount);
     auto set = [&](int i, glm::vec3 p, float r) { m_points[i] = {p, p, r}; };
+    // (B15: the shoulders are the top of the UpperTorso, the hips the bottom of the LowerTorso.)
+    const glm::mat4 B = lower ? lower->worldMatrix() : T;
     set(ShL,  xf(T, {-0.5f,  0.5f, 0.0f}), 0.22f);
     set(ShR,  xf(T, { 0.5f,  0.5f, 0.0f}), 0.22f);
-    set(HipL, xf(T, {-0.5f, -0.5f, 0.0f}), 0.22f);
-    set(HipR, xf(T, { 0.5f, -0.5f, 0.0f}), 0.22f);
+    set(HipL, xf(B, {-0.5f, -0.5f, 0.0f}), 0.22f);
+    set(HipR, xf(B, { 0.5f, -0.5f, 0.0f}), 0.22f);
     set(Chest, xf(T, {0.0f, 0.0f, 0.5f}), 0.12f);
     set(Head,    xf(H, {0.0f, 0.0f, 0.0f}), 0.32f);
     set(HeadTop, xf(H, {0.0f, 0.5f, 0.0f}), 0.2f);
     for (int i = 0; i < 4; ++i) {
-        SceneNode* limb = root->findChild(kLimbNames[i]);
+        if (b15) {   // from the top of the upper arm / leg to the bottom of the hand / foot
+            SceneNode* top = root->findChild(kB15Limbs[i][0]);
+            SceneNode* bot = nullptr;
+            for (int k = 2; k >= 0 && !bot; --k) bot = root->findChild(kB15Limbs[i][k]);
+            if (top && bot) {
+                set(kLimbTop[i],     xf(top->worldMatrix(), {0.0f,  0.5f, 0.0f}), 0.22f);
+                set(kLimbTop[i] + 1, xf(bot->worldMatrix(), {0.0f, -0.5f, 0.0f}), 0.24f);
+                continue;
+            }
+        }
+        SceneNode* limb = b15 ? nullptr : root->findChild(kLimbNames[i]);
         glm::mat4 L = limb ? limb->worldMatrix() : T;
         set(kLimbTop[i],     xf(L, {0.0f,  0.5f, 0.0f}), 0.22f);
         set(kLimbTop[i] + 1, xf(L, {0.0f, -0.5f, 0.0f}), 0.24f);
@@ -138,12 +164,38 @@ void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
     }
 
     // --- Bones: which scene node follows which points ---
-    m_bones.push_back({torso->id, 0, 0, 0, {1, 0, 0}});
-    if (SceneNode* hrp = root->findChild("HumanoidRootPart")) m_bones.push_back({hrp->id, 0, 0, 0, {1, 0, 0}});
-    m_bones.push_back({head->id, 1, Head, HeadTop, {1, 0, 0}});
-    for (int i = 0; i < 4; ++i)
-        if (SceneNode* limb = root->findChild(kLimbNames[i]))
-            m_bones.push_back({limb->id, 2, kLimbTop[i], kLimbTop[i] + 1, glm::vec3(T[0])});
+    if (b15) {
+        // The two torso halves ride on the body where they were; each limb's three parts
+        // ride on that limb's line (so they stay joined at the elbow and knee).
+        glm::mat4 body(torsoFrame());
+        body[3] = glm::vec4(center(), 1.0f);
+        for (SceneNode* t : {upper, lower})
+            if (t) {
+                Bone b{t->id, 4, 0, 0, {1, 0, 0}};
+                b.offset = glm::inverse(body) * t->worldMatrix();
+                m_bones.push_back(b);
+            }
+        if (SceneNode* hrp = root->findChild("HumanoidRootPart")) m_bones.push_back({hrp->id, 0, 0, 0, {1, 0, 0}});
+        m_bones.push_back({head->id, 1, Head, HeadTop, {1, 0, 0}});
+        for (int i = 0; i < 4; ++i) {
+            const glm::vec3 top = m_points[kLimbTop[i]].pos, bot = m_points[kLimbTop[i] + 1].pos;
+            glm::mat4 line(frameFrom(top - bot, glm::vec3(T[0])));
+            line[3] = glm::vec4((top + bot) * 0.5f, 1.0f);
+            for (const char* name : kB15Limbs[i])
+                if (SceneNode* p = root->findChild(name)) {
+                    Bone b{p->id, 5, kLimbTop[i], kLimbTop[i] + 1, glm::vec3(T[0])};
+                    b.offset = glm::inverse(line) * p->worldMatrix();
+                    m_bones.push_back(b);
+                }
+        }
+    } else {
+        m_bones.push_back({torso->id, 0, 0, 0, {1, 0, 0}});
+        if (SceneNode* hrp = root->findChild("HumanoidRootPart"); hrp && hrp != torso) m_bones.push_back({hrp->id, 0, 0, 0, {1, 0, 0}});
+        m_bones.push_back({head->id, 1, Head, HeadTop, {1, 0, 0}});
+        for (int i = 0; i < 4; ++i)
+            if (SceneNode* limb = root->findChild(kLimbNames[i]))
+                m_bones.push_back({limb->id, 2, kLimbTop[i], kLimbTop[i] + 1, glm::vec3(T[0])});
+    }
 
     // Hats and other accessories stick to the head.
     glm::mat3 hr = frameFrom(m_points[HeadTop].pos - m_points[Head].pos, glm::vec3(T[0]));
@@ -151,6 +203,10 @@ void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
     headFrame[3] = glm::vec4(m_points[Head].pos, 1.0f);
     glm::mat4 torsoFrame0(frameFrom(glm::vec3(T[1]), glm::vec3(T[0])));
     torsoFrame0[3] = T[3];
+    if (b15) {   // (B15: the body's middle is between the two halves, where place() puts it)
+        torsoFrame0 = glm::mat4(torsoFrame());
+        torsoFrame0[3] = glm::vec4(center(), 1.0f);
+    }
     for (auto& ch : root->children) {
         const std::string& n = ch->name;
         if (ch->isPart() && n.rfind("Hat", 0) == 0) {
@@ -184,9 +240,12 @@ void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
     // Any other part straight in the character (a tail, wings, a bundle's extra bits, an
     // NPC built from its own shapes) rides along with the body instead of being left
     // behind, and bursts with it.
+    std::vector<uint64_t> boned;
+    for (const auto& b : m_bones) boned.push_back(b.id);
     for (auto& ch : root->children) {
         if (!ch->isPart() || ch.get() == torso || ch.get() == head || ch->name == "HumanoidRootPart" ||
-            ch->name.rfind("Hat", 0) == 0 || std::find(std::begin(kLimbNames), std::end(kLimbNames), ch->name) != std::end(kLimbNames))
+            ch->name.rfind("Hat", 0) == 0 || std::find(std::begin(kLimbNames), std::end(kLimbNames), ch->name) != std::end(kLimbNames) ||
+            std::find(boned.begin(), boned.end(), ch->id) != boned.end())
             continue;
         Bone b{ch->id, 4, 0, 0, {1, 0, 0}};
         b.offset = glm::inverse(torsoFrame0) * ch->worldMatrix();
@@ -266,15 +325,20 @@ void Ragdoll::dismember(Scene& scene, int limb) {
             default: m_stumps.push_back({ShL, ShR, HipL, HipR, 1.2f, true}); break;   // the neck
         }
         // Both cut ends are soaked.
-        const char* names[5] = {"Left Arm", "Right Arm", "Left Leg", "Right Leg", "Head"};
+        // The loose piece (B15: the upper arm / leg, where it came off) and the body it came
+        // off (B15: the UpperTorso for arms and the head, the LowerTorso for legs).
         SceneNode* piece = nullptr;
         SceneNode* torso = nullptr;
+        SceneNode* firstBody = nullptr;
+        const char* bodyName = limb >= 2 && limb <= 3 ? "LowerTorso" : "UpperTorso";
         for (auto& b : m_bones) {
             SceneNode* n = scene.findById(b.id);
             if (!n) continue;
-            if (n->name == names[limb]) piece = n;
-            if (n->name == "Torso") torso = n;
+            if (!piece && (limb == 4 ? b.kind == 1 : (b.kind == 2 || b.kind == 5) && b.a == joint)) piece = n;
+            if (n->name == "Torso" || n->name == bodyName) torso = n;
+            if (!firstBody && b.kind == 0) firstBody = n;
         }
+        if (!torso) torso = firstBody;
         scene.particles().stain(m_goreKind, piece, at, 0.9f);
         scene.particles().stain(m_goreKind, torso, at, 0.8f);
         m_points[joint].blood = 1.0f;
@@ -579,13 +643,20 @@ void Ragdoll::place(Scene& scene) {
                 setNode(n, headR, headPos);
                 break;
             }
-            case 2: { // limb: from the top point to the bottom point
+            case 2:   // limb: from the top point to the bottom point
+            case 5: { // a piece of a B15 limb: rides on that line where it was
                 glm::vec3 top = m_points[b.a].pos, bot = m_points[b.b].pos;
                 int limb = (int)(std::find(std::begin(kLimbTop), std::end(kLimbTop), b.a) - std::begin(kLimbTop));
                 if (limb < 4 && !m_cut[limb]) b.right = tf[0];
                 glm::mat3 r = frameFrom(top - bot, b.right);
                 b.right = r[0];
-                setNode(n, r, (top + bot) * 0.5f);
+                if (b.kind == 2) { setNode(n, r, (top + bot) * 0.5f); break; }
+                glm::mat4 m(r);
+                m[3] = glm::vec4((top + bot) * 0.5f, 1.0f);
+                m = m * b.offset;
+                glm::mat3 pr(m);
+                for (int i = 0; i < 3; ++i) pr[i] = glm::normalize(pr[i]);
+                setNode(n, pr, glm::vec3(m[3]));
                 break;
             }
             default: break;
