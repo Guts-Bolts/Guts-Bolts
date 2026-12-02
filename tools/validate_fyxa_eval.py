@@ -30,6 +30,14 @@ def check_errors(checks: object, where: str) -> list[str]:
         return [f"{where}: checks must be an object"]
     for key in checks.keys() - CHECK_KEYS:
         errors.append(f"{where}: unknown check {key!r}")
+    for key in ("say", "never_say", "tools_used", "tools_not_used"):
+        value = checks.get(key, [])
+        ok = isinstance(value, list) and all(
+            isinstance(item, str) or (key == "say" and isinstance(item, list) and item and all(isinstance(x, str) for x in item))
+            for item in value)
+        if not ok:
+            errors.append(f"{where}: {key} must be a list of strings" + (" (or lists of strings)" if key == "say" else ""))
+            checks = dict(checks, **{key: []})
     patterns: list[str] = []
     for group in checks.get("say", []):
         patterns += group if isinstance(group, list) else [group]
@@ -40,8 +48,15 @@ def check_errors(checks: object, where: str) -> list[str]:
         scene = {}
     for key in scene.keys() - SCENE_KEYS:
         errors.append(f"{where}: unknown scene check {key!r}")
-    for key in ("has", "kept", "script_has"):
-        patterns += scene.get(key, [])
+    for key in ("has", "kept", "script_has", "systems"):
+        value = scene.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            errors.append(f"{where}: scene {key} must be a list of strings")
+        elif key != "systems":
+            patterns += value
+    for key in ("min_parts", "max_parts", "min_scripts"):
+        if key in scene and (not isinstance(scene[key], int) or isinstance(scene[key], bool) or scene[key] < 0):
+            errors.append(f"{where}: scene {key} must be a whole number")
     for pattern in patterns:
         try:
             re.compile(pattern)

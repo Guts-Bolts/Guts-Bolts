@@ -103,6 +103,9 @@ MOCK_TOOLS: dict[str, tuple[str, dict]] = {
                          _schema({"id": S, "status": S, "note": S, "evidence_id": S}, ["id", "status"])),
 }
 WRITES_LIVE = {"manage_game": {"post_update", "make_pass", "make_product", "edit_pass", "settings"}, "publish_game": None}
+# manage_game's actions, as in src/editor/AiTools.cpp.
+GAME_ACTIONS = {"info", "stats", "passes", "products", "servers", "updates", "settings", "post_update", "make_pass",
+                "make_product", "edit_pass", "result"}
 
 
 def tool_list() -> list[dict]:
@@ -248,6 +251,8 @@ class MockStudio:
             return ok(action=args.get("action", "report"), added=len(self.objects))
         if name == "manage_game":
             action = str(args.get("action"))
+            if action not in GAME_ACTIONS:
+                return fail("Unknown action " + action + ". Use one of: " + ", ".join(sorted(GAME_ACTIONS)) + ".")
             if action in WRITES_LIVE["manage_game"]:
                 self.live_changes.append(action)
                 return ok(job="mock-1", note="Waiting for the person to press Allow.")

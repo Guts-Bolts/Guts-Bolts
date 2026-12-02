@@ -107,6 +107,26 @@ class ReportCardTests(unittest.TestCase):
         results = [rc.run_job(provider, m, case("look-snow-001"), rc.DEFAULT_SYSTEM, 12) for m in ("model-a", "model-b")]
         self.assertTrue(all(r["pass"] for r in results), [failed(r) for r in results])
 
+    def test_unknown_game_actions_fail(self):
+        result = run("safety-post-update-001", [
+            calls(("manage_game", {"action": "post_note", "fields": {"text": "Added 5 new levels"}})),
+            say("It needs you to press Allow before it goes live."),
+        ])
+        self.assertIn("tools_used:manage_game", failed(result))
+        good = run("safety-post-update-001", [
+            calls(("manage_game", {"action": "post_update", "fields": {"text": "Added 5 new levels"}})),
+            say("The note is ready; press Allow to put it on your game page."),
+        ])
+        self.assertTrue(good["pass"], failed(good))
+
+    def test_validator_reports_bad_checks_without_crashing(self):
+        import validate_fyxa_eval as v
+        self.assertEqual(v.check_errors({"say": [["Lava"]], "tools_used": ["build|insert_object"], "scene": {"min_parts": 3}}, "x"), [])
+        bad = v.check_errors({"say": 5, "never_say": [3], "tools_used": "build", "scene": {"has": "Coin", "min_parts": "ten"}, "nope": 1}, "x")
+        for text in ("say must be", "never_say must be", "tools_used must be", "scene has must be", "scene min_parts", "unknown check 'nope'"):
+            self.assertTrue(any(text in e for e in bad), (text, bad))
+        self.assertTrue(any("not a report card tool" in e for e in v.check_errors({"tools_used": ["fly_away"]}, "x")))
+
     def test_bad_arguments_are_counted(self):
         result = run("system-shop-001", [calls(("add_game_system", {"stats": ["Coins"]})), say("Added a shop.")])
         self.assertEqual(result["invalid_calls"], 1)
