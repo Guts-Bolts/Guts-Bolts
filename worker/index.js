@@ -28,7 +28,7 @@ import { handleLegal } from './legal.js';
 import { handleSeo, withSeoHead } from './seo.js';
 import { handleStripe } from './stripe.js';
 import { handleBitcoin } from './bitcoin.js';
-import { check, passCheck, tagged, cachedPicture } from './shield.js';
+import { check, passCheck, tagged, cachedPicture, deviceOf, withDevice } from './shield.js';
 import { soundResponse } from './audio.js';   // /sound/<id> with Range (the Audio portal)
 import { checkSupabaseHealth, listSupabaseActivity, supabasePublicConfig } from './supabase.js';
 import { videoRange, VIDEO_MIME, kChunk as kVideoChunk } from './videos.js';
@@ -342,7 +342,7 @@ async function route(request, env, ctx) {
       if (!env.GB_SERVER) {
         const len = Number(request.headers.get('content-length') || 0);
         if (len > MAX_REQUEST) return reply({ ok: false, error: 'That\'s too big to send.' }, 413);
-        return builtIn().fetch(tagged(request, info));
+        return withDevice(request, await builtIn().fetch(tagged(request, info)), url);   // (gb_dev: Farm Guard's device id)
       }
       const len = Number(request.headers.get('content-length') || 0);
       if (len > MAX_REQUEST) return reply({ ok: false, error: 'That\'s too big to send.' }, 413);
@@ -356,10 +356,10 @@ async function route(request, env, ctx) {
       }
       if (!req || typeof req !== 'object' || Array.isArray(req)) return reply({ ok: false, error: 'That wasn\'t a proper request.' }, 400);
       // Who's asking, for the server's own limits (it trusts this when started with --behind-worker).
-      req.from = { ip: info.ip, web: !!info.web, human: !!info.human, sitekey: info.sitekey || '' };
+      req.from = { ip: info.ip, web: !!info.web, human: !!info.human, sitekey: info.sitekey || '', device: deviceOf(request) };
       try {
         const answer = await ask(env.GB_SERVER, JSON.stringify(req));
-        return new Response(answer, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+        return withDevice(request, new Response(answer, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }), url);
       } catch (e) {
         return reply({ ok: false, error: 'Couldn\'t reach the Guts&Bolts server (' + (e && e.message || 'error') + '). Is it running?' });
       }

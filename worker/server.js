@@ -21,6 +21,8 @@ import { MemoryStore } from './memorystore.js';
 import { installMcpRelay } from './mcp-relay.js';
 import { installGameWeb } from './game-web.js';
 import { installBanLists } from './banlists.js';   // creators' ban lists, used across their games
+import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
+import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -39,6 +41,7 @@ import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // P
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
+import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
 import { installVideos, VIDEO_LOOK_ONLY, VIDEO_COSTLY } from './videos.js';   // G&B Videos: upload and watch videos
@@ -483,6 +486,9 @@ const kMaxWrongPasswords = 5, kLockoutSeconds = 600;
 // no limit. The IP numbers are bigger because a school or a house shares one IP between lots of people.
 const COSTLY = {
   'account.signup':      [3, 20, 3600],
+  'account.recover.start':  [10, 30, 3600],   // recovery keys: every try counts (GUESSES)
+  'account.recover.finish': [10, 30, 3600],
+  'account.recoveryKey.set': [6, 20, 3600],
   'account.salt':        [30, 120, 600],   // (the first half of logging in)
   'account.login':       [20, 60, 600],    // (wrong passwords also lock the account for a while)
   'account.forgot':      [3, 10, 3600],    // these send an email
@@ -537,7 +543,8 @@ const COSTLY = {
   'gamelog.post':        [10, 30, 3600],
   'events.claim':        [20, 60, 600],
 };
-const GUESSES = new Set(['account.salt', 'account.login', 'account.reset', 'account.emailVerify', 'bolts.redeem']);
+const GUESSES = new Set(['account.salt', 'account.login', 'account.reset', 'account.emailVerify', 'bolts.redeem',
+  'account.recover.start', 'account.recover.finish', 'account.recoveryKey.set']);
 // The apps' connection (/ws) can send this many requests every 10 seconds (games sending
 // messages and saving data use it too, so it's roomy). More gets "slow down" answers.
 const kWsRequestsPer10s = 600;
@@ -912,6 +919,7 @@ export class GbServerObject extends DurableObject {
     this.ctx = ctx;
     this.env = env;
     this.sql = ctx.storage.sql;
+    this.recoveryChallenges = installRecoveryChallengeStore(ctx.storage);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -1011,6 +1019,10 @@ export class GbServerObject extends DurableObject {
     this.reports = this.getMeta('reports', []);  // what players reported, for staff to look at (newest last)
     this.staffLog = this.getMeta('stafflog', []);   // what staff did, newest last
     this.tickets = this.getMeta('tickets', []);   // support tickets (like "I forgot my password"), newest last
+    // Ticket resets used to keep the 6-digit code in the ticket as plain text. They don't need one any
+    // more (the reset only works on the device that sent the ticket, which signs every request), so
+    // any code left over from before is wiped. The reset itself still works, by ticket (account.reset).
+    for (const tk of this.tickets) if (tk.code) { delete tk.code; this.dirty.tickets = true; }
     // Promo codes: { code, bolts, start, end (0 = never), made, by, uses, stopped }, newest last.
     // Who used one is kept on their account (u.promos), so each person can use it once.
     this.promos = this.getMeta('promos', []);
@@ -1988,7 +2000,7 @@ export class GbServerObject extends DurableObject {
       owned: [...u.owned].sort(),
       avatar: u.avatar || null,
       email: maskEmail(u.emailVerified ? u.email : ''), emailPending: maskEmail(u.pendingEmail || ''),
-      twoStep: !!(u.twoStep && u.emailVerified), canMail: this.canMail, authApp: !!u.totpSecret, privacy: this.privacyOf(u),
+      twoStep: !!(u.twoStep && u.emailVerified), canMail: this.canMail, authApp: !!u.totpSecret, recoveryKey: !!u.recoveryPublicKey, recoveryKeyAt: u.recoveryKeyAt || 0, privacy: this.privacyOf(u),
       live: u.userId > 0 && this.liveOn() ? this.liveTopic(u) : '',   // the website listens here for news about you
       dnd: !!u.dnd,   // Do Not Disturb (chats.js)
       gear: (u.gear || []).filter((g) => u.owned.includes(g)),
@@ -2553,7 +2565,8 @@ export class GbServerObject extends DurableObject {
   // Returns { stop: reply } to refuse it, or { count() } to call once it's done (or {}).
   costlyCheck(opName, me, from) {
     // Signing up on the website needs the "are you a person?" check (once Turnstile is on).
-    if (opName === 'account.signup' && from.web && from.sitekey && !from.human)
+    // ("Recover my account" too: it's the other way in without a password.)
+    if ((opName === 'account.signup' || opName === 'account.recover.start') && from.web && from.sitekey && !from.human)
       return { stop: Object.assign(fail('Quick check that you\'re a person, then try again.'), { challenge: true, sitekey: from.sitekey }) };
     const rule = COSTLY[opName];
     if (!rule || this.isStaff(me)) return {};
@@ -5332,6 +5345,21 @@ export class GbServerObject extends DurableObject {
     return fail('The server doesn\'t know how to do "' + name + '". It might need updating.');
   }
 
+  // account.signup's recovery key: { key } to keep, { problem } to refuse, or {} (an older app, allowed
+  // until RECOVERY_KEY_REQUIRED is '1'). src/server/ServerAccounts.cpp signupRecoveryKey is the same.
+  signupRecoveryKey(me, username, args) {
+    const key = lower(str(args, 'recoveryKey')), proof = lower(str(args, 'recoveryProof'));
+    if (!key && !proof) {
+      if (this.env.RECOVERY_KEY_REQUIRED === '1' && !this.isOfficial(me))
+        return { problem: 'Signing up needs a recovery key now. Update the app and try again.' };
+      return {};
+    }
+    if (!isRecoveryPublicKey(key) || !isRecoverySignature(proof)
+      || !recoveryProofOk(verify, { purpose: 'signup', account: me.id, device: me.id, username, key }, proof))
+      return { problem: 'Your recovery key didn\'t check out. Go back a step and make a new one.' };
+    return { key };
+  }
+
   accountOp(name, me, args) {
     const username = cleanText(str(args, 'username'), 30);
     if (name === 'account.ackWarning') {   // "I understand" on a staff warning
@@ -5353,6 +5381,11 @@ export class GbServerObject extends DurableObject {
         return fail('The sign-up form was missing something. Update the app and try again.');
       const official = this.isOfficial(me);
       if (me.userId > 0 && !(official && !me.keyBlob)) return fail('This device is already signed up as ' + me.username + '.');
+      // The recovery key (website/app/recoverykey.js): the device proves it holds the key by signing a
+      // message bound to this device and this username. Only the public half is kept. Apps too old to
+      // make one still sign up, unless RECOVERY_KEY_REQUIRED is '1' (turn that on once every app can).
+      const recovery = this.signupRecoveryKey(me, username, args);
+      if (recovery.problem) return fail(recovery.problem);
       if (official) {
         if (lower(username) !== 'guts') return fail('The staff account\'s username is Guts.');
         me.name = me.username;
@@ -5367,6 +5400,7 @@ export class GbServerObject extends DurableObject {
         this.gutsFollows(me);
       }
       me.pwSalt = salt; me.pwHash = hashHex(auth); me.keyBlob = blob;
+      if (recovery.key) { me.recoveryPublicKey = recovery.key; me.recoveryKeyAt = now(); }
       this.dirty.ids = true;
       if (!this.hasRef(me, 'welcome')) this.add(me, 100, 'Welcome to Guts&Bolts!', 'welcome');
       this.saveUser(me);
@@ -5374,11 +5408,50 @@ export class GbServerObject extends DurableObject {
     }
     // --- your email, password and two-step verification (signed in) ---
     const provePassword = () => me.keyBlob && isHex(str(args, 'auth'), 64, 64) && hashHex(lower(str(args, 'auth'))) === me.pwHash;
+    // Changing or removing the email is how someone with a stolen device would lock the real owner
+    // out (no email = no "forgot password"), so it always needs the password and, when the
+    // authenticator app is on, a code from it too. ('' if that's fine, else what's wrong.)
+    const proveOwner = () => {
+      if (me.keyBlob && !provePassword()) return 'Type your password to change your email.';
+      if (me.totpSecret) {
+        const step = totpCheck(me.totpSecret, str(args, 'appCode'), now(), me.totpLast ?? -1);
+        if (step < 0) return 'Type the newest 6-digit code from your authenticator app.';
+        me.totpLast = step;
+      }
+      return '';
+    };
+    if (name === 'account.recoveryKey.set') {
+      // Make (or replace) your recovery key, for players who signed up before recovery keys.
+      // Needs the password (and the authenticator code, if it's on): someone holding just a
+      // logged-in device can't swap in their own key. The old key stops working right away.
+      if (me.userId === 0) return fail('Sign up first.');
+      if (this.isOfficial(me)) return fail('The Guts account doesn\'t use a recovery key.');
+      if (!me.keyBlob) return fail('Set a password first, then make a recovery key.');
+      if (!provePassword()) return fail('Wrong password.');
+      if (me.totpSecret) {
+        const step = totpCheck(me.totpSecret, str(args, 'code'), now(), me.totpLast ?? -1);
+        if (step < 0) return Object.assign(fail('Type the newest 6-digit code from your authenticator app.'), { needCode: true, app: true });
+        me.totpLast = step;
+      }
+      const key = lower(str(args, 'recoveryKey'));
+      if (!recoveryProofOk(verify, { purpose: 'rotate', account: me.id, key }, lower(str(args, 'recoveryProof'))))
+        return fail('That recovery key didn\'t check out. Make a new one and try again.');
+      const replaced = !!me.recoveryPublicKey;
+      me.recoveryPublicKey = key; me.recoveryKeyAt = now();
+      this.saveUser(me);
+      this.notify(me, 'security', replaced ? 'You made a new recovery key. The old one doesn\'t work any more.' : 'You made a recovery key. Keep it somewhere safe.');
+      if (me.emailVerified && me.email)
+        this.outbox.push({ to: me.email, subject: 'Your Guts&Bolts recovery key changed',
+          text: 'Hi ' + me.username + ',\n\n' + (replaced ? 'A new recovery key was made for your account, and the old one stopped working.'
+            : 'A recovery key was made for your account.') + '\n\nIf this wasn\'t you, change your password now and make a new recovery key.\n\n- Guts&Bolts' });
+      return okay({ me: this.meJson(me), replaced });
+    }
     if (name === 'account.email') {
       if (me.userId === 0) return fail('Sign up first.');
       const email = lower(cleanText(str(args, 'email'), 254));
       if (!isEmail(email)) return fail('That doesn\'t look like an email address.');
-      if (me.twoStep && me.emailVerified && !provePassword()) return fail('Type your password to change your email.');
+      const notOwner = proveOwner();
+      if (notOwner) return Object.assign(fail(notOwner), { needAppCode: !!me.totpSecret });
       const problem = this.mailCode(me, 'email', email, 'Your Guts&Bolts email code',
         'Type this code on the Guts&Bolts website to add this email to your account (' + me.username + '):');
       if (problem) return fail(problem);
@@ -5397,7 +5470,8 @@ export class GbServerObject extends DurableObject {
     }
     if (name === 'account.emailRemove') {
       if (me.userId === 0) return fail('Sign up first.');
-      if (me.keyBlob && !provePassword()) return fail('Wrong password.');
+      const notOwner = proveOwner();
+      if (notOwner) return Object.assign(fail(notOwner), { needAppCode: !!me.totpSecret });
       me.email = ''; me.emailVerified = false; me.pendingEmail = ''; me.twoStep = false;
       this.saveUser(me);
       return okay({ me: this.meJson(me) });
@@ -5519,15 +5593,30 @@ export class GbServerObject extends DurableObject {
       return problem && problem.startsWith('Email isn') ? fail(problem) : sent;
     }
     if (name === 'account.reset') {
-      // The code came by email, or staff made it for a support ticket (then it only works on the device that sent it).
+      // The code came by email, or staff OK'd a reset for a support ticket (then there's no code:
+      // it only works on the device that sent the ticket, which signs this request, with `ticket`).
       const c = u && u.codes && u.codes.reset;
       if (!u || !c || (!u.emailVerified && !c.ticket)) return fail('That code isn\'t right.');
       if (this.isOfficial(u)) return fail('The Guts account can\'t be reset by email.');
       if (me.userId > 0) return fail('Log out first: this device is signed in as ' + me.username + '.');
       if (c.device && c.device !== me.id) return fail('That code only works on the device that sent the support ticket.');
       const ticket = c.ticket;
-      const problem = this.checkCode(u, 'reset', str(args, 'code'));
-      if (problem) return fail(problem);
+      if (now() > c.exp) return fail('That code has expired. Ask for a new one.');
+      if (c.tries >= kCodeTries) return fail('Too many wrong codes. Ask for a new one.');
+      // The authenticator app protects the account even from someone who got into its email: a reset needs a code from it too.
+      if (u.totpSecret) {
+        const appCode = str(args, 'appCode');
+        if (!appCode) return Object.assign(fail('This account uses an authenticator app. Type the 6-digit code from it too.'), { needAppCode: true });
+        const step = totpCheck(u.totpSecret, appCode, now(), u.totpLast ?? -1);
+        if (step < 0) { c.tries++; this.saveUser(u); return Object.assign(fail('That authenticator code isn\'t right (or was already used). Try the newest one.'), { needAppCode: true }); }
+        u.totpLast = step;
+      }
+      const byTicket = ticket && str(args, 'ticket') === ticket;   // (device-bound above)
+      if (byTicket) { delete u.codes.reset; this.saveUser(u); }
+      else {
+        const problem = this.checkCode(u, 'reset', str(args, 'code'));
+        if (problem) return fail(problem);
+      }
       const salt = lower(str(args, 'salt')), auth = lower(str(args, 'auth')), blob = lower(str(args, 'key'));
       if (!isHex(salt, 32, 32) || !isHex(auth, 64, 64) || !isHex(blob, 208, 208)) return fail('Something was missing. Try again.');
       // This device's key takes over the account; every older key (and device) is logged out.
@@ -5539,7 +5628,48 @@ export class GbServerObject extends DurableObject {
       this.failedLogins.delete(lower(u.username));
       this.saveUser(u);
       const tk = ticket && this.tickets.find((x) => x.id === ticket);
-      if (tk) { tk.resetUsed = true; delete tk.code; tk.status = 'closed'; tk.closedAt = now(); this.dirty.tickets = true; }
+      if (tk) { tk.resetUsed = true; tk.status = 'closed'; tk.closedAt = now(); this.dirty.tickets = true; }
+      return okay({ me: this.meJson(u) });
+    }
+    // --- "recover my account" with a recovery key (works with no email at all) ---
+    // Step 1 asks for a one-use challenge bound to the account and this device; step 2 signs it with
+    // the recovery key and sets a new password. Like a password reset, this device's key takes over and
+    // every other logged-in device is logged out (the account ID, username, Bolts and items all stay).
+    // Staff can't do this for anyone: there is no way round the signature.
+    if (name === 'account.recover.start') {
+      if (me.userId > 0) return fail('Log out first: this device is signed in as ' + me.username + '.');
+      if (!u || u.deleted) return fail('There\'s no account with that username.');
+      if (this.isOfficial(u)) return fail('The Guts account can\'t be recovered this way.');
+      if (!u.recoveryPublicKey) return fail('That account doesn\'t have a recovery key. If it has an email, use "Forgot password" instead.');
+      const c = this.recoveryChallenges.issue(u.id, me.id, 'recover');
+      return okay({ account: u.id, nonce: c.nonce, expires: c.expiresAt });
+    }
+    if (name === 'account.recover.finish') {
+      const wrong = 'That recovery key didn\'t work. Check it and start again.';
+      if (me.userId > 0) return fail('Log out first: this device is signed in as ' + me.username + '.');
+      if (!u || u.deleted || !u.recoveryPublicKey || this.isOfficial(u)) return fail(wrong);
+      const salt = lower(str(args, 'salt')), auth = lower(str(args, 'auth')), blob = lower(str(args, 'key'));
+      if (!isHex(salt, 32, 32) || !isHex(auth, 64, 64) || !isHex(blob, 208, 208)) return fail('Something was missing. Try again.');
+      // The challenge is used up whether the proof is right or not: no second tries on one challenge.
+      const c = this.recoveryChallenges.take(lower(str(args, 'nonce')), u.id, me.id, 'recover');
+      if (!c) return fail('That took too long (or was already used). Start again.');
+      if (!recoveryProofOk(verify, { purpose: 'recover', account: u.id, device: me.id, key: u.recoveryPublicKey, nonce: c.nonce, expires: c.expiresAt },
+        lower(str(args, 'proof')))) return fail(wrong);
+      if (u.banned) return fail(banMessage(u));
+      for (const k of u.keys || []) this.aliases.delete(k);
+      u.keys = [me.id];
+      this.aliases.set(me.id, u.id);
+      u.keyRevoked = true;
+      u.pwSalt = salt; u.pwHash = hashHex(auth); u.keyBlob = blob;
+      if (u.codes) delete u.codes.reset;   // an old reset code can't be used after this
+      this.failedLogins.delete(lower(u.username));
+      u.recoveredAt = now();
+      this.saveUser(u);
+      this.notify(u, 'security', 'Your account was recovered with your recovery key. Every other device was logged out.');
+      if (u.emailVerified && u.email)   // just to let them know: never needed to recover
+        this.outbox.push({ to: u.email, subject: 'Your Guts&Bolts account was recovered',
+          text: 'Hi ' + u.username + ',\n\nSomeone used your recovery key to get back into your account and set a new password. '
+            + 'Every other device was logged out.\n\nIf this wasn\'t you, someone has your recovery key: contact support from the website.\n\n- Guts&Bolts' });
       return okay({ me: this.meJson(u) });
     }
     // An account made on a device that never set a password can't be logged into anywhere else yet.
@@ -6097,7 +6227,7 @@ export class GbServerObject extends DurableObject {
     if (x.status === 'closed') r.closedAt = x.closedAt;
     const u = x.about && this.users.get(x.about);
     const c = u && u.codes && u.codes.reset;
-    const codeWorks = !!(x.code && c && c.ticket === x.id && now() <= c.exp && c.tries < kCodeTries);
+    const codeWorks = !!(c && c.ticket === x.id && now() <= c.exp && c.tries < kCodeTries);
     if (forStaff) {
       const from = this.users.get(x.from);
       r.from = from && from.userId > 0 ? this.publicUser(from) : null;   // null: a guest (not logged in)
@@ -6105,14 +6235,25 @@ export class GbServerObject extends DurableObject {
       r.resetSent = codeWorks;
       r.resetUsed = !!x.resetUsed;
       r.hasEmail = !!(u && u.emailVerified);
+      r.resetBlocked = u ? this.ticketResetBlocked(u) : '';   // why staff can't OK a reset for it ('' = they can)
       if (x.status === 'closed') r.closedBy = who(x.closedBy);
     } else if (codeWorks) {
-      r.resetCode = x.code;
+      r.resetReady = true;   // this device can pick a new password (account.reset with ticket: r.id)
       r.resetUsername = u.username;
       r.resetUntil = c.exp;
     }
     if (!forStaff && x.resetUsed) r.resetUsed = true;
     return r;
+  }
+  // Why staff can't OK a password reset from a ticket for this account ('' if they can). Accounts
+  // with a safer way back must use it: staff can't check who someone is, so a ticket is only
+  // for accounts that have nothing else (no email, no authenticator app, no recovery key).
+  ticketResetBlocked(u) {
+    if (this.isOfficial(u)) return 'The Guts account can\'t be reset this way.';
+    if (u.totpSecret) return 'This account uses an authenticator app, so staff can\'t reset it. Only the owner can get back in.';
+    if (u.recoveryPublicKey) return 'This account has a recovery key. The owner can use it to get back in; staff can\'t reset it.';
+    if (u.emailVerified) return 'This account has a confirmed email. Tell them to use "Forgot password" on the login page instead.';
+    return '';
   }
   // Open tickets oldest first (first come, first served); closed ones newest first.
   ticketsJson(status) {
@@ -6140,19 +6281,22 @@ export class GbServerObject extends DurableObject {
       tellSender('Staff answered your support ticket: "' + text + '"');
       this.staffDid(me, 'ticket', 'Answered a support ticket' + (about ? ' about ' + about.name : ''), about ? about.id : '');
     } else if (name === 'admin.ticketReset') {
-      // A password reset code for the account the ticket is about. Only press this when you're
-      // sure the person really owns it (you know them, they can tell you things only they'd know).
-      if (tk.topic !== 'password' || !about) return fail('Only "I forgot my password" tickets can get a reset code.');
-      if (this.isOfficial(about)) return fail('The Guts account can\'t be reset this way.');
+      // Let the device that sent the ticket pick a new password for the account it's about. Only for
+      // accounts with no safer way back (see ticketResetBlocked), and staff must write down why they
+      // believe it's really the owner: that goes in the staff log. There's no code to leak: the
+      // reset only works from the ticket's own device, for kResetHours.
+      if (tk.topic !== 'password' || !about) return fail('Only "I forgot my password" tickets can get a reset.');
       if (tk.status === 'closed') return fail('That ticket is closed.');
-      const code = sixDigits();
+      const blocked = this.ticketResetBlocked(about);
+      if (blocked) return fail(blocked);
+      const reason = cleanText(str(args, 'reason'), 300, true).trim();
+      if (reason.length < 10) return fail('Write why you\'re sure this is the owner (at least 10 letters). It goes in the staff log.');
       about.codes = about.codes || {};
-      about.codes.reset = { hash: hashHex(code + ':' + about.id + ':reset'), exp: now() + kResetHours * 3600, tries: 0, sent: now(), device: tk.from, ticket: tk.id };
-      tk.code = code;
+      about.codes.reset = { exp: now() + kResetHours * 3600, tries: 0, sent: now(), device: tk.from, ticket: tk.id };
       delete tk.resetUsed;
       this.saveUser(about);
-      tellSender('Staff made a password reset code for ' + about.username + '. It works for ' + kResetHours + ' hours.');
-      this.staffDid(me, 'ticket', 'Made a password reset code for ' + about.name + ' (support ticket)', about.id);
+      tellSender('Staff OK\'d a password reset for ' + about.username + '. Open the Support page in the same browser to pick a new password. It works for ' + kResetHours + ' hours.');
+      this.staffDid(me, 'ticket', 'OK\'d a password reset for ' + about.name + ' (support ticket). Why: ' + reason, about.id);
     } else if (name === 'admin.closeTicket') {
       tk.status = 'closed'; tk.closedBy = me.id; tk.closedAt = now();
       this.staffDid(me, 'ticket', 'Closed a support ticket' + (about ? ' about ' + about.name : ''), about ? about.id : '');
@@ -7148,7 +7292,7 @@ export class GbServerObject extends DurableObject {
     const t = Date.now();
     if (!c.window || t - c.window >= 10000) { c.window = t; c.sent = 0; }
     const reply = ++c.sent > kWsRequestsPer10s ? Object.assign(fail('Whoa, that\'s a lot of requests. Slow down a little.'), { slowDown: true })
-      : this.handle(req, { ip: c.ip });
+      : this.handle(req, { ip: c.ip, device: c.device });
     if (reply.ok && reply.moderationActor) {
       this.trackBackgroundTask(
         this.scanModerationSubmission(req, reply.moderationActor, reply),
@@ -7177,7 +7321,7 @@ export class GbServerObject extends DurableObject {
       const ws = pair[1];
       ws.accept();
       const c = { id: randomHex(8), ws, mode: 'request', account: '', session: '', ticket: '', peer: '', since: now(), lastActive: now(),
-        ip: request.headers.get('x-gb-ip') || '' };   // (worker/shield.js says who it is)
+        ip: request.headers.get('x-gb-ip') || '', device: request.headers.get('x-gb-device') || '' };   // (worker/shield.js says who it is)
       this.conns.set(c.id, c);
       // Messages are handled one at a time, in order (some arrive as Blobs, which take a moment to read).
       let queue = Promise.resolve();
@@ -7308,7 +7452,8 @@ export class GbServerObject extends DurableObject {
     if (!req || typeof req !== 'object' || Array.isArray(req)) return json(fail('That wasn\'t a proper request.'), 400);
     if (typeof req.op === 'string' && req.op.startsWith('relay.')) return json(fail('Multiplayer needs the Guts&Bolts app.'));
     const h = request.headers;   // (set by worker/shield.js, which replaces anything a visitor sent in them)
-    let answer = this.handle(req, { ip: h.get('x-gb-ip') || '', web: h.get('x-gb-web') === '1', human: h.get('x-gb-human') === '1', sitekey: h.get('x-gb-sitekey') || '' });
+    let answer = this.handle(req, { ip: h.get('x-gb-ip') || '', web: h.get('x-gb-web') === '1', human: h.get('x-gb-human') === '1', sitekey: h.get('x-gb-sitekey') || '',
+      device: h.get('x-gb-device') || '' });   // (device: the website's gb_dev cookie, for farmguard.js)
     if (answer.ok && answer.moderationActor) {
       this.trackBackgroundTask(
         this.scanModerationSubmission(req, answer.moderationActor, answer),
@@ -7403,3 +7548,4 @@ installVideos(GbServerObject);
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
 installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last)
+installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

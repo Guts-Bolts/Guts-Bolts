@@ -43,6 +43,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
     src/server/ServerLevels.cpp
+    src/server/ServerFarm.cpp
     src/server/ServerLeaderboards.cpp
     src/server/ServerVideo.cpp
     src/server/ServerStream.cpp
@@ -661,9 +662,14 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
 set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
+# GitHub's release downloads sometimes fail for a moment (CI saw errors 500 and 618), which
+# used to fail the whole build. CMake tries each URL in turn, so the same one listed a few
+# times means a few tries. The hash makes sure whatever arrives is the real file.
+set(GB_MBEDTLS_URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2)
 FetchContent_Declare(
     mbedtls
-    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+    URL ${GB_MBEDTLS_URL} ${GB_MBEDTLS_URL} ${GB_MBEDTLS_URL}
+    URL_HASH SHA256=8b54fb9bcf4d5a7078028e0520acddefb7900b3e66fec7f7175bb5b7d85ccdca
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(mbedtls)
@@ -1184,6 +1190,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     target_link_libraries(ServerLevelsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerLevelsTests COMMAND ServerLevelsTests)
 
+    # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
+    add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerFarmTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerFarmTests gb_version)
+    target_link_libraries(ServerFarmTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerFarmTests COMMAND ServerFarmTests)
+
     # G&B Videos: upload in pieces, the staff check, likes, comments, followers, watching (ServerVideo.cpp).
     add_executable(ServerVideoTests tests/ServerVideoTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerVideoTests PRIVATE src/ ${GB_GENERATED})
@@ -1203,6 +1216,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerAcademyTests gb_version)
     target_link_libraries(ServerAcademyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerAcademyTests COMMAND ServerAcademyTests)
+
+    # Recovery keys: same key text as the website, signing up with one, "recover my account" (ServerAccounts.cpp).
+    add_executable(ServerRecoveryKeyTests tests/ServerRecoveryKeyTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerRecoveryKeyTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerRecoveryKeyTests gb_version)
+    target_link_libraries(ServerRecoveryKeyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerRecoveryKeyTests COMMAND ServerRecoveryKeyTests)
 
     # Early testers: a testers-only game, tester notes, going public (ServerTesters.cpp).
     add_executable(ServerTestersTests tests/ServerTestersTests.cpp ${GB_SERVER_TEST_SOURCES})
@@ -1769,6 +1789,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(MotorRagdollTests PRIVATE src/)
     target_link_libraries(MotorRagdollTests PRIVATE gb_engine)
     add_test(NAME MotorRagdollTests COMMAND MotorRagdollTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # A driver thrown out of a crashing car: the body tumbles, comes to rest, gets up.
+    add_executable(RagdollCrashTests tests/RagdollCrashTests.cpp)
+    target_include_directories(RagdollCrashTests PRIVATE src/)
+    target_link_libraries(RagdollCrashTests PRIVATE gb_engine)
+    add_test(NAME RagdollCrashTests COMMAND RagdollCrashTests "${CMAKE_SOURCE_DIR}/games/Suspension Proving Ground.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Ragdolls that don't spaz out or get thrown, round parts that collide round, hats that stay on.
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)

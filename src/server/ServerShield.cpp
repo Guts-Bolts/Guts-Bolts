@@ -21,6 +21,9 @@ namespace {
 struct Rule { const char* op; int each, perIp, per; };
 constexpr Rule kCostly[] = {
     {"account.signup", 3, 20, 3600},
+    {"account.recover.start", 10, 30, 3600},    // recovery keys: every try counts (isGuess)
+    {"account.recover.finish", 10, 30, 3600},
+    {"account.recoveryKey.set", 6, 20, 3600},
     {"account.salt", 30, 120, 600},
     {"account.login", 20, 60, 600},
     {"account.forgot", 3, 10, 3600},
@@ -93,7 +96,8 @@ long long nowMs() {
 } // namespace
 
 bool GbServer::isGuess(const std::string& op) {
-    return op == "account.salt" || op == "account.login" || op == "account.reset" || op == "account.emailVerify" || op == "bolts.redeem";
+    return op == "account.salt" || op == "account.login" || op == "account.reset" || op == "account.emailVerify" || op == "bolts.redeem" ||
+           op == "account.recover.start" || op == "account.recover.finish" || op == "account.recoveryKey.set";
 }
 
 bool GbServer::tooFast(Client& c) {
@@ -112,6 +116,7 @@ GbServer::From GbServer::fromOf(const Client& c, const json& req) const {
         f.web = w.value("web", false);
         f.human = w.value("human", false);
         f.sitekey = w.value("sitekey", std::string());
+        f.device = w.value("device", std::string());   // (the website's gb_dev cookie: ServerFarm.cpp)
     }
     return f;
 }
@@ -119,7 +124,8 @@ GbServer::From GbServer::fromOf(const Client& c, const json& req) const {
 // null = go ahead (counters: what to count once it's done), else the reply that says no.
 json GbServer::costlyCheck(const std::string& op, const User& me, const From& from, std::vector<Costly*>& counters) {
     // Signing up on the website needs the "are you a person?" check (once Turnstile is on).
-    if (op == "account.signup" && from.web && !from.sitekey.empty() && !from.human) {
+    // ("Recover my account" too: it's the other way in without a password.)
+    if ((op == "account.signup" || op == "account.recover.start") && from.web && !from.sitekey.empty() && !from.human) {
         json r = fail("Quick check that you're a person, then try again.");
         r["challenge"] = true;
         r["sitekey"] = from.sitekey;

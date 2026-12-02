@@ -2,6 +2,7 @@
 // create, friends, people, groups, Bolts, sign up / log in) in a browser.
 // Pages are picked by the address after '#', like #/games or #/user/12.
 import * as gb from './gb.js';
+import * as RK from './recoverykey.js';   // recovery keys: the text format and the "I saved it" check
 import { openMediaPicker, safeMediaUrl, REACTIONS } from './media-picker.js';
 import { renderInline, embedCards, fillEmbeds } from './embeds.js';
 import { mountAvatar, avatarPicture, itemPicture, itemCamera } from './avatar3d.js';
@@ -18,6 +19,7 @@ import { ratingPill, mountGameRating, mountRatingWhy, mountRatingLimit } from '.
 import { mountLaunchpad, mountLaunchpadShelf, launchpadPill } from './launchpad.js';   // Launchpad creator program
 import { backgroundStyle, mountBackgroundPicker } from './backgrounds.js';   // profile backgrounds
 import { levelPill, levelBox, streakLine, mountShowcase, mountWall } from './levels.js';   // levels, streaks, walls, showcases
+import { mountLinkedAccounts } from './farmguard.js';   // Staff > Linked accounts (no farming free Bolts)
 import { mountAssetVersions } from './versions.js';
 import { artPages } from './art.js';   // the Art portal's pages
 import { audioPages } from './audio.js';   // the Audio portal's pages (and its player bar)
@@ -3591,13 +3593,14 @@ function ticketsBox(tk, closed) {
         <span class="small muted">· from ${x.from ? person(x.from) : 'someone who isn\'t logged in'}${x.contact ? html` (${x.contact})` : ''} · ${ago(x.at)}</span></p>
       <p class="report-note">"${x.message}"</p>
       ${x.replies.map((y) => html`<p class="ticket-reply"><b>${y.by ? y.by.name : 'Staff'}:</b> ${y.text} <span class="small muted">${ago(y.at)}</span></p>`)}
-      ${x.resetSent ? html`<p class="small ok">A reset code is waiting for them on their Support page.</p>` : ''}
-      ${x.resetUsed ? html`<p class="small ok">They reset their password with the code.</p>` : ''}
+      ${x.resetSent ? html`<p class="small ok">A password reset is waiting for them on their Support page.</p>` : ''}
+      ${x.resetUsed ? html`<p class="small ok">They picked a new password.</p>` : ''}
+      ${x.topic === 'password' && x.about && x.resetBlocked ? html`<p class="small muted">${x.resetBlocked}</p>` : ''}
       <p>${closed ? html`<span class="small muted">Closed${x.closedBy ? html` by ${person(x.closedBy)}` : ''} ${ago(x.closedAt)}</span>
           <button class="btn small" data-act="replyTicket" data-id="${x.id}">Answer (reopens it)</button>`
         : html`<button class="btn small blue" data-act="replyTicket" data-id="${x.id}">Answer</button>
-          ${x.topic === 'password' && x.about ? html`<button class="btn small green" data-act="ticketReset" data-id="${x.id}" data-name="${x.about.username}"
-            >${x.resetSent ? 'Send a new reset code' : 'Send a reset code'}</button>` : ''}
+          ${x.topic === 'password' && x.about && !x.resetBlocked ? html`<button class="btn small green" data-act="ticketReset" data-id="${x.id}" data-name="${x.about.username}"
+            >${x.resetSent ? 'OK a new password reset' : 'OK a password reset'}</button>` : ''}
           <button class="btn small" data-act="closeTicket" data-id="${x.id}">Close</button>`}</p></div>`;
   return html`<div class="box"><h2 class="boxhead">Support tickets${closed ? '' : html` (${tk.tickets.length})`}</h2>
     <p>${tabs}</p>
@@ -3689,7 +3692,7 @@ const GIVE_BADGES = [['tester', 'Tester'], ['bughunter', 'Bug Hunter'], ['featur
   ['obc', 'Overclocked Boltworks Club (OBC)']];
 const OTHER_BADGES = { tester: 'Tester', bughunter: 'Bug Hunter', featured: 'Featured Creator' };
 const STAFF_TABS = [['home', 'Overview'], ['tickets', 'Tickets'], ['uploads', 'Uploads'], ['reports', 'Reports'], ['appeals', 'Appeals'],
-  ['ideas', 'Ideas'], ['people', 'People'], ['numbers', 'Numbers'], ['log', 'Staff log'], ['tools', 'Tools'], ['fyxa', 'Fyxa AI'], ['moderation', 'Fyxa moderation'], ['database', 'Database']];
+  ['ideas', 'Ideas'], ['people', 'People'], ['linked', 'Linked accounts'], ['numbers', 'Numbers'], ['log', 'Staff log'], ['tools', 'Tools'], ['fyxa', 'Fyxa AI'], ['moderation', 'Fyxa moderation'], ['database', 'Database']];
 // Staff > Numbers: how the site is doing. Now from the server; history (a reading every few
 // minutes, kept by day) and the week's top games from Supabase.
 function staffNumbersBox(r) {
@@ -3796,6 +3799,7 @@ pages.staff = async () => {
     <div class="list">${r.ok ? r.users.map((u) => html`<div>
       <a class="grow" href="#/user/${u.id}"><b>${u.username || u.name}</b></a>${verified(u.verified)}${club(u)}${partner(u)}
       <span class="small muted">${u.userId ? '#' + u.userId : 'not signed up'}${u.staff ? ' · staff' : ''}${u.banned ? ' · banned' : ''}</span>
+      ${u.linked ? html`<a class="small" href="#/staff?tab=linked&who=${u.id}" title="Other accounts on the same device or network">🔗 ${u.linked} linked</a>` : ''}
       ${(u.badges || []).filter((b) => OTHER_BADGES[b]).map((b) => html`<span class="badge-pill">${OTHER_BADGES[b]}${me.official
         ? html` <button class="btn small" data-act="staff" data-op="revoke" data-key="${b}" data-id="${u.id}" title="Take the ${OTHER_BADGES[b]} badge away">x</button>` : ''}</span>`)}
       ${u.official ? '' : html`
@@ -3815,7 +3819,8 @@ pages.staff = async () => {
         <a class="btn small" href="#/staff?log=${u.userId || u.id}" title="What staff did to or by them">Log</a>
       </div>`) : html`<p class="error">${r.error}</p>`}</div>
     </div>`;
-  } else if (tab === 'numbers') body = staffNumbersBox(await pageCall('admin.numbers', {}));
+  } else if (tab === 'linked') body = html`<div id="farmBox"></div>`;   // (farmguard.js fills it in below)
+  else if (tab === 'numbers') body = staffNumbersBox(await pageCall('admin.numbers', {}));
   else if (tab === 'log') body = staffLogBox(await pageCall('admin.log', logFor ? { user: logFor } : {}), logFor);
   else if (tab === 'database') {
     const r = await pageCall('staff.database.stats', {});
@@ -3864,6 +3869,7 @@ pages.staff = async () => {
   }
   show(html`<h1>Staff</h1>${tabs}${body}`);
   if (tab === 'uploads') loadReviewPreviews();
+  if (tab === 'linked') mountLinkedAccounts($('#farmBox'), { call, toast, who: params.get('who') || '', reasons: BAN_REASONS });
 };
 
 // The ideas people suggested for the roadmap (most votes first), for staff to answer.
@@ -3972,6 +3978,13 @@ const CLUB_PERKS = {
   tbc: ['Gold club badge next to your name', 'No ads anywhere on the site', '200 Fyxa cloud AI steps a day'],
   obc: ['Red club badge next to your name', 'No ads anywhere on the site', '200 Fyxa cloud AI steps a day', 'Our biggest thank-you'],
 };
+// A little pile of Bolts coins for a pack: bigger packs get a taller pile (1 to 5 coins).
+const coinPile = (n) => raw('<span class="bw-pile" aria-hidden="true">' + Array.from({ length: n }, (_, i) =>
+  '<svg viewBox="0 0 40 40" style="--i:' + i + '"><circle cx="20" cy="20" r="18" fill="#f2b705" stroke="#a87400" stroke-width="2"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="#ffd95a" stroke-width="1.6"/><path d="M13 17h14M13 23h14" stroke="#7a5300" stroke-width="3" stroke-linecap="round"/></svg>').join('') + '</span>');
+// How to pay, shown under the shop (just labels, no logos copied from anyone).
+const payWays = (card, btc) => html`<div class="bw-payways">
+  <span class="bw-lock" aria-hidden="true">🔒</span><span>Safe checkout</span>
+  ${card ? html`<span class="bw-chip">Card</span><span class="bw-chip">Apple Pay</span><span class="bw-chip">Google Pay</span>` : ''}${btc ? html`<span class="bw-chip bw-chip-btc">₿ Bitcoin</span>` : ''}</div>`;
 // Boltworks Club tiers and Bolts packs you can buy, on the Bolts page.
 function clubShop(items, club, btc = {}) {
   const tiers = Object.keys(CLUB).filter((t) => items[t + '_month'] || items[t + '_year']);
@@ -3979,26 +3992,42 @@ function clubShop(items, club, btc = {}) {
     .sort((a, b) => (items[a] || btc[a]).bolts - (items[b] || btc[b]).bolts);
   const anyBtc = packs.some((k) => btc[k]), anyCard = packs.some((k) => items[k]);
   const paid = club && club.paid;
-  return html`${tiers.length ? html`<section class="club-shop">
-      <h2>Boltworks Club</h2>
-      <p class="muted">Extras for people who want to support Guts&amp;Bolts. Playing, making games and uploading stay free for everyone.</p>
-      ${club && club.earlyDiscount && !paid ? html`<p class="ok"><b>You're on the early list:</b> your early-list discount is taken off at checkout, for good.</p>` : ''}
-      ${paid ? html`<p class="club-member">${raw(clubSvg(paid, 22))} You're a member of <b>${CLUB[paid].name}</b>. Thank you!</p>` : ''}
-      ${club && club.canManage ? html`<p><button class="btn" data-act="clubManage">Manage membership</button> <span class="small muted">Change tier, update your card or cancel.</span></p>` : ''}
-      <div class="club-tiers">${tiers.map((t) => html`<div class="club-tier club-tier-${t}">
-        <div class="club-tier-head">${raw(clubSvg(t, 34))}<div><strong>${CLUB[t].name}</strong><small>${CLUB[t].short}</small></div></div>
-        <ul>${CLUB_PERKS[t].map((p) => html`<li>${p}</li>`)}</ul>
-        <div class="club-tier-buy">${items[t + '_month'] ? html`<a class="btn gold" href="${buyLink(t + '_month')}">${money(items[t + '_month']) ? money(items[t + '_month']) + ' a month' : 'Monthly'}</a>` : ''}
-          ${items[t + '_year'] ? html`<a class="btn" href="${buyLink(t + '_year')}">${money(items[t + '_year']) ? money(items[t + '_year']) + ' a year' : 'Yearly'}</a>` : ''}</div>
+  // "+20% more": how many more Bolts each dollar gets you than in the smallest pack.
+  const pack = (k) => items[k] || btc[k];
+  const perDollar = (k) => (pack(k).amount ? pack(k).bolts / pack(k).amount : 0);
+  const base = packs.length ? perDollar(packs[0]) : 0;
+  const bonus = (k) => (base && perDollar(k) ? Math.round((perDollar(k) / base - 1) * 100) : 0);
+  const popular = packs.length >= 3 ? packs[Math.floor((packs.length - 1) / 2)] : '';
+  const best = packs.length >= 2 ? packs[packs.length - 1] : '';
+  const yearSave = (t) => (items[t + '_month'] && items[t + '_year'] && items[t + '_month'].amount && items[t + '_year'].amount
+    ? items[t + '_month'].amount * 12 - items[t + '_year'].amount : 0);
+  return html`${packs.length ? html`<section class="bolts-packs bw-section">
+      <div class="bw-head"><div><h2>Buy Bolts</h2><p class="muted">Paid once. The Bolts go straight into your wallet.</p></div>${payWays(anyCard, anyBtc)}</div>
+      <div class="bw-packs">${packs.map((k, i) => html`<div class="bw-pack${k === popular ? ' bw-pack-hot' : ''}${k === best ? ' bw-pack-best' : ''}">
+        ${k === popular ? html`<span class="bw-ribbon">Most popular</span>` : k === best ? html`<span class="bw-ribbon">Best value</span>` : ''}
+        ${coinPile(Math.min(5, i + 1))}
+        <strong class="bw-pack-n">${pack(k).bolts.toLocaleString('en-US')}</strong><span class="bw-pack-unit">Bolts</span>
+        ${bonus(k) >= 5 ? html`<span class="bw-bonus">+${bonus(k)}% more Bolts</span>` : html`<span class="bw-bonus bw-bonus-none">Paid once</span>`}
+        ${items[k] ? html`<a class="bw-buy" href="${buyLink(k)}">${money(items[k]) || 'Buy'}</a>` : html`<span class="bw-price">${money(btc[k])}</span>`}
+        ${btc[k] ? html`<button class="bolts-btc" data-act="bitcoinBuy" data-item="${k}">₿ Pay with Bitcoin</button>` : ''}</div>`)}</div>
+      <p class="small muted bw-fine">${anyCard ? 'Card, Apple Pay, Google Pay and the other options in the payment form go through Stripe; Guts&Bolts never sees your card number. ' : ''}${anyBtc ? 'Bitcoin payments go through Blockonomics and can\'t be undone, so check the pack before you pay. ' : ''}See <a href="#/terms">the Terms</a>, section 4.</p></section>` : ''}
+    ${tiers.length ? html`<section class="club-shop bw-section">
+      <div class="bw-head"><div><h2>Boltworks Club</h2><p class="muted">Extras for people who want to support Guts&amp;Bolts. Playing, making games and uploading stay free for everyone.</p></div></div>
+      ${club && club.earlyDiscount && !paid ? html`<p class="bw-note bw-note-ok"><b>You're on the early list:</b> your early-list discount is taken off at checkout, for good.</p>` : ''}
+      ${paid ? html`<div class="club-member">${raw(clubSvg(paid, 30))}<div><b>You're a member of ${CLUB[paid].name}.</b> Thank you for keeping Guts&amp;Bolts going!</div>
+        ${club && club.canManage ? html`<button class="btn" data-act="clubManage">Manage membership</button>` : ''}</div>`
+        : club && club.canManage ? html`<p class="bw-note"><button class="btn" data-act="clubManage">Manage membership</button> <span class="small muted">Change tier, update your card or cancel.</span></p>` : ''}
+      <div class="club-tiers">${tiers.map((t) => html`<div class="club-tier club-tier-${t}${t === 'tbc' ? ' club-tier-hot' : ''}${paid === t ? ' club-tier-mine' : ''}">
+        ${paid === t ? html`<span class="bw-ribbon">Your plan</span>` : t === 'tbc' ? html`<span class="bw-ribbon">Most popular</span>` : ''}
+        <div class="club-tier-head">${raw(clubSvg(t, 44))}<div><strong>${CLUB[t].name}</strong><small>${CLUB[t].short}</small></div></div>
+        ${items[t + '_month'] && money(items[t + '_month']) ? html`<div class="club-price"><strong>${money(items[t + '_month'])}</strong><span>a month</span></div>`
+          : items[t + '_year'] && money(items[t + '_year']) ? html`<div class="club-price"><strong>${money(items[t + '_year'])}</strong><span>a year</span></div>` : ''}
+        <ul class="club-perks">${CLUB_PERKS[t].map((p) => html`<li>${p}</li>`)}</ul>
+        <div class="club-tier-buy">${items[t + '_month'] ? html`<a class="bw-buy" href="${buyLink(t + '_month')}">Join monthly</a>` : ''}
+          ${items[t + '_year'] ? html`<a class="club-year" href="${buyLink(t + '_year')}">${money(items[t + '_year']) ? 'Or ' + money(items[t + '_year']) + ' a year' : 'Or pay yearly'}${yearSave(t) > 0 ? html` <b>Save ${money({ amount: yearSave(t), currency: items[t + '_year'].currency })}</b>` : ''}</a>` : ''}</div>
       </div>`)}</div>
-      <p class="small muted">Paid with a card or wallet (like Apple Pay or Google Pay) through Stripe; Guts&amp;Bolts never sees your card number. Cancel any time. See <a href="#/terms">the Terms</a>, section 4.</p>
-    </section>` : ''}
-    ${packs.length ? html`<section class="bolts-packs"><h2>Buy Bolts</h2>
-      <div class="bolts-pack-grid">${packs.map((k) => html`<div class="bolts-pack-wrap">${items[k]
-        ? html`<a class="bolts-pack" href="${buyLink(k)}"><strong>${items[k].bolts.toLocaleString('en-US')}</strong><span>Bolts</span><b>${money(items[k]) || 'Buy'}</b></a>`
-        : html`<div class="bolts-pack"><strong>${btc[k].bolts.toLocaleString('en-US')}</strong><span>Bolts</span><b>${money(btc[k])}</b></div>`}
-        ${btc[k] ? html`<button class="btn bolts-btc" data-act="bitcoinBuy" data-item="${k}">₿ Buy with Bitcoin</button>` : ''}</div>`)}</div>
-      <p class="small muted">Paid once.${anyCard ? ' Card, Apple Pay, Google Pay and the other options in the payment form go through Stripe.' : ''}${anyBtc ? ' Bitcoin payments go through Blockonomics; Bitcoin payments can\'t be undone, so check the pack before you pay.' : ''} See <a href="#/terms">the Terms</a>, section 4.</p></section>` : ''}`;
+      <p class="small muted bw-fine">Paid with a card or wallet (like Apple Pay or Google Pay) through Stripe; Guts&amp;Bolts never sees your card number. Cancel any time. See <a href="#/terms">the Terms</a>, section 4.</p>
+    </section>` : ''}`;
 }
 
 pages.bolts = async () => {
@@ -4011,16 +4040,22 @@ pages.bolts = async () => {
   const onSale = Object.keys(items).length > 0 || Object.keys(btc).length > 0;
   const justPaid = new URLSearchParams(location.search).has('checkout');
   const btcBack = new URLSearchParams(location.search).has('bitcoin') || btcPending().length > 0;
-  show(html`<h1>Bolts</h1>
-    ${justPaid ? html`<p class="ok">Thanks for your payment! It can take a minute to show up here.</p>` : ''}
-    ${btcBack ? html`<p class="muted" id="btcStatus">Checking your Bitcoin payment...</p>` : ''}
+  const daily = me && me.levels ? me.levels.nextDaily : 25;
+  show(html`<div class="bw">
+    ${justPaid ? html`<p class="bw-note bw-note-ok">Thanks for your payment! It can take a minute to show up here.</p>` : ''}
+    ${btcBack ? html`<p class="bw-note" id="btcStatus">Checking your Bitcoin payment...</p>` : ''}
     <section class="bolts-hero">
-      <div class="bolts-hero-copy"><span class="bolts-eyebrow">YOUR GUTS &amp; BOLTS WALLET</span><h2>Make every Bolt count.</h2><p>Earn Bolts by playing, create things worth buying, and spend them across the platform.</p></div>
-      <div class="bolts-balance"><span>YOUR BALANCE</span><strong>${bolts(signedIn() ? me.bolts : 0)}</strong>
-        ${!signedIn() || me.canDaily ? html`<button class="btn green" data-act="daily">Claim today's ${me.levels ? me.levels.nextDaily : 25} Bolts</button>` : html`<span class="muted">Daily reward claimed. Come back tomorrow.</span>`}
-        ${signedIn() ? raw(streakLine(me.levels)) : ''}</div>
+      <div class="bolts-hero-copy"><span class="bolts-eyebrow">YOUR GUTS &amp; BOLTS WALLET</span><h1>Bolts</h1>
+        <p>Earn Bolts by playing, make things worth buying, and spend them all over Guts&amp;Bolts.</p>
+        <div class="bw-earn">
+          <div><span aria-hidden="true">⚡</span><b>Show up daily</b><small>25 Bolts a day, up to 60 on a streak</small></div>
+          <div><span aria-hidden="true">🎮</span><b>Play games</b><small>5 Bolts every 5 minutes, up to 50 a day</small></div>
+          <div><span aria-hidden="true">🛠️</span><b>Make stuff</b><small>Earn when people buy your creations</small></div>
+        </div></div>
+      <div class="bolts-balance"><span class="bw-label">YOUR BALANCE</span><strong class="bw-balance">${boltIcon}${Number(signedIn() ? me.bolts : 0).toLocaleString()}</strong>
+        ${!signedIn() || me.canDaily ? html`<button class="btn green bw-claim" data-act="daily">Claim today's ${daily} Bolts</button>` : html`<span class="bw-claimed">✓ Daily reward claimed. Come back tomorrow!</span>`}
+        ${signedIn() ? raw(streakLine(me.levels)) : html`<a class="small" href="#/signup">New here? Sign up and start with 100 Bolts.</a>`}</div>
     </section>
-    <div class="bolts-earn-grid"><div class="bolts-earn-card"><span class="bolts-earn-icon">⚡</span><strong>Show up daily</strong><p>Claim 25 Bolts every day, and up to 60 when you come back days in a row.</p></div><div class="bolts-earn-card"><span class="bolts-earn-icon">🎮</span><strong>Play games</strong><p>Earn 5 Bolts every 5 minutes, up to 50 a day.</p></div><div class="bolts-earn-card"><span class="bolts-earn-icon">🛠️</span><strong>Make stuff</strong><p>Earn Bolts when people buy your creations.</p></div></div>
     ${onSale ? clubShop(items, club, btc) : html`<section class="boltworks-teaser">
       <div class="boltworks-topline"><span class="boltworks-stamp">COMING LATER</span><span class="boltworks-mini">G&amp;B MEMBERSHIP</span></div>
       <div class="boltworks-content"><div class="boltworks-emblem" aria-hidden="true"><span>✦</span><b>B</b><i></i></div><div class="boltworks-copy">
@@ -4031,8 +4066,12 @@ pages.bolts = async () => {
           <span class="boltworks-note">${signedIn() ? 'Register now to qualify for a discount when memberships launch. No payment today.' : 'Create a free account to reserve your early-registration discount. No payment today.'}</span></div>
       </div></div><div class="boltworks-footer"><span>NOT AVAILABLE YET</span><span>EARLY REGISTRATION = FUTURE DISCOUNT ELIGIBILITY</span></div>
     </section>`}
-    <h2>Redeem a code</h2><form class="row" data-form="redeem"><input type="text" name="code" placeholder="Type your code here" style="max-width:360px"><button class="btn blue">Redeem</button></form><p class="small"><a href="#/redeem">Got a promo code? Redeem it here</a></p>
-    <h2>Transaction history</h2><div class="list bolts-history">${r.ok && r.history.length ? r.history.slice().reverse().map((h) => html`<div>${h.gift ? html`<span class="note-icon" aria-hidden="true">🎁</span>` : ''}<span class="grow">${h.reason}</span>${h.gift === 'got' && !h.amount ? html`<span class="ok">Gift</span>` : html`<span class="${h.amount >= 0 ? 'ok' : 'error'}">${h.amount >= 0 ? '+' : ''}${h.amount}</span>`}<span class="small muted">${ago(h.time)}</span></div>`) : html`<p class="muted">${signedIn() ? 'Nothing yet.' : 'Log in to see your Bolts. New accounts start with 100!'}</p>`}</div>`);
+    <div class="bw-lower">
+      <section class="bw-card bw-redeem"><h2>Redeem a code</h2><p class="small muted">Got a promo code? Type it here for free Bolts or items.</p>
+        <form class="bw-redeem-form" data-form="redeem"><input type="text" name="code" placeholder="Type your code here" autocomplete="off" spellcheck="false" class="notranslate"><button class="btn blue">Redeem</button></form>
+</section>
+      <section class="bw-card"><h2>Transaction history</h2><div class="list bolts-history">${r.ok && r.history.length ? r.history.slice().reverse().map((h) => html`<div>${h.gift ? html`<span class="note-icon" aria-hidden="true">🎁</span>` : ''}<span class="grow">${h.reason}</span>${h.gift === 'got' && !h.amount ? html`<span class="ok">Gift</span>` : html`<span class="bw-amt ${h.amount >= 0 ? 'ok' : 'error'}">${h.amount >= 0 ? '+' : ''}${h.amount}</span>`}<span class="small muted">${ago(h.time)}</span></div>`) : html`<p class="muted">${signedIn() ? 'Nothing yet.' : 'Log in to see your Bolts. New accounts start with 100!'}</p>`}</div></section>
+    </div></div>`);
   if (btcBack && signedIn()) {
     const st = await btcCheckPending();
     const el = document.getElementById('btcStatus');
@@ -4066,10 +4105,14 @@ pages.forgot = async () => {
       <p><button class="btn blue">Email me a code</button></p><p id="forgotMsg"></p></form>
     <form data-form="reset" id="resetForm" hidden><input type="hidden" name="username">
       <label>Code from your email</label><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="app-code" hidden><label>Code from your authenticator app</label>
+        <input type="text" name="appCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
       <label>New password</label><input type="password" name="password" autocomplete="new-password" required>
       <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
       <p><button class="btn green big" style="width:100%">Set new password</button></p><p class="error" id="resetMsg"></p>
       <p class="small muted">This logs your other devices out. Log in on them again with the new password.</p></form>
+    <div class="box"><h2 class="boxhead">Have your recovery key?</h2>
+      <p>It works even with no email: <a class="btn small green" href="#/recover">Recover my account</a></p></div>
     <div class="box"><h2 class="boxhead">No email on your account, or the code never came?</h2>
       <p>Ask Guts&amp;Bolts staff for help: <a class="btn small blue" href="#/support?topic=password">Open a support ticket</a></p>
       <p class="small muted">Or log in on a device where you're still logged in (like the Guts&amp;Bolts app)
@@ -4084,26 +4127,26 @@ pages.support = async () => {
   const topic = new URLSearchParams(location.hash.split('?')[1] || '').get('topic') || (signedIn() ? 'account' : 'password');
   const r = await pageCall('support.mine', {});
   const tickets = r.ok ? r.tickets : [];
-  const withCode = tickets.find((x) => x.resetCode);
+  const withCode = tickets.find((x) => x.resetReady);
   const topicName = (k) => (TICKET_TOPICS.find((x) => x[0] === k) || ['', k])[1];
   const ticket = (x) => html`<div class="report">
       <p><b>${topicName(x.topic)}</b>${x.about ? html` (${x.about.username || x.about.name})` : ''}
         <span class="small muted">· ${ago(x.at)} · ${x.status === 'open' ? 'waiting for staff' : 'closed'}</span></p>
       <p class="report-note">"${x.message}"</p>
       ${x.replies.map((y) => html`<p class="ticket-reply"><b>Staff:</b> ${y.text} <span class="small muted">${ago(y.at)}</span></p>`)}
-      ${x.resetCode ? html`<p class="ok">Staff sent a reset code for <b>${x.resetUsername}</b>: use the form at the top of this page.</p>` : ''}
-      ${x.resetUsed ? html`<p class="ok">Your password was reset with the code staff sent.</p>` : ''}</div>`;
+      ${x.resetReady ? html`<p class="ok">Staff OK'd a password reset for <b>${x.resetUsername}</b>: use the form at the top of this page.</p>` : ''}
+      ${x.resetUsed ? html`<p class="ok">Your new password is set.</p>` : ''}</div>`;
   show(html`<div class="form" style="margin:0 auto;max-width:640px">
     <h1>Support</h1>
     ${withCode && !signedIn() ? html`<div class="box info"><h2 class="boxhead">Pick a new password for ${withCode.resetUsername}</h2>
       <form data-form="reset"><input type="hidden" name="username" value="${withCode.resetUsername}">
-        <input type="hidden" name="code" value="${withCode.resetCode}">
+        <input type="hidden" name="ticket" value="${withCode.id}">
         <label>New password</label><input type="password" name="password" autocomplete="new-password" required>
         <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
         <p><button class="btn green big" style="width:100%">Set new password</button></p><p class="error" id="resetMsg"></p>
-        <p class="small muted">The code staff sent works until ${new Date(withCode.resetUntil * 1000).toLocaleString()}, only in this browser.
+        <p class="small muted">This works until ${new Date(withCode.resetUntil * 1000).toLocaleString()}, only in this browser.
           This logs your other devices out: log in on them again with the new password.</p></form></div>` : ''}
-    ${withCode && signedIn() ? html`<p class="box gold small">Staff sent a reset code for ${withCode.resetUsername}. Log out first, then come back here to use it.</p>` : ''}
+    ${withCode && signedIn() ? html`<p class="box gold small">Staff OK'd a password reset for ${withCode.resetUsername}. Log out first, then come back here to use it.</p>` : ''}
     <p class="muted">Stuck? Ask Guts&amp;Bolts staff. They'll answer here, so come back to this page in this browser.
       ${signedIn() ? '' : 'You don\'t need to be logged in.'}</p>
     <form data-form="supportSend">
@@ -4160,7 +4203,8 @@ pages.settings = async () => {
           Add one so you can reset your password and turn on two-step verification.`}</p>
         <form class="form" data-form="setEmail"><label>${me.email ? 'Change email' : 'Add an email'}</label>
           <input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
-          ${me.twoStep ? html`<label>Password</label><input type="password" name="password" autocomplete="current-password" required>` : ''}
+          ${noPw ? '' : html`<label>Password</label><input type="password" name="password" autocomplete="current-password" required>`}
+          ${me.authApp ? html`<label>Code from your authenticator app</label><input type="text" name="appCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>` : ''}
           <p><button class="btn blue">Send a code</button> <span id="emailMsg"></span></p></form>
         <form class="form" data-form="verifyEmail" ${me.emailPending ? '' : 'hidden'} id="verifyForm">
           <label>Code we sent to <span id="pendingTo">${me.emailPending}</span></label>
@@ -4168,6 +4212,7 @@ pages.settings = async () => {
           <p><button class="btn green">Confirm email</button> <span id="verifyMsg"></span></p></form>
         ${me.email ? html`<form class="form" data-form="removeEmail"><label>Remove your email</label>
           ${noPw ? '' : html`<input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>`}
+          ${me.authApp ? html`<input type="text" name="appCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code from your authenticator app" required>` : ''}
           <p><button class="btn red small">Remove email</button></p></form>` : ''}</div>
       <div class="box"><h2 class="boxhead">Two-step verification</h2>
         <p>${me.twoStep ? html`<b class="ok">On.</b> Logging in on a new device needs your password <i>and</i> a code we email you.`
@@ -4199,6 +4244,16 @@ pages.settings = async () => {
       <div class="box" id="ratingLimit"></div>
       <div class="box" id="fyxaBox"><h2 class="boxhead">Fyxa and your uploads</h2>
         <p class="small muted">Loading...</p></div>
+      ${me.official ? '' : html`<div class="box" id="recoveryBox"><h2 class="boxhead">Recovery key</h2>
+        ${me.recoveryKey ? html`<p><b class="ok">On.</b> Made ${me.recoveryKeyAt ? new Date(me.recoveryKeyAt * 1000).toLocaleDateString() : ''}.
+            If you lose your password, use it on <a href="#/recover">Recover my account</a>. Lost the key, or think someone saw it?
+            Make a new one: the old one stops working.</p>`
+          : html`<p><b>Not made yet.</b> A recovery key gets you back in if you ever lose your password, even with no email.
+            Staff can't reset your account for you, so this is your backup.</p>`}
+        ${noPw ? html`<p class="muted small">Set a password first.</p>` : html`<form class="form" data-form="recoveryKey">
+          <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
+          ${me.authApp ? html`<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code from your authenticator app" required>` : ''}
+          <p><button class="btn ${me.recoveryKey ? '' : 'green'}">${me.recoveryKey ? 'Make a new recovery key' : 'Make a recovery key'}</button> <span id="recoveryMsg"></span></p></form>`}</div>`}
       <div class="box"><h2 class="boxhead">Authenticator app</h2>
         ${me.authApp ? html`<p><b class="ok">On.</b> Logging in on a new device needs your password <i>and</i> the 6-digit code
             from your authenticator app (Google Authenticator, Authy, 2FAS, Aegis, Microsoft Authenticator...).</p>
@@ -4603,6 +4658,145 @@ pages.terms = async () => {
   </div>`);
 };
 
+// "Recover my account": the recovery key gets you back in when the password is lost (no email needed).
+// Like a password reset: this browser takes over, and every other device is logged out.
+pages.recover = async () => {
+  if (signedIn()) { show(html`<h1>Recover your account</h1><p>You're logged in as ${me.username}. Your recovery key is in
+    <a href="#/settings">Account Settings</a>.</p>`); return; }
+  show(html`<div class="form" style="margin:0 auto">
+    <h1>Recover your account</h1>
+    <p class="muted">Lost your password? Your recovery key gets you back in, even with no email.</p>
+    <form data-form="recover">
+      <label>Username</label><input type="text" name="username" autocomplete="username" required maxlength="20">
+      <label>Recovery key</label><input type="text" name="key" class="rk-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+        placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" required>
+      <p class="small">Saved it as a file? <label class="linkish">Open the file<input type="file" id="rkFile" accept=".txt,text/plain" hidden></label></p>
+      <label>New password</label><input type="password" name="password" autocomplete="new-password" required>
+      <label>New password again</label><input type="password" name="password2" autocomplete="new-password" required>
+      <p><button class="btn green big" style="width:100%">Recover my account</button></p><p class="error" id="recoverMsg"></p>
+      <p class="small muted">This logs your other devices out. Your username, Bolts, items and games all stay. Your recovery key
+        keeps working afterwards.</p></form>
+    <p class="small"><a href="#/forgot">Use my email instead</a> · <a href="#/support?topic=password">Get help from staff</a></p></div>`);
+  const file = $('#rkFile');
+  file.addEventListener('change', async () => {
+    const text = file.files[0] ? await file.files[0].text() : '';
+    file.value = '';
+    const key = RK.recoveryKeyFromFile(text), form = view.querySelector('form[data-form=recover]');
+    if (key) form.key.value = key;
+    else { const m = $('#recoverMsg'); m.className = 'error'; m.textContent = 'That file doesn\'t have a recovery key in it.'; }
+    const name = /Username:\s*(\S+)/.exec(text);
+    if (key && name && !form.username.value) form.username.value = name[1];
+  });
+};
+
+// A recovery key being made (signing up, or Account Settings). It only lives in this page's memory:
+// kept for a retry after an error (so nobody saves two keys), wiped once it's sent or the page closes.
+let pendingRecovery = null;   // { for, rk }
+function forgetPendingRecovery() { if (pendingRecovery) gb.forgetRecoveryKey(pendingRecovery.rk); pendingRecovery = null; }
+async function recoveryKeyFor(purpose, username) {
+  if (pendingRecovery && pendingRecovery.for === purpose) return pendingRecovery.rk;
+  forgetPendingRecovery();
+  const rk = await saveRecoveryKeyFlow(username);
+  if (rk) pendingRecovery = { for: purpose, rk };
+  return rk;
+}
+// Step 1 shows the new key (download, copy or write it down). Step 2 hides it and asks for 3 of its
+// groups back, or the saved file: "I saved it" is checked, not just ticked. Resolves the key, or null.
+function saveRecoveryKeyFlow(username) {
+  return new Promise((done) => {
+    gb.makeRecoveryKey().then((rk) => {
+      const box = document.createElement('div');
+      box.className = 'modal';
+      document.body.appendChild(box);
+      let ask = RK.pickGroupsToAsk(), finished = false;
+      const finish = (ok) => {
+        if (finished) return;
+        finished = true;
+        box.remove();
+        if (!ok) gb.forgetRecoveryKey(rk);
+        done(ok ? rk : null);
+      };
+      const stepOne = () => {
+        box.innerHTML = html`<div class="popup wide rk-popup"><button class="popup-x" aria-label="Close">\u00d7</button>
+          <div class="popup-title">Save your recovery key</div>
+          <p>If you ever lose your password, this key gets you back into <b>${username}</b>, even with no email.</p>
+          <p class="rk-key">${rk.text}</p>
+          <div class="popup-buttons"><button class="btn blue" data-rk="file">Download as a file</button>
+            <button class="btn" data-rk="copy">Copy</button></div>
+          <ul class="rk-tips small">
+            <li>Write it on paper, or keep the file somewhere safe (not next to your password).</li>
+            <li>Anyone who has it can take over your account. Never share it, not even with staff.</li>
+            <li>Staff can't see it and can't get it back for you.</li></ul>
+          <label class="check"><input type="checkbox" id="rkAgree"> <span>I understand: if I lose this key and my password,
+            nobody can get my account back.</span></label>
+          <p><button class="btn green big" data-rk="next" disabled>I saved it</button></p></div>`.s;
+        $('#rkAgree', box).onchange = (e) => { $('[data-rk=next]', box).disabled = !e.target.checked; };
+        $('[data-rk=file]', box).onclick = () => {
+          const url = URL.createObjectURL(new Blob([RK.recoveryFileText(username, rk.text)], { type: 'text/plain' }));
+          const a = document.createElement('a');
+          a.href = url; a.download = 'GutsAndBolts-recovery-key-' + username.replace(/[^a-z0-9_-]/gi, '_') + '.txt';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        };
+        $('[data-rk=copy]', box).onclick = async () => {
+          try { await navigator.clipboard.writeText(rk.text); toast('Copied. Paste it somewhere safe, then clear your clipboard.'); }
+          catch { toast('Couldn\'t copy: write it down instead.'); }
+        };
+        $('[data-rk=next]', box).onclick = stepTwo;
+        $('.popup-x', box).onclick = () => finish(false);
+      };
+      const stepTwo = () => {
+        box.innerHTML = html`<div class="popup wide rk-popup"><button class="popup-x" aria-label="Close">\u00d7</button>
+          <div class="popup-title">Check you saved it</div>
+          <p>Type groups <b>${ask[0]}</b>, <b>${ask[1]}</b> and <b>${ask[2]}</b> of your recovery key
+            (each group is the 4 letters and numbers between the dashes).</p>
+          <div class="rk-groups">${ask.map((g) => html`<label>Group ${g}<input type="text" maxlength="4" data-g="${g}"
+            autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`)}</div>
+          <p class="small">Or <label class="linkish">open the file you saved<input type="file" id="rkCheckFile" accept=".txt,text/plain" hidden></label></p>
+          <p class="error" id="rkMsg"></p>
+          <div class="popup-buttons"><button class="btn" data-rk="back">Show the key again</button>
+            <button class="btn green" data-rk="check">Check</button></div></div>`.s;
+        const say = (t) => { $('#rkMsg', box).textContent = t; };
+        $('input[data-g]', box).focus();
+        $('[data-rk=back]', box).onclick = () => { ask = RK.pickGroupsToAsk(); stepOne(); };
+        $('[data-rk=check]', box).onclick = () => {
+          const typed = {};
+          box.querySelectorAll('input[data-g]').forEach((i) => { typed[i.dataset.g] = i.value; });
+          if (RK.groupsMatch(rk.text, typed)) finish(true);
+          else say('That doesn\'t match. Check your saved key, or press "Show the key again".');
+        };
+        $('#rkCheckFile', box).onchange = async (e) => {
+          const f = e.target.files[0];
+          const key = f ? RK.recoveryKeyFromFile(await f.text()) : null;
+          e.target.value = '';
+          if (key === rk.text) finish(true);
+          else say(key ? 'That file has a different recovery key in it (an old one?).' : 'That file doesn\'t have a recovery key in it.');
+        };
+        $('.popup-x', box).onclick = () => finish(false);
+      };
+      stepOne();
+    }).catch(() => { toast('Couldn\'t make a recovery key in this browser. Try an up-to-date browser.'); done(null); });
+  });
+}
+// After logging in: players who signed up before recovery keys are offered one (never forced).
+// "Not now" waits a week before asking again.
+function recoveryNudge() {
+  if (!signedIn() || me.recoveryKey || !me.hasPassword || me.official) return;
+  try { if (Date.now() < Number(localStorage.getItem('gb.recoveryNudge') || 0)) return; } catch { /* private window */ }
+  const box = document.createElement('div');
+  box.className = 'modal';
+  box.innerHTML = html`<div class="popup"><button class="popup-x" aria-label="Close">\u00d7</button>
+    <div class="popup-title">Make a recovery key?</div>
+    <p>It gets you back into your account if you ever lose your password, even without email. It takes a minute.</p>
+    <div class="popup-buttons"><a class="btn green" href="#/settings" data-rk="go">Make one now</a>
+      <button class="btn" data-rk="later">Not now</button></div></div>`.s;
+  document.body.appendChild(box);
+  const later = () => { try { localStorage.setItem('gb.recoveryNudge', String(Date.now() + 7 * 86400000)); } catch { /* fine */ } box.remove(); };
+  $('[data-rk=later]', box).onclick = later;
+  $('.popup-x', box).onclick = later;
+  $('[data-rk=go]', box).onclick = () => { box.remove(); setTimeout(() => { const b = $('#recoveryBox'); if (b) b.scrollIntoView({ block: 'center' }); }, 300); };
+}
+
 function loginPage(signup) {
   if (signedIn()) { show(html`<h1>You're signed in as ${me.username}.</h1><p><a class="btn" href="#/">Home</a></p>`); return; }
   show(html`<div class="form" style="margin:0 auto">
@@ -4617,7 +4811,7 @@ function loginPage(signup) {
       ${signup ? html`<label>Password again</label><input type="password" name="password2" autocomplete="new-password" required>`
         : html`<div id="codeBox" hidden><label>Code from your email</label>
           <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits"></div>
-          <p class="small"><a href="#/forgot">Forgot your password?</a> · <a href="#/support">Get help from staff</a></p>`}
+          <p class="small"><a href="#/forgot">Forgot your password?</a> · <a href="#/recover">I have a recovery key</a> · <a href="#/support">Get help from staff</a></p>`}
       ${signup ? html`<div class="mature-note"><b>Heads up: Guts&amp;Bolts is for adults (18+).</b> It's the
           uncensored, R-rated cousin of the blocky-game genre: games can have strong language, crude humour,
           cartoon gore and violence, and swearing in chat isn't filtered. It's a free hobby project, not
@@ -4626,7 +4820,7 @@ function loginPage(signup) {
           <a href="#/terms" target="_blank">Terms of Service</a>.</span></label>` : ''}
       <p><button class="btn green big" style="width:100%">${signup ? 'Sign Up' : 'Log In'}</button></p>
       <p class="error" id="loginMsg"></p></form>
-    <p class="small muted">${signup ? 'Usernames can\'t be changed. Your password never leaves this page: if you forget it, nobody can get it back, so write it down somewhere safe.'
+    <p class="small muted">${signup ? 'Usernames can\'t be changed. Your password never leaves this page. Next you\'ll get a recovery key: it\'s how you get back in if you ever lose your password, so you\'ll need to save it.'
       : 'Use the same username and password as in the Guts&Bolts app.'}</p></div>`);
   if (signup) {
     const input = view.querySelector('input[name=username]'), out = $('#nameCheck');
@@ -4790,7 +4984,7 @@ const actions = {
   },
   async daily() {
     const r = await call('bolts.daily', {});
-    toast(r.ok ? 'You got ' + (r.got || 25) + ' Bolts!' + (r.streak > 1 ? ' ' + r.streak + ' days in a row!' : '') : r.error);
+    toast(r.ok ? r.heldNote || 'You got ' + (r.got || 25) + ' Bolts!' + (r.streak > 1 ? ' ' + r.streak + ' days in a row!' : '') : r.error);
     render();
   },
   // Play: games run in the Guts&Bolts app, so the website opens it with a
@@ -5137,9 +5331,12 @@ const actions = {
     if (r.ok) render();
   },
   async ticketReset(d) {
-    if (!confirm('Send a password reset code for ' + d.name + '?\n\nOnly do this if you\'re sure this is really them. Whoever sent the ticket can take over the account with it.')) return;
-    const r = await call('admin.ticketReset', { id: d.id });
-    toast(r.ok ? 'Sent: it shows up on their Support page.' : r.error);
+    const reason = prompt('Let whoever sent this ticket pick a new password for ' + d.name + '?\n\n'
+      + 'Whoever sent it takes over the account. Only do this if you\'re sure it\'s really them.\n'
+      + 'Write why you\'re sure (it goes in the staff log):', '');
+    if (reason === null) return;
+    const r = await call('admin.ticketReset', { id: d.id, reason });
+    toast(r.ok ? 'Done: it shows up on their Support page.' : r.error);
     if (r.ok) render();
   },
   async closeTicket(d) {
@@ -5467,17 +5664,53 @@ const forms = {
     if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
     if (f.agree && !f.agree.checked) { msg.textContent = 'Tick the box to say you\'re 18+ and agree to the Terms.'; return; }
     msg.className = 'muted'; msg.textContent = 'Setting your new password...';
-    const r = await gb.resetPassword(f.username.value, f.code.value.trim(), f.password.value);
-    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
+    const extra = {};
+    if (f.appCode && f.appCode.value.trim()) extra.appCode = f.appCode.value.trim();
+    if (f.ticket) extra.ticket = f.ticket.value;
+    const r = await gb.resetPassword(f.username.value, f.code ? f.code.value.trim() : '', f.password.value, extra);
+    if (!r.ok) {
+      msg.className = 'error'; msg.textContent = r.error;
+      const box = f.querySelector('.app-code');
+      if (r.needAppCode && box) { box.hidden = false; f.appCode.focus(); }
+      return;
+    }
     await hello();
     toast('Your password is changed, ' + me.username + '. You\'re logged in.', 6000);
     location.hash = '#/';
+  },
+  async recover(f) {
+    const msg = $('#recoverMsg');
+    if (f.password.value.length < 8) { msg.textContent = 'Your password needs at least 8 characters.'; return; }
+    if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
+    const rk = await gb.readRecoveryKey(f.key.value);
+    if (!rk) { msg.className = 'error'; msg.textContent = 'That recovery key has a typo (or isn\'t a recovery key). Check every group of 4.'; return; }
+    msg.className = 'muted'; msg.textContent = 'Checking your recovery key...';
+    const r = await gb.recoverAccount(f.username.value.trim(), rk, f.password.value);
+    gb.forgetRecoveryKey(rk);
+    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
+    f.key.value = '';
+    await hello();
+    toast('You\'re back in, ' + me.username + '! Your other devices were logged out. If someone else might have your recovery key, make a new one in Account Settings.', 9000);
+    location.hash = '#/settings';
+  },
+  async recoveryKey(f) {
+    const msg = $('#recoveryMsg');
+    const rk = await recoveryKeyFor('set:' + me.id, me.username);
+    if (!rk) { msg.className = 'error'; msg.textContent = 'Nothing changed: saving the key is part of making it.'; return; }
+    msg.className = 'muted'; msg.textContent = 'Saving...';
+    const r = await gb.setRecoveryKey(me.username, me.id, f.password.value, f.code ? f.code.value.trim() : '', rk);
+    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error + ' (Your new key is kept: fix that and press the button again.)'; return; }
+    forgetPendingRecovery();
+    me = r.me;
+    toast(r.replaced ? 'New recovery key saved. The old one doesn\'t work any more.' : 'Recovery key saved. Keep it somewhere safe!', 6000);
+    render();
   },
   async setEmail(f) {
     const msg = $('#emailMsg');
     msg.className = 'muted'; msg.textContent = 'Sending...';
     const args = { email: f.email.value.trim() };
     if (f.password) args.auth = await gb.passwordProof(me.username, f.password.value);
+    if (f.appCode) args.appCode = f.appCode.value.trim();
     const r = await call('account.email', args);
     if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
     msg.className = 'ok'; msg.textContent = 'Sent! Check your inbox (and spam).';
@@ -5492,7 +5725,9 @@ const forms = {
   },
   async removeEmail(f) {
     if (!confirm('Remove your email? You won\'t be able to reset your password, and two-step verification turns off.')) return;
-    const r = await call('account.emailRemove', f.password ? { auth: await gb.passwordProof(me.username, f.password.value) } : {});
+    const args = f.password ? { auth: await gb.passwordProof(me.username, f.password.value) } : {};
+    if (f.appCode) args.appCode = f.appCode.value.trim();
+    const r = await call('account.emailRemove', args);
     if (!r.ok) { toast(r.error); return; }
     me = r.me; toast('Email removed.'); render();
   },
@@ -5712,7 +5947,7 @@ const forms = {
   async redeem(f) {
     const r = await call('bolts.redeem', { code: f.code.value });
     const msg = $('#redeemMsg');
-    const rewardMessage = r.rewardType === 'item' ? 'You got ' + (r.itemName || 'an exclusive item') + '!' : 'You got ' + r.got + ' Bolts!';
+    const rewardMessage = r.rewardType === 'item' ? 'You got ' + (r.itemName || 'an exclusive item') + '!' : r.heldNote || 'You got ' + r.got + ' Bolts!';
     if (msg) { msg.className = r.ok ? 'ok' : 'error'; msg.textContent = r.ok ? rewardMessage : r.error; }
     toast(r.ok ? rewardMessage : r.error);
     if (r.ok) { if (r.me) setMe(r.me); f.code.value = ''; if (!msg) render(); }
@@ -5750,14 +5985,25 @@ const forms = {
     await hello();
     toast('Welcome back, ' + me.username + '!');
     afterLogin();
+    setTimeout(recoveryNudge, 400);   // (after the new page is drawn: changing pages closes popups)
   },
   async signup(f) {
     const msg = $('#loginMsg');
     if (f.password.value.length < 8) { msg.textContent = 'Your password needs at least 8 characters.'; return; }
     if (f.password.value !== f.password2.value) { msg.textContent = 'The two passwords don\'t match.'; return; }
-    msg.className = 'muted'; msg.textContent = 'Signing up...';
-    const r = await gb.signUp(f.username.value.trim(), f.password.value);
-    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error; return; }
+    const username = f.username.value.trim();
+    msg.className = 'muted'; msg.textContent = 'Checking your username...';
+    const check = await gb.call('account.check', { username });
+    if (check.ok && !check.available) { msg.className = 'error'; msg.textContent = check.problem; return; }
+    // The recovery key: shown once, then checked (3 groups typed back, or the saved file) before the
+    // account is made. Kept in memory only, so a retry after an error doesn't make a second key.
+    msg.textContent = 'Save your recovery key to finish signing up.';
+    const rk = await recoveryKeyFor('signup:' + username.toLowerCase(), username);
+    if (!rk) { msg.className = 'error'; msg.textContent = 'You\'re not signed up yet: saving your recovery key is the last step. Press Sign Up to try again.'; return; }
+    msg.textContent = 'Signing up...';
+    const r = await gb.signUp(username, f.password.value, rk);
+    if (!r.ok) { msg.className = 'error'; msg.textContent = r.error + ' (Your recovery key is kept: you won\'t need to save it again.)'; return; }
+    forgetPendingRecovery();
     await hello();
     toast('Welcome to Guts&Bolts, ' + me.username + '! You\'re user #' + me.userId + '.', 6000);
     afterLogin();

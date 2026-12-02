@@ -27,7 +27,7 @@ public:
         bool        behindWorker = false;  // the website's worker passes requests on: trust the "from" it adds (who's really asking)
     };
     // Who sent a request, for the risk check's limits (ServerShield.cpp; worker/shield.js finds it out).
-    struct From { std::string ip, sitekey; bool web = false, human = false; };
+    struct From { std::string ip, sitekey, device; bool web = false, human = false; };   // device: the website's gb_dev cookie (ServerFarm.cpp)
 
     explicit GbServer(Options opts);
     ~GbServer();
@@ -72,7 +72,14 @@ private:
         long long   userId = 0;                  // 0 = hasn't signed up
         std::string pwSalt, pwHash, keyBlob;
         std::string totpSecret, totpPending;    // authenticator app (base32), on / being set up
-        long long   totpLast = -1;              // the newest 30-second step used (no reusing a code)     // pwHash = hash of the login token (we never see the password)
+        long long   totpLast = -1;              // the newest 30-second step used (no reusing a code)
+        // Recovery key (core/RecoveryKey.h): only its PUBLIC half, never the key. worker/server.js the same.
+        std::string recoveryPublicKey;
+        long long   recoveryKeyAt = 0, recoveredAt = 0;
+        // After "recover my account": the device key that now signs for this account (the account ID
+        // stays the same), and every older device is logged out. (worker/server.js u.keys / keyRevoked)
+        std::vector<std::string> keys;
+        bool        keyRevoked = false;     // pwHash = hash of the login token (we never see the password)
         nlohmann::json avatar;                   // colours (0-255), hat, hatColor, wearing, updated; null = never set
         nlohmann::json gameBadges = nlohmann::json::array();   // [badge id, game id, when] earned in games
         nlohmann::json learnProgress = {{"completed", nlohmann::json::array()}, {"current", ""}, {"step", 0}, {"updatedAt", 0}}; // synced Studio Learn progress
@@ -95,6 +102,7 @@ private:
         std::string privacyInventory = "everyone";           // who can see what you own (and trade with you)
         std::string blurb;                                   // "About me"
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)
+        nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
         std::string statusDay; int statusesToday = 0;
         // ServerSafety.cpp: people you blocked, and how many reports you sent today.
@@ -343,6 +351,22 @@ private:
     bool wallCanPost(const User& me, const User& owner) const;
     void levelsEarn(const std::string& name, User& me);   // XP after a request worked
     long long giveXp(User& u, long long amount);
+    // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
+    void farmRecord(User& u, const From& from, bool signingUp);
+    std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"
+    bool farmHolds(User& u, long long amount, const std::string& reason, const std::string& ref);   // add() asks first
+    long long farmHeldTotal(const User& u) const;
+    long long farmLinkedCount(const User& u) const;
+    nlohmann::json farmOp(const std::string& name, User& me, const nlohmann::json& args);
+    std::string farmPrint(const std::string& kind, const std::string& value);
+    const From* m_farmFrom = nullptr;   // where the request being handled came from
+    long long   m_farmHeldNow = 0;      // free Bolts held during this request
+    std::string m_farmSalt;             // farm_salt.txt
+    nlohmann::json m_farmPoison;        // farm_poison.json: {dev: {hash: {until, at, by, about}}, net: {...}} (poison bans)
+    nlohmann::json& farmPoison();
+    bool farmIsPoisoned(const char* kind, const std::string& h, long long now) ;
+    bool farmUserPoisoned(const User& u);
+    bool farmSignupBlocked(const From& from);
     // ServerStream.cpp: G&B Live (streams.json; pieces only in memory), same rules as worker/streams.js.
     nlohmann::json streamOp(const std::string& name, User* me, const nlohmann::json& args);
     nlohmann::json streamJson(const nlohmann::json& s, const User* me, long long t);
@@ -632,6 +656,10 @@ private:
     long long m_nextUserId = 2;                      // 1 is Guts (the staff account)
     std::set<std::string> m_takenNames;              // every username ever used (lower case)
     std::map<std::string, std::vector<long long>> m_failedLogins;   // username -> times of wrong passwords
+    std::map<std::string, std::string> m_aliases;   // a device key -> the account it signs for (after a recovery)
+    // One-use "recover my account" challenges (worker/recovery-challenges.js): nonce -> who and when.
+    struct RecoveryChallenge { std::string account, device; long long issued = 0, expires = 0; };
+    std::map<std::string, RecoveryChallenge> m_recoveryChallenges;
     std::map<std::string, long long> m_lastPost;     // account -> when they last wrote on a wall
     std::map<std::string, long long> m_seenNonces;   // account+nonce -> when, to stop replays
     // ServerShield.cpp: Step 3 of the risk check, limits on the slow, expensive requests (worker/server.js COSTLY).

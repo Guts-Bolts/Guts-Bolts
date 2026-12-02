@@ -304,6 +304,8 @@ private:
     bool needsLogin() const;
     void drawLogin();
     void signUp(const std::string& username, const std::string& password);
+    void drawRecoveryKeyWindow();   // sign up: save the recovery key, then type 3 groups of it back
+    void forgetRecoveryKey();
     void logIn(const std::string& username, const std::string& password);
     void logOut();
 
@@ -599,6 +601,12 @@ private:
     bool           m_loginAppCode = false;         // ...from an authenticator app (not email)
     nlohmann::json m_nameCheck = nlohmann::json::object();   // is the typed username free?
     double         m_nameCheckAt = 0.0;
+    // The recovery key being made at sign-up (core/RecoveryKey.h). Only in memory, wiped once sent.
+    int            m_rkStep = 0;                   // 0 = no window, 1 = "save your key", 2 = "type 3 groups back"
+    std::string    m_rkText, m_rkFor, m_rkMsg;     // the key, the username it's for, what went wrong
+    bool           m_rkAgree = false, m_rkChecked = false;
+    int            m_rkAsk[3] = {1, 2, 3};
+    std::string    m_rkTyped[3];
 
     // Friends and servers
     nlohmann::json m_friends = nlohmann::json::object();   // friends.list reply

@@ -121,8 +121,25 @@ json GbServer::handle(const json& req, const From& from) {
     try {
         openGiftBoxes();   // (ServerItems.cpp)
         finishAuctions();
+        // Farm Guard (ServerFarm.cpp): remember the device and network, hold free Bolts for farmed accounts.
+        const bool signingUp = name == "account.signup" && me->userId == 0;
+        if (me->userId > 0 || signingUp) farmRecord(*me, from, signingUp);
+        if (signingUp && !isOfficial(*me) && farmSignupBlocked(from)) {   // a poison ban (ServerFarm.cpp)
+            if (me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
+            return fail("New accounts can't be made here, because accounts from this device or network were banned. "
+                        "If you think that's a mistake, send a support ticket.");
+        }
+        m_farmHeldNow = 0;
         json reply = op(name, *me, args);
+        if (signingUp && me->userId == 0 && me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
         if (reply.value("ok", false)) levelsEarn(name, *me);   // XP for doing things (ServerLevels.cpp)
+        if (m_farmHeldNow > 0 && reply.value("ok", false)) {
+            reply["held"] = m_farmHeldNow;
+            reply["heldNote"] = "Your " + std::to_string(m_farmHeldNow) + " free Bolts are waiting for a quick check, because lots of accounts were made on this device or network. "
+                                "Staff will look soon. Everything else works as normal.";
+            if (reply.contains("me")) reply["me"] = meJson(*me);
+        }
+        m_farmHeldNow = 0;
         if (reply.value("ok", false) || isGuess(name)) for (Costly* c : counters) ++c->n;
         return reply;
     } catch (const std::exception& e) {
@@ -149,8 +166,12 @@ json GbServer::checkRequest(const json& req, User*& out) {
     if (m_seenNonces.count(key)) return fail("That request was already sent once.");
     m_seenNonces[key] = now;
 
-    User& me = user(account);
+    // After "recover my account", a new device key signs for the account (worker/server.js aliases).
+    auto alias = m_aliases.find(account);
+    User& me = alias != m_aliases.end() && m_users.count(alias->second) ? m_users[alias->second] : user(account);
     if (me.deleted) return fail("This account was deleted.");
+    if (alias == m_aliases.end() && me.keyRevoked)
+        return fail("This device was logged out because the account's password was reset. Log in again with the new password.");
     me.lastSeen = now;
     if (me.banned && me.bannedUntil > 0 && now >= me.bannedUntil) {   // a timed ban is over
         me.banned = false;
@@ -217,10 +238,14 @@ long long GbServer::balance(const User& u) const {
 
 bool GbServer::hasRef(const User& u, const std::string& ref) const {
     for (const Entry& e : u.ledger) if (e.ref == ref) return true;
+    // (held free Bolts count as got: no claiming today's daily Bolts over and over; ServerFarm.cpp)
+    if (u.farm.is_object() && u.farm.contains("held") && u.farm["held"].is_array())
+        for (const json& e : u.farm["held"]) if (e.is_array() && e.size() >= 4 && e[3] == ref) return true;
     return false;
 }
 
 void GbServer::add(User& u, long long amount, const std::string& reason, const std::string& ref) {
+    if (farmHolds(u, amount, reason, ref)) return;   // free Bolts for a farmed account wait for staff (ServerFarm.cpp)
     u.ledger.push_back({amount, reason, Online::unixNow(), ref});
     if (u.ledger.size() > 2000) {   // keep the history short, but keep the balance
         long long old = 0;
@@ -312,6 +337,8 @@ json GbServer::meJson(const User& u) const {
     j["bolts"] = balance(u);
     j["hasPassword"] = !u.keyBlob.empty();   // can log in on other devices
     j["authApp"] = !u.totpSecret.empty();    // logging in needs an authenticator-app code
+    j["recoveryKey"] = !u.recoveryPublicKey.empty();   // has a recovery key (never the key itself)
+    j["recoveryKeyAt"] = u.recoveryKeyAt;
     j["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
     j["dnd"] = u.dnd;   // Do Not Disturb (ServerChats.cpp)
     long long unread = 0;
@@ -331,6 +358,7 @@ json GbServer::meJson(const User& u) const {
     std::string today = Online::utcDay(Online::unixNow());
     j["canDaily"] = !hasRef(u, "daily:" + today);
     j["levels"] = levelsJson(u);   // level, XP, streak (ServerLevels.cpp)
+    if (const long long held = farmHeldTotal(u)) j["heldBolts"] = held;   // free Bolts waiting for a check (ServerFarm.cpp)
     j["playEarnedToday"] = u.playDay == today ? u.playEarned : 0;
     j["uploadsLeft"] = isVerified(u) ? -1
                      : Online::kDailyUploadsUnverified - (u.uploadDay == today ? u.uploadsToday : 0);
@@ -977,6 +1005,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
                 {
                     json j = publicUser(u);
                     j["badges"] = badgesOf(u);   // (so the Staff page can show and take away badges)
+                    if (const long long n = farmLinkedCount(u)) j["linked"] = n;   // other accounts on its device/network (ServerFarm.cpp)
                     list.push_back(j);
                 }
             }
@@ -1042,6 +1071,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             }
             json r = okay(); r["log"] = staffLogJson(who); return r;
         }
+        if (name.rfind("admin.farm", 0) == 0)
+            return farmOp(name, me, args);   // Staff > Linked accounts (ServerFarm.cpp)
         if (name == "admin.promos" || name == "admin.promoMake" || name == "admin.promoStop")
             return isOfficial(me) ? promoAdmin(name, me, args) : fail("Only the official Guts account can do that.");
         if (name == "admin.roadmapSave" || name == "admin.roadmapRemove" || name == "admin.ideaAnswer" || name == "admin.ideaRemove")
@@ -2004,11 +2035,16 @@ void GbServer::saveUsers() {
         if (u.deleted) all[id]["deleted"] = u.deleted;
         if (!u.totpSecret.empty()) { all[id]["totpSecret"] = u.totpSecret; all[id]["totpLast"] = u.totpLast; }
         if (!u.totpPending.empty()) all[id]["totpPending"] = u.totpPending;
+        if (!u.recoveryPublicKey.empty()) { all[id]["recoveryPublicKey"] = u.recoveryPublicKey; all[id]["recoveryKeyAt"] = u.recoveryKeyAt; }
+        if (u.recoveredAt) all[id]["recoveredAt"] = u.recoveredAt;
+        if (!u.keys.empty()) all[id]["keys"] = u.keys;
+        if (u.keyRevoked) all[id]["keyRevoked"] = true;
         all[id]["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
         if (u.dnd) all[id]["dnd"] = true;
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
+        if (u.farm.is_object() && !u.farm.empty()) all[id]["farm"] = u.farm;
         all[id]["gear"] = u.gear;
         if (!u.emotes.empty()) all[id]["emotes"] = u.emotes;
         if (!u.animPack.empty()) all[id]["animPack"] = u.animPack;
@@ -2238,6 +2274,7 @@ void GbServer::load() {
                 u.dnd = j.value("dnd", false) == true;
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
+                if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];
                 u.ratingLimit = j.contains("ratingLimit") && j["ratingLimit"].is_string() ? j["ratingLimit"].get<std::string>() : std::string();
                 if (j.contains("outfits") && j["outfits"].is_array()) u.outfits = j["outfits"];
                 if (j.contains("inbox") && j["inbox"].is_array()) u.inbox = j["inbox"];
@@ -2280,6 +2317,12 @@ void GbServer::load() {
                 u.totpSecret = j.value("totpSecret", std::string());
                 u.totpPending = j.value("totpPending", std::string());
                 u.totpLast = j.value("totpLast", -1LL);
+                u.recoveryPublicKey = j.value("recoveryPublicKey", std::string());
+                u.recoveryKeyAt = j.value("recoveryKeyAt", 0LL);
+                u.recoveredAt = j.value("recoveredAt", 0LL);
+                if (j.contains("keys") && j["keys"].is_array())
+                    for (const auto& k : j["keys"]) if (k.is_string()) u.keys.push_back(k.get<std::string>());
+                u.keyRevoked = j.value("keyRevoked", false);
                 u.uploadDay = j.value("uploadDay", std::string());
                 u.uploadsToday = j.value("uploadsToday", 0);
                 u.playDay = j.value("playDay", std::string());
@@ -2308,6 +2351,7 @@ void GbServer::load() {
                     if (j.contains(k) && j[k].is_array())
                         for (const auto& f : j[k]) if (f.is_string()) set.insert(f.get<std::string>());
                 }
+                for (const std::string& k : u.keys) m_aliases[k] = id;
                 m_users[id] = std::move(u);
             }
     }
