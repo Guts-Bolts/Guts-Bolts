@@ -143,6 +143,7 @@ export function page(opts, env = {}) {
     '<link rel="icon" href="/img/icon.png">\n<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">\n' +
     '<link rel="preload" href="/img/logo.png" as="image">\n' +
     '<link rel="stylesheet" href="/fonts/font.css">\n' +
+    '<script src="/seasons.js"></script>\n' +   // seasonal logos and themes (Halloween, Christmas; see seasons.js)
     '<style>' + CSS + '</style>\n' + (opts.head || '') +
     data.map(ld).join('\n') + '\n</head>\n<body>\n' +
     '<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/img/logo.png" alt="Guts &amp; Bolts" width="720" height="242"></a>' +
