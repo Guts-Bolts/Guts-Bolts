@@ -139,7 +139,9 @@ AiToolResult runFyxaStudioTool(Editor& editor, const std::string& name, const js
         denied.text = denied.data.dump(2);
         return denied;
     }
-    return editor.runAiToolFrom("Fyxa", name, args);
+    AiToolResult r = editor.runAiToolFrom("Fyxa", name, args);
+    r.finishNow();   // (the Assistant answers straight away: waiting tools give what they have)
+    return r;
 }
 
 AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::string& activeTaskId) {

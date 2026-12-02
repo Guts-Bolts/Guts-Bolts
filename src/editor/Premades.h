@@ -20,6 +20,7 @@ enum class Premade {
     WindZone, BreakableBridge,     // the physics workbench: force zones and joints that snap
     Car, Boat,                     // vehicles: a VehicleSeat drives them (scene/Vehicles.h)
     Buggy, BumpyRoad,              // a car on springs (scene/SprungWheels.h) and somewhere bumpy to drive it
+    Npc,                           // a plain character for scripts to drive (no chasing, unlike the Zombie)
 };
 inline bool isGearPremade(Premade p) { return p >= Premade::GearSword && p <= Premade::GearBlaster; }
 

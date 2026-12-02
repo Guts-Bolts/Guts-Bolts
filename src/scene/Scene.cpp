@@ -270,7 +270,12 @@ Humanoid* Scene::humanoidOf(uint64_t rootId) {
     if (m_player && rootId == m_player->rootId()) return &m_player->humanoid();
     if (RemoteCharacter* r = findRemote(rootId)) return &r->humanoid;
     if (Npc* n = m_npcs.find(*this, rootId)) return &n->humanoid;
-    return nullptr;
+    SceneNode* model = findById(rootId);
+    if (!NpcSystem::builtLikeRig(model)) return nullptr;
+    Humanoid& h = m_rigSettings[rootId];
+    h = Humanoid{};
+    NpcSystem::readSettings(model, h);
+    return &h;
 }
 
 void Scene::killCharacter(uint64_t rootId, float force, const glm::vec3& impulse) {
@@ -285,7 +290,13 @@ void Scene::killCharacter(uint64_t rootId, float force, const glm::vec3& impulse
 }
 
 void Scene::markHumanoidEdited(uint64_t rootId, double now) {
-    if (RemoteCharacter* r = findRemote(rootId)) { r->humanoidDirty = true; r->editedAt = now; }
+    if (RemoteCharacter* r = findRemote(rootId)) { r->humanoidDirty = true; r->editedAt = now; return; }
+    // A rig's settings Humanoid (humanoidOf): keep what changed in the model's attributes.
+    auto it = m_rigSettings.find(rootId);
+    if (it != m_rigSettings.end() && !isCharacterRoot(rootId) && !m_npcs.find(rootId)) {
+        NpcSystem::writeSettings(findById(rootId), it->second);
+        markDirty();
+    }
 }
 
 void Scene::forEach(std::function<void(SceneNode*)> fn) {

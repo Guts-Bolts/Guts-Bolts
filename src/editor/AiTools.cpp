@@ -103,12 +103,13 @@ const std::vector<Tool>& tools() {
           "(coordinates); before promising a feature (capabilities); when unsure which class to insert (classes) "
           "or which tools to chain (workflows).",
           "To see the person's actual game use get_game_tree / get_object: this tool describes the engine, not the game.",
-          "topic (required: overview, capabilities, concepts, coordinates, workflows, examples, classes or all).",
-          "{topic, text} (capabilities also has `manifest`, classes also has `classes`).",
+          "topic (required: overview, capabilities, concepts, coordinates, workflows, examples, classes, sounds or all). "
+          "sounds lists every built-in sound name (whistle, crowd, cheer, applause, explosion...) and how to play them.",
+          "{topic, text} (capabilities also has `manifest`, classes also has `classes`, sounds also has `sounds`: [{name, what, recorded}]).",
           "None.", "Nothing changes.",
           "get_engine_info -> get_game_tree -> plan -> act.",
           "\"Can Guts and Bolts do ragdolls?\" \"Which way is up?\" \"What can I insert?\""},
-         schema({{"topic", {{"type", "string"}, {"enum", {"overview", "capabilities", "concepts", "coordinates", "workflows", "examples", "classes", "all"}}}}}, {"topic"})},
+         schema({{"topic", {{"type", "string"}, {"enum", {"overview", "capabilities", "concepts", "coordinates", "workflows", "examples", "classes", "sounds", "all"}}}}}, {"topic"})},
 
         // ---------------------------------------------------------------- SCENE
         {"get_game_tree", "Show the game's object tree", "SCENE", true, false, true, Risk::None,
@@ -153,7 +154,7 @@ const std::vector<Tool>& tools() {
           "TextBox, ImageLabel, ScrollingFrame, BillboardGui, SurfaceGui, UICorner, UIStroke, UIListLayout, UIGradient, UIScale, "
           "UIAspectRatioConstraint, ViewportFrame, Camera, WorldModel, BodyVelocity, "
           "AlignPosition, VectorForce..., and ready-made things by name: \"Kill Brick\", \"Coin\", \"Jump Pad\", \"Exploding Barrel\", "
-          "\"Zombie\", \"Moving Platform\", \"Lamp Post\", \"Blaster\" (a working gun)... (the same list as Studio's Insert Object window). It only creates the object: "
+          "\"NPC\" (a plain character for scripts to walk and animate), \"Zombie\" (chases players), \"Moving Platform\", \"Lamp Post\", \"Blaster\" (a working gun)... (the same list as Studio's Insert Object window). It only creates the object: "
           "it does not position it, colour it or give it behaviour.",
           "\"Create/add/spawn/place/insert/make a part (cube, ball, light, sound, button, script holder...)\".",
           "To change something that already exists, find it (get_game_tree / find_objects) and use set_property. "
@@ -348,12 +349,20 @@ const std::vector<Tool>& tools() {
           "For one property use set_property; for one object use insert_object (they verify and report ids for you). "
           "Don't use it to fake physics or movement by teleporting parts every frame: use Anchored = false, forces and "
           "the engine's own systems.",
-          "code (required, Lua 5.4; Luau syntax works too).",
-          "{output: what it printed, errors: [...]}. print() whatever you need to know back (e.g. print(part:GetFullName())).",
-          "None. Code that waits (wait(), events) only keeps running during a playtest.",
+          "code (required, Lua 5.4; Luau syntax works too); side (server (default) or client: during a playtest, run it as "
+          "the player, with LocalPlayer, PlayerGui, UserInputService and workspace.CurrentCamera); wait (seconds 0-60 to "
+          "keep collecting prints from code that waits: task.wait, events, tweens. Left out during a playtest, code that "
+          "waits is followed until it goes quiet for 1.5 s, at most 10 s).",
+          "{output: what it printed (also later prints, while it waits), errors: [...], waited_seconds?}. print() whatever "
+          "you need to know back (e.g. print(part:GetFullName())).",
+          "None. Code that waits (wait(), events) only keeps running during a playtest. side client needs a playtest "
+          "with a player (start, not simulate).",
           "Whatever the code did (undoable when not playtesting).",
-          "run_lua -> get_game_tree / screenshot to verify.", "\"Build a 10-step staircase.\" \"Make every part in Trees green.\""},
-         schema({{"code", {{"type", "string"}}}}, {"code"})},
+          "run_lua -> get_game_tree / screenshot to verify. Playtest: run_lua {side: client, code: ...} to check the "
+          "player's UI or camera.", "\"Build a 10-step staircase.\" \"Make every part in Trees green.\" "
+          "\"Print the score every second for 3 seconds.\""},
+         schema({{"code", {{"type", "string"}}}, {"side", {{"type", "string"}, {"enum", {"server", "client"}}}},
+                 {"wait", {{"type", "number"}, {"minimum", 0}, {"maximum", 60}}}}, {"code"})},
 
         // -------------------------------------------------------------- RUNTIME
         {"playtest", "Start or stop a playtest", "RUNTIME", false, false, true, Risk::Medium,
@@ -660,6 +669,42 @@ const std::vector<Tool>& tools() {
          schema({{"action", {{"type", "string"}, {"enum", {"record", "frame", "keep", "save_test", "run_tests", "list_tests"}}}},
                  {"seconds", {{"type", "number"}}}, {"time", {{"type", "number"}}}, {"frame", {{"type", "integer"}}},
                  {"name", {{"type", "string"}}}, {"tolerance", {{"type", "number"}}}, {"test", {{"type", "string"}}}}, {"action"})},
+        {"playtest_input", "Press keys and click buttons in a playtest", "RUNTIME", false, false, false, Risk::Low,
+         {"Plays the game like a person: presses or holds keys (hold W for 2 seconds walks forward, E uses a "
+          "ProximityPrompt, Space jumps), clicks the game's buttons (by their text, name or id) or a part with a "
+          "ClickDetector, and lists what's on the screen (buttons and labels with their text, the character's position "
+          "and health).",
+          "Testing controls, menus and buttons during a playtest: \"press Play on the menu\", \"walk to the ball\", "
+          "\"does the shop button open the shop?\"",
+          "Not for editing (it only works in a playtest). To move a character to a spot directly use walk_character_to.",
+          "action: status (default: what's on screen), press {keys: [\"E\"]} (a quick tap), hold {keys: [\"W\"], "
+          "seconds: 0.05-10}, click {button: text, name or object_id} or click {part: id or name}, release (let go of "
+          "every key). Keys use Enum.KeyCode names: A-Z, Zero-Nine or 0-9, Space, LeftShift, LeftControl, Return, Tab, "
+          "Escape, Up/Down/Left/Right, F1-F12. wait: false answers at once instead of after the keys are let go.",
+          "{playing, character {position, health}, keys_held, ui_on_screen: [{object_id, name, class, button, text, "
+          "screen_rect}]} after the input (it answers once held keys are let go, plus a moment for scripts to react).",
+          "A playtest is running (playtest start). The button is on screen (status lists them).",
+          "The game reacted as if a player pressed the keys / clicked (runtime only: thrown away on stop).",
+          "playtest start -> playtest_input status -> click / hold -> screenshot / get_output -> playtest stop.",
+          "\"Click Play, then hold W for 2 seconds.\" \"Press E at the door.\""},
+         schema({{"action", {{"type", "string"}, {"enum", {"status", "press", "hold", "click", "release"}}}},
+                 {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}}, {"key", {{"type", "string"}}},
+                 {"seconds", {{"type", "number"}, {"minimum", 0.05}, {"maximum", 10}}},
+                 {"button", {{"type", "string"}}}, {"text", {{"type", "string"}}}, {"part", {{"type", "string"}}},
+                 {"wait", {{"type", "boolean"}}}}, {})},
+        {"save_game", "Save the game (File > Save / Save As)", "SCENE", false, false, true, Risk::Low,
+         {"Saves the open game to a file on this computer, like File > Save and File > Save As. It doesn't publish: "
+          "the online game only changes with publish_game.",
+          "\"Save it\", \"save as Football Frenzy\", before something risky, at the end of a build.",
+          "To put the game online use publish_game. Not during a playtest (stop first).",
+          "action: save (default; to the game's file, or a new one named after the game's title if it was never saved), "
+          "save_as {name (saved in the games folder) or path (ending .gbscene), overwrite?: true to replace a file}, "
+          "status (the file, unsaved changes).",
+          "{file, saved, unsaved_changes, published_id, games_folder}.",
+          "Not playtesting.", "The game is written to the file (File > Open finds it).",
+          "build -> playtest -> save_game.", "\"Save the game as Football Frenzy.\""},
+         schema({{"action", {{"type", "string"}, {"enum", {"save", "save_as", "status"}}}},
+                 {"name", {{"type", "string"}}}, {"path", {{"type", "string"}}}, {"overwrite", {{"type", "boolean"}}}}, {})},
         {"multiplayer_test", "Test with several players", "RUNTIME", false, false, false, Risk::Medium,
          {"Studio's \"Test with N players\": starts the game (as it is now in Studio, saved or not) on a local test "
           "server on this computer and opens N Player windows that join it as Player1, Player2... Server Scripts run "
@@ -998,13 +1043,44 @@ const std::vector<Tool>& tools() {
          schema(json::object(), {})},
 
         // ----------------------------------------------------------------- VIEW
-        {"screenshot", "Take a picture of the 3D view", "VIEW", true, false, true, Risk::None,
-         {"A picture of what Studio's 3D view shows right now (the editor camera, or the game camera while playtesting).",
-          "To see what something looks like, to check a build visually, while playtesting to watch what happens.",
-          "Don't use it to find objects or read properties: get_game_tree / get_object give exact data.",
-          "None.", "An image plus {width, height}.", "None.", "Nothing changes.",
-          "(change) -> screenshot.", "\"Show me what it looks like.\""},
-         schema(json::object(), {})},
+        {"screenshot", "Take a picture of the game (with its UI) or from any angle", "VIEW", true, false, true, Risk::None,
+         {"A picture of the game. During a playtest it shows what the player sees, the game's UI included (ScreenGuis, "
+          "health bar, name tags, chat). With camera it's taken from any spot or around an object, without moving "
+          "anyone's camera (the world only, no UI).",
+          "To see what something looks like, to check a build or a UI visually, while playtesting to watch what happens, "
+          "to look at something from above or behind.",
+          "Don't use it to find objects or read properties: get_game_tree / get_object give exact data. To read the "
+          "buttons and labels on screen as text, playtest_input status.",
+          "ui (true/false: the game's UI on it; default true during a playtest, false while editing); camera "
+          "{position: [x, y, z], look_at: [x, y, z]} or {object: id or name, angle: front | back | left | right | top | "
+          "three_quarter, distance: units (default 12)}, field_of_view?; width / height (default 960 x 540; with ui the "
+          "size is the 3D view's own, at most 1280 x 720).",
+          "An image plus {width, height, view, ui}.", "None.", "Nothing changes.",
+          "(change) -> screenshot. playtest start -> playtest_input -> screenshot.",
+          "\"Show me what it looks like.\" \"Does the scoreboard show?\" \"Show the pitch from above.\""},
+         schema({{"ui", {{"type", "boolean"}}},
+                 {"camera", {{"type", "object"}, {"properties", {{"position", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                                                                 {"look_at", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                                                                 {"object", {{"type", "string"}}},
+                                                                 {"angle", {{"type", "string"}, {"enum", {"front", "back", "left", "right", "top", "three_quarter"}}}},
+                                                                 {"distance", {{"type", "number"}}},
+                                                                 {"field_of_view", {{"type", "number"}}}}}}},
+                 {"width", {{"type", "integer"}}}, {"height", {{"type", "integer"}}}}, {})},
+        {"camera", "See or move Studio's camera", "VIEW", false, false, true, Risk::None,
+         {"Where Studio's camera is and what it looks at; move it to a spot (position + look_at) or glide it to an "
+          "object. During a playtest it says who controls the camera (the game or a script) but doesn't move it.",
+          "\"Look at the goal\", \"show me the pitch from the stands\", before a screenshot from Studio's own view, "
+          "to check where a script put workspace.CurrentCamera during a playtest.",
+          "For a one-off picture from an angle use screenshot with camera (it moves nothing). To control the camera in "
+          "the GAME, write a script with workspace.CurrentCamera (CameraType Scriptable, CFrame, TweenService).",
+          "action: get (default), set {position: [x, y, z], look_at: [x, y, z], field_of_view?}, focus {object}.",
+          "{position, looking_at, forward, field_of_view, controlled_by}.",
+          "set and focus: not during a playtest.", "Studio's camera moved (not part of the game, not undoable).",
+          "camera set -> screenshot.", "\"Look at the scoreboard.\""},
+         schema({{"action", {{"type", "string"}, {"enum", {"get", "set", "focus"}}}},
+                 {"position", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                 {"look_at", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                 {"object", {{"type", "string"}}}, {"field_of_view", {{"type", "number"}}}}, {})},
 
         // -------------------------------------------------------------- PUBLISH
         {"publish_game", "Publish the game to Guts&Bolts", "PUBLISH", false, true, false, Risk::High,
@@ -1091,7 +1167,10 @@ json workflowOf(const std::string& name) {
         {"generate_level", {{"get_game_tree"}, {"playtest", "screenshot"}}},
         {"edit_script", {{"read_script"}, {"diagnose_object", "playtest"}}},
         {"run_lua", {{"get_game_tree"}, {"get_game_tree", "screenshot"}}},
-        {"playtest", {{"validate_scene"}, {"get_errors", "get_output", "get_object", "screenshot"}}},
+        {"playtest_input", {{"playtest"}, {"screenshot", "get_output"}}},
+        {"camera", {{"get_game_tree"}, {"screenshot"}}},
+        {"save_game", {{"playtest"}, {"publish_game"}}},
+        {"playtest", {{"validate_scene"}, {"playtest_input", "get_errors", "get_output", "get_object", "screenshot"}}},
         {"multiplayer_test", {{"create_script", "playtest"}, {"multiplayer_test", "get_errors", "edit_script"}}},
         {"network_sim", {{"multiplayer_test"}, {"multiplayer_test", "network_sim"}}},
         {"get_output", {{"playtest", "run_lua"}, {}}},
@@ -1164,6 +1243,8 @@ Your loop: UNDERSTAND the request -> INSPECT the game -> PLAN -> ACT with tools 
 - Leaderboards, rounds, teams, coins to collect, checkpoints, a shop -> add_game_system (tested scripts and UI) instead of writing them by hand. Read its scripts with read_script before changing them.
 - Screen UI with more than one or two objects -> create_ui (the whole tree in one call). Time of day, fog, rain, a spooky mood -> set_atmosphere.
 - "Test it" -> playtest start, then get_errors / get_output {run: "latest"} / screenshot, then playtest stop.
+- Test controls and menus like a player -> playtest start, playtest_input status (the buttons on screen), playtest_input click {button: "Play"} / hold {keys: ["W"], seconds: 2} / press {keys: ["E"]}, then screenshot (it shows the game's UI too) and playtest stop. Check the player's side (PlayerGui, camera) with run_lua {side: "client"}. Prints from code that waits come back too (run_lua waits for them).
+- "Save it" -> save_game (save_as {name} the first time). It doesn't publish.
 - "Test it with 2 players" / RemoteEvents / LocalScripts / joining and leaving -> multiplayer_test start, wait a few seconds, multiplayer_test output, then multiplayer_test stop.
 - "Give everyone a sword" -> insert_object Tool with parent "StarterPack". Game rules -> create_script in "ServerScriptService". UI -> ScreenGui in "StarterGui". Per-player LocalScripts -> "StarterPlayer.StarterPlayerScripts". In every character -> "StarterPlayer.StarterCharacterScripts".
 - "Publish my game" (only when asked) -> validate_scene, then publish_game {confirm: true}, then publish_game {action: "status"}.
@@ -1263,9 +1344,9 @@ Guts and Bolts is a game engine and platform in the style of Roblox: games are t
 Guts and Bolts is a game engine, not a file editor. These tools act on the real game open in Studio right now: its object tree, properties, scripts, physics and playtests.
 
 What the tools give you:
-- Look: get_game_tree, find_objects, get_object, read_script, screenshot, get_output, get_errors.
-- Change: insert_object, set_property, delete_object, create_script, edit_script, run_lua (any Lua, like the Command Bar).
-- Run and check: playtest (play, simulate, pause, step), multiplayer_test (a local server and 2-4 player windows), get_runtime_state, diagnose_object, validate_scene.
+- Look: get_game_tree, find_objects, get_object, read_script, screenshot (with the game's UI, or from any angle), camera, get_output, get_errors.
+- Change: insert_object, set_property, delete_object, create_script, edit_script, run_lua (any Lua, like the Command Bar; server or client side), save_game (File > Save / Save As).
+- Run and check: playtest (play, simulate, pause, step), playtest_input (press and hold keys, click the game's buttons), multiplayer_test (a local server and 2-4 player windows), get_runtime_state, diagnose_object, validate_scene.
 - Physics and navigation: create_physical_object, spawn_explosion, bake_navmesh, find_path, walk_character_to.
 - Model and paint 3D things (hats!): edit_mesh (shape a part's mesh), texture_mesh (paint a picture for it), make_accessory (wear it as a hat).
 - Stay safe: undo / redo, and checkpoint (save points to try things and roll back).
@@ -1292,7 +1373,10 @@ Guts and Bolts is Roblox-style: there is no separate component system. What an o
   - CylindricalConstraint: slides like a prismatic AND spins around the axis. Same slide properties, plus AngularActuatorType "Motor" (AngularVelocity rad/s, MotorMaxTorque) or "Servo" (TargetAngle degrees, AngularSpeed rad/s, ServoMaxTorque), AngularLimitsEnabled + LowerAngle / UpperAngle, InclinationAngle (tilts the spin axis from X towards Y). Read CurrentAngle.
 - Force zones -> a Part (usually Anchored, CanCollide false, see-through) with the tag "ForceZone" pushes loose parts inside it. Attributes: Mode "Wind" (push along Direction, a Vector3 in the zone's own space, default up), "Push" (away from the middle) or "Pull" (towards it); Strength in studs/s^2 (default 250; gravity is about 196). Characters aren't pushed.
 - Forces -> Mover objects inside a part (BodyVelocity, BodyPosition, BodyGyro, BodyForce, BodyThrust, BodyAngularVelocity, LinearVelocity, AngularVelocity, AlignPosition, AlignOrientation, VectorForce, Torque) or script calls (part:ApplyImpulse, part:ApplyAngularImpulse, part.AssemblyLinearVelocity).
-- Character controller -> a character Model (HumanoidRootPart, Torso, Head...) with a Humanoid: the player's character, a Rig, or the ready-made "Zombie". Scripts drive it through humanoid (MoveTo, PathfindTo, Health, WalkSpeed, Jump).
+- Character controller -> a character Model (HumanoidRootPart, Torso, Head...) with a Humanoid: the player's character, a Rig, the ready-made "NPC" (a plain character that does nothing by itself: the one to use for players on a team, shopkeepers, goalkeepers...) or the ready-made "Zombie" (it chases players). Scripts drive it through humanoid (MoveTo, PathfindTo, Health, WalkSpeed, Jump, LoadAnimation). Every model built like a character has its Humanoid: script.Parent.Humanoid, model:FindFirstChildOfClass("Humanoid") and model:GetChildren() all find it, also while editing (what you set then is saved in the model's attributes: WalkSpeed, JumpHeight, MaxHealth, DisplayDistanceType...). get_game_tree lists it under the model.
+- Name tags and health bars over heads -> humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None hides a character's name tag (and its health bar); NameDisplayDistance (studs, 0 = hidden), HealthDisplayType (DisplayWhenDamaged / AlwaysOn / AlwaysOff), HealthDisplayDistance and DisplayName (the text shown) work like Roblox's. StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health / Backpack / Chat / PlayerList / EmotesMenu / All, false) from a LocalScript hides the built-in health bar, hotbar, chat, player list, emote menu.
+- Attaching things to a character (helmet, a ball in its hands) -> a WeldConstraint (Part0 = the body part, Part1 = the thing) or a Weld with C0 both hold it; the attached part must be unanchored and CanCollide false.
+- Sounds -> get_engine_info topic "sounds" lists every built-in sound (whistle, final_whistle, crowd, cheer, applause, buzzer, kick, explosion...): Sounds.Play(name, position) or a Sound with SoundId = name.
 - Navigation agent -> any Humanoid character + PathfindingService (CreatePath, ComputeAsync, GetWaypoints) or humanoid:PathfindTo(target), which walks the whole way by itself.
 - Light -> a PointLight or SpotLight placed inside a part.
 - Audio source -> a Sound object (inside a part = it plays from there), or Sounds.Play in scripts.
@@ -1302,7 +1386,7 @@ Guts and Bolts is Roblox-style: there is no separate component system. What an o
 - Input actions / key bindings -> ContextActionService in a LocalScript: BindAction / BindActionAtPriority (Enum.KeyCode, or Enum.UserInputType Keyboard / Gamepad1 / MouseButton1 / MouseButton2 / MouseButton3 / Touch), UnbindAction, GetBoundActionInfo; the newest or highest-priority binding hears an input first and returning Sink hides it from the rest (and from walking / jumping / tools). createTouchButton = true shows a round button on phones (SetTitle, SetImage, SetPosition, GetButton). UserInputService.InputBegan also works.
 - VR headsets -> VRService in a LocalScript: VREnabled (true while the player plays in VR), GetUserCFrame(Enum.UserCFrame.Head / LeftHand / RightHand) gives a CFrame in studs from where VR started, GetUserCFrameEnabled(kind), UserCFrameChanged:Connect(function(kind, cframe) ... end) fires every frame. The player's character already follows their head and hands by itself.
 - Particles -> a ParticleEmitter inside a part (particles come out of anywhere in it) or an Attachment (out of that point): Rate, Lifetime and Speed (NumberRange), SpreadAngle (Vector2), Color (ColorSequence), Size and Transparency (NumberSequence), Texture (built-in "", "smoke", "fire", "sparkle", or a picture), LightEmission, Acceleration, Drag, EmissionDirection, Rotation / RotSpeed, LockedToPart; emitter:Emit(n) and :Clear() in scripts. Ready-made: Fire (Color, SecondaryColor, Size, Heat), Smoke (Color, Opacity, RiseVelocity, Size) and Sparkles (SparkleColor) in a part. Every player sees them. Scripts can also make one-off effects with Effects.Sparks / Blood / Oil / Gibs and explosions.
-- Camera -> no camera object to edit. Players' cameras follow their character (World settings can make it orthographic).
+- Camera -> scripts DO control it, like Roblox: from a LocalScript, local cam = workspace.CurrentCamera; cam.CameraType = Enum.CameraType.Scriptable (the script places it: cam.CFrame = CFrame.lookAt(from, to), TweenService on cam.CFrame for cutscenes and flyovers) or Fixed (stays put, still turns); Custom puts the normal follow camera back. Also cam.FieldOfView, cam.CameraSubject (follow another character or part), cam:Interpolate, cam:WorldToViewportPoint, Players.LocalPlayer.CameraMode / CameraMinZoomDistance / CameraMaxZoomDistance. Use it for cutscenes, fixed camera angles, menus and spectating. (There's no Camera object to insert in the Workspace: it is workspace.CurrentCamera. The AI tools' own view is the camera tool, for building and screenshots.) World settings can make it orthographic.
 - Post-processing / skybox -> objects right inside Lighting (or, from a LocalScript, workspace.CurrentCamera): ColorCorrectionEffect (Brightness, Contrast, Saturation, TintColor), SunRaysEffect (Intensity, Spread), DepthOfFieldEffect (FarIntensity, FocusDistance, InFocusRadius, NearIntensity), BloomEffect (Intensity, Size, Threshold), BlurEffect (Size), each with Enabled; several add up. A Sky (SkyboxBk/Dn/Ft/Lf/Rt/Up and SunTextureId/MoonTextureId pictures, StarCount, CelestialBodiesShown, SunAngularSize, MoonAngularSize) changes the sky; its skybox shows only when all six pictures load (uploaded "gb:<id>" pictures or files), else the Lighting settings' sky stays. insert_object puts them in Lighting; set_property changes them. SunRays and DepthOfField are off on Low graphics.
 - Screen UI (text, buttons, health bars, menus, timers) -> YES, the engine has it, like Roblox: a ScreenGui holding Frame, TextLabel (text), TextButton (a button: MouseButton1Click / Activated), TextBox (typing: FocusLost, .Text), ImageLabel, ImageButton, ScrollingFrame, UIListLayout, UIGridLayout, UIPadding. Size / Position are UDim2 (UDim2.fromOffset(200, 50) pixels, UDim2.fromScale(0.5, 0.1) parts of the screen, UDim2.new(xScale, xOffset, yScale, yOffset)); AnchorPoint, BackgroundColor3, BackgroundTransparency, Visible, ZIndex, LayoutOrder. Text: Text, TextSize, TextColor3, TextScaled, TextWrapped, TextXAlignment, Font (Bold), TextStrokeTransparency, and RichText = true for tags in Text (<b>, <u>, <s>, <font color="#ff0000" size="30" transparency="0.5">, <br />). Where it goes: StarterGui = every player sees the same screen (a server Script changing it changes it for everyone); player.PlayerGui = only that player sees it (a server Script can put a ScreenGui in one player's PlayerGui, e.g. "You are a Cop!"; LocalScripts use Players.LocalPlayer.PlayerGui). PlayerGui:FindFirstChild / WaitForChild / .Name also find StarterGui's things. guiObject:TweenPosition / TweenSize / TweenSizeAndPosition, or TweenService. Text over a head or on a part: BillboardGui (Adornee = the part, StudsOffset, AlwaysOnTop) / SurfaceGui (Face) with TextLabels inside. Also Gui.Message(text, seconds) / Gui.Label(key, text) for quick messages.
 - UI styling -> objects inside a Frame/label/button: UICorner, UIStroke, UIGradient (Color = ColorSequence, Transparency = NumberSequence, Rotation, Offset), UIScale (Scale: it and everything inside it), UIAspectRatioConstraint (AspectRatio = width/height, AspectType FitWithinMaxSize / ScaleWithParentSize, DominantAxis Width / Height).
@@ -1491,7 +1575,7 @@ json capabilities() {
             {"property_names", "the same as Lua scripts (get_object lists them; set_property accepts them and common misspellings)"},
             {"output_runs", "get_output / get_errors mark each line with its playtest run; run \"latest\" reads only the newest"},
         }},
-        {"not_supported", json::array({"editing Library assets", "camera objects",
+        {"not_supported", json::array({"editing Library assets", "inserting a Camera object into the Workspace (scripts use workspace.CurrentCamera instead)",
                                        "shaders", "moving or inspecting the players inside a multiplayer test", "signing in from the tools",
                                        "objects inside Lighting (it holds settings)"})},
         {"notes", "If a capability is false or missing, the tools can't do it: say so instead of pretending."},

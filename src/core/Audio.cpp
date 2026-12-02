@@ -147,6 +147,92 @@ std::map<std::string, Samples> synthesize() {
         }
         normalize(s, 0.75f);
         out["splash"] = s; }
+
+    // --- Sports and stadiums (made here, so free to use like the rest) ---
+    // A referee's pea whistle: a high note the pea in it makes wobble.
+    auto whistle = [](Samples& s, float start, float len, float amp) {
+        float phase = 0.0f, lp = 0.0f;
+        const size_t a = (size_t)(start * kRate), n = (size_t)(len * kRate);
+        for (size_t i = 0; i < n && a + i < s.size(); ++i) {
+            const float t = (float)i / kRate;
+            const float wob = std::sin(2 * kPi * 38.0f * t);
+            phase += (2950.0f + 140.0f * wob) / kRate;
+            phase -= std::floor(phase);
+            lp += (noise() - lp) * 0.35f;   // breath
+            const float e = std::min(1.0f, t / 0.015f) * std::min(1.0f, (len - t) / 0.04f);
+            s[a + i] += (std::sin(phase * 2 * kPi) * (0.8f + 0.2f * wob) + lp * 0.12f) * e * amp;
+        }
+    };
+    { Samples s = make(0.6f); whistle(s, 0.0f, 0.55f, 1.0f); normalize(s, 0.7f); out["whistle"] = s; }
+    {   // Full time: two short blasts and a long one.
+        Samples s = make(2.0f);
+        whistle(s, 0.0f, 0.3f, 1.0f); whistle(s, 0.45f, 0.3f, 1.0f); whistle(s, 0.9f, 1.05f, 1.0f);
+        normalize(s, 0.7f);
+        out["final_whistle"] = s; }
+    // A crowd: lots of voices at once, noise through the formants of talking, rising and
+    // falling slowly. It loops without a jump (its end fades into its start).
+    auto voices = [](Samples& s, float amp, float swell, float bright) {
+        Samples src(s.size());
+        for (float& v : src) v = noise();
+        const float f[] = {320.0f, 720.0f, 1150.0f, 2400.0f * bright};
+        Samples mix(s.size(), 0.0f);
+        for (int k = 0; k < 4; ++k) {
+            const Samples b = formant(src, f[k], 2.5f);
+            for (size_t i = 0; i < mix.size(); ++i) mix[i] += b[i] * (k == 3 ? 0.5f : 1.0f);
+        }
+        float slow = 0.0f;
+        for (size_t i = 0; i < s.size(); ++i) {
+            const float t = (float)i / kRate;
+            slow += (noise() - slow) * 0.0004f;   // the crowd's mood drifting
+            const float level = 0.7f + 0.3f * std::sin(t * 1.3f) + slow * 2.0f;
+            s[i] += mix[i] * amp * std::max(0.2f, level) * (swell > 0.0f ? std::min(1.0f, t / swell) : 1.0f);
+        }
+    };
+    auto loopFade = [](Samples& s, float seconds) {
+        const size_t n = std::min(s.size() / 2, (size_t)(seconds * kRate));
+        for (size_t i = 0; i < n; ++i) {
+            const float k = (float)i / n;
+            s[i] = s[i] * k + s[s.size() - n + i] * (1.0f - k);
+        }
+        s.resize(s.size() - n);
+    };
+    { Samples s = make(5.0f); voices(s, 1.0f, 0.0f, 1.0f); loopFade(s, 0.8f); normalize(s, 0.55f); out["crowd"] = s; }
+    {   // A cheer: the crowd roars up, a few "whoo"s on top, and it dies away.
+        Samples s = make(3.0f);
+        voices(s, 1.0f, 0.35f, 1.3f);
+        for (size_t i = 0; i < s.size(); ++i) {
+            const float t = (float)i / kRate;
+            s[i] *= t < 2.0f ? 1.0f : std::max(0.0f, 1.0f - (t - 2.0f));
+        }
+        for (int i = 0; i < 5; ++i) {
+            const float at = 0.2f + i * 0.33f + noise() * 0.08f, f = 650.0f + (noise() * 0.5f + 0.5f) * 350.0f;
+            tone(s, at, 0.45f, f, f * 1.7f, 0, 0.12f);
+        }
+        normalize(s, 0.75f);
+        out["cheer"] = s; }
+    {   // Applause: hundreds of hands, each clap a tiny burst.
+        Samples s = make(3.0f);
+        for (int c = 0; c < 900; ++c) {
+            const float at = (noise() * 0.5f + 0.5f) * 2.6f;
+            Samples clap = make(0.02f);
+            rumble(clap, 0, 0.02f, 3500.0f + noise() * 1500.0f, 1200.0f, 1.0f);
+            const size_t a = (size_t)(at * kRate);
+            const float fade = at > 2.0f ? 1.0f - (at - 2.0f) / 0.6f : 1.0f;
+            for (size_t i = 0; i < clap.size() && a + i < s.size(); ++i) s[a + i] += clap[i] * 0.25f * fade;
+        }
+        normalize(s, 0.6f);
+        out["applause"] = s; }
+    {   // The scoreboard buzzer (end of a quarter, a shot clock).
+        Samples s = make(1.0f);
+        tone(s, 0, 1.0f, 196, 196, 1, 0.5f); tone(s, 0, 1.0f, 203, 203, 1, 0.5f);
+        normalize(s, 0.6f);
+        out["buzzer"] = s; }
+    {   // A ball being kicked: a thump and the slap of the boot.
+        Samples s = make(0.2f);
+        tone(s, 0, 0.15f, 130, 55, 0, 1.0f);
+        rumble(s, 0, 0.03f, 4500, 1500, 0.6f);
+        normalize(s, 0.8f);
+        out["kick"] = s; }
     return out;
 }
 
@@ -335,7 +421,8 @@ std::vector<std::string> realSoundNames() {
 
 const std::vector<std::string>& builtinNames() {
     static const std::vector<std::string> names = {
-        "jump", "coin", "oof", "explosion", "splat", "click", "hit", "win", "boing", "spawn", "respawn", "footsteps", "splash", "gunshot", "reload"};
+        "jump", "coin", "oof", "explosion", "splat", "click", "hit", "win", "boing", "spawn", "respawn", "footsteps", "splash", "gunshot", "reload",
+        "whistle", "final_whistle", "crowd", "cheer", "applause", "buzzer", "kick"};
     static const std::vector<std::string> all = [] {
         std::vector<std::string> v = names;
         for (const std::string& r : realSoundNames()) if (std::find(v.begin(), v.end(), r) == v.end()) v.push_back(r);
@@ -643,7 +730,9 @@ double captionClock() {
 std::string builtinCaption(const std::string& id) {
     static const std::pair<const char*, const char*> words[] = {
         {"jump", "Jump"}, {"coin", "Coin"}, {"oof", "Oof!"}, {"explosion", "Explosion"}, {"splat", "Splat"}, {"hit", "Hit"},
-        {"win", "Win!"}, {"boing", "Boing"}, {"spawn", "Spawn"}, {"respawn", "Respawn"}, {"splash", "Splash"}, {"thunder", "Thunder"}, {"storm_wind", "Roaring wind"}, {"quake_rumble", "Ground rumbling"}};
+        {"win", "Win!"}, {"boing", "Boing"}, {"spawn", "Spawn"}, {"respawn", "Respawn"}, {"splash", "Splash"}, {"thunder", "Thunder"}, {"storm_wind", "Roaring wind"}, {"quake_rumble", "Ground rumbling"},
+        {"whistle", "Whistle"}, {"final_whistle", "Final whistle"}, {"crowd", "Crowd"}, {"cheer", "Crowd cheering"},
+        {"applause", "Applause"}, {"buzzer", "Buzzer"}, {"kick", "Kick"}};
     for (const auto& [k, w] : words) if (id == k) return w;
     return "";
 }

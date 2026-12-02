@@ -273,7 +273,8 @@ json humanoidJson(const Humanoid& h) {
     return {{"health", h.health}, {"maxHealth", h.maxHealth}, {"walkSpeed", h.walkSpeed},
             {"jumpPower", h.jumpPower}, {"jumpHeight", h.jumpHeight}, {"useJumpPower", h.useJumpPower},
             {"hipHeight", h.hipHeight}, {"maxSlopeAngle", h.maxSlopeAngle},
-            {"art", arteryJson(h.artery)}, {"held", h.heldByHost}};
+            {"art", arteryJson(h.artery)}, {"held", h.heldByHost},
+            {"tag", {h.displayDistanceType, h.nameDisplayDistance, h.healthDisplayDistance, h.healthDisplayType, h.displayName}}};
 }
 void humanoidFrom(Humanoid& h, const json& j) {
     h.maxHealth = j.value("maxHealth", h.maxHealth);
@@ -286,6 +287,16 @@ void humanoidFrom(Humanoid& h, const json& j) {
     h.maxSlopeAngle = j.value("maxSlopeAngle", h.maxSlopeAngle);
     if (j.contains("art")) arteryFrom(h.artery, j["art"]);   // (an older host never sends one)
     h.heldByHost = j.value("held", false);
+    // The name tag settings (DisplayDistanceType...); an older host never sends them.
+    if (const auto t = j.find("tag"); t != j.end() && t->is_array() && t->size() == 5 && (*t)[0].is_string() &&
+        (*t)[1].is_number() && (*t)[2].is_number() && (*t)[3].is_string() && (*t)[4].is_string()) {
+        const std::string type = (*t)[0].get<std::string>(), health = (*t)[3].get<std::string>();
+        if (type == "Viewer" || type == "Subject" || type == "None") h.displayDistanceType = type;
+        h.nameDisplayDistance = std::max(0.0f, (*t)[1].get<float>());
+        h.healthDisplayDistance = std::max(0.0f, (*t)[2].get<float>());
+        if (health == "DisplayWhenDamaged" || health == "AlwaysOn" || health == "AlwaysOff") h.healthDisplayType = health;
+        h.displayName = (*t)[4].get<std::string>().substr(0, 100);
+    }
 }
 
 // A player's camera options (CameraMode and zoom limits).

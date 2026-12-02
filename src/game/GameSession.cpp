@@ -81,6 +81,7 @@ void GameSession::start() {
     Shatter::clear();
     LipSync::clear();
     m_scene->vehicles().clear();
+    LegacyJoints::reset();   // (WeldConstraints on characters: measured again)
     m_scene->camera() = ScriptCamera{};   // workspace.CurrentCamera starts fresh: Custom, following you
     m_scene->coreGui() = CoreGuiState{};  // the emote menu and the rest are back on
     if (Player* p = m_scene->player()) {
@@ -482,7 +483,8 @@ void GameSession::update(float dt, float cameraYaw, bool acceptInput, float swim
             m_scene->vehicles().drive(seat->id, p->rootId(), throttle, steer);
         }
         // Tools: 1-9 and 0 pick the ten hotbar slots; extras live in the backpack. Backspace drops the held one.
-        if (acceptInput && !ImGui::GetIO().WantTextInput) {
+        // (Not when the game turned the Backpack off: SetCoreGuiEnabled(Backpack, false), like Roblox.)
+        if (acceptInput && !ImGui::GetIO().WantTextInput && m_scene->coreGui().enabled("Backpack")) {
             for (int i = 0; i < 9; ++i)
                 if (pressed((ImGuiKey)(ImGuiKey_1 + i))) selectToolSlot(i);
             if (pressed(ImGuiKey_0)) selectToolSlot(9);
@@ -682,6 +684,15 @@ void GameSession::update(float dt, float cameraYaw, bool acceptInput, float swim
     // 4. Touched events (after everything has moved).
     std::vector<TouchEvent> touches, ended;
     { FrameProfile::Scope prof("game: touches"); m_physics.collectTouches(*m_scene, touches, &ended); }
+    // CanTouch off on either part: no Touched / TouchEnded (like Roblox), and no picking up
+    // tools or reaching checkpoints with it either.
+    auto untouchable = [this](const TouchEvent& t) {
+        const SceneNode* a = m_scene->findById(t.partId);
+        const SceneNode* b = m_scene->findById(t.otherId);
+        return (a && !a->canTouch) || (b && !b->canTouch);
+    };
+    touches.erase(std::remove_if(touches.begin(), touches.end(), untouchable), touches.end());
+    ended.erase(std::remove_if(ended.begin(), ended.end(), untouchable), ended.end());
     if (client) {
         // Only our own character's touches matter here: the host's scripts hear about
         // them, and so do our LocalScripts.

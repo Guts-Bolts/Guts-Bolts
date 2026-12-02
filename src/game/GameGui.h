@@ -96,4 +96,11 @@ bool rectOf(Scene& scene, ImVec2 min, ImVec2 max, const SceneNode* node, ImVec2&
 // clicked together with the world's StarterGui. Null = none. Set each frame by GameSession.
 void setPrivateRoot(SceneNode* playerGui);
 
+// What's on the game screen now (as last drawn), back to front: Studio's AI tools list the
+// buttons and labels a player sees, and press them. surface = on a part (SurfaceGui / BillboardGui).
+struct OnScreen { SceneNode* node; ImVec2 a, b; bool surface; };
+std::vector<OnScreen> shown(Scene& scene);
+// A UI object by id, in the world or in our PlayerGui (null = none).
+SceneNode* find(Scene& scene, uint64_t id);
+
 } // namespace GameGui

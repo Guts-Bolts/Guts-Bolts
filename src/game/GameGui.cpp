@@ -1242,4 +1242,15 @@ std::vector<std::pair<ImVec2, ImVec2>> scrollerRects(Scene& scene) {
     return out;
 }
 
+std::vector<OnScreen> shown(Scene& scene) {
+    ImVec2 min, max;
+    lastScreen(min, max);
+    std::vector<OnScreen> out;
+    for (const Item& it : items(scene, min, max))
+        if (it.node && !it.bars && it.node->isGuiObject()) out.push_back({it.node, it.a, it.b, it.surface >= 0});
+    return out;
+}
+
+SceneNode* find(Scene& scene, uint64_t id) { return findGui(scene, id); }
+
 } // namespace GameGui

@@ -2803,6 +2803,8 @@ void Editor::saveFile(const std::string& path, bool sync) {
                 else Log::warn("Saved, but the server didn't take the update: " + r.value("error", std::string()) +
                                " (File > Publish to try again.)");
             }, 120);
+        } else if (!sync) {
+            Log::system("Saved to " + path + ". (The published game wasn't changed: File > Publish updates it.)");
         } else {
             Log::system("Saved to " + path + ". The published game wasn't updated because you're offline or signed out. "
                         "Sign in and save again (or use File > Publish) to update the site.");

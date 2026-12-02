@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <nlohmann/json.hpp>
 
@@ -16,6 +17,13 @@ struct AiToolResult {
     std::string    png;           // a picture, for the screenshot tool
     bool           error = false;
     nlohmann::json data;          // the same result as structured JSON
+    // Not finished yet (a playtest key held for 2 seconds, prints from code that waits, a
+    // screenshot of the next drawn frame): whoever can wait calls this once a frame, and it
+    // fills in the result and returns true when it's done. `final` = true: give up waiting
+    // now and answer with what there is. Empty = finished already.
+    std::function<bool(AiToolResult& r, bool final)> wait;
+    // Finish it right away (for callers that can't wait a few frames).
+    void finishNow() { if (wait) { auto w = std::move(wait); wait = nullptr; w(*this, true); } }
 };
 
 namespace AiTools {

@@ -260,6 +260,20 @@ void OutlinerPanel::drawNode(SceneNode* node) {
         const bool hideCharacter = node == m_scene->root() && !(playing && playing());
         // The services have their own rows below the Workspace (but a search looks in them too).
         const bool hideServices = node == m_scene->root() && !filtering;
+        // A character's Humanoid, like Roblox's Explorer shows it (it isn't an object of its own
+        // here: its settings are the model's attributes, WalkSpeed, DisplayDistanceType...).
+        if (!filtering && node->kind == NodeKind::Model && (m_scene->isCharacterRoot(node->id) || NpcSystem::builtLikeRig(node))) {
+            const float iconW = ImGui::GetTextLineHeight() + 4;
+            ImGui::TreeNodeEx("##humanoid", ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth,
+                              "%*sHumanoid", (int)(iconW / ImGui::CalcTextSize(" ").x) + 1, "");
+            const ImVec2 mn = ImGui::GetItemRectMin();
+            const float h = ImGui::GetTextLineHeight();
+            Icons::draw(ImGui::GetWindowDrawList(), ImVec2(mn.x + ImGui::GetTreeNodeToLabelSpacing() + h * 0.5f,
+                        mn.y + ImGui::GetStyle().FramePadding.y + h * 0.5f), h, Icons::Id::Rig);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("This character's Humanoid: scripts use script.Parent.Humanoid (WalkSpeed, Health, MoveTo...).\n"
+                                  "Settings made while editing are kept in the model's Attributes.");
+        }
         for (auto& child : node->children) {
             if (hideCharacter && m_scene->isCharacterRoot(child->id)) continue;
             if (hideServices && m_scene->isServiceFolder(child.get())) continue;
@@ -534,7 +548,9 @@ std::string className(const SceneNode& n) {
         case NodeKind::Mover:        return kMoverClassNames[(int)n.mover.type];
         case NodeKind::Gui:        return kGuiClassNames[(int)n.gui.type];
         case NodeKind::Camera:     return "Camera";
-        case NodeKind::Constraint: return kConstraintClassNames[std::clamp((int)n.constraintType, 0, kConstraintTypeCount - 1)];
+        case NodeKind::Constraint:
+            if (n.legacyJoint) return n.legacyJoint == 2 ? "Motor6D" : n.legacyJoint == 3 ? "Motor" : "Weld";   // (a character's Neck...)
+            return kConstraintClassNames[std::clamp((int)n.constraintType, 0, kConstraintTypeCount - 1)];
         default: return n.name == "SpawnLocation" ? "SpawnLocation" : "Part";
     }
 }

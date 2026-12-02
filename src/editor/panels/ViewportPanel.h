@@ -74,6 +74,10 @@ public:
     // A picture of the game from its spawn point, as a PNG file (for publishing).
     // `fromView`: from where the Studio camera is now (else a nice view of the spawn).
     std::string snapshotPng(int width, int height, bool fromView = false);
+    // The same picture from any camera (Studio's AI: screenshot from an angle).
+    std::string snapshotPngFrom(Camera cam, int width, int height);
+    // Where the 3D view was drawn on the window last frame (empty if it wasn't).
+    void viewRect(ImVec2& a, ImVec2& b) const { a = m_viewMin; b = m_viewMax; }
     // A picture framed on a box (a Library model's thumbnail).
     std::string snapshotAround(int width, int height, glm::vec3 center, float radius);
     bool      gizmoInUse() const;

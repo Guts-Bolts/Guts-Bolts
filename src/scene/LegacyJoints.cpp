@@ -4,6 +4,7 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 #include <vector>
 
 namespace LegacyJoints {
@@ -41,6 +42,46 @@ bool same(const glm::mat4& a, const glm::mat4& b) {
 
 glm::mat4 frameOf(const SceneNode* n) { return orthonormal(n->worldMatrix()); }
 
+namespace {
+// WeldConstraints on characters: how the loose end sat against the character's part.
+struct CarriedWeld { uint64_t body = 0, other = 0; glm::mat4 rel{1.0f}; };
+std::unordered_map<uint64_t, CarriedWeld> g_carried;
+
+// Moved by a Humanoid: part of the player's (or someone else's) character, or of an NPC.
+bool carried(Scene& scene, const SceneNode* part) {
+    if (scene.isCharacterPart(part)) return true;
+    for (const SceneNode* n = part->parent; n; n = n->parent)
+        if (n->kind == NodeKind::Model && scene.npcs().find(n->id)) return true;
+    return false;
+}
+
+void holdCarriedWelds(Scene& scene) {
+    std::vector<SceneNode*> welds;
+    scene.forEach([&](SceneNode* n) {
+        if (n->isConstraint() && !n->legacyJoint && n->constraintType == ConstraintType::Weld && n->enabled && !n->broken &&
+            n->ref0 && n->ref1) welds.push_back(n);
+    });
+    for (SceneNode* w : welds) {
+        SceneNode* p0 = scene.findById(w->ref0);
+        SceneNode* p1 = scene.findById(w->ref1);
+        if (!p0 || !p1 || p0 == p1 || !p0->isPart() || !p1->isPart()) { g_carried.erase(w->id); continue; }
+        const bool c0 = carried(scene, p0), c1 = carried(scene, p1);
+        if (c0 == c1) { g_carried.erase(w->id); continue; }   // two loose parts (the physics) or one body
+        SceneNode* body = c0 ? p0 : p1;
+        SceneNode* other = c0 ? p1 : p0;
+        if (other->anchored) continue;   // (an anchored part stays where it is)
+        auto it = g_carried.find(w->id);
+        if (it == g_carried.end() || it->second.body != body->id || it->second.other != other->id)
+            it = g_carried.insert_or_assign(w->id, CarriedWeld{body->id, other->id, glm::inverse(frameOf(body)) * frameOf(other)}).first;
+        setFrame(other, frameOf(body) * it->second.rel);
+        other->velocity = glm::vec3(0.0f);
+        other->angularVelocity = glm::vec3(0.0f);
+    }
+}
+} // namespace
+
+void reset() { g_carried.clear(); }
+
 void setFrame(SceneNode* n, const glm::mat4& world) {
     glm::mat4 local = n->parent ? glm::inverse(n->parentFrame()) * world : world;
     n->transform.position = glm::vec3(local[3]);
@@ -58,6 +99,7 @@ void update(Scene& scene, float dt) {
     scene.forEach([&](SceneNode* n) {
         if (n->isConstraint() && n->legacyJoint && n->enabled && n->ref0 && n->ref1) joints.push_back(n);
     });
+    holdCarriedWelds(scene);
     if (joints.empty()) return;
     // Motors turn towards where they're told (MaxVelocity is per 1/60 s, like Roblox).
     for (SceneNode* j : joints)

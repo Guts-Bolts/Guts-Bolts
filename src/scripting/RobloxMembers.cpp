@@ -43,6 +43,7 @@ local function enumName(v)
     return ok and n or tostring(v)
 end
 
+local keptWarned = {}
 -- A property only kept (read back what was set): `defaults` per class.
 local function keptProperty(name, test, default, check)
     GET[name] = function(self)
@@ -57,6 +58,14 @@ local function keptProperty(name, test, default, check)
         if not test(self) then return false end
         if check then v = check(v, name) end
         keep(self)[name] = v
+        -- Kept, but nothing in the engine uses it yet: say so once (a game that relies on it
+        -- would otherwise just silently not work). Setting it back to the default is quiet.
+        local d = default
+        if type(d) == "function" then d = nil end
+        if v ~= d and not keptWarned[name] then
+            keptWarned[name] = true
+            warn(("%s.%s is kept but doesn't change anything in Guts and Bolts yet (your script carries on)."):format(classOf(self), name))
+        end
         return true
     end
 end
@@ -92,8 +101,6 @@ end
 
 -- ===== Parts =========================================================================
 
-keptProperty("CanQuery", isPart, true, boolean)
-keptProperty("CanTouch", isPart, true, boolean)
 keptProperty("Massless", isPart, false, boolean)
 keptProperty("RootPriority", isPart, 0, number)
 keptProperty("EnableFluidForces", isPart, true, boolean)
@@ -655,21 +662,9 @@ keptProperty("EvaluateStateMachine", isHumanoid, true, boolean)
 keptProperty("UseJumpPower", isHumanoid, true, boolean)
 keptProperty("AutomaticScalingEnabled", isHumanoid, true, boolean)
 keptProperty("NameOcclusion", isHumanoid, "OccludeAll", enum)
-keptProperty("HealthDisplayType", isHumanoid, "DisplayWhenDamaged", enum)
-keptProperty("HealthDisplayDistance", isHumanoid, 100, number)
-keptProperty("NameDisplayDistance", isHumanoid, 100, number)
 keptProperty("CameraOffset", isHumanoid, Vector3.new(0, 0, 0))
--- humanoid:SetStateEnabled / GetStateEnabled: kept (the states we run don't read them yet).
-method("SetStateEnabled", isHumanoid, "Humanoid", function(self, state, on)
-    local t = keep(self).states or {}
-    keep(self).states = t
-    t[enumName(state)] = on and true or false
-end)
-method("GetStateEnabled", isHumanoid, "Humanoid", function(self, state)
-    local t = keep(self).states
-    if t and t[enumName(state)] == false then return false end
-    return true
-end)
+-- (DisplayDistanceType, NameDisplayDistance, HealthDisplayType/Distance, DisplayName and
+-- SetStateEnabled / GetStateEnabled are real now: scripting/LuaInstance.cpp hum_index.)
 method("GetAccessories", isHumanoid, "Humanoid", function(self)
     local out = {}
     local character = self.Parent
@@ -682,6 +677,41 @@ method("GetAccessories", isHumanoid, "Humanoid", function(self)
 end)
 method("RemoveAccessories", isHumanoid, "Humanoid", function(self)
     for _, a in ipairs(self:GetAccessories()) do a:Destroy() end
+end)
+-- The Humanoid now shows in GetChildren / GetDescendants (like Roblox), so loops over every
+-- object that ask each one for its tags or ancestors work on it too.
+method("HasTag", isHumanoid, "Humanoid", function(self, tag) local t = keep(self).tags return t ~= nil and t[tag] == true end)
+method("AddTag", isHumanoid, "Humanoid", function(self, tag) local k = keep(self) k.tags = k.tags or {} k.tags[tag] = true end)
+method("RemoveTag", isHumanoid, "Humanoid", function(self, tag) local t = keep(self).tags if t then t[tag] = nil end end)
+method("GetTags", isHumanoid, "Humanoid", function(self)
+    local out = {}
+    for tag in pairs(keep(self).tags or {}) do out[#out + 1] = tag end
+    table.sort(out)
+    return out
+end)
+method("IsDescendantOf", isHumanoid, "Humanoid", function(self, other)
+    local p = self.Parent
+    return p ~= nil and (p == other or p:IsDescendantOf(other))
+end)
+method("IsAncestorOf", isHumanoid, "Humanoid", function() return false end)
+method("ClearAllChildren", isHumanoid, "Humanoid", function() end)
+method("FindFirstAncestor", isHumanoid, "Humanoid", function(self, n)
+    local p = self.Parent
+    if p == nil then return nil end
+    if p.Name == n then return p end
+    return p:FindFirstAncestor(n)
+end)
+method("FindFirstAncestorOfClass", isHumanoid, "Humanoid", function(self, c)
+    local p = self.Parent
+    if p == nil then return nil end
+    if p.ClassName == c then return p end
+    return p:FindFirstAncestorOfClass(c)
+end)
+method("FindFirstAncestorWhichIsA", isHumanoid, "Humanoid", function(self, c)
+    local p = self.Parent
+    if p == nil then return nil end
+    if isA(p, c) then return p end
+    return p:FindFirstAncestorWhichIsA(c)
 end)
 
 -- ===== Services ======================================================================

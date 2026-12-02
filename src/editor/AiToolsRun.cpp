@@ -12,6 +12,7 @@
 #include "ModelExport.h"
 #include "panels/ViewportPanel.h"
 #include "../scene/Scene.h"
+#include "../core/Audio.h"
 #include "../scene/SceneNode.h"
 #include "../scene/Serializer.h"
 #include "../scene/Physics.h"
@@ -84,7 +85,10 @@ const char* classOf(const SceneNode* n, const SceneNode* root) {
         case NodeKind::SoundGroup: return "SoundGroup";
         case NodeKind::SoundEffect: return SoundFx::kClassNames[(int)n->soundFx.type];
         case NodeKind::Attachment: return n->bone ? "Bone" : "Attachment";
-        case NodeKind::Constraint: return kConstraintClassNames[std::clamp((int)n->constraintType, 0, kConstraintTypeCount - 1)];
+        case NodeKind::Constraint:
+            // Roblox's older joints (a character's Neck, Right Shoulder... are Motor6Ds), not WeldConstraints.
+            if (n->legacyJoint) return n->legacyJoint == 2 ? "Motor6D" : n->legacyJoint == 3 ? "Motor" : "Weld";
+            return kConstraintClassNames[std::clamp((int)n->constraintType, 0, kConstraintTypeCount - 1)];
         default: return n->primitiveType == PrimitiveType::Mesh ? "MeshPart" : "Part";
     }
 }
@@ -308,6 +312,8 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     if (name == "edit_mesh" || name == "texture_mesh" || name == "make_accessory") return runMeshAiTool(name, args);   // (AiMeshTools.cpp)
     if (name == "build" || name == "terrain" || name == "create_ui" || name == "add_game_system" || name == "set_atmosphere")
         return runGameAiTool(name, args);   // (AiGameTools.cpp)
+    if (name == "playtest_input" || name == "camera" || name == "screenshot" || name == "run_lua" || name == "save_game")
+        return runPlayAiTool(name, args);   // (AiPlayTools.cpp)
     SceneNode* const root = m_scene->root();
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
     auto label = [&](const SceneNode* n) { return n->name + " (" + classOf(n, root) + ") " + idOf(n); };
@@ -569,10 +575,38 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     // ------------------------------------------------------------------- DOCS
     if (name == "get_engine_info") {
         const std::string topic = str("topic");
-        static const char* kTopics[] = {"overview", "capabilities", "concepts", "coordinates", "workflows", "examples", "classes"};
+        static const char* kTopics[] = {"overview", "capabilities", "concepts", "coordinates", "workflows", "examples", "classes", "sounds"};
         auto one = [&](const std::string& t) {
             json d = {{"topic", t}};
-            if (t == "classes") {
+            if (t == "sounds") {
+                // Every sound built into the engine (made by it, or recorded and free to use: CC0).
+                static const std::map<std::string, const char*> what = {
+                    {"jump", "a jump"}, {"coin", "picking up a coin"}, {"oof", "a character getting hurt"},
+                    {"explosion", "a big blast"}, {"splat", "something squishy landing"}, {"click", "a UI click"},
+                    {"hit", "a punch or hit"}, {"win", "a winning jingle"}, {"boing", "a spring / bounce"},
+                    {"spawn", "appearing"}, {"respawn", "coming back to life"}, {"footsteps", "walking"},
+                    {"splash", "falling in water"}, {"gunshot", "a gun firing"}, {"reload", "a gun reloading"},
+                    {"whistle", "a referee's whistle blast (kick-off, foul)"}, {"final_whistle", "the full-time whistle (two short, one long)"},
+                    {"crowd", "a stadium crowd murmuring (loops: use a Sound with Looped = true)"},
+                    {"cheer", "a crowd cheering (a goal!)"}, {"applause", "people clapping"},
+                    {"buzzer", "a scoreboard buzzer (end of a period)"}, {"kick", "a ball being kicked"},
+                };
+                json list = json::array();
+                for (const std::string& n : Audio::builtinNames()) {
+                    auto it = what.find(n);
+                    const bool real = std::find(Audio::realSoundNames().begin(), Audio::realSoundNames().end(), n) != Audio::realSoundNames().end();
+                    std::string about = it != what.end() ? it->second : n;
+                    if (it == what.end()) { std::replace(about.begin(), about.end(), '_', ' '); }
+                    list.push_back({{"name", n}, {"what", about}, {"recorded", real}});
+                }
+                d["sounds"] = list;
+                d["text"] = "Built-in sounds, free to use in any game. From a script: Sounds.Play(\"whistle\", position, volume) for a "
+                            "one-off (position = a Vector3 for 3D sound, or nil to hear it everywhere; volume 0-1). For music or a "
+                            "crowd that keeps going: a Sound object (insert_object \"Sound\") with SoundId = \"crowd\", Looped = true, "
+                            "then sound:Play() (Playing = true or Autoplay starts it with the game). Recorded ones (recorded = true) "
+                            "with several takes play a random take. Uploaded sounds (\"gb:<id>\") work the same way. "
+                            "Sounds.List() gives the names to a script.";
+            } else if (t == "classes") {
                 json kinds = insertKinds();
                 kinds.push_back("Team");
                 d["classes"] = kinds;
@@ -590,7 +624,7 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
         }
         if (std::find(std::begin(kTopics), std::end(kTopics), topic) == std::end(kTopics))
             return fail("INVALID_INPUT", "Unknown topic \"" + topic + "\".",
-                        "Use overview, capabilities, concepts, coordinates, workflows, examples, classes or all.");
+                        "Use overview, capabilities, concepts, coordinates, workflows, examples, classes, sounds or all.");
         return done(one(topic));
     }
 
@@ -611,6 +645,10 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
             if (shown >= 1500) { truncated = true; return; }
             out += std::string((size_t)d * 2, ' ') + label(n) + "\n";
             ++shown;
+            // A character's Humanoid (not an object of its own here, but script.Parent.Humanoid,
+            // FindFirstChildOfClass("Humanoid") and GetChildren() all have it).
+            if (d < depth && (m_scene->isCharacterRoot(n->id) || NpcSystem::builtLikeRig(n)))
+                out += std::string((size_t)(d + 1) * 2, ' ') + "Humanoid (Humanoid) [settings: get_object on the model; scripts: model.Humanoid]\n";
             int kids = 0;
             for (auto& c : n->children) if (!c->internal && !(skipServices && elsewhere(c.get()))) ++kids;
             if (d >= depth) {
@@ -837,6 +875,15 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
         json kids = json::array();
         for (auto& c : n->children) if (!c->internal) kids.push_back(brief(c.get()));
         json d = state(n);
+        if (Humanoid* h = n->kind == NodeKind::Model ? m_scene->humanoidOf(n->id) : nullptr) {
+            // The Humanoid inside a character: listed with the children, its settings here.
+            kids.push_back({{"name", "Humanoid"}, {"class", "Humanoid"},
+                            {"note", "Not an object of its own: scripts reach it as model.Humanoid; change it with set_property {object: the model, property: \"Humanoid.WalkSpeed\"} or run_lua."}});
+            d["humanoid"] = {{"Health", h->health}, {"MaxHealth", h->maxHealth}, {"WalkSpeed", h->walkSpeed},
+                             {"JumpHeight", h->jumpHeight}, {"HipHeight", h->hipHeight}, {"DisplayDistanceType", h->displayDistanceType},
+                             {"NameDisplayDistance", h->nameDisplayDistance}, {"HealthDisplayType", h->healthDisplayType},
+                             {"DisplayName", h->displayName}};
+        }
         d["children"] = kids;
         // The same names and values a script reads (part.CanCollide, gui.BackgroundColor3...):
         // set_property takes exactly these names back.
@@ -864,6 +911,9 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     }
     if (name == "set_property") {
         std::string prop = str("property");
+        // "Humanoid.WalkSpeed" on a character model: its Humanoid's setting.
+        const bool onHumanoid = prop.rfind("Humanoid.", 0) == 0;
+        if (onHumanoid) prop = prop.substr(9);
         if (prop.empty() || prop.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
             return fail("INVALID_INPUT", "\"" + prop + "\" isn't a property name.", "Use a property name like Position, Color or Anchored.");
         if (!args.contains("value")) return fail("INVALID_INPUT", "`value` is missing.", "Give the new value (number, true/false, text or [x, y, z]).");
@@ -877,7 +927,10 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
             if (!need("object", n)) return refErr;
         }
         const uint64_t id = n ? n->id : 0;
-        const std::string expr = lighting ? std::string("Lighting") : "__gb_byId(" + std::to_string(id) + ")";
+        if (onHumanoid && !(n && n->kind == NodeKind::Model && m_scene->humanoidOf(n->id)))
+            return fail("INVALID_INPUT", "That object has no Humanoid.", "Use a character model (a Rig, an NPC, a Zombie).");
+        const std::string expr = lighting ? std::string("Lighting")
+                               : "__gb_byId(" + std::to_string(id) + ")" + (onHumanoid ? ".Humanoid" : "");
         const std::string who = lighting ? std::string("Lighting") : label(n);
         // A script's code goes through edit_script (it checks the Lua and keeps the editor in step).
         if (n && n->isScript() && canon(prop) == "source") {
@@ -1143,19 +1196,6 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
         if (!warn.empty()) d["warnings"] = warn;
         return done(d);
     }
-    if (name == "run_lua") {
-        LuaRun r = lua(str("code"));
-        json d = {{"output", r.lines}, {"errors", r.errors}, {"ran_in", m_playing ? "the running playtest" : "the editor (saved game)"}};
-        if (!r.errors.empty()) {
-            AiToolResult res = fail("LUA_ERROR", r.errors.front(), "Fix the code and run it again (Lua 5.4 or Luau, Roblox-style API).");
-            res.data["output"] = r.lines;
-            res.data["errors"] = r.errors;
-            res.text = res.data.dump(1);
-            return res;
-        }
-        return done(d);
-    }
-
     // ---------------------------------------------------------------- RUNTIME
     if (name == "script_history") {
         const std::string action = str("action").empty() ? "read" : str("action");
@@ -2021,14 +2061,6 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     }
 
     // ------------------------------------------------------------------- VIEW
-    if (name == "screenshot") {
-        std::string png = m_viewport->snapshotPng(960, 540, true);
-        if (png.empty()) return fail("SCREENSHOT_FAILED", "Couldn't take a picture of the 3D view.", "Make sure Studio's 3D view is open, then try again.");
-        AiToolResult r = done({{"width", 960}, {"height", 540}, {"view", m_playing ? "game camera (playtest)" : "editor camera"}});
-        r.png = std::move(png);
-        return r;
-    }
-
     // ---------------------------------------------------------------- HISTORY
     if (name == "undo") {
         if (m_playing) return fail("PLAYTEST_RUNNING", "Undo doesn't work during a playtest.", "playtest stop (that already throws away playtest changes).");

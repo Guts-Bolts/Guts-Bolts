@@ -295,7 +295,10 @@ public:
     // --- Characters (the local player + other players in multiplayer) ---
     std::vector<RemoteCharacter>& remotes() { return m_remotes; }
     RemoteCharacter* findRemote(uint64_t rootId);
-    Humanoid*        humanoidOf(uint64_t rootId);   // local, remote or NPC; null if none
+    // Local, remote or NPC; null if none. A model built like a character that isn't one of those
+    // (a Rig while editing, a template in ServerStorage) has its settings Humanoid (Npc.h:
+    // NpcSystem::readSettings): what a script sets on it is kept in its attributes.
+    Humanoid*        humanoidOf(uint64_t rootId);
     // Computer-controlled characters (zombies etc.) while the game runs.
     NpcSystem&       npcs() { return m_npcs; }
     // Moving water (waves, floating, splashes) while the game runs.
@@ -359,6 +362,7 @@ private:
     std::unordered_map<uint64_t, Look> m_looks;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0);
     NpcSystem                  m_npcs;
+    std::unordered_map<uint64_t, Humanoid> m_rigSettings;   // (humanoidOf for rigs that aren't playing)
     WaterSystem                m_water;
     Vehicles                   m_vehicles;
     Terrain                    m_terrain;

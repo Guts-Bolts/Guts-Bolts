@@ -9,6 +9,7 @@
 #include "Version.h"
 
 #include <cctype>
+#include <imgui.h>
 #include <cstdio>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -51,6 +52,21 @@ std::string headerValue(const std::string& raw, const std::string& lowerName, bo
 
 json rpcError(const json& id, int code, const std::string& message) {
     return {{"jsonrpc", "2.0"}, {"id", id}, {"error", {{"code", code}, {"message", message}}}};
+}
+
+// A tool's answer, as MCP's tools/call result.
+json toolReply(const json& id, const std::string& name, const AiToolResult& r, bool fromApp, const std::string& app) {
+    json content = json::array({{{"type", "text"}, {"text", fromApp
+        ? McpHttpProtocol::untrustedResultText(app, name, r.text) : r.text}}});
+    if (!r.png.empty())
+        content.push_back({{"type", "image"}, {"data", Online::base64Encode(r.png)}, {"mimeType", "image/png"}});
+    json result = {{"content", content}, {"isError", r.error}};
+    if (fromApp) result["_meta"] = {{"io.gutsandbolts/trust", "untrusted_tool_result"},
+                                    {"io.gutsandbolts/app", app}};
+    if (r.data.is_object()) result["structuredContent"] = fromApp
+        ? json{{"trust", "untrusted_external_data"}, {"app", app}, {"tool", name}, {"content", r.data}}
+        : r.data;
+    return {{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
 }
 
 } // namespace
@@ -102,9 +118,27 @@ void StudioMcp::update(Editor& editor) {
         }
         bool anyReply = false;
         int status = 200;
+        m_mayWait = parsed.is_object();   // (one message, not a batch)
+        m_parked = nullptr;
         std::string reply = handle(editor, req.body, anyReply, "", false, modern, &status);
+        m_mayWait = false;
+        if (m_parked) { m_parked->request = req.id; m_parked = nullptr; continue; }   // answered when it finishes
         if (anyReply) m_http.respond(req.id, status, "application/json", reply);
         else m_http.respond(req.id, 202, "", "");
+    }
+    // Tool calls that were still going: answer the ones that have finished.
+    for (size_t i = 0; i < m_waiting.size();) {
+        Waiting& w = m_waiting[i];
+        const bool tooLong = ImGui::GetTime() - w.since > 120.0;   // (never keep an app waiting forever)
+        bool finished = false;
+        try { finished = w.result.wait(w.result, tooLong) || tooLong; }
+        catch (const std::exception&) { finished = true; }
+        if (!finished) { ++i; continue; }
+        w.result.wait = nullptr;
+        json r = toolReply(w.id, w.name, w.result, false, "");
+        if (w.modern) McpServerProtocol::modernize(r, serverInfo());
+        m_http.respond(w.request, 200, "application/json", r.dump());
+        m_waiting.erase(m_waiting.begin() + (long)i);
     }
     m_http.poll();   // start sending the answers now
 }
@@ -191,17 +225,16 @@ std::string StudioMcp::handle(Editor& editor, const std::string& body, bool& any
                                                   args.is_object() ? args : json::object());
             ++m_calls;
             m_lastTool = name;
-            json content = json::array({{{"type", "text"}, {"text", fromApp
-                ? McpHttpProtocol::untrustedResultText(app, name, r.text) : r.text}}});
-            if (!r.png.empty())
-                content.push_back({{"type", "image"}, {"data", Online::base64Encode(r.png)}, {"mimeType", "image/png"}});
-            json result = {{"content", content}, {"isError", r.error}};
-            if (fromApp) result["_meta"] = {{"io.gutsandbolts/trust", "untrusted_tool_result"},
-                                            {"io.gutsandbolts/app", app}};
-            if (r.data.is_object()) result["structuredContent"] = fromApp
-                ? json{{"trust", "untrusted_external_data"}, {"app", app}, {"tool", name}, {"content", r.data}}
-                : r.data;
-            return {{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
+            if (r.wait) {
+                // Still going (a held key, prints from code that waits, the next frame's picture).
+                if (m_mayWait && !fromApp && !m_parked) {
+                    m_waiting.push_back({0, id, name, std::move(r), modern, ImGui::GetTime()});
+                    m_parked = &m_waiting.back();
+                    return json();   // (answered later, by update())
+                }
+                r.finishNow();
+            }
+            return toolReply(id, name, r, fromApp, app);
         }
         return rpcError(id, -32601, "Studio doesn't know \"" + method + "\".");
     };

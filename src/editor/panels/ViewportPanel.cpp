@@ -1409,7 +1409,11 @@ std::string ViewportPanel::snapshotPng(int width, int height, bool fromView) {
         cam.pitch = 28.0f;
         cam.distance = 22.0f;
     }
+    return snapshotPngFrom(cam, width, height);
+}
 
+std::string ViewportPanel::snapshotPngFrom(Camera cam, int width, int height) {
+    cam.resize(width, height);
     // No selection outlines in the picture.
     std::vector<SceneNode*> selected;
     m_scene->forEach([&](SceneNode* n) { if (n->selected) { selected.push_back(n); n->selected = false; } });

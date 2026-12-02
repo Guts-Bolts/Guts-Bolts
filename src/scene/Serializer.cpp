@@ -945,6 +945,8 @@ json toJson(const SceneNode& n) {
         if (!n.materialVariant.empty()) j["materialVariant"] = n.materialVariant;
         j["anchored"]     = n.anchored;
         j["canCollide"]   = n.canCollide;
+        if (!n.canTouch) j["canTouch"] = false;
+        if (!n.canQuery) j["canQuery"] = false;
         if (n.collisionGroup != CollisionGroups::kDefault) j["collisionGroup"] = n.collisionGroup;
         j["castShadow"]   = n.castShadow;
         if (n.negated) j["negate"] = {{"color", vec(n.negColor)}, {"transparency", n.negTransparency}, {"canCollide", n.negCollide}};
@@ -1222,6 +1224,8 @@ std::unique_ptr<SceneNode> fromJson(const json& j, bool freshIds) {
         n->materialVariant = get<std::string>(j, "materialVariant", "");
         n->anchored      = get<bool>(j, "anchored", true);
         n->canCollide    = get<bool>(j, "canCollide", true);
+        n->canTouch      = get<bool>(j, "canTouch", true);
+        n->canQuery      = get<bool>(j, "canQuery", true);
         n->collisionGroup = get<std::string>(j, "collisionGroup", CollisionGroups::kDefault).substr(0, CollisionGroups::kMaxNameLength);
         if (n->collisionGroup.empty()) n->collisionGroup = CollisionGroups::kDefault;
         n->castShadow    = get<bool>(j, "castShadow", true);
@@ -1687,7 +1691,7 @@ void applyNodeShallow(SceneNode& dst, const std::string& text) {
     dst.editMesh = src->editMesh;
     dst.visible = src->visible;     dst.internal = src->internal;
     dst.transparency = src->transparency; dst.material = src->material;
-    dst.anchored = src->anchored;   dst.canCollide = src->canCollide; dst.castShadow = src->castShadow;
+    dst.anchored = src->anchored;   dst.canCollide = src->canCollide; dst.canTouch = src->canTouch; dst.canQuery = src->canQuery; dst.castShadow = src->castShadow;
     dst.collisionGroup = src->collisionGroup;
     dst.negated = src->negated;     dst.negColor = src->negColor;
     dst.negTransparency = src->negTransparency; dst.negCollide = src->negCollide;
