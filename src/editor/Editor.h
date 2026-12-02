@@ -300,6 +300,7 @@ private:
     void       openSearch();                    // Ctrl+Shift+P: find any tool, window or object by name
     void       renderSearch();
     void       testSimple(const std::string& step);   // --test-mesh "simple:..." steps
+    void       testAvatar(const std::string& step);   // --test-mesh "avatar:open|r15|make|done|report" (EditorAvatar.cpp)
     bool        m_searchOpen = false, m_searchFocus = false;
     std::string m_searchText;
     int         m_searchPick = 0;

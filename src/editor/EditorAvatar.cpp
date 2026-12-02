@@ -20,6 +20,14 @@ SceneNode* beingEdited(Scene& scene) {
     return nullptr;
 }
 
+// Where a StarterCharacter stands while you change it: on top of the SpawnLocation (so it
+// isn't buried in the floor), or where the camera looks.
+glm::vec3 editSpot(Scene& scene, const glm::vec3& fallback) {
+    glm::vec3 at = fallback;
+    Player::findSpawn(scene, true, glm::vec3(1.0f), at);
+    return at;
+}
+
 int countParts(const SceneNode* n) {
     int k = n->isPart() ? 1 : 0;
     for (const auto& c : n->children) k += countParts(c.get());
@@ -98,7 +106,7 @@ void Editor::renderAvatarSettings() {
         ImGui::Text("StarterPlayer > StarterCharacter (%d parts)", countParts(custom));
         if (ImGui::Button("Take it out to change it")) {
             m_scene->reparent(custom, m_scene->root());
-            custom->transform.position = spawnPoint();
+            custom->transform.position = editSpot(*m_scene, spawnPoint());
             m_scene->select(custom);
             Log::system("StarterCharacter is in the Workspace: change it, then press \"Done\" in Avatar Settings.");
         }
@@ -116,7 +124,7 @@ void Editor::renderAvatarSettings() {
             if (ImGui::Button(r15 ? "Make one from R15" : "Make one from R6")) {
                 SceneNode* made = StarterCharacter::make(*m_scene, r15 == 1);
                 m_scene->reparent(made, m_scene->root());   // out where you can see it, to change it
-                made->transform.position = spawnPoint();
+                made->transform.position = editSpot(*m_scene, spawnPoint());
                 m_scene->select(made);
                 Log::system("Made a StarterCharacter. Change it, then press \"Done\" in Avatar Settings.");
             }
@@ -130,4 +138,25 @@ void Editor::renderAvatarSettings() {
                         "body. humanoid.RigType says R6 or R15.");
     ImGui::PopTextWrapPos();
     ImGui::End();
+}
+
+// --test-mesh "avatar:open|r15|r6|make|make15|done|report" (screenshot runs).
+void Editor::testAvatar(const std::string& step) {
+    if (step == "open") m_showAvatarSettings = true;
+    else if (step == "r15") m_scene->world().avatarType = AvatarType::R15;
+    else if (step == "r6") m_scene->world().avatarType = AvatarType::R6;
+    else if (step == "make" || step == "make15") {
+        SceneNode* made = StarterCharacter::make(*m_scene, step == "make15");
+        m_scene->reparent(made, m_scene->root());
+        made->transform.position = editSpot(*m_scene, spawnPoint());
+        m_scene->select(made);
+    } else if (step == "done") {
+        if (SceneNode* out = beingEdited(*m_scene))
+            if (SceneNode* sp = m_scene->serviceFolder("StarterPlayer", true)) { m_scene->reparent(out, sp); m_scene->deselect(); }
+    } else if (step == "report") {
+        Player* p = m_scene->player();
+        SceneNode* r = p ? p->root() : nullptr;
+        Log::info(std::string("avatar: ") + StarterCharacter::describe(*m_scene) + "; character " +
+                  (!r ? "missing" : r->shown() ? "shown" : "hidden") + (m_playing ? " (playing)" : " (building)"));
+    }
 }

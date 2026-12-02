@@ -389,6 +389,9 @@ void Editor::renderToolbar() {
         }
         if (Group g("Settings"); g) {
             if (bigButton("Game Settings", Icons::Id::Settings, false, !m_playing, "Title, description and more")) m_openInfo = true;
+            if (bigButton("Avatar", Icons::Id::Player, m_showAvatarSettings, true,
+                          "Avatar Settings: what players spawn as (R6, R15 or your own StarterCharacter)"))
+                m_showAvatarSettings = !m_showAvatarSettings;
             if (!g_simple && bigButton("Team Create", Icons::Id::Team, false, true, "Edit together with friends")) m_openTeam = true;
             if (bigButton("Assistant", Icons::Id::CommandBar, m_showPanel[kPanelAssistant], true,
                           "AI help: chat with Claude, or let AI apps (MCP) build with you"))
@@ -560,9 +563,6 @@ void Editor::renderToolbar() {
         }
         if (Group g("Settings"); g) {
             if (bigButton("Player", Icons::Id::Player, false, true, "Walk speed, jump, death and gore")) m_showPanel[kPanelPlayer] = true;
-            if (bigButton("Avatar", Icons::Id::Rig, m_showAvatarSettings, true,
-                          "Avatar Settings: what players spawn as (R6, R15 or your own StarterCharacter)"))
-                m_showAvatarSettings = !m_showAvatarSettings;
             if (bigButton("Lighting", Icons::Id::Lighting, false, true)) m_showPanel[kPanelLighting] = true;
         }
         break;
