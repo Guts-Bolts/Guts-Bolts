@@ -1,5 +1,5 @@
-/* The Christmas theme ("Tinsel Town"). Only works while christmas.js has put the
-   gb-xmas class on <html>; see the top of christmas.js for how to switch it off.
+/* The Christmas theme ("Tinsel Town"). Only works while seasons.js has put the
+   gb-xmas class on <html>; see the top of seasons.js for how to switch it off.
    Everything is drawn here with CSS and SVG: the red and white site stays red and
    white, with green and gold added on top. */
 :root { --xm-green: #0f6236; --xm-green-dark: #0a4527; --xm-gold: #ffcf4a; --xm-red: #e11d2a; }
@@ -77,10 +77,10 @@ html.gb-xmas nav a:hover, html.gb-xmas .nav a:hover, html.gb-xmas .subnav a:hove
 html.gb-xmas .btn:hover { box-shadow: 0 0 0 3px rgba(255, 207, 74, .55); }
 html.gb-xmas .logo:hover { transform: scale(1.03) rotate(-2deg); }
 
-/* --- Snowfall (drawn by christmas.js on one canvas that never catches clicks) --- */
+/* --- Snowfall (drawn by seasons.js on one canvas that never catches clicks) --- */
 .xm-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
 
-/* Less motion: no snow (christmas.js skips it) and steady lights. */
+/* Less motion: no snow (seasons.js skips it) and steady lights. */
 @media (prefers-reduced-motion: reduce) {
   .xm-lights i::after { animation: none; }
   .xmas-toggle, .xmas-toggle:hover { transition: none; transform: none; }

@@ -1012,12 +1012,14 @@ async function refreshFeed() {
 const UPDATE_TAG_COLORS = { Engine: '#2a7de1', Studio: '#8a4fd1', Website: '#1f9d55', Player: '#b86e00', Server: '#4a5a70', Fix: '#d33c3c' };
 // Gutstober: Guts&Bolts' Halloween month (October). The site dresses up for it (orange
 // and purple, pumpkins and bats) unless you turn it off in Settings. Your choice is
-// kept in this browser only.
-function isGutstober(d = new Date()) { return d.getMonth() === 9; }
+// kept in this browser only. The dates (and the ?theme= test switch) come from
+// ../seasons.js, which also swaps in the Halloween logo.
+function isGutstober(d = new Date()) { return window.gbSeasons ? window.gbSeasons.season() === 'halloween' : d.getMonth() === 9; }
 function gutstoberWanted() { try { return localStorage.getItem('gb.gutstober') !== 'off'; } catch { return true; } }
 function applyTheme() {
   const on = isGutstober() && gutstoberWanted();
   document.documentElement.classList.toggle('gutstober', on);
+  if (window.gbSeasons) window.gbSeasons.refresh();
   let banner = document.getElementById('gutstober');
   if (on && !banner) {
     banner = document.createElement('div');

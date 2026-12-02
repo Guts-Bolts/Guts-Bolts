@@ -1,57 +1,102 @@
-// The Christmas theme for every Guts&Bolts page ("Tinsel Town").
+// Seasonal looks for every Guts&Bolts page: the logo and theme change by themselves
+// with the date, and go back to the normal red and white look the rest of the year.
 //
-// What it adds: the Christmas logo (Santa hat, holly, green gear), a string of
-// twinkling lights under the top bar, a "Merry Christmas" ribbon, light snowfall,
-// snow and holly on the page box, and a few green and gold touches. Everything is
-// drawn with CSS, SVG and a small <canvas>: no pictures except Script's own logo.
+//   halloween ("Gutstober"): all of October. The Halloween logo (orange, purple, bats);
+//     the site (app/) also turns on its Gutstober colours, pumpkins and bats.
+//   autumn: all of November. The autumn logo (orange BOLTS, brown gear, falling leaves).
+//   christmas ("Tinsel Town"): 1 December to 6 January. The Christmas logo (Santa hat,
+//     holly, green gear), twinkling lights under the top bar, a "Merry Christmas"
+//     ribbon, light snowfall, snow and holly on the page box (christmas.css).
 //
-// TURNING IT OFF: change MODE below.
-//   'season' = on by itself from 1 December to 6 January, off the rest of the year
-//   'on'     = always on (handy for testing)
-//   'off'    = never on
-// Visitors can also switch it off for themselves with the Santa hat button in the
-// top bar (remembered in this browser only, localStorage 'gb.christmas').
-// To remove it for good, delete christmas.js, christmas.css and img/logo-christmas.png
-// and the one <script src=".../christmas.js"> line in each page's <head>.
+// Everything is drawn with CSS, SVG and a small <canvas>: the only pictures are
+// Script's own seasonal logos (img/logo-halloween.png, logo-autumn.png, logo-christmas.png).
 //
-// Load it in <head> right after theme.js. It brings in christmas.css (from the same
-// folder) by itself, and only during the season, so the rest of the year costs nothing.
+// SWITCHES
+//   FORCE below: '' = follow the calendar (normal), or 'halloween' / 'autumn' / 'christmas' /
+//     'none' to force one season (or none) for everybody.
+//   ?theme=halloween / autumn / christmas / none / auto on any page forces it for that browser
+//     tab only (handy for testing; 'auto' goes back to the calendar).
+//   Visitors: the Santa hat button in the top bar turns Christmas off for their
+//     browser (localStorage 'gb.christmas'); Gutstober has its switch in Settings
+//     (localStorage 'gb.gutstober').
+//
+// Load it in <head> right after theme.js. It brings in a season's stylesheet (from
+// the same folder) only while that season is on, so the rest of the year costs nothing.
 (function () {
-  var MODE = 'season';
-  var KEY = 'gb.christmas';
+  var FORCE = '';
+  var SEASONS = {
+    halloween: { from: [10, 1], to: [10, 31], logo: 'logo-halloween.png', key: 'gb.gutstober', css: '' },
+    autumn: { from: [11, 1], to: [11, 30], logo: 'logo-autumn.png', key: 'gb.autumn', css: '' },
+    christmas: { from: [12, 1], to: [1, 6], logo: 'logo-christmas.png', key: 'gb.christmas', css: 'christmas.css' },
+  };
   var root = document.documentElement;
-  var LOGO = /(^|\/)logo(-christmas)?\.png(\?.*)?$/;
+  var LOGO = /(^|\/)logo(-halloween|-autumn|-christmas)?\.png(\?.*)?$/;
 
-  function inSeason(d) { d = d || new Date(); var m = d.getMonth(); return m === 11 || (m === 0 && d.getDate() <= 6); }
-  function available() { return MODE === 'on' || (MODE === 'season' && inSeason()); }
-  function wanted() { try { return localStorage.getItem(KEY) !== 'off'; } catch (e) { return true; } }
-  function save(on) { try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, 'off'); } catch (e) { /* private window */ } }
-  function isOn() { return available() && wanted(); }
+  // Which season the calendar says it is ('' for none). Months count from 1 here.
+  function byDate(d) {
+    d = d || new Date();
+    var md = (d.getMonth() + 1) * 100 + d.getDate();
+    for (var name in SEASONS) {
+      var a = SEASONS[name].from[0] * 100 + SEASONS[name].from[1], b = SEASONS[name].to[0] * 100 + SEASONS[name].to[1];
+      if (a <= b ? md >= a && md <= b : md >= a || md <= b) return name;   // a window can wrap past New Year
+    }
+    return '';
+  }
+  function forced() {
+    var q = /[?&]theme=([a-z]+)/.exec(location.search || '');
+    try {
+      if (q) { if (q[1] === 'auto') sessionStorage.removeItem('gb.season'); else sessionStorage.setItem('gb.season', q[1]); }
+      var t = sessionStorage.getItem('gb.season');
+      if (t) return t;
+    } catch (e) { if (q && q[1] !== 'auto') return q[1]; }
+    return FORCE;
+  }
+  // The season that's on right now, before any visitor's own switch ('' = the normal look).
+  function season() { var f = forced(); if (f === 'none') return ''; if (SEASONS[f]) return f; return byDate(); }
+  var current = season();
+  function wanted(name) { try { return localStorage.getItem(SEASONS[name].key) !== 'off'; } catch (e) { return true; } }
+  function save(on) { try { if (on) localStorage.removeItem(SEASONS.christmas.key); else localStorage.setItem(SEASONS.christmas.key, 'off'); } catch (e) { /* private window */ } }
+  function available() { return current === 'christmas'; }
+  function isOn() { return available() && wanted('christmas'); }
 
-  if (!available()) { window.gbChristmas = { isOn: isOn, available: available, set: function () {} }; return; }
+  // --- The logo: swap logo.png for the season's logo (and back), wherever it is.
+  function swapLogos(file) {
+    var imgs = document.getElementsByTagName('img');
+    for (var i = 0; i < imgs.length; i++) {
+      var src = imgs[i].getAttribute('src') || '';
+      if (!LOGO.test(src)) continue;
+      var want = src.replace(/logo(-halloween|-autumn|-christmas)?\.png/, file);
+      if (want !== src) imgs[i].setAttribute('src', want);
+    }
+  }
+  function logoFile() { return current && wanted(current) ? SEASONS[current].logo : 'logo.png'; }
+  function watchLogos() {
+    // The site (app/) redraws parts of the page; put the seasonal logo back if a new one shows up.
+    var header = document.querySelector('header');
+    if (header && window.MutationObserver) new MutationObserver(function () { swapLogos(logoFile()); }).observe(header, { childList: true, subtree: true });
+  }
+
+  window.gbSeasons = { season: season, byDate: byDate, logo: logoFile, refresh: function () { swapLogos(logoFile()); } };
+  if (current !== 'christmas') {
+    window.gbChristmas = { isOn: isOn, available: available, set: function () {} };
+    if (current) {
+      var go = function () { swapLogos(logoFile()); watchLogos(); };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+    }
+    return;
+  }
 
   var me = document.currentScript && document.currentScript.src;
-  if (me && !document.querySelector('link[data-gb-christmas]')) {
+  if (me && !document.querySelector('link[data-gb-season]')) {
     var link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = me.replace(/christmas\.js(\?.*)?$/, 'christmas.css');
-    link.setAttribute('data-gb-christmas', '');
+    link.href = me.replace(/seasons\.js(\?.*)?$/, SEASONS.christmas.css);
+    link.setAttribute('data-gb-season', 'christmas');
     document.head.appendChild(link);
   }
   root.classList.add('gb-xmas-season');   // the Santa hat button is there all season
   var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function calm() { return !!(reduce && reduce.matches); }
-
-  // --- The logo: swap logo.png for logo-christmas.png (and back), wherever it is.
-  function swapLogos(on) {
-    var imgs = document.getElementsByTagName('img');
-    for (var i = 0; i < imgs.length; i++) {
-      var src = imgs[i].getAttribute('src') || '';
-      if (!LOGO.test(src)) continue;
-      var want = on ? src.replace(/logo(-christmas)?\.png/, 'logo-christmas.png') : src.replace(/logo-christmas\.png/, 'logo.png');
-      if (want !== src) imgs[i].setAttribute('src', want);
-    }
-  }
 
   // --- The string of lights under the top bar.
   function topBar() { return document.querySelector('.topbar') || document.querySelector('.co-top') || document.querySelector('body > header'); }
@@ -173,7 +218,7 @@
   function dress() {
     var on = isOn();
     root.classList.toggle('gb-xmas', on);
-    swapLogos(on);
+    swapLogos(logoFile());
     if (on) { addLights(); addRibbon(); startSnow(); }
     else {
       stopSnow();
@@ -191,13 +236,6 @@
     var onMotion = function () { if (calm()) stopSnow(); else if (isOn()) startSnow(); };
     if (reduce.addEventListener) reduce.addEventListener('change', onMotion); else if (reduce.addListener) reduce.addListener(onMotion);
   }
-  // The site (app/) redraws parts of the page; put the Christmas logo back if a new one shows up.
-  if (window.MutationObserver) {
-    document.addEventListener('DOMContentLoaded', function () {
-      var header = document.querySelector('header');
-      if (header) new MutationObserver(function () { if (isOn()) swapLogos(true); }).observe(header, { childList: true, subtree: true });
-    });
-  }
-
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchLogos); else watchLogos();
   window.gbChristmas = { isOn: isOn, available: available, set: set };
 })();
