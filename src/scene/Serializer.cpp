@@ -603,6 +603,10 @@ nlohmann::json guiToJson(const GuiProps& g) {
               {"anchor", json::array({g.anchor.x, g.anchor.y})}, {"bg", vec(g.bg)}, {"bgT", g.bgTransparency},
               {"borderColor", vec(g.borderColor)}, {"border", g.border}, {"z", g.zIndex}, {"clips", g.clips}};
     if (g.layoutOrder) j["order2"] = g.layoutOrder;
+    if (g.autoSize) j["autoSize"] = g.autoSize;            // (only what's changed: older saves stay the same)
+    if (!g.interactable) j["interactable"] = false;
+    if (g.truncate) j["truncate"] = true;
+    if (g.maxGraphemes >= 0) j["maxGraphemes"] = g.maxGraphemes;
     if (guiHasText(g.type)) {
         j["text"] = g.text; j["textColor"] = vec(g.textColor); j["textSize"] = g.textSize;
         j["scaled"] = g.textScaled; j["wrapped"] = g.textWrapped; j["bold"] = g.bold;
@@ -612,6 +616,15 @@ nlohmann::json guiToJson(const GuiProps& g) {
     }
     if (g.type == GuiType::ImageLabel || g.type == GuiType::ImageButton) {
         j["image"] = g.image; j["imageColor"] = vec(g.imageColor); j["imageT"] = g.imageTransparency;
+        if (!g.hoverImage.empty()) j["hoverImage"] = g.hoverImage;
+        if (!g.pressedImage.empty()) j["pressedImage"] = g.pressedImage;
+        if (g.rectSize != glm::vec2(0.0f) || g.rectOffset != glm::vec2(0.0f))
+            j["imageRect"] = json::array({g.rectOffset.x, g.rectOffset.y, g.rectSize.x, g.rectSize.y});
+        if (g.scaleType) j["scaleType"] = g.scaleType;
+        if (g.sliceCenter != glm::vec4(0.0f))
+            j["sliceCenter"] = json::array({g.sliceCenter.x, g.sliceCenter.y, g.sliceCenter.z, g.sliceCenter.w});
+        if (g.sliceScale != 1.0f) j["sliceScale"] = g.sliceScale;
+        if (!(g.tileSize == UDim2{1.0f, 0.0f, 1.0f, 0.0f})) j["tileSize"] = ud(g.tileSize);
     }
     if (g.type == GuiType::VideoFrame) {
         j["video"] = g.video; j["playing"] = g.playing; j["looped"] = g.looped; j["volume"] = g.volume;
@@ -728,6 +741,22 @@ void guiFromJson(GuiProps& g, const nlohmann::json& j) {
     g.shadowSpread = std::clamp(get<float>(j, "shadowSpread", g.shadowSpread), -100.0f, 100.0f);
     g.blurSize = std::clamp(get<float>(j, "blurSize", g.blurSize), 0.0f, 100.0f);
     g.layoutOrder = get<int>(j, "order2", g.layoutOrder);
+    g.autoSize = std::clamp(get<int>(j, "autoSize", g.autoSize), 0, 3);
+    g.interactable = get<bool>(j, "interactable", g.interactable);
+    g.truncate = get<bool>(j, "truncate", g.truncate);
+    g.maxGraphemes = std::max(-1, get<int>(j, "maxGraphemes", g.maxGraphemes));
+    g.hoverImage = get<std::string>(j, "hoverImage", g.hoverImage);
+    g.pressedImage = get<std::string>(j, "pressedImage", g.pressedImage);
+    {
+        glm::vec4 r(g.rectOffset, g.rectSize);
+        v4("imageRect", r);
+        g.rectOffset = glm::max(glm::vec2(r.x, r.y), glm::vec2(0.0f));
+        g.rectSize = glm::max(glm::vec2(r.z, r.w), glm::vec2(0.0f));
+    }
+    g.scaleType = std::clamp(get<int>(j, "scaleType", g.scaleType), 0, 4);
+    v4("sliceCenter", g.sliceCenter);
+    g.sliceScale = std::clamp(get<float>(j, "sliceScale", g.sliceScale), 0.01f, 100.0f);
+    g.tileSize = ud("tileSize", g.tileSize);
     g.placeholder = get<std::string>(j, "placeholder", g.placeholder);
     g.placeholderColor = vec(j, "placeholderColor", g.placeholderColor);
     g.clearOnFocus = get<bool>(j, "clearOnFocus", g.clearOnFocus);

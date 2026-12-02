@@ -1109,6 +1109,33 @@ int parseAxes(const char* s) { return is(s, "X") ? 1 : is(s, "Y") ? 2 : is(s, "X
 void pushUDimOf(lua_State* L, const UDim2& u, bool y) { LuaApi::pushUDim(L, y ? u.ys : u.xs, y ? u.yo : u.xo); }
 bool hasImage(const SceneNode* n) { return n->gui.type == GuiType::ImageLabel || n->gui.type == GuiType::ImageButton; }
 
+// ScaleType names (GuiProps::scaleType).
+const char* const kScaleTypes[] = {"Stretch", "Slice", "Tile", "Fit", "Crop"};
+std::string enumName(lua_State* L, int idx);   // (with the Camera code below)
+int parseScaleType(lua_State* L, int idx) {
+    const std::string v = enumName(L, idx);
+    for (int i = 0; i < 5; ++i) if (v == kScaleTypes[i]) return i;
+    return 0;
+}
+// SliceCenter is a Rect (a Lua value from LuauLibs: Min, Max).
+void pushRect(lua_State* L, const glm::vec4& r) {
+    lua_getglobal(L, "Rect");
+    if (lua_istable(L, -1)) lua_getfield(L, -1, "new");
+    else lua_pushnil(L);
+    lua_remove(L, -2);
+    if (!lua_isfunction(L, -1)) return;   // (nil)
+    for (int i = 0; i < 4; ++i) lua_pushnumber(L, r[i]);
+    lua_call(L, 4, 1);
+}
+glm::vec4 checkRect(lua_State* L, int idx) {
+    luaL_checktype(L, idx, LUA_TTABLE);
+    lua_getfield(L, idx, "Min");
+    lua_getfield(L, idx, "Max");
+    const glm::vec2 lo = LuaApi::checkVector2(L, -2), hi = LuaApi::checkVector2(L, -1);
+    lua_pop(L, 2);
+    return {lo.x, lo.y, hi.x, hi.y};
+}
+
 // ---- Movers: BodyVelocity, BodyGyro... and LinearVelocity, AlignPosition... -------
 // (Old scripts often wrote these in lower case: bv.velocity, bg.cframe, bf.force.)
 bool ieq(const char* a, const char* b) {
@@ -1753,6 +1780,26 @@ bool guiIndex(lua_State* L, SceneNode* n, const char* k) {
         if (is(k, "AutomaticCanvasSize")) { lua_pushstring(L, axesName(g.autoCanvas)); return true; }
         if (is(k, "ScrollingEnabled"))  { lua_pushboolean(L, g.scrolling); return true; }
     }
+    if (n->isGuiObject()) {
+        if (is(k, "AutomaticSize"))    { lua_pushstring(L, axesName(g.autoSize)); return true; }
+        if (is(k, "Interactable"))     { lua_pushboolean(L, g.interactable); return true; }
+    }
+    if (hasText(n)) {
+        if (is(k, "TextTruncate"))     { lua_pushstring(L, g.truncate ? "AtEnd" : "None"); return true; }
+        if (is(k, "MaxVisibleGraphemes")) { lua_pushinteger(L, g.maxGraphemes); return true; }
+    }
+    if (hasImage(n)) {
+        if (is(k, "ImageRectOffset"))  { LuaApi::pushVector2(L, g.rectOffset); return true; }
+        if (is(k, "ImageRectSize"))    { LuaApi::pushVector2(L, g.rectSize); return true; }
+        if (is(k, "ScaleType"))        { lua_pushstring(L, kScaleTypes[std::clamp(g.scaleType, 0, 4)]); return true; }
+        if (is(k, "SliceCenter"))      { pushRect(L, g.sliceCenter); return true; }
+        if (is(k, "SliceScale"))       { lua_pushnumber(L, g.sliceScale); return true; }
+        if (is(k, "TileSize"))         { LuaApi::pushUDim2(L, g.tileSize); return true; }
+        if (g.type == GuiType::ImageButton) {
+            if (is(k, "HoverImage"))   { lua_pushstring(L, g.hoverImage.c_str()); return true; }
+            if (is(k, "PressedImage")) { lua_pushstring(L, g.pressedImage.c_str()); return true; }
+        }
+    }
     if (is(k, "LayoutOrder"))      { lua_pushinteger(L, g.layoutOrder); return true; }
     if (is(k, "Position"))         { LuaApi::pushUDim2(L, g.pos); return true; }
     if (is(k, "Size"))             { LuaApi::pushUDim2(L, g.size); return true; }
@@ -1992,6 +2039,26 @@ bool guiNewIndex(lua_State* L, SceneNode* n, const char* k) {
         if (is(k, "ScrollingEnabled"))  { g.scrolling = lua_toboolean(L, 3); return true; }
         if (is(k, "ElasticBehavior") || is(k, "VerticalScrollBarInset") || is(k, "HorizontalScrollBarInset") ||
             is(k, "TopImage") || is(k, "MidImage") || is(k, "BottomImage") || is(k, "VerticalScrollBarPosition")) return true;
+    }
+    if (n->isGuiObject()) {
+        if (is(k, "AutomaticSize"))    { g.autoSize = parseAxes(enumName(L, 3).c_str()); return true; }
+        if (is(k, "Interactable"))     { g.interactable = lua_toboolean(L, 3); return true; }
+    }
+    if (hasText(n)) {
+        if (is(k, "TextTruncate"))     { g.truncate = enumName(L, 3) != "None"; return true; }
+        if (is(k, "MaxVisibleGraphemes")) { g.maxGraphemes = std::max(-1, (int)luaL_checknumber(L, 3)); return true; }
+    }
+    if (hasImage(n)) {
+        if (is(k, "ImageRectOffset"))  { g.rectOffset = glm::max(glm::vec2(0.0f), LuaApi::checkVector2(L, 3)); return true; }
+        if (is(k, "ImageRectSize"))    { g.rectSize = glm::max(glm::vec2(0.0f), LuaApi::checkVector2(L, 3)); return true; }
+        if (is(k, "ScaleType"))        { g.scaleType = parseScaleType(L, 3); return true; }
+        if (is(k, "SliceCenter"))      { g.sliceCenter = checkRect(L, 3); return true; }
+        if (is(k, "SliceScale"))       { g.sliceScale = std::clamp(num(), 0.01f, 100.0f); return true; }
+        if (is(k, "TileSize"))         { g.tileSize = LuaApi::checkUDim2(L, 3); return true; }
+        if (g.type == GuiType::ImageButton) {
+            if (is(k, "HoverImage"))   { g.hoverImage = Online::assetRef(luaL_checkstring(L, 3)); return true; }
+            if (is(k, "PressedImage")) { g.pressedImage = Online::assetRef(luaL_checkstring(L, 3)); return true; }
+        }
     }
     if (is(k, "LayoutOrder"))      { g.layoutOrder = (int)luaL_checkinteger(L, 3); return true; }
     if (is(k, "Position"))         { g.pos = LuaApi::checkUDim2(L, 3); return true; }

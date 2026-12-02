@@ -277,6 +277,25 @@ struct GuiProps {
     bool      playing = false, looped = false;
     float     volume = 0.5f;
     bool      autoButtonColor = true;               // buttons darken when you point at / press them
+    // AutomaticSize: 0 None, 1 X, 2 Y, 3 XY: it grows (never shrinks below Size) to fit
+    // its text or the things inside it.
+    int       autoSize = 0;
+    bool      interactable = true;                  // Interactable: false = a button that can't be pressed
+    // TextTruncate: text that doesn't fit ends in "..." (AtEnd / SplitWord) instead of spilling out.
+    bool      truncate = false;
+    int       maxGraphemes = -1;                    // MaxVisibleGraphemes: only the first N letters show (-1 = all)
+    // ImageButton: the picture while the pointer is on it / while it's pressed ("" = Image).
+    std::string hoverImage, pressedImage;
+    // ImageRectOffset / ImageRectSize: only that piece of the picture (pixels), like a
+    // sprite sheet. A size of 0 = the whole picture.
+    glm::vec2 rectOffset{0.0f}, rectSize{0.0f};
+    // ScaleType: 0 Stretch, 1 Slice (SliceCenter: the middle that stretches, the corners
+    // stay sharp, SliceScale grows them), 2 Tile (TileSize), 3 Fit (all of it, in its shape),
+    // 4 Crop (fills it in its shape, cutting off what sticks out).
+    int       scaleType = 0;
+    glm::vec4 sliceCenter{0.0f};                    // min x, min y, max x, max y (pixels of the picture)
+    float     sliceScale = 1.0f;
+    UDim2     tileSize{1.0f, 0.0f, 1.0f, 0.0f};
     int       displayOrder = 0;                     // ScreenGui: higher ones are drawn on top
     UDim2     corner{0.0f, 8.0f, 0.0f, 0.0f};       // UICorner.CornerRadius (xs, xo used)
     // UICorner.TopLeft / TopRight / BottomRight / BottomLeft (UDims: corners = the pixels,

@@ -362,6 +362,15 @@ void PropertiesPanel::renderGui(SceneNode* node) {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("With a UIListLayout or UIGridLayout: lower numbers come first.");
     PG::Checkbox("ClipsDescendants", &g.clips);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Hide the parts of things inside it that stick out.");
+    {
+        const char* axes[] = {"None", "X", "Y", "XY"};
+        PG::Combo("AutomaticSize", &g.autoSize, axes, 4);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Grow to fit its text or what's inside it (never smaller than Size).");
+    }
+    if (g.type == GuiType::TextButton || g.type == GuiType::ImageButton) {
+        PG::Checkbox("Interactable", &g.interactable);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Off: the button can't be pressed (clicks don't go through it either).");
+    }
     PG::TextDisabled("Scale 1 = the whole of the parent; pixels are added on top.");
 
     PG::SeparatorText("Background");
@@ -393,6 +402,11 @@ void PropertiesPanel::renderGui(SceneNode* node) {
         PG::Checkbox("TextScaled", &g.textScaled);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Make the text as big as fits in the box.");
         PG::Checkbox("TextWrapped", &g.textWrapped);
+        PG::Checkbox("TextTruncate", &g.truncate);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Text that doesn't fit ends in \"...\" (AtEnd).");
+        PG::InputInt("MaxVisibleGraphemes", &g.maxGraphemes);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Only show the first this many letters (-1 = all). Count it up in a script for a typewriter effect.");
+        if (g.maxGraphemes < -1) g.maxGraphemes = -1;
         PG::Checkbox("Bold", &g.bold);
         PG::Checkbox("RichText", &g.richText);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tags in the text: <b>bold</b>, <font color=\"#ff0000\">red</font>, <font size=\"30\">big</font>, <u>, <s>, <br />");
@@ -430,6 +444,26 @@ void PropertiesPanel::renderGui(SceneNode* node) {
         }
         PG::ColorEdit3("ImageColor3", &g.imageColor.x);
         PG::SliderFloat("ImageTransparency", &g.imageTransparency, 0.0f, 1.0f);
+        if (g.type == GuiType::ImageButton) {
+            PG::InputText("HoverImage", &g.hoverImage);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("The picture while the pointer is on it (empty = Image).");
+            PG::InputText("PressedImage", &g.pressedImage);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("The picture while it's pressed (empty = Image).");
+        }
+        const char* scales[] = {"Stretch", "Slice", "Tile", "Fit", "Crop"};
+        PG::Combo("ScaleType", &g.scaleType, scales, 5);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Stretch: fills the box. Fit: all of it, keeping its shape. Crop: fills the box keeping its shape.\n"
+                              "Slice: the corners stay sharp, the middle stretches (SliceCenter). Tile: repeats (TileSize).");
+        if (g.scaleType == 1) {
+            PG::DragFloat4("SliceCenter", &g.sliceCenter.x, 1.0f, 0.0f, 4096.0f, "%.0f");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("The middle of the picture that stretches: left, top, right, bottom (pixels).");
+            PG::DragFloat("SliceScale", &g.sliceScale, 0.01f, 0.01f, 10.0f, "%.2f");
+        }
+        if (g.scaleType == 2) editUDim2("TileSize", g.tileSize);
+        PG::DragFloat2("ImageRectOffset", &g.rectOffset.x, 1.0f, 0.0f, 8192.0f, "%.0f");
+        PG::DragFloat2("ImageRectSize", &g.rectSize.x, 1.0f, 0.0f, 8192.0f, "%.0f");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Only show this piece of the picture (pixels), like an icon from a sprite sheet. 0,0 = all of it.");
     }
     if (g.type == GuiType::VideoFrame) {
         PG::SeparatorText("VideoFrame");

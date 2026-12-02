@@ -1206,6 +1206,8 @@ struct Converter {
             g.clips = in.flag("ClipsDescendants", false);
             node->visible = in.flag("Visible", true);
             g.layoutOrder = (int)in.num("LayoutOrder", 0);
+            g.autoSize = std::clamp((int)in.num("AutomaticSize", 0), 0, 3);   // None 0, X 1, Y 2, XY 3
+            g.interactable = in.flag("Interactable", true);
             auto udim = [&](const char* k, float& s, float& o) {
                 if (const Value* v = in.get(k); v && v->kind == Value::UDim) { s = v->q.x; o = v->q.y; }
             };
@@ -1260,11 +1262,20 @@ struct Converter {
                 f("TextTransparency", g.textTransparency);
                 col("TextStrokeColor3", g.strokeColor);
                 f("TextStrokeTransparency", g.strokeTransparency);
+                g.truncate = (int)in.num("TextTruncate", 0) != 0;   // None 0, AtEnd 1, SplitWord 2
+                g.maxGraphemes = std::max(-1, (int)in.num("MaxVisibleGraphemes", -1));
             }
             if (gt == GuiType::ImageLabel || gt == GuiType::ImageButton) {
                 g.image = in.str("Image");   // rbxassetid:// pictures won't load here, but are kept
                 col("ImageColor3", g.imageColor);
                 f("ImageTransparency", g.imageTransparency);
+                g.hoverImage = in.str("HoverImage");
+                g.pressedImage = in.str("PressedImage");
+                if (const Value* v = in.get("ImageRectOffset"); v && v->kind == Value::Vec2) g.rectOffset = glm::max(glm::vec2(v->q.x, v->q.y), glm::vec2(0.0f));
+                if (const Value* v = in.get("ImageRectSize"); v && v->kind == Value::Vec2) g.rectSize = glm::max(glm::vec2(v->q.x, v->q.y), glm::vec2(0.0f));
+                g.scaleType = std::clamp((int)in.num("ScaleType", 0), 0, 4);   // Stretch, Slice, Tile, Fit, Crop (the same order)
+                f("SliceScale", g.sliceScale);
+                u2("TileSize", g.tileSize);
                 if (g.image.find("rbxasset") != std::string::npos) note("Roblox pictures can't be downloaded; pick one for " + name + ".");
             }
             if (gt == GuiType::VideoFrame) {
@@ -2443,6 +2454,8 @@ struct XmlWriter {
             o << "<int name=\"ZIndex\">" << g.zIndex << "</int>\n";
             boolean("ClipsDescendants", g.clips);
             boolean("Visible", n.visible);
+            token("AutomaticSize", g.autoSize);
+            boolean("Interactable", g.interactable);
             if (guiHasText(g.type)) {
                 str("Text", g.text);
                 color3("TextColor3", g.textColor);
@@ -2456,11 +2469,24 @@ struct XmlWriter {
                 color3("TextStrokeColor3", g.strokeColor);
                 flt("TextStrokeTransparency", g.strokeTransparency);
                 token("Font", g.bold ? 4 : 3);   // SourceSansBold / SourceSans
+                token("TextTruncate", g.truncate ? 1 : 0);
+                o << "<int name=\"MaxVisibleGraphemes\">" << g.maxGraphemes << "</int>\n";
             }
             if (g.type == GuiType::ImageLabel || g.type == GuiType::ImageButton) {
                 o << "<Content name=\"Image\"><url>" << esc(g.image) << "</url></Content>\n";
                 color3("ImageColor3", g.imageColor);
                 flt("ImageTransparency", g.imageTransparency);
+                if (g.type == GuiType::ImageButton) {
+                    o << "<Content name=\"HoverImage\"><url>" << esc(g.hoverImage) << "</url></Content>\n";
+                    o << "<Content name=\"PressedImage\"><url>" << esc(g.pressedImage) << "</url></Content>\n";
+                }
+                vec2("ImageRectOffset", g.rectOffset);
+                vec2("ImageRectSize", g.rectSize);
+                token("ScaleType", g.scaleType);
+                o << "<Rect2D name=\"SliceCenter\"><min><X>" << g.sliceCenter.x << "</X><Y>" << g.sliceCenter.y
+                  << "</Y></min><max><X>" << g.sliceCenter.z << "</X><Y>" << g.sliceCenter.w << "</Y></max></Rect2D>\n";
+                flt("SliceScale", g.sliceScale);
+                udim2("TileSize", g.tileSize);
             }
             if (g.type == GuiType::VideoFrame) {
                 o << "<Content name=\"Video\"><url>" << esc(g.video) << "</url></Content>\n";
