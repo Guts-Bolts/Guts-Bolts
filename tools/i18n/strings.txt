@@ -2474,6 +2474,7 @@
 "Install"
 "Instance"
 "Intensity"
+"Interactable"
 "Intermediate"
 "Intersect"
 "Intersect (keep the overlap)"

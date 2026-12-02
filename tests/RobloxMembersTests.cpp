@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
     expect(session, "kept GUI properties read back",
            "local i = Instance.new('ImageLabel') i.ImageRectOffset = Vector2.new(16, 32) i.ScaleType = Enum.ScaleType.Slice "
            "print(i.ImageRectOffset, i.ScaleType, i.SliceCenter, i.AutomaticSize)",
-           "ImageLabel.ImageRectOffset is kept but doesn't change anything in Guts and Bolts yet (your script carries on).\nImageLabel.ScaleType is kept but doesn't change anything in Guts and Bolts yet (your script carries on).\n16, 32 Slice 0, 0, 0, 0 None");
+           "16, 32 Slice 0, 0, 0, 0 None");   // (real now, so no "kept" warnings: tests/UiPropsTests.cpp)
     expect(session, "workspace extras", "print(workspace.FallenPartsDestroyHeight, workspace:GetRealPhysicsFPS(), type(workspace:GetServerTimeNow()), workspace.DistributedGameTime >= 0)",
            "-100 60 number true");   // (the engine's real height: -50 units = -100 studs)
     expect(session, "Camera extras",

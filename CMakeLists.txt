@@ -1585,6 +1585,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Per-player PlayerGui, RichText, team:GetPlayers, BrickColor, typeof, tree events, respawn settings.
+    # Roblox UI properties that used to do nothing: AutomaticSize, TextTruncate, Interactable...
+    add_executable(UiPropsTests tests/UiPropsTests.cpp)
+    target_link_libraries(UiPropsTests PRIVATE gb_engine)
+    add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CopsAndRobbersApiTests tests/CopsAndRobbersApiTests.cpp)
     target_link_libraries(CopsAndRobbersApiTests PRIVATE gb_engine)
     add_test(NAME CopsAndRobbersApiTests COMMAND CopsAndRobbersApiTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
@@ -1810,6 +1815,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME RagdollCrashTests COMMAND RagdollCrashTests "${CMAKE_SOURCE_DIR}/games/Suspension Proving Ground.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Ragdolls that don't spaz out or get thrown, round parts that collide round, hats that stay on.
+    # B15 (and home-made) bodies go limp when they die, in one piece.
+    add_executable(B15RagdollTests tests/B15RagdollTests.cpp)
+    target_include_directories(B15RagdollTests PRIVATE src/)
+    target_link_libraries(B15RagdollTests PRIVATE gb_engine)
+    add_test(NAME B15RagdollTests COMMAND B15RagdollTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
     target_link_libraries(RagdollCalmTests PRIVATE gb_engine)
     add_test(NAME RagdollCalmTests COMMAND RagdollCalmTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

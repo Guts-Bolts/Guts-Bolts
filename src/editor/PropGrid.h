@@ -105,6 +105,15 @@ template <class... A> bool DragFloat2(const char* label, A&&... a) {
     ImGui::PopStyleVar(2);
     return changed;
 }
+template <class... A> bool DragFloat4(const char* label, A&&... a) {
+    Row r(label);
+    if (r.skip) return false;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2, ImGui::GetStyle().FramePadding.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(2, 0));
+    const bool changed = ImGui::DragFloat4(r.id.c_str(), std::forward<A>(a)...);
+    ImGui::PopStyleVar(2);
+    return changed;
+}
 template <class... A> bool DragFloat3(const char* label, A&&... a) {
     Row r(label);
     if (r.skip) return false;

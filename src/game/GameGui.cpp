@@ -293,11 +293,57 @@ Scaling scalingIn(const SceneNode* parent) {
     return {parent->gui.absScale, 1.0f};
 }
 
+void layoutChildren(SceneNode* parent, ImVec2 pa, ImVec2 pb, ImVec2 clipA, ImVec2 clipB, std::vector<Item>& out);
+
+// AutomaticSize: how big its text, or the things inside it, need it to be when its Size is
+// w x h (its UIPadding included; pixels before its own UIScale).
+ImVec2 contentNeed(const SceneNode* n, float w, float h, Scaling sc) {
+    const GuiProps& g = n->gui;
+    // Its UIPadding (pixels before its own UIScale, so sc.px), even when Size is smaller than it.
+    float padL = 0.0f, padT = 0.0f, padR = 0.0f, padB = 0.0f;
+    for (auto& c : n->children)
+        if (c->isGui() && c->gui.type == GuiType::UIPadding) {
+            const GuiProps& p = c->gui;
+            padL = w * p.padScale.x + p.padPx.x * sc.px; padT = h * p.padScale.y + p.padPx.y * sc.px;
+            padR = w * p.padScale.z + p.padPx.z * sc.px; padB = h * p.padScale.w + p.padPx.w * sc.px;
+            break;
+        }
+    const ImVec2 ia(padL, padT), ib(std::max(padL, w - padR), std::max(padT, h - padB));
+    const float padX = padL + padR, padY = padT + padB;
+    float nx = 0.0f, ny = 0.0f;
+    if (guiHasText(g.type) && !g.text.empty() && !g.textScaled && ImGui::GetCurrentContext()) {
+        ImFont* font = ImGui::GetFont();
+        const float pad = 4.0f * sc.px;   // (the gap drawText leaves at the sides)
+        const std::string plain = g.richText ? RichText::strip(g.text) : g.text;
+        // Growing sideways it never needs to wrap; growing down it wraps at its width.
+        const float wrap = g.textWrapped && !(g.autoSize & 1) ? std::max(1.0f, ib.x - ia.x - pad * 2.0f) : 0.0f;
+        const ImVec2 t = font->CalcTextSizeA(g.textSize * sc.px, FLT_MAX, wrap, plain.c_str());
+        nx = t.x + pad * 2.0f;
+        ny = t.y;
+    }
+    bool kids = false;
+    for (auto& c : n->children) if (c->isGuiObject() && c->visible) { kids = true; break; }
+    if (kids) {   // lay them out as if it were Size big, and see where they reach
+        std::vector<Item> trial;
+        layoutChildren(const_cast<SceneNode*>(n), ia, ib, ia, ib, trial);
+        for (const Item& it : trial)
+            if (it.node->parent == n) { nx = std::max(nx, it.b.x - ia.x); ny = std::max(ny, it.b.y - ia.y); }
+        if (const SceneNode* lay = firstLayout(n)) { nx = std::max(nx, lay->gui.contentSize.x); ny = std::max(ny, lay->gui.contentSize.y); }
+    }
+    return ImVec2(nx + padX, ny + padY);
+}
+
 // Its size in a parent pw x ph pixels: Size (its pixels grown by the UIScales above it),
-// kept to the shape of a UIAspectRatioConstraint inside it, times its own UIScale.
+// grown to fit by AutomaticSize, kept to the shape of a UIAspectRatioConstraint inside it,
+// times its own UIScale.
 ImVec2 sizeIn(const SceneNode* n, float pw, float ph, Scaling sc) {
     const GuiProps& g = n->gui;
     float w = std::max(0.0f, pw * g.size.xs + g.size.xo * sc.px), h = std::max(0.0f, ph * g.size.ys + g.size.yo * sc.px);
+    if (g.autoSize && n->isGuiObject()) {
+        const ImVec2 need = contentNeed(n, w, h, sc);
+        if (g.autoSize & 1) w = std::max(w, need.x);
+        if (g.autoSize & 2) h = std::max(h, need.y);
+    }
     if (const SceneNode* c = childOfType(n, GuiType::UIAspectRatioConstraint)) {
         const float r = std::clamp(c->gui.aspectRatio, 0.001f, 1000.0f);
         if (c->gui.aspectType == 0) {   // FitWithinMaxSize: the biggest box of that shape that fits in Size
@@ -706,13 +752,57 @@ bool blocks(const SceneNode* n) {
     return n->gui.bgTransparency < 0.95f || ((n->gui.type == GuiType::ImageLabel) && !n->gui.image.empty());
 }
 
+// The first `n` letters of UTF-8 text (n < 0: all of it). MaxVisibleGraphemes.
+std::string firstLetters(const std::string& s, int n, int* used = nullptr) {
+    size_t i = 0;
+    int c = 0;
+    if (n < 0) { if (used) *used = 0; return s; }
+    while (i < s.size() && c < n) {
+        const unsigned char ch = (unsigned char)s[i];
+        i += ch < 0x80 ? 1 : (ch >> 5) == 6 ? 2 : (ch >> 4) == 14 ? 3 : (ch >> 3) == 30 ? 4 : 1;
+        ++c;
+    }
+    if (used) *used = c;
+    return s.substr(0, std::min(i, s.size()));
+}
+
+// TextTruncate: the longest start of `s` that fits in maxW x maxH with "..." after it
+// (cut between letters). `s` itself when it all fits.
+std::string truncated(ImFont* font, float size, float wrap, const std::string& s, float maxW, float maxH) {
+    auto fits = [&](const std::string& t) {
+        const ImVec2 z = font->CalcTextSizeA(size, FLT_MAX, wrap, t.c_str());
+        return z.x <= maxW + 0.5f && z.y <= maxH + 0.5f;
+    };
+    if (fits(s)) return s;
+    std::vector<size_t> cuts;   // where each letter starts
+    for (size_t i = 0; i < s.size(); ++i) if (((unsigned char)s[i] & 0xC0) != 0x80) cuts.push_back(i);
+    int lo = 0, hi = (int)cuts.size() - 1, best = -1;
+    while (lo <= hi) {
+        const int mid = (lo + hi) / 2;
+        if (fits(s.substr(0, cuts[mid]) + "...")) { best = mid; lo = mid + 1; }
+        else hi = mid - 1;
+    }
+    if (best < 0) return "...";
+    std::string out = s.substr(0, cuts[best]);
+    while (!out.empty() && out.back() == ' ') out.pop_back();   // ("word..." not "word ...")
+    return out + "...";
+}
+
 // RichText: the text in pieces, each with its own colour / size / bold..., wrapped word by
 // word and lined up like plain text (TextXAlignment / TextYAlignment).
 void drawRich(ImDrawList* dl, const Item& it, const GuiProps& g, float baseSize, float wrap, float pad, const Gradient* grad) {
     ImFont* font = ImGui::GetFont();
     const float k = it.node->gui.absScale;
     struct Piece { std::string text; const RichText::Style* st; float size, w; bool space, newline; };
-    const std::vector<RichText::Run> runs = RichText::parse(g.text);
+    std::vector<RichText::Run> runs = RichText::parse(g.text);
+    if (g.maxGraphemes >= 0) {   // MaxVisibleGraphemes: only the first letters, whatever their style
+        int left = g.maxGraphemes;
+        for (RichText::Run& r : runs) {
+            int used = 0;
+            r.text = firstLetters(r.text, left, &used);
+            left -= used;
+        }
+    }
     std::vector<Piece> pieces;
     for (const RichText::Run& r : runs) {
         const float size = r.style.size > 0.0f ? r.style.size * k : baseSize;
@@ -791,6 +881,74 @@ void drawRich(ImDrawList* dl, const Item& it, const GuiProps& g, float baseSize,
     if (grad) grad->recolor(dl, start);
 }
 
+// An ImageLabel / ImageButton's picture over [a, b]: only its ImageRectOffset / ImageRectSize
+// piece, laid out by ScaleType (Stretch, Slice, Tile, Fit, Crop).
+void drawPicture(ImDrawList* dl, unsigned tex, const std::string& id, const GuiProps& g, ImVec2 a, ImVec2 b, ImU32 col,
+                 const Radii& radii, const Gradient* gr) {
+    int iw = 0, ih = 0;
+    const bool known = Textures::size(id, iw, ih) && iw > 0 && ih > 0;
+    const float W = known ? (float)iw : 1.0f, H = known ? (float)ih : 1.0f;
+    float sx = 0.0f, sy = 0.0f, sw = W, sh = H;   // the piece shown (pixels of the picture)
+    if (known && g.rectSize.x > 0.0f && g.rectSize.y > 0.0f) {
+        sx = std::min(g.rectOffset.x, W - 1.0f);
+        sy = std::min(g.rectOffset.y, H - 1.0f);
+        sw = std::max(1.0f, std::min(g.rectSize.x, W - sx));
+        sh = std::max(1.0f, std::min(g.rectSize.y, H - sy));
+    }
+    // (Pictures are upside down in their textures, like everything else here.)
+    auto uv = [&](float x, float y) { return ImVec2(x / W, 1.0f - y / H); };
+    const ImTextureID tid = (ImTextureID)(intptr_t)tex;
+    const float bw = b.x - a.x, bh = b.y - a.y;
+    if (bw <= 0.0f || bh <= 0.0f) return;
+    int type = known ? std::clamp(g.scaleType, 0, 4) : 0;
+    if (type == 3 || type == 4) {   // Fit: all of it, in its shape. Crop: filled, in its shape.
+        const float k = type == 3 ? std::min(bw / sw, bh / sh) : std::max(bw / sw, bh / sh);
+        if (type == 3) {
+            const ImVec2 sz(sw * k, sh * k);
+            a = ImVec2(a.x + (bw - sz.x) * 0.5f, a.y + (bh - sz.y) * 0.5f);
+            b = ImVec2(a.x + sz.x, a.y + sz.y);
+        } else {
+            const float vw = bw / k, vh = bh / k;
+            sx += (sw - vw) * 0.5f; sy += (sh - vh) * 0.5f;
+            sw = vw; sh = vh;
+        }
+        type = 0;
+    }
+    if (type == 1) {   // Slice: the corners keep their size, the edges and middle stretch
+        const glm::vec4 c = g.sliceCenter;
+        if (c.z > c.x && c.w > c.y) {
+            const float l = std::clamp(c.x, 0.0f, sw), t = std::clamp(c.y, 0.0f, sh);
+            const float r = std::clamp(sw - c.z, 0.0f, sw), btm = std::clamp(sh - c.w, 0.0f, sh);
+            const float k = std::max(0.01f, g.sliceScale) * g.absScale;
+            float L = l * k, R = r * k, T = t * k, B = btm * k;
+            if (L + R > bw) { const float f = bw / (L + R); L *= f; R *= f; }
+            if (T + B > bh) { const float f = bh / (T + B); T *= f; B *= f; }
+            const float xs[4] = {a.x, a.x + L, b.x - R, b.x}, ys[4] = {a.y, a.y + T, b.y - B, b.y};
+            const float us[4] = {sx, sx + l, sx + sw - r, sx + sw}, vs[4] = {sy, sy + t, sy + sh - btm, sy + sh};
+            for (int j = 0; j < 3; ++j)
+                for (int i = 0; i < 3; ++i)
+                    if (xs[i + 1] > xs[i] && ys[j + 1] > ys[j])
+                        dl->AddImage(tid, ImVec2(xs[i], ys[j]), ImVec2(xs[i + 1], ys[j + 1]), uv(us[i], vs[j]), uv(us[i + 1], vs[j + 1]), col);
+            return;
+        }
+        type = 0;   // (no middle set: stretched, like Roblox)
+    }
+    if (type == 2) {   // Tile: TileSize copies, from the top-left
+        const float tw = bw * g.tileSize.xs + g.tileSize.xo * g.absScale, th = bh * g.tileSize.ys + g.tileSize.yo * g.absScale;
+        if (tw >= 1.0f && th >= 1.0f && std::ceil(bw / tw) * std::ceil(bh / th) <= 4096.0f) {
+            dl->PushClipRect(a, b, true);
+            for (float y = a.y; y < b.y; y += th)
+                for (float x = a.x; x < b.x; x += tw)
+                    dl->AddImage(tid, ImVec2(x, y), ImVec2(x + tw, y + th), uv(sx, sy), uv(sx + sw, sy + sh), col);
+            dl->PopClipRect();
+            return;
+        }
+    }
+    const ImVec2 uv0 = uv(sx, sy), uv1 = uv(sx + sw, sy + sh);
+    if (gr) fillGradient(dl, a, b, col, radii, *gr, tex, uv0, uv1);
+    else imageRounded(dl, tex, a, b, uv0, uv1, col, radii);
+}
+
 void drawText(ImDrawList* dl, const Item& it, const GuiProps& gIn, float radius, const Gradient* grad) {
     GuiProps shown;
     const GuiProps* gp = &gIn;
@@ -821,7 +979,15 @@ void drawText(ImDrawList* dl, const Item& it, const GuiProps& gIn, float radius,
         if (!g.textWrapped) wrap = 0.0f;
     }
     if (rich) { drawRich(dl, it, g, size, wrap, pad, grad); return; }
-    ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, wrap, g.text.c_str());
+    // TextTruncate: what doesn't fit becomes "..." (one line: too wide; wrapped: too many lines).
+    const std::string full = g.truncate && !g.textScaled
+        ? truncated(font, size, wrap, g.text, wrap > 0.0f ? FLT_MAX : std::max(1.0f, w - pad * 2), wrap > 0.0f ? h : FLT_MAX)
+        : g.text;
+    // MaxVisibleGraphemes: laid out as the whole text, but only the first letters are drawn
+    // (so a typewriter effect doesn't slide about).
+    const std::string drawn = firstLetters(full, g.maxGraphemes);
+    const char* text = drawn.c_str();
+    ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, wrap, full.c_str());
     float x = g.xAlign == 0 ? it.a.x + pad : g.xAlign == 2 ? it.b.x - pad - ts.x : it.a.x + (w - ts.x) * 0.5f;
     float y = g.yAlign == 0 ? it.a.y : g.yAlign == 2 ? it.b.y - ts.y : it.a.y + (h - ts.y) * 0.5f;
     const ImU32 col = rgba(g.textColor, g.textTransparency);
@@ -829,11 +995,11 @@ void drawText(ImDrawList* dl, const Item& it, const GuiProps& gIn, float radius,
         const ImU32 sc = rgba(g.strokeColor, std::max(g.strokeTransparency, g.textTransparency));
         for (int dx = -1; dx <= 1; ++dx)
             for (int dy = -1; dy <= 1; ++dy)
-                if (dx || dy) dl->AddText(font, size, ImVec2(x + dx * k, y + dy * k), sc, g.text.c_str(), nullptr, wrap);
+                if (dx || dy) dl->AddText(font, size, ImVec2(x + dx * k, y + dy * k), sc, text, nullptr, wrap);
     }
     const int start = dl->VtxBuffer.Size;
-    dl->AddText(font, size, ImVec2(x, y), col, g.text.c_str(), nullptr, wrap);
-    if (g.bold) dl->AddText(font, size, ImVec2(x + k, y), col, g.text.c_str(), nullptr, wrap);
+    dl->AddText(font, size, ImVec2(x, y), col, text, nullptr, wrap);
+    if (g.bold) dl->AddText(font, size, ImVec2(x + k, y), col, text, nullptr, wrap);
     if (grad) grad->recolor(dl, start);   // UIGradient colours the letters too
 }
 
@@ -904,7 +1070,7 @@ void drawItem(ImDrawList* dl, const Item& it, ImVec2 min, ImVec2 max, const Inpu
 
     // Background (buttons get darker when you point at or press them).
     glm::vec3 bg = g.bg;
-    if (n->isGuiButton() && g.autoButtonColor && input) {
+    if (n->isGuiButton() && g.autoButtonColor && g.interactable && input) {
         if (input->pressed == n->id && input->hovered == n->id) bg *= 0.7f;
         else if (input->hovered == n->id) bg *= 0.87f;
     }
@@ -914,14 +1080,21 @@ void drawItem(ImDrawList* dl, const Item& it, ImVec2 min, ImVec2 max, const Inpu
     }
 
     // A picture.
-    if ((g.type == GuiType::ImageLabel || g.type == GuiType::ImageButton) && !g.image.empty() && g.imageTransparency < 1.0f)
-        if (unsigned tex = Textures::get(g.image)) {
+    if ((g.type == GuiType::ImageLabel || g.type == GuiType::ImageButton) && !g.image.empty() && g.imageTransparency < 1.0f) {
+        // An ImageButton's HoverImage / PressedImage while the pointer is on it / pressing it.
+        const std::string* pic = &g.image;
+        const bool on = n->isGuiButton() && g.interactable && input && input->hovered == n->id;
+        if (on && input->pressed == n->id && !g.pressedImage.empty()) pic = &g.pressedImage;
+        else if (on && !g.hoverImage.empty()) pic = &g.hoverImage;
+        unsigned tex = Textures::get(*pic);
+        if (!tex && pic != &g.image) tex = Textures::get(*(pic = &g.image));   // (not loaded: the normal one)
+        if (tex) {
             glm::vec3 tint = g.imageColor;
-            if (n->isGuiButton() && g.autoButtonColor && input && input->hovered == n->id && g.bgTransparency >= 1.0f)
+            if (on && pic == &g.image && g.autoButtonColor && g.bgTransparency >= 1.0f)
                 tint *= input->pressed == n->id ? 0.7f : 0.87f;
-            if (gr) fillGradient(dl, it.a, it.b, rgba(tint, g.imageTransparency), radii, *gr, tex, ImVec2(0, 1), ImVec2(1, 0));
-            else imageRounded(dl, tex, it.a, it.b, ImVec2(0, 1), ImVec2(1, 0), rgba(tint, g.imageTransparency), radii);
+            drawPicture(dl, tex, *pic, g, it.a, it.b, rgba(tint, g.imageTransparency), radii, gr);
         }
+    }
 
     // A ViewportFrame: the parts inside it, drawn into a picture of their own (only
     // while it's on screen, at the size it's shown).
@@ -1118,11 +1291,11 @@ bool handle(Scene& scene, ImVec2 min, ImVec2 max, ImVec2 pointer, bool in, bool 
 
     // TextBoxes: pressing one starts typing in it; pressing anywhere else stops.
     if ((down || tapped) && in) {
-        if (top && top->gui.type == GuiType::TextBox && top->gui.editable && !topOnSurface) { if (g_focus != top->id) focus(top->id); }
+        if (top && top->gui.type == GuiType::TextBox && top->gui.editable && top->gui.interactable && !topOnSurface) { if (g_focus != top->id) focus(top->id); }
         else if (g_focus) focus(0);
     }
 
-    const uint64_t button = top && top->isGuiButton() ? top->id : 0;
+    const uint64_t button = top && top->isGuiButton() && top->gui.interactable ? top->id : 0;   // (Interactable off: it still catches the click)
     if (button != input.hovered) {
         if (input.hovered) events.push_back({EventKind::Leave, input.hovered});
         if (button) events.push_back({EventKind::Enter, button});

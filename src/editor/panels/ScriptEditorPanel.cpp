@@ -68,6 +68,8 @@ const char* const kWords[] = {
     "Visible", "Text", "TextColor3", "TextSize", "TextScaled", "TextWrapped", "TextXAlignment", "TextYAlignment",
     "TextTransparency", "TextStrokeTransparency", "TextStrokeColor3", "Image", "ImageColor3", "ImageTransparency",
     "AutoButtonColor", "ClipsDescendants", "CornerRadius", "Thickness", "AbsoluteSize", "AbsolutePosition",
+    "AutomaticSize", "Interactable", "TextTruncate", "MaxVisibleGraphemes", "HoverImage", "PressedImage",
+    "ImageRectOffset", "ImageRectSize", "ScaleType", "SliceCenter", "SliceScale", "TileSize",
     "MouseButton1Click", "Activated", "MouseEnter", "MouseLeave", "DisplayOrder", "Enabled",
     // Talking between LocalScripts and Scripts
     "LocalScript", "RemoteEvent", "RemoteFunction", "ReplicatedStorage", "FireServer", "FireClient", "FireAllClients",
