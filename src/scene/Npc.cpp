@@ -52,6 +52,61 @@ bool NpcSystem::isRig(Scene& scene, const SceneNode* m) {
     return true;
 }
 
+bool NpcSystem::builtLikeRig(const SceneNode* m) {
+    if (!m || m->kind != NodeKind::Model) return false;
+    const SceneNode* hrp = m->findChild("HumanoidRootPart");
+    const SceneNode* torso = m->findChild("Torso");
+    const SceneNode* head = m->findChild("Head");
+    return hrp && torso && head && hrp->isPart() && torso->isPart() && head->isPart();
+}
+
+namespace {
+const Attribute* attr(const SceneNode* m, const char* name, Attribute::Type t) {
+    const Attribute* a = m->findAttribute(name);
+    return a && a->type == t ? a : nullptr;
+}
+void putAttr(SceneNode* m, const char* name, bool keep, const Attribute& value) {
+    auto it = std::find_if(m->attributes.begin(), m->attributes.end(), [&](const Attribute& a) { return a.name == name; });
+    if (!keep) { if (it != m->attributes.end()) m->attributes.erase(it); return; }
+    Attribute a = value;
+    a.name = name;
+    if (it != m->attributes.end()) *it = a; else m->attributes.push_back(a);
+}
+Attribute num(double v) { Attribute a; a.type = Attribute::Number; a.n = v; return a; }
+Attribute text(const std::string& v) { Attribute a; a.type = Attribute::String; a.s = v; return a; }
+} // namespace
+
+void NpcSystem::readSettings(const SceneNode* m, Humanoid& h) {
+    if (!m) return;
+    if (const Attribute* a = attr(m, "WalkSpeed", Attribute::Number)) h.walkSpeed = std::max(0.0f, (float)a->n);
+    if (const Attribute* a = attr(m, "HipHeight", Attribute::Number)) h.hipHeight = std::max(0.0f, (float)a->n);
+    if (const Attribute* a = attr(m, "MaxHealth", Attribute::Number)) h.maxHealth = h.health = std::max(1.0f, (float)a->n);
+    if (const Attribute* a = attr(m, "JumpHeight", Attribute::Number)) { h.jumpHeight = std::max(0.0f, (float)a->n); h.useJumpPower = false; }
+    if (const Attribute* a = attr(m, "JumpPower", Attribute::Number)) { h.jumpPower = std::max(0.0f, (float)a->n); h.useJumpPower = true; }
+    if (const Attribute* a = attr(m, "DisplayDistanceType", Attribute::String))
+        if (a->s == "Viewer" || a->s == "Subject" || a->s == "None") h.displayDistanceType = a->s;
+    if (const Attribute* a = attr(m, "NameDisplayDistance", Attribute::Number)) h.nameDisplayDistance = std::max(0.0f, (float)a->n);
+    if (const Attribute* a = attr(m, "HealthDisplayDistance", Attribute::Number)) h.healthDisplayDistance = std::max(0.0f, (float)a->n);
+    if (const Attribute* a = attr(m, "HealthDisplayType", Attribute::String))
+        if (a->s == "DisplayWhenDamaged" || a->s == "AlwaysOn" || a->s == "AlwaysOff") h.healthDisplayType = a->s;
+    if (const Attribute* a = attr(m, "DisplayName", Attribute::String)) h.displayName = a->s;
+}
+
+void NpcSystem::writeSettings(SceneNode* m, const Humanoid& h) {
+    if (!m) return;
+    const Humanoid d;   // (the defaults aren't written)
+    putAttr(m, "WalkSpeed", h.walkSpeed != d.walkSpeed, num(h.walkSpeed));
+    putAttr(m, "HipHeight", h.hipHeight != d.hipHeight, num(h.hipHeight));
+    putAttr(m, "MaxHealth", h.maxHealth != d.maxHealth, num(h.maxHealth));
+    putAttr(m, "JumpHeight", !h.useJumpPower && h.jumpHeight != d.jumpHeight, num(h.jumpHeight));
+    putAttr(m, "JumpPower", h.useJumpPower, num(h.jumpPower));
+    putAttr(m, "DisplayDistanceType", h.displayDistanceType != d.displayDistanceType, text(h.displayDistanceType));
+    putAttr(m, "NameDisplayDistance", h.nameDisplayDistance != d.nameDisplayDistance, num(h.nameDisplayDistance));
+    putAttr(m, "HealthDisplayDistance", h.healthDisplayDistance != d.healthDisplayDistance, num(h.healthDisplayDistance));
+    putAttr(m, "HealthDisplayType", h.healthDisplayType != d.healthDisplayType, text(h.healthDisplayType));
+    putAttr(m, "DisplayName", !h.displayName.empty(), text(h.displayName));
+}
+
 void NpcSystem::begin(Scene& scene) {
     end();
     m_active = true;
@@ -100,10 +155,7 @@ Npc* NpcSystem::adopt(Scene& scene, SceneNode* model) {
         npc->rest[c->id] = c->transform;
     }
     // Settings a builder can give the model as attributes.
-    if (const Attribute* a = model->findAttribute("WalkSpeed"); a && a->type == Attribute::Number) npc->humanoid.walkSpeed = (float)a->n;
-    if (const Attribute* a = model->findAttribute("HipHeight"); a && a->type == Attribute::Number) npc->humanoid.hipHeight = std::max(0.0f, (float)a->n);
-    if (const Attribute* a = model->findAttribute("MaxHealth"); a && a->type == Attribute::Number)
-        npc->humanoid.maxHealth = npc->humanoid.health = std::max(1.0f, (float)a->n);
+    readSettings(model, npc->humanoid);
     npc->lastHealth = npc->humanoid.health;
     scene.markDirty();
     m_npcs.push_back(std::move(npc));
@@ -248,7 +300,7 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
     }
 
     // Jumping: asked to (Humanoid.Jump), or stuck against something while walking.
-    if (n.grounded && (n.jump || n.stuckTime > 0.25f)) {
+    if (n.grounded && (n.jump || n.stuckTime > 0.25f) && h.stateOn("Jumping")) {   // (SetStateEnabled(Jumping, false): never)
         n.velocity.y = h.launchSpeed(scene.world().gravity);
         n.grounded = false;
         n.stuckTime = 0.0f;

@@ -29,12 +29,14 @@ void draw(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const GuiState& 
     ImFont* font = ImGui::GetFont();
     float   base = ImGui::GetFontSize();
 
-    // --- Health bar (top-right) ---
+    // --- Health bar (top-right) --- (StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false) hides it)
     if (Player* p = character ? scene.player() : nullptr) {
         const Humanoid& h = p->humanoid();
+        const bool showBar = scene.coreGui().enabled("Health");
         float frac = h.maxHealth > 0 ? std::clamp(h.health / h.maxHealth, 0.0f, 1.0f) : 0.0f;
         ImVec2 size(180, 16);
         ImVec2 a(max.x - size.x - 16, min.y + 16), b(a.x + size.x, a.y + size.y);
+        if (showBar) {
         dl->AddRectFilled(ImVec2(a.x - 3, a.y - 3), ImVec2(b.x + 3, b.y + 3), IM_COL32(0, 0, 0, 140), 6);
         ImU32 col = frac > 0.5f ? IM_COL32(80, 200, 90, 255)
                   : frac > 0.2f ? IM_COL32(230, 190, 50, 255) : IM_COL32(220, 60, 60, 255);
@@ -44,6 +46,7 @@ void draw(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const GuiState& 
         ImVec2 ts = ImGui::CalcTextSize(buf);
         dl->AddText(ImVec2(a.x + (size.x - ts.x) * 0.5f, a.y + (size.y - ts.y) * 0.5f),
                     IM_COL32(255, 255, 255, 230), buf);
+        }
 
         if (p->isDead()) {
             const char* oof = I18n::tr("You died!");
@@ -117,17 +120,40 @@ void drawBubbles(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const glm
 void drawNameTags(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const glm::mat4& viewProj,
                   const glm::vec3& cameraPos) {
     I18n::Pause keep;   // text the game made stays as it is
-    constexpr float kShowUntil = 60.0f, kFadeFrom = 45.0f;   // units away
+    constexpr float kShowUntil = 60.0f, kFadeFrom = 45.0f;   // units away (with the default distances)
     ImFont* font = ImGui::GetFont();
     const float size = ImGui::GetFontSize();
-    auto drawFor = [&](SceneNode* root, const std::string& name, const Humanoid* hum, bool me) {
-        if (!root || name.empty()) return;
+    // How far away a tag shows (units): Roblox's NameDisplayDistance is in studs (2 studs =
+    // 1 unit here); the default 100 keeps the usual 60 units.
+    auto reach = [](float studs) { return studs == 100.0f ? kShowUntil : studs * 0.5f; };
+    Player* viewer = scene.player();
+    const Humanoid* viewerHum = viewer && viewer->root() ? &viewer->humanoid() : nullptr;
+    auto drawFor = [&](SceneNode* root, std::string name, const Humanoid* hum, bool me) {
+        if (!root) return;
+        float nameUntil = kShowUntil, healthUntil = kShowUntil;
+        bool showName = true, showHealth = true;
+        if (hum) {
+            // DisplayDistanceType None, NameDisplayDistance 0 or a DisplayName of spaces: no name tag.
+            if (!hum->displayName.empty()) name = hum->displayName;
+            if (hum->displayDistanceType == "None") showName = showHealth = false;
+            const bool viewerRule = hum->displayDistanceType == "Viewer" && viewerHum && !me;
+            nameUntil = reach(viewerRule ? std::min(hum->nameDisplayDistance, viewerHum->nameDisplayDistance) : hum->nameDisplayDistance);
+            healthUntil = reach(viewerRule ? std::min(hum->healthDisplayDistance, viewerHum->healthDisplayDistance) : hum->healthDisplayDistance);
+            if (hum->nameDisplayDistance <= 0.0f) showName = false;
+            if (hum->healthDisplayDistance <= 0.0f || hum->healthDisplayType == "AlwaysOff") showHealth = false;
+        }
+        if (name.find_first_not_of(" \t") == std::string::npos) showName = false;
+        if (!showName && !showHealth) return;
         SceneNode* head = root->findChild("Head");
         if (!head || head->shownTransparency() > 0.5f) return;   // faded out (first person), or headless
         glm::vec3 top = glm::vec3(head->worldMatrix()[3]) + glm::vec3(0.0f, 0.75f, 0.0f);
         float dist = glm::length(top - cameraPos);
-        if (dist > kShowUntil) return;
-        float alpha = std::clamp((kShowUntil - dist) / (kShowUntil - kFadeFrom), 0.0f, 1.0f);
+        if (dist > nameUntil) showName = false;
+        if (dist > healthUntil) showHealth = false;
+        if (!showName && !showHealth) return;
+        const float until = std::max(showName ? nameUntil : 0.0f, showHealth ? healthUntil : 0.0f);
+        const float fadeFrom = until * (kFadeFrom / kShowUntil);
+        float alpha = until > fadeFrom ? std::clamp((until - dist) / (until - fadeFrom), 0.0f, 1.0f) : 1.0f;
         glm::vec4 c = viewProj * glm::vec4(top, 1.0f);
         if (c.w <= 0.1f) return;
         glm::vec2 ndc = glm::vec2(c) / c.w;
@@ -135,14 +161,19 @@ void drawNameTags(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const gl
         ImVec2 sp(min.x + (ndc.x * 0.5f + 0.5f) * (max.x - min.x), min.y + (0.5f - ndc.y * 0.5f) * (max.y - min.y));
         ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
         ImVec2 at(std::floor(sp.x - ts.x * 0.5f), std::floor(sp.y - ts.y));
-        // White with a dark outline, readable on any background.
-        const ImU32 edge = IM_COL32(0, 0, 0, (int)(200 * alpha));
-        for (int dx = -1; dx <= 1; ++dx)
-            for (int dy = -1; dy <= 1; ++dy)
-                if (dx || dy) dl->AddText(font, size, ImVec2(at.x + dx, at.y + dy), edge, name.c_str());
-        dl->AddText(font, size, at, IM_COL32(255, 255, 255, (int)(255 * alpha)), name.c_str());
-        // Someone else's health, when they've been hurt.
-        if (!me && hum && hum->health < hum->maxHealth && hum->maxHealth > 0.0f) {
+        if (showName) {
+            // White with a dark outline, readable on any background.
+            const ImU32 edge = IM_COL32(0, 0, 0, (int)(200 * alpha));
+            for (int dx = -1; dx <= 1; ++dx)
+                for (int dy = -1; dy <= 1; ++dy)
+                    if (dx || dy) dl->AddText(font, size, ImVec2(at.x + dx, at.y + dy), edge, name.c_str());
+            dl->AddText(font, size, at, IM_COL32(255, 255, 255, (int)(255 * alpha)), name.c_str());
+        } else {
+            ts.x = 0.0f;   // (just the health bar, where the name would be)
+        }
+        // Someone else's health: when they've been hurt (DisplayWhenDamaged), or always (AlwaysOn).
+        const bool hurt = hum && hum->health < hum->maxHealth;
+        if (!me && hum && showHealth && hum->maxHealth > 0.0f && (hurt || hum->healthDisplayType == "AlwaysOn")) {
             float f = std::clamp(hum->health / hum->maxHealth, 0.0f, 1.0f);
             float w = std::max(40.0f, ts.x), y = at.y + ts.y + 2.0f;
             ImVec2 a(std::floor(sp.x - w * 0.5f), y), b(a.x + w, y + 5.0f);
@@ -185,13 +216,16 @@ void backpackPanel(ImVec2 min, ImVec2 max, int extra, ImVec2& a, ImVec2& b) {
     a = ImVec2(cx - kPanelW * 0.5f, std::max(min.y + 8.0f, ba.y - kGap - h));
     b = ImVec2(cx + kPanelW * 0.5f, ba.y - kGap);
 }
+// StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false) hides the hotbar and the Backpack.
 int hotbarCount(Scene& scene) {
     Player* p = scene.player();
+    if (!scene.coreGui().enabled("Backpack")) return 0;
     return p && !p->isDead() ? std::min((int)p->tools().size(), Player::kHotbarTools) : 0;
 }
 // More tools than the hotbar holds: only then is there a Backpack to open.
 bool hasBackpack(Scene& scene) {
     Player* p = scene.player();
+    if (!scene.coreGui().enabled("Backpack")) return false;
     return p && !p->isDead() && (int)p->tools().size() > Player::kHotbarTools;
 }
 

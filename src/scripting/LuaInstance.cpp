@@ -245,8 +245,10 @@ bool isCharacterRoot(lua_State* L, const SceneNode* n) {
 }
 
 // A player's character or an NPC: something with a Humanoid.
+// (Also a model built like one that isn't playing: a Rig while editing, a template in storage.)
 bool hasHumanoid(lua_State* L, const SceneNode* n) {
-    return isCharacterRoot(L, n) || (n->kind == NodeKind::Model && E(L)->scene()->npcs().find(*E(L)->scene(), n->id));
+    return isCharacterRoot(L, n) || (n->kind == NodeKind::Model && E(L)->scene()->npcs().find(*E(L)->scene(), n->id)) ||
+           NpcSystem::builtLikeRig(n);
 }
 
 // FluidVolume (Instance.new("FluidVolume")): a water part with the FluidVolume tag.
@@ -508,6 +510,8 @@ int m_GetChildren(lua_State* L) {
         LuaApi::pushInstance(L, c->id);
         lua_rawseti(L, -2, i++);
     }
+    // A character's Humanoid is one of its children, like Roblox's (it isn't a scene object here).
+    if (n->kind == NodeKind::Model && hasHumanoid(L, n)) { LuaApi::pushHumanoid(L, n->id); lua_rawseti(L, -2, i++); }
     if (ScriptEngine::isPlayerGui(n))   // (and the StarterGui's, also on that screen)
         if (SceneNode* s = E(L)->starterGui())
             for (auto& c : s->children) {
@@ -519,6 +523,7 @@ int m_GetChildren(lua_State* L) {
 }
 
 void collectDescendants(lua_State* L, SceneNode* n, int& i) {
+    if (n->kind == NodeKind::Model && hasHumanoid(L, n)) { LuaApi::pushHumanoid(L, n->id); lua_rawseti(L, -2, i++); }
     for (auto& c : n->children) {
         if (c->internal) continue;
         LuaApi::pushInstance(L, c->id);
@@ -2718,6 +2723,8 @@ int inst_index(lua_State* L) {
         if (is(k, "Transparency")) { lua_pushnumber(L, n->transparency); return 1; }
         if (is(k, "Anchored"))     { lua_pushboolean(L, n->anchored); return 1; }
         if (is(k, "CanCollide"))   { lua_pushboolean(L, n->canCollide); return 1; }
+        if (is(k, "CanTouch"))     { lua_pushboolean(L, n->canTouch); return 1; }
+        if (is(k, "CanQuery"))     { lua_pushboolean(L, n->canQuery); return 1; }
         if (is(k, "CollisionGroup")) { lua_pushstring(L, n->collisionGroup.c_str()); return 1; }
         if (is(k, "CollisionGroupId")) {   // (the old way: the group's number)
             lua_pushinteger(L, E(L)->scene()->world().collisionGroups.slotOf(n->collisionGroup));
@@ -2964,6 +2971,8 @@ int inst_index(lua_State* L) {
     if (n == E(L)->scene()->root()) {
         const WorldSettings& w = E(L)->scene()->world();
         if (is(k, "Gravity"))    { lua_pushnumber(L, w.gravity); return 1; }
+        // Below this, parts are deleted and players die (studs, like Roblox: 2 studs = 1 unit).
+        if (is(k, "FallenPartsDestroyHeight")) { lua_pushnumber(L, w.fallenPartsHeight * 2.0f); return 1; }
         if (is(k, "FilteringEnabled")) { lua_pushboolean(L, 1); return 1; }   // (always on, like Roblox: clients can't change the server)
         if (is(k, "DeathStyle")) { lua_pushstring(L, w.deathStyle == DeathStyle::Ragdoll ? "Ragdoll" : "Classic"); return 1; }
         if (is(k, "Knockdowns")) { lua_pushboolean(L, w.knockdowns); return 1; }
@@ -3247,6 +3256,8 @@ int inst_set(lua_State* L) {
         }
         if (is(k, "Anchored"))     { n->anchored = lua_toboolean(L, 3); if (n->anchored) n->velocity = glm::vec3(0.0f); return 0; }
         if (is(k, "CanCollide"))   { n->canCollide = lua_toboolean(L, 3); return 0; }
+        if (is(k, "CanTouch"))     { n->canTouch = lua_toboolean(L, 3); return 0; }
+        if (is(k, "CanQuery"))     { n->canQuery = lua_toboolean(L, 3); return 0; }
         if (is(k, "CollisionGroup")) {
             if (lua_type(L, 3) != LUA_TSTRING) return luaL_error(L, "CollisionGroup must be a string (a group's name)");
             const std::string g = lua_tostring(L, 3);
@@ -3571,6 +3582,7 @@ int inst_set(lua_State* L) {
     if (n == scene->root()) {
         WorldSettings& w = scene->world();
         if (is(k, "Gravity"))    { w.gravity = (float)luaL_checknumber(L, 3); return 0; }
+        if (is(k, "FallenPartsDestroyHeight")) { w.fallenPartsHeight = std::clamp((float)luaL_checknumber(L, 3) * 0.5f, -50000.0f, 50000.0f); return 0; }
         if (is(k, "DeathStyle")) { w.deathStyle = std::string(luaL_checkstring(L, 3)) == "Classic" ? DeathStyle::Classic : DeathStyle::Ragdoll; return 0; }
         if (is(k, "Knockdowns")) { w.knockdowns = lua_toboolean(L, 3); return 0; }
         if (is(k, "Gore")) {
@@ -4316,6 +4328,29 @@ int hum_isA(lua_State* L) {
     lua_pushboolean(L, is(c, "Humanoid") || is(c, "Instance"));
     return 1;
 }
+// So loops over model:GetChildren() / GetDescendants() don't trip over the Humanoid.
+int hum_getChildren(lua_State* L) {
+    lua_newtable(L);
+    return 1;
+}
+int hum_getFullName(lua_State* L) {
+    SceneNode* r = E(L)->scene()->findById(humRoot(L));
+    std::string s = "Humanoid";
+    for (const SceneNode* n = r; n && n->parent; n = n->parent) s = n->name + "." + s;
+    lua_pushstring(L, s.c_str());
+    return 1;
+}
+int hum_destroy(lua_State* L) {
+    // (The character keeps walking: its Humanoid is part of it. To get rid of the character,
+    // Destroy its model; to stop it, set WalkSpeed = 0.)
+    (void)humRoot(L);
+    lua_getglobal(L, "warn");
+    if (lua_isfunction(L, -1)) {
+        lua_pushstring(L, "Humanoid:Destroy() does nothing in Guts and Bolts: Destroy the character model, or set WalkSpeed = 0.");
+        lua_pcall(L, 1, 0, 0);
+    } else lua_pop(L, 1);
+    return 0;
+}
 
 // humanoid:GetState() -> "Climbing", "Swimming", "Freefall", "Running", "Dead" (Enum.HumanoidStateType names)
 int hum_getState(lua_State* L) {
@@ -4344,6 +4379,7 @@ int hum_changeState(lua_State* L) {
     const char* st = luaL_checkstring(L, 2);
     Player* p = E(L)->scene()->player();
     const bool mine = p && p->rootId() == humRoot(L);
+    if (!hum(L).stateOn(st)) return 0;   // switched off with SetStateEnabled
     if (is(st, "Dead")) { hum(L).health = 0.0f; return 0; }
     if (!mine) {   // an NPC: held down as a ragdoll, and let go
         Npc* n = E(L)->scene()->npcs().find(humRoot(L));
@@ -4499,9 +4535,37 @@ int hum_move(lua_State* L) {
     return 0;
 }
 
+std::string enumName(lua_State* L, int idx);   // (with the Camera code below)
+// The state names SetStateEnabled takes: Enum.HumanoidStateType.Jumping -> "Jumping".
+int hum_setStateEnabled(lua_State* L) {
+    const std::string st = enumName(L, 2);
+    Humanoid& h = hum(L);
+    auto it = std::find(h.statesOff.begin(), h.statesOff.end(), st);
+    if (lua_toboolean(L, 3)) { if (it != h.statesOff.end()) h.statesOff.erase(it); }
+    else if (it == h.statesOff.end()) h.statesOff.push_back(st);
+    touched(L);
+    return 0;
+}
+int hum_getStateEnabled(lua_State* L) {
+    lua_pushboolean(L, hum(L).stateOn(enumName(L, 2)));
+    return 1;
+}
+
 int hum_index(lua_State* L) {
     const char* k = luaL_checkstring(L, 2);
     Humanoid& h = hum(L);
+    // Name tags and health bars over the head (Hud::drawNameTags).
+    if (is(k, "DisplayDistanceType")) { lua_pushstring(L, h.displayDistanceType.c_str()); return 1; }
+    if (is(k, "NameDisplayDistance")) { lua_pushnumber(L, h.nameDisplayDistance); return 1; }
+    if (is(k, "HealthDisplayDistance")) { lua_pushnumber(L, h.healthDisplayDistance); return 1; }
+    if (is(k, "HealthDisplayType")) { lua_pushstring(L, h.healthDisplayType.c_str()); return 1; }
+    if (is(k, "DisplayName")) {
+        if (!h.displayName.empty()) lua_pushstring(L, h.displayName.c_str());
+        else { SceneNode* r = E(L)->scene()->findById(humRoot(L)); lua_pushstring(L, r ? r->name.c_str() : ""); }
+        return 1;
+    }
+    if (is(k, "SetStateEnabled")) { lua_pushcfunction(L, hum_setStateEnabled); return 1; }
+    if (is(k, "GetStateEnabled")) { lua_pushcfunction(L, hum_getStateEnabled); return 1; }
     if (is(k, "Health"))     { lua_pushnumber(L, h.health);     return 1; }
     if (is(k, "MaxHealth"))  { lua_pushnumber(L, h.maxHealth);  return 1; }
     if (is(k, "RigType")) {   // our characters are R6 (Torso, Right Arm... with Roblox's R6 joints)
@@ -4554,6 +4618,9 @@ int hum_index(lua_State* L) {
     if (is(k, "EquipTool"))   { lua_pushcfunction(L, hum_equipTool); return 1; }
     if (is(k, "UnequipTools")) { lua_pushcfunction(L, hum_unequipTools); return 1; }
     if (is(k, "IsA"))        { lua_pushcfunction(L, hum_isA); return 1; }
+    if (is(k, "GetChildren") || is(k, "GetDescendants")) { lua_pushcfunction(L, hum_getChildren); return 1; }
+    if (is(k, "GetFullName")) { lua_pushcfunction(L, hum_getFullName); return 1; }
+    if (is(k, "Destroy"))    { lua_pushcfunction(L, hum_destroy); return 1; }
     if (is(k, "LoadAnimation")) { lua_pushcfunction(L, hum_loadAnimation); return 1; }
     if (is(k, "ApplyDescription")) { lua_pushcfunction(L, hum_applyDescription); return 1; }
     if (is(k, "GetAppliedDescription")) { lua_pushcfunction(L, hum_getAppliedDescription); return 1; }
@@ -4605,7 +4672,22 @@ int hum_index(lua_State* L) {
 int hum_newindex(lua_State* L) {
     const char* k = luaL_checkstring(L, 2);
     Humanoid& h = hum(L);
-    if (is(k, "Health"))     h.health = glm::clamp((float)luaL_checknumber(L, 3), 0.0f, h.maxHealth);
+    if (is(k, "DisplayDistanceType")) {
+        const std::string v = enumName(L, 3);
+        if (v != "Viewer" && v != "Subject" && v != "None")
+            return luaL_error(L, "DisplayDistanceType is Enum.HumanoidDisplayDistanceType.Viewer, Subject or None");
+        h.displayDistanceType = v;
+    }
+    else if (is(k, "NameDisplayDistance")) h.nameDisplayDistance = std::max(0.0f, (float)luaL_checknumber(L, 3));
+    else if (is(k, "HealthDisplayDistance")) h.healthDisplayDistance = std::max(0.0f, (float)luaL_checknumber(L, 3));
+    else if (is(k, "HealthDisplayType")) {
+        const std::string v = enumName(L, 3);
+        if (v != "DisplayWhenDamaged" && v != "AlwaysOn" && v != "AlwaysOff")
+            return luaL_error(L, "HealthDisplayType is Enum.HumanoidHealthDisplayType.DisplayWhenDamaged, AlwaysOn or AlwaysOff");
+        h.healthDisplayType = v;
+    }
+    else if (is(k, "DisplayName")) h.displayName = std::string(luaL_checkstring(L, 3)).substr(0, 100);
+    else if (is(k, "Health"))     h.health = glm::clamp((float)luaL_checknumber(L, 3), 0.0f, h.maxHealth);
     else if (is(k, "Stamina")) {
         if (Player* p = E(L)->scene()->player(); p && p->rootId() == humRoot(L))
             p->stamina().value = std::clamp((float)luaL_checknumber(L, 3), 0.0f, 1.0f);

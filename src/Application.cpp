@@ -115,9 +115,11 @@ void Application::run() {
             mouse.push_back(a);
         }
     }
+    m_window->setAfterUi([this] { m_editor->afterUi(); });   // (Studio's AI: screenshots with the game's UI)
     while (!m_window->shouldClose()) {
         ++frame;
         float dt = m_window->beginFrame([&] {
+            m_editor->aiInputBeforeImGui();   // (keys Studio's AI holds down in a playtest)
             // Test helper: hold a key down while playing.
             if (!m_opts.holdKey.empty() && frame > 3) {
                 ImGuiKey k = m_opts.holdKey == "Space" ? ImGuiKey_Space

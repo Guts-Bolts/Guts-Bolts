@@ -738,6 +738,8 @@ public:
     // Behaviour
     bool     anchored   = true;              // false = falls with gravity in Play
     bool     canCollide = true;              // false = things pass through it
+    bool     canTouch = true;                // false = no Touched / TouchEnded for it (Roblox's CanTouch)
+    bool     canQuery = true;                // false (with CanCollide off) = raycasts and spatial queries go through it
     // Which collision group it's in (PhysicsService; see CollisionGroups.h). A group
     // that isn't registered acts like "Default".
     std::string collisionGroup = "Default";

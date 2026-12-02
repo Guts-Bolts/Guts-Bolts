@@ -3389,6 +3389,7 @@ int l_raycast(lua_State* L) {
             if (useGroups && !groups.collides(group, CollisionGroups::kDefault)) return false;
         } else if (n->isPart()) {
             if (respectCanCollide && !n->canCollide) return false;
+            if (!n->canQuery && !n->canCollide) return false;   // CanQuery off (and CanCollide off): rays go through, like Roblox
             if (useGroups && !groups.collides(group, n->collisionGroup)) return false;
         }
         return include ? (inside(n) || above(n)) : !inside(n);

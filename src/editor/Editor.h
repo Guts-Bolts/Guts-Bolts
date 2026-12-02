@@ -68,6 +68,10 @@ public:
     bool fyxaBypass() const { return m_fyxaBypass; }
     void setFyxaBypass(bool on);
     const std::string& filePath() const { return m_path; }   // the open game's file ("" = never saved)
+    // Studio's AI playtesting (AiPlayTools.cpp). The app calls these each frame: before ImGui's
+    // frame (the keys the AI holds down in a playtest) and once the UI is drawn (screenshots with the game's UI).
+    void aiInputBeforeImGui();
+    void afterUi();
     bool aiHasChanges() const { return !m_aiBaseline.empty(); }
     static std::vector<std::string> insertKinds();   // what insert_object / Insert Object can make
     // Test / command-line helpers.
@@ -230,6 +234,9 @@ private:
     AiToolResult   runMeshAiTool(const std::string& name, const nlohmann::json& args);
     // Studio's AI making whole games (AiGameTools.cpp): build, terrain, create_ui, add_game_system, set_atmosphere.
     AiToolResult   runGameAiTool(const std::string& name, const nlohmann::json& args);
+    // Studio's AI playtesting (AiPlayTools.cpp): playtest_input, camera, save_game, screenshot
+    // (with the game's UI, or from any angle) and run_lua (server or client side, waits for prints).
+    AiToolResult   runPlayAiTool(const std::string& name, const nlohmann::json& args);
     // Put a Model on the Accessory Mannequin as a `kind` ("hat", "hair"...), remember where
     // it sits (like Save position) and open the Accessories window on it. {} + `error` if it can't.
     nlohmann::json aiPlaceAccessory(SceneNode* model, const std::string& kind, glm::vec3 offset, std::string& error);
@@ -630,6 +637,12 @@ private:
     std::function<void()>    m_deferred;       // tree changes asked for while the Explorer was drawing
 
     std::string m_path;                         // current file ("" = never saved)
+    // Keys Studio's AI holds down in a playtest (playtest_input), and a screen grab it's waiting for.
+    struct AiKeyHold { int key = 0; double until = 0.0; bool down = false; };
+    std::vector<AiKeyHold> m_aiKeys;
+    bool        m_aiGrabWanted = false;
+    std::string m_aiGrab;                       // (the grabbed PNG, once afterUi() took it)
+    int         m_aiGrabW = 0, m_aiGrabH = 0;
     bool        m_dirty = false;
     std::string m_shownTitle;
 

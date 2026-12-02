@@ -829,6 +829,7 @@ const std::vector<PremadeInfo>& premadeList() {
         {Premade::BreakableBridge,      "Breakable Bridge","Planks held by welds that snap when a heavy ball lands on them"},
         {Premade::Trampoline,           "Trampoline",      "Super bouncy - throws players and parts up"},
         {Premade::Zombie,               "Zombie",          "Chases the nearest player and bites (finds its way around walls)"},
+        {Premade::Npc,                  "NPC",             "A plain character with a Humanoid: your scripts walk it (humanoid:MoveTo) and animate it. It doesn't chase anyone"},
         {Premade::Landmine,             "Landmine",        "Explodes when stepped on"},
         {Premade::SawBlade,             "Saw Blade",       "A spinning blade. Touch it and lose limbs"},
         {Premade::SpikeTrap,            "Spike Trap",      "Spikes shoot up every few seconds"},
@@ -1190,6 +1191,11 @@ SceneNode* buildPremade(Scene& scene, Premade kind, const glm::vec3& at) {
             addScript(scene, n, kZombie);
             break;
         }
+        case Premade::Npc:
+            // Like a Rig, but meant to walk about: it has a Humanoid as soon as the game starts
+            // (script.Parent.Humanoid:MoveTo(...), LoadAnimation, PathfindTo) and does nothing by itself.
+            n = Player::buildRig(scene, "NPC", at);
+            break;
         case Premade::Trampoline:
             n = addPart(scene, "Trampoline", PrimitiveType::Cylinder, at + glm::vec3(0, 0.25f, 0), {4, 0.5f, 4}, {0.2f, 0.5f, 1.0f});
             n->elasticity = 1.0f;

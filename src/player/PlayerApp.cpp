@@ -2073,7 +2073,8 @@ void PlayerApp::drawGame(float dt) {
         }
     }
     drawPlayerMenu();
-    if (m_loadingT <= 0.3f) drawChat(pos, max);   // not over the loading screen
+    // Not over the loading screen, and not when the game hid it (SetCoreGuiEnabled(Chat, false)).
+    if (m_loadingT <= 0.3f && m_scene->coreGui().enabled("Chat")) drawChat(pos, max);
     if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) m_devConsole = !m_devConsole;
     drawDevConsole();
     if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F6, false)) m_liveProfiler = !m_liveProfiler;

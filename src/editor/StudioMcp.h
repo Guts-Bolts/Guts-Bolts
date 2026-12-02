@@ -1,6 +1,9 @@
 #pragma once
 #include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
 #include "../net/Socket.h"
+#include "AiTools.h"
 
 class Editor;
 
@@ -39,7 +42,20 @@ private:
     std::string handle(Editor& editor, const std::string& body, bool& anyReply, const std::string& app = "", bool canChange = false,
                        bool modern = false, int* status = nullptr);
     Net::HttpServer m_http;
-    int         m_port = kDefaultPort;
+    // Tool calls still going (AiToolResult::wait): answered when they finish, a frame or a
+    // few seconds later. Only plain HTTP calls of one message wait; the rest answer at once.
+    struct Waiting {
+        int            request = 0;   // the HTTP request to answer
+        nlohmann::json id;
+        std::string    name;
+        AiToolResult   result;
+        bool           modern = false;
+        double         since = 0.0;
+    };
+    std::vector<Waiting> m_waiting;
+    bool         m_mayWait = false;   // (set while handling one plain HTTP message)
+    Waiting*     m_parked = nullptr;  // (the call handle() just parked)
+    int          m_port = kDefaultPort;
     int         m_calls = 0;
     std::string m_lastTool;
 };

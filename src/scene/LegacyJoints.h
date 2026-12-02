@@ -12,6 +12,10 @@ class SceneNode;
 // C0, C1 or Transform (then the limb moves by that much, like aiming a gun with the arm).
 namespace LegacyJoints {
 void update(Scene& scene, float dt);
+// A WeldConstraint with one end on a character or an NPC (a helmet on a head, a ball in a
+// hand) holds the other end where it was when the game started, like Roblox. The physics
+// can't: a character's parts are moved by its Humanoid, not by forces. Play forgets them.
+void reset();
 // The joints every character gets (Roblox's R6 names), made by Player::buildRig.
 void addCharacterJoints(Scene& scene, SceneNode* rig);
 // A part's place in the world without its size: rotation + position.

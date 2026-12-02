@@ -51,6 +51,20 @@ struct Humanoid {
     // Multiplayer: the server's script holds this player's character down (PlatformStand, or
     // it switched the body's Motor6Ds off: JointRagdoll.h). The host works it out and sends it.
     bool  heldByHost = false;
+    // The name and health shown over the head (Roblox's names). DisplayDistanceType:
+    // "Viewer" (default: shown within the LOOKER's NameDisplayDistance), "Subject" (within
+    // this character's own) or "None" (never). A NameDisplayDistance of 0 hides it too,
+    // and so does a DisplayName that is only spaces. Distances are in studs, like Roblox.
+    std::string displayDistanceType = "Viewer";
+    float       nameDisplayDistance = 100.0f;
+    float       healthDisplayDistance = 100.0f;
+    std::string healthDisplayType = "DisplayWhenDamaged";   // or "AlwaysOn", "AlwaysOff"
+    std::string displayName;                                // "" = the model's name
+    // humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false) and friends: the
+    // states that can't happen. The ones the engine listens to: Jumping, FallingDown,
+    // Ragdoll, Physics, Climbing, Swimming, Seated, Dead (off = can't die).
+    std::vector<std::string> statesOff;
+    bool stateOn(const std::string& s) const { return std::find(statesOff.begin(), statesOff.end(), s) == statesOff.end(); }
 };
 
 // The six body colours of an R6 character.

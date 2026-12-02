@@ -99,6 +99,13 @@ public:
     // Built like a character: a Model with HumanoidRootPart, Torso and Head,
     // out in the world (not hidden in storage), and not a player.
     static bool isRig(Scene& scene, const SceneNode* model);
+    // Just the shape: a Model with HumanoidRootPart, Torso and Head parts (anywhere, also in
+    // storage or while editing). It has a Humanoid (script.Parent.Humanoid, GetChildren...).
+    static bool builtLikeRig(const SceneNode* model);
+    // A rig's Humanoid settings live in the model's attributes (WalkSpeed, JumpHeight,
+    // DisplayDistanceType...), so ones set while editing are saved and used when it plays.
+    static void readSettings(const SceneNode* model, Humanoid& h);
+    static void writeSettings(SceneNode* model, const Humanoid& h);
 
     std::vector<uint64_t>                  died;       // Humanoid.Died to fire
     std::vector<std::pair<uint64_t, bool>> finished;   // Humanoid.MoveToFinished (reached?)

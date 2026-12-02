@@ -43,6 +43,7 @@ local function enumName(v)
     return ok and n or tostring(v)
 end
 
+local keptWarned = {}
 -- A property only kept (read back what was set): `defaults` per class.
 local function keptProperty(name, test, default, check)
     GET[name] = function(self)
@@ -57,6 +58,14 @@ local function keptProperty(name, test, default, check)
         if not test(self) then return false end
         if check then v = check(v, name) end
         keep(self)[name] = v
+        -- Kept, but nothing in the engine uses it yet: say so once (a game that relies on it
+        -- would otherwise just silently not work). Setting it back to the default is quiet.
+        local d = default
+        if type(d) == "function" then d = nil end
+        if v ~= d and not keptWarned[name] then
+            keptWarned[name] = true
+            warn(("%s.%s is kept but doesn't change anything in Guts and Bolts yet (your script carries on)."):format(classOf(self), name))
+        end
         return true
     end
 end
@@ -92,8 +101,6 @@ end
 
 -- ===== Parts =========================================================================
 
-keptProperty("CanQuery", isPart, true, boolean)
-keptProperty("CanTouch", isPart, true, boolean)
 keptProperty("Massless", isPart, false, boolean)
 keptProperty("RootPriority", isPart, 0, number)
 keptProperty("EnableFluidForces", isPart, true, boolean)
@@ -655,21 +662,9 @@ keptProperty("EvaluateStateMachine", isHumanoid, true, boolean)
 keptProperty("UseJumpPower", isHumanoid, true, boolean)
 keptProperty("AutomaticScalingEnabled", isHumanoid, true, boolean)
 keptProperty("NameOcclusion", isHumanoid, "OccludeAll", enum)
-keptProperty("HealthDisplayType", isHumanoid, "DisplayWhenDamaged", enum)
-keptProperty("HealthDisplayDistance", isHumanoid, 100, number)
-keptProperty("NameDisplayDistance", isHumanoid, 100, number)
 keptProperty("CameraOffset", isHumanoid, Vector3.new(0, 0, 0))
--- humanoid:SetStateEnabled / GetStateEnabled: kept (the states we run don't read them yet).
-method("SetStateEnabled", isHumanoid, "Humanoid", function(self, state, on)
-    local t = keep(self).states or {}
-    keep(self).states = t
-    t[enumName(state)] = on and true or false
-end)
-method("GetStateEnabled", isHumanoid, "Humanoid", function(self, state)
-    local t = keep(self).states
-    if t and t[enumName(state)] == false then return false end
-    return true
-end)
+-- (DisplayDistanceType, NameDisplayDistance, HealthDisplayType/Distance, DisplayName and
+-- SetStateEnabled / GetStateEnabled are real now: scripting/LuaInstance.cpp hum_index.)
 method("GetAccessories", isHumanoid, "Humanoid", function(self)
     local out = {}
     local character = self.Parent
