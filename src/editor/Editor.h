@@ -103,6 +103,8 @@ private:
     void renderDialogs();
     void renderTeamPanel();
     void renderPerformanceWindow();
+    void renderAvatarSettings();        // Avatar Settings: R6, R15 or the game's own StarterCharacter (EditorAvatar.cpp)
+    void hideCharacterWhileBuilding();  // like Roblox: no character in the world until the game runs
     void renderLearn();
     void loadLearnProgress();
     void saveLearnProgress();
@@ -298,6 +300,7 @@ private:
     void       openSearch();                    // Ctrl+Shift+P: find any tool, window or object by name
     void       renderSearch();
     void       testSimple(const std::string& step);   // --test-mesh "simple:..." steps
+    void       testAvatar(const std::string& step);   // --test-mesh "avatar:open|r15|make|done|report" (EditorAvatar.cpp)
     bool        m_searchOpen = false, m_searchFocus = false;
     std::string m_searchText;
     int         m_searchPick = 0;
@@ -397,6 +400,7 @@ private:
     int         m_libraryKind = 0;   // 0 models, 1 decals, 2 audio
     bool        m_showAccessory = false;
     bool        m_showArmature = false;
+    bool        m_showAvatarSettings = false;
     uint64_t    m_armBone = 0;   // the bone picked in the Armature window
     bool        m_armPreview = false;   // Jiggle / LookAt / IK bones move in Studio too (not just playing)
     struct UVEditorState {

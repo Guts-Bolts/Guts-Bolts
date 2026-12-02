@@ -428,8 +428,10 @@ void OutlinerPanel::render() {
             if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() && sp) m_scene->select(sp);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip(inWorkspace ? "The character is in the Workspace while the game runs."
-                                              : "The character everyone spawns as. Dress it, add scripts to it (its Animate script plays "
-                                                "its animations). StarterPlayerScripts holds LocalScripts that run for every player.");
+                                              : "The character everyone spawns as. Like Roblox, it isn't in the world while you build "
+                                                "(select it here to see it). Dress it, add scripts to it (its Animate script plays "
+                                                "its animations). StarterPlayerScripts holds LocalScripts that run for every player.\n"
+                                                "Avatar Settings (Home tab) picks R6, R15 or your own StarterCharacter model.");
             if (spOpen) {
                 if (character && !inWorkspace) drawNode(character);
                 if (sp) for (auto& c : sp->children) drawNode(c.get());   // StarterPlayerScripts...

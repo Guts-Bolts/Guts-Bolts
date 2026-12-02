@@ -529,6 +529,7 @@ add_library(gb_engine STATIC
     src/scene/Scene.cpp
     src/scene/Player.cpp
     src/scene/Outfits.cpp
+    src/scene/StarterCharacter.cpp
     src/scene/PlayerVrBody.cpp
     src/scene/Emotes.cpp
     src/scene/Physics.cpp
@@ -952,6 +953,7 @@ set(EDITOR_SOURCES
     src/editor/EditorModes.cpp
     src/editor/EditorMeshMenus.cpp
     src/editor/EditorBundles.cpp
+    src/editor/EditorAvatar.cpp
     src/editor/EditorArmature.cpp
     src/editor/EditorUV.cpp
     src/editor/EditorSolid.cpp
@@ -1685,6 +1687,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(CharacterTests tests/CharacterTests.cpp)
     target_link_libraries(CharacterTests PRIVATE gb_engine)
     add_test(NAME CharacterTests COMMAND CharacterTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Avatar Settings: R6 / R15 / the game's own StarterCharacter (src/scene/StarterCharacter.h).
+    add_executable(StarterCharacterTests tests/StarterCharacterTests.cpp)
+    target_link_libraries(StarterCharacterTests PRIVATE gb_engine)
+    add_test(NAME StarterCharacterTests COMMAND StarterCharacterTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # A character's footing: speeds up to WalkSpeed, brakes on the ground, and

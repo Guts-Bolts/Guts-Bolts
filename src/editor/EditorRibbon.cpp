@@ -389,6 +389,9 @@ void Editor::renderToolbar() {
         }
         if (Group g("Settings"); g) {
             if (bigButton("Game Settings", Icons::Id::Settings, false, !m_playing, "Title, description and more")) m_openInfo = true;
+            if (bigButton("Avatar", Icons::Id::Player, m_showAvatarSettings, true,
+                          "Avatar Settings: what players spawn as (R6, R15 or your own StarterCharacter)"))
+                m_showAvatarSettings = !m_showAvatarSettings;
             if (!g_simple && bigButton("Team Create", Icons::Id::Team, false, true, "Edit together with friends")) m_openTeam = true;
             if (bigButton("Assistant", Icons::Id::CommandBar, m_showPanel[kPanelAssistant], true,
                           "AI help: chat with Claude, or let AI apps (MCP) build with you"))
@@ -568,6 +571,9 @@ void Editor::renderToolbar() {
         if (Group g("Rig"); g) {
             if (bigButton("Rig Builder", Icons::Id::Rig, false, !m_playing, "Insert a dummy character to animate (or use as an NPC)"))
                 insertObject("Rig", nullptr);
+            if (bigButton("Avatar Settings", Icons::Id::Player, m_showAvatarSettings, true,
+                          "What players spawn as: R6, R15 or your own StarterCharacter"))
+                m_showAvatarSettings = !m_showAvatarSettings;
             if (bigButton("Armature", Icons::Id::Rig, m_showArmature, !m_playing,
                           "Bones inside a MeshPart that bend it, posed and animated like a rig's parts"))
                 m_showArmature = !m_showArmature;

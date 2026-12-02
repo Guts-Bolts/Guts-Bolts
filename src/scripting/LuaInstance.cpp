@@ -4504,13 +4504,15 @@ int hum_index(lua_State* L) {
     Humanoid& h = hum(L);
     if (is(k, "Health"))     { lua_pushnumber(L, h.health);     return 1; }
     if (is(k, "MaxHealth"))  { lua_pushnumber(L, h.maxHealth);  return 1; }
-    if (is(k, "RigType")) {   // our characters are R6 (Torso, Right Arm... with Roblox's R6 joints)
+    if (is(k, "RigType")) {   // R6 (Torso, Right Arm...) or R15 (UpperTorso, RightUpperArm...): Avatar Settings
+        const SceneNode* rig = E(L)->scene()->findById(humRoot(L));
+        const char* type = rig && rig->findChild("UpperTorso") ? "R15" : "R6";
         lua_getglobal(L, "Enum");
         if (lua_istable(L, -1) || lua_isuserdata(L, -1)) {
             lua_getfield(L, -1, "HumanoidRigType");
-            if (!lua_isnil(L, -1)) { lua_getfield(L, -1, "R6"); return 1; }
+            if (!lua_isnil(L, -1)) { lua_getfield(L, -1, type); return 1; }
         }
-        lua_pushstring(L, "R6");
+        lua_pushstring(L, type);
         return 1;
     }
     if (is(k, "WalkSpeed"))  { lua_pushnumber(L, h.walkSpeed);  return 1; }

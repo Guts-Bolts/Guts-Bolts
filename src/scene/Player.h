@@ -236,6 +236,9 @@ public:
     // --- Appearance ----------------------------------------------------------
     BodyColors bodyColors() const;
     void       setBodyColors(const BodyColors& c);
+    // Swap to another body (StarterCharacter.h: R15, or the game's own StarterCharacter) as the
+    // game starts. The scripts inside the old one come along; dress = put your look on it too.
+    void       useRig(SceneNode* rig, bool dress);
     HatStyle   hat() const { return m_hat; }
     void       setHat(HatStyle style, glm::vec3 tint = glm::vec3(-1.0f));
     void       rememberHat(HatStyle style) { m_hat = style; }   // no rebuild (loading)

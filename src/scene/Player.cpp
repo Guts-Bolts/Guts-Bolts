@@ -42,6 +42,9 @@ const glm::vec3 kGreen  = {0.32f, 0.60f, 0.26f};
 const glm::vec3 kBlack  = {0.05f, 0.05f, 0.05f};
 
 const char* kLimbs[] = {"Left Arm", "Right Arm", "Left Leg", "Right Leg"};
+// The same four limbs on an R15 body (StarterCharacter.h): each one is three parts.
+const char* const kR15Limbs[4][3] = {{"LeftUpperArm", "LeftLowerArm", "LeftHand"}, {"RightUpperArm", "RightLowerArm", "RightHand"},
+                                     {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"}, {"RightUpperLeg", "RightLowerLeg", "RightFoot"}};
 
 bool startsWith(const std::string& s, const char* prefix) {
     return s.rfind(prefix, 0) == 0;
@@ -465,12 +468,14 @@ glm::vec3 Player::focusPoint() const {
 // ---------------------------------------------------------------------------
 
 BodyColors Player::bodyColors() const {
-    auto col = [&](const char* n, glm::vec3 fallback) {
+    // (An R15 body: the upper part of each.)
+    auto col = [&](const char* n, const char* r15, glm::vec3 fallback) {
         SceneNode* p = part(n);
+        if (!p) p = part(r15);
         return p ? p->color : fallback;
     };
-    return {col("Head", kYellow), col("Torso", kBlue), col("Left Arm", kYellow),
-            col("Right Arm", kYellow), col("Left Leg", kGreen), col("Right Leg", kGreen)};
+    return {col("Head", "Head", kYellow), col("Torso", "UpperTorso", kBlue), col("Left Arm", "LeftUpperArm", kYellow),
+            col("Right Arm", "RightUpperArm", kYellow), col("Left Leg", "LeftUpperLeg", kGreen), col("Right Leg", "RightUpperLeg", kGreen)};
 }
 
 void Player::setBodyColors(const BodyColors& c) {
@@ -483,6 +488,40 @@ void Player::applyColors(SceneNode* r, const BodyColors& c) {
     set("Left Arm", c.leftArm); set("Right Arm", c.rightArm);
     set("Left Leg", c.leftLeg); set("Right Leg", c.rightLeg);
     set("HumanoidRootPart", c.torso);
+    // An R15 body (StarterCharacter.h): the same colours on its fifteen parts.
+    set("UpperTorso", c.torso); set("LowerTorso", c.torso);
+    for (const char* n : {"LeftUpperArm", "LeftLowerArm", "LeftHand"}) set(n, c.leftArm);
+    for (const char* n : {"RightUpperArm", "RightLowerArm", "RightHand"}) set(n, c.rightArm);
+    for (const char* n : {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"}) set(n, c.leftLeg);
+    for (const char* n : {"RightUpperLeg", "RightLowerLeg", "RightFoot"}) set(n, c.rightLeg);
+}
+
+void Player::useRig(SceneNode* rig, bool dress) {
+    if (!rig) return;
+    SceneNode* old = root();
+    if (old == rig) return;
+    if (old) {
+        const BodyColors colors = bodyColors();
+        rig->name = old->name;
+        // Scripts inside the old character (StarterCharacterScripts, its Animate script)
+        // come along, unless the new body has its own with that name.
+        std::vector<SceneNode*> carry;
+        for (auto& c : old->children)
+            if (c->isScript() && !rig->findChild(c->name)) carry.push_back(c.get());
+        for (SceneNode* c : carry) m_scene->reparent(c, rig);
+        m_scene->removeNode(old);
+        m_rootId = rig->id;
+        if (dress) {   // your look on the new body (clothing pictures and body bundles are made for R6)
+            applyColors(rig, colors);
+            setHat(m_hat, m_hatTint);
+            applyAccessories(*m_scene, rig, m_accessories);
+            applyFace(*m_scene, rig, m_face);
+            applyHeadless(rig, m_headless);
+        }
+    }
+    m_rootId = rig->id;
+    addAnimateScript(*m_scene, rig);
+    m_scene->markDirty();
 }
 
 std::vector<std::pair<const char*, BodyColors>> Player::colorPresets() {
@@ -2071,6 +2110,8 @@ bool Player::isLimb(const SceneNode* p) {
 
 bool Player::drivesPart(const SceneNode* p) const {
     for (const char* n : kLimbs) if (p->name == n) return true;
+    for (const auto& chain : kR15Limbs)   // (an R15 body: the walk cycle swings every piece of each limb)
+        for (const char* n : chain) if (p->name == n) return true;
     return false;
 }
 
@@ -2430,13 +2471,28 @@ void Player::animate(float dt, float groundSpeed, bool grounded) {
 
     for (int i = 0; i < 4; ++i) {
         SceneNode* limb = part(kLimbs[i]);
-        if (!limb) continue;
-        auto it = m_rest.find(limb->id);
-        if (it == m_rest.end()) continue;
-        const Transform& rest = it->second;
         // Turn around the shoulder / hip (the top of the limb): swing (pitch) and lift out
         // to the side (roll, away from the body: left arm to the left, right to the right).
         const float side = (i == 0 || i == 2) ? -1.0f : 1.0f;
+        if (!limb) {   // an R15 body: the upper part, the lower part and the hand / foot turn together
+            SceneNode* upper = part(kR15Limbs[i][0]);
+            auto ur = upper ? m_rest.find(upper->id) : m_rest.end();
+            if (ur == m_rest.end()) continue;
+            const glm::vec3 pivot = ur->second.position + glm::vec3(0.0f, ur->second.scale.y * 0.5f, 0.0f);
+            const glm::mat4 turn = glm::rotate(glm::mat4(1.0f), glm::radians(pose[i].out * side), glm::vec3(0, 0, 1)) *
+                                   glm::rotate(glm::mat4(1.0f), glm::radians(pose[i].pitch), glm::vec3(1, 0, 0));
+            for (const char* n : kR15Limbs[i]) {
+                SceneNode* p = part(n);
+                auto pr = p ? m_rest.find(p->id) : m_rest.end();
+                if (pr == m_rest.end()) continue;
+                p->transform.position = pivot + glm::vec3(turn * glm::vec4(pr->second.position - pivot, 0.0f));
+                p->transform.rotation = pr->second.rotation + glm::vec3(pose[i].pitch, 0.0f, pose[i].out * side);
+            }
+            continue;
+        }
+        auto it = m_rest.find(limb->id);
+        if (it == m_rest.end()) continue;
+        const Transform& rest = it->second;
         const float pitch = glm::radians(pose[i].pitch), roll = glm::radians(pose[i].out * side);
         const float h = rest.scale.y * 0.5f;
         const glm::vec3 pivot = rest.position + glm::vec3(0.0f, h, 0.0f);
