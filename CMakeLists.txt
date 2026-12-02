@@ -418,6 +418,11 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/templates/shirt_template.png" kShirtTemplat
 gb_embed("${CMAKE_SOURCE_DIR}/assets/templates/pants_template.png" kPantsTemplate "${GB_GENERATED}/PantsTemplate.h")
 # The Guts & Bolts logo picture (the Player's banner and loading screen).
 gb_embed("${CMAKE_SOURCE_DIR}/assets/logo/logo.png" kLogoPng "${GB_GENERATED}/LogoPng.h")
+# The seasonal logos (same as the website's, see website/seasons.js): Halloween in
+# October, autumn in November, Christmas from 1 December to 6 January.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/logo/logo-halloween.png" kLogoHalloweenPng "${GB_GENERATED}/LogoHalloweenPng.h")
+gb_embed("${CMAKE_SOURCE_DIR}/assets/logo/logo-autumn.png" kLogoAutumnPng "${GB_GENERATED}/LogoAutumnPng.h")
+gb_embed("${CMAKE_SOURCE_DIR}/assets/logo/logo-christmas.png" kLogoChristmasPng "${GB_GENERATED}/LogoChristmasPng.h")
 # The UI font for Studio and the Player (Inter Medium, free and made for screens; see assets/fonts/OFL.txt).
 gb_embed("${CMAKE_SOURCE_DIR}/assets/fonts/Inter-Medium.otf" kUiFontData "${GB_GENERATED}/UiFont.h")
 # Recorded sound effects (the rest are made in code, see Audio.cpp).

@@ -18,6 +18,10 @@ inline constexpr const char* kShirtTemplatePicture = "builtin:shirt-template";
 inline constexpr const char* kPantsTemplatePicture = "builtin:pants-template";
 // The Guts & Bolts logo (assets/logo/logo.png), baked into the program.
 inline constexpr const char* kLogoPicture = "builtin:logo";
+// The seasonal logos (assets/logo/logo-*.png), baked in too.
+inline constexpr const char* kLogoHalloweenPicture = "builtin:logo-halloween";
+inline constexpr const char* kLogoAutumnPicture = "builtin:logo-autumn";
+inline constexpr const char* kLogoChristmasPicture = "builtin:logo-christmas";
 bool     size(const std::string& id, int& width, int& height);
 // Forget one image (e.g. a file that was just replaced) or all of them.
 void     forget(const std::string& id);

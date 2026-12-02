@@ -653,7 +653,7 @@ void PlayerApp::drawNoServer() {
         for (int i = 0; i < 8; ++i) {
             float a = t + i * 0.785f;
             dl->AddCircleFilled(ImVec2(c.x + std::cos(a) * 16, c.y + std::sin(a) * 16), 2.0f + i * 0.4f,
-                                IM_COL32(29, 114, 210, 60 + i * 24));
+                                IM_COL32(225, 29, 42, 60 + i * 24));
         }
         ImGui::Dummy(ImVec2(0, 50));
         centered("Connecting to Guts&Bolts...", Classic::kInk, 1.4f);
@@ -879,14 +879,17 @@ void PlayerApp::frame(float dt) {
     if (clearHost) ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
 
-    Classic::seasonal(GraphicsSettings::get().seasonTheme && Classic::isOctober());
+    Classic::season(GraphicsSettings::get().seasonTheme);   // the season's logo (and Gutstober colours)
     if (m_page == Page::Game) {
         drawGame(dt);
     } else {
-        // Sky background with the site in a column down the middle.
+        // The site's light grey background (with a soft red glow at the top), and the
+        // site in a column down the middle.
         ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilledMultiColor(pos, ImVec2(pos.x + size.x, pos.y + size.y),
+        const float glow = std::min(size.y, 420.0f);
+        dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), Classic::kSkyBottom);
+        dl->AddRectFilledMultiColor(pos, ImVec2(pos.x + size.x, pos.y + glow),
                                     Classic::kSkyTop, Classic::kSkyTop, Classic::kSkyBottom, Classic::kSkyBottom);
         // Phones: thin margins, so the page gets as much of the small screen as it can.
         const bool smallScreen = size.x < 700.0f || size.y < 520.0f;
@@ -897,10 +900,14 @@ void PlayerApp::frame(float dt) {
 
         float top = ImGui::GetCursorScreenPos().y;
         ImGui::SetCursorScreenPos(ImVec2(col.x, top));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, smallScreen ? ImVec2(10, 8) : ImVec2(18, 14));
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0.88f, 0.9f, 0.93f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(0.62f, 0.66f, 0.72f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(0.5f, 0.56f, 0.66f, 1));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, smallScreen ? ImVec2(12, 10) : ImVec2(24, 20));
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, Brand::kLineStrong);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, Brand::kMuted);
+        {   // the page box's soft shadow (drawn behind it, on the background)
+            const float boxH = pos.y + size.y - top - (smallScreen ? 4 : 10);
+            Brand::shadow(dl, ImVec2(col.x, top), ImVec2(col.x + width, top + boxH), Brand::kRadiusLg, 10.0f, 0.10f);
+        }
         ImGui::BeginChild("##content", ImVec2(width, pos.y + size.y - top - (smallScreen ? 4 : 10)), ImGuiChildFlags_AlwaysUseWindowPadding);
         ImVec2 cpos = ImGui::GetWindowPos(), csize = ImGui::GetWindowSize();
         Classic::stripes(ImGui::GetWindowDrawList(), cpos, ImVec2(cpos.x + csize.x, cpos.y + csize.y));
@@ -998,56 +1005,45 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     Profile& me = Profile::get();
 
-    // --- Banner: your avatar standing in the sky, with the logo ---
+    // --- The red bar at the top, like the website's: the logo on the left, your
+    // account on the right. (It used to be a 3D picture of your avatar in the sky;
+    // this is lighter for phones: no 3D scene is drawn on the menus any more.)
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const bool portrait = screen.y > screen.x;
     const bool shortScreen = screen.y < 520.0f;   // a phone on its side: every pixel of height counts
 #ifdef GB_MOBILE
-    const float bannerH = portrait ? 64.0f : (shortScreen ? 54.0f : 72.0f);   // phones: keep the banner slim
-    const float logoSize = portrait ? 24.0f : (shortScreen ? 30.0f : 40.0f);
+    const float bannerH = portrait ? 56.0f : (shortScreen ? 46.0f : 56.0f);   // phones: keep the bar slim
 #else
-    const float bannerH = shortScreen ? 60.0f : 118.0f;
-    const float logoSize = shortScreen ? 34.0f : 64.0f;
+    const float bannerH = shortScreen ? 50.0f : 66.0f;
 #endif
-    const float fb = ImGui::GetIO().DisplayFramebufferScale.x;   // > 1 on phones: draw with every real pixel
-    m_bannerView.resize((int)(width * fb), (int)(bannerH * fb));
-    Camera cam;
-    cam.resize((int)(width * fb), (int)(bannerH * fb));
-    cam.fov = 30.0f;
-    cam.pivot = {-5.2f, 1.45f, 0.0f};      // look left of the avatar so it stands on the right
-    cam.yaw = 90.0f;
-    cam.pitch = 3.0f;
-    cam.distance = 10.5f;
-    m_renderer->render(*m_avatarScene, cam, m_bannerView, false);
+    const float logoSize = bannerH * 0.6f;
     ImVec2 b0 = pos, b1(pos.x + width, pos.y + bannerH);
-    dl->AddImageRounded((ImTextureID)(intptr_t)m_bannerView.colorTexture(), b0, b1, ImVec2(0, 1), ImVec2(1, 0),
-                        IM_COL32_WHITE, 8.0f, ImDrawFlags_RoundCornersTop);
-    // The logo picture, as tall as the old text logo's letters plus room for its splatter
-    // (and never so wide it runs into the avatar on the right).
-    float logoH = std::min(logoSize * 1.35f, bannerH - 10.0f);
-    logoH = std::min(logoH, width * 0.5f / std::max(1.0f, Classic::logoPictureWidth(1.0f)));
-    float logoRoom = bannerH;   // the height it's centred in
-#ifndef GB_MOBILE
-    if (!shortScreen) logoRoom = bannerH - 36.0f;   // leave room for the online button under it
-#endif
-    logoH = std::min(logoH, logoRoom - 6.0f);
-    const float logoY = pos.y + (logoRoom - logoH) * 0.5f;
-    const float lw = Classic::logoPicture(dl, ImVec2(pos.x + 18, logoY), logoH);
-    if (Classic::gutstober) {   // Gutstober: a pumpkin after the logo and bats flapping across the banner
-        Classic::pumpkin(dl, ImVec2(pos.x + 18 + lw + logoSize * 0.5f, logoY + logoH * 0.5f), logoSize * 0.33f);
+    Brand::shadow(dl, b0, ImVec2(b1.x, b1.y + 40.0f), Brand::kRadiusMd, 14.0f, 0.18f);
+    Brand::gradientRect(dl, b0, b1, Classic::kBarLeft, Classic::kBarRight, Brand::kRadiusMd, false, ImDrawFlags_RoundCornersTop);
+    // A soft light glow in the top-left corner (the site's radial highlight).
+    dl->AddRectFilledMultiColor(b0, ImVec2(b0.x + width * 0.45f, b1.y), IM_COL32(255, 255, 255, 30), IM_COL32(255, 255, 255, 0),
+                                IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 8));
+    // The logo picture (the season's one, see Classic::logoPicture), never so wide it
+    // runs into the account box on the right.
+    float logoH = bannerH - (portrait ? 10.0f : 12.0f);
+    logoH = std::min(logoH, width * 0.42f / std::max(1.0f, Classic::logoPictureWidth(1.0f)));
+    const float logoY = pos.y + (bannerH - logoH) * 0.5f;
+    const float lw = Classic::logoPicture(dl, ImVec2(pos.x + (portrait ? 10 : 16), logoY), logoH);
+    if (Classic::gutstober) {   // Gutstober: a pumpkin after the logo and bats flapping across the bar
+        Classic::pumpkin(dl, ImVec2(pos.x + 16 + lw + logoSize * 0.5f, logoY + logoH * 0.5f), logoSize * 0.33f);
         const float tt = (float)ImGui::GetTime();
         for (int k = 0; k < 3; ++k) {
             float x = std::fmod(tt * (22.0f + k * 9.0f) + k * 260.0f, width + 80.0f) - 40.0f;
-            Classic::bat(dl, ImVec2(pos.x + x, pos.y + 14 + k * 9 + std::sin(tt * 1.7f + k) * 5), 9.0f + k * 2.0f, tt + k);
+            Classic::bat(dl, ImVec2(pos.x + x, pos.y + 10 + k * 7 + std::sin(tt * 1.7f + k) * 4), 8.0f + k * 2.0f, tt + k);
         }
     }
 #ifndef GB_MOBILE
-    // online / offline (phones: in the nav bar). Under the logo, or beside it on a short window.
-    const float serverX = shortScreen ? pos.x + 18 + lw + (Classic::gutstober ? logoSize * 1.4f : 14.0f) : pos.x + 26;
-    drawServerButton(ImVec2(serverX, b1.y - 30));
+    // online / offline (phones: in the nav bar), beside the logo.
+    if (!portrait) drawServerButton(ImVec2(pos.x + 16 + lw + (Classic::gutstober ? logoSize * 1.2f : 14.0f), pos.y + (bannerH - 22.0f) * 0.5f));
 #endif
 
-    // Account box, top-right of the banner: name, your Bolts and a link to the avatar editor.
+    // Account box, right of the bar: name, your Bolts and a link to the avatar editor,
+    // in a see-through white pill like the site's.
     const bool guest = Online::online() && Online::isGuest();
     std::string hi = "Hi, " + (guest ? Online::guestName() : me.name);
     ImVec2 ts = ImGui::CalcTextSize(hi.c_str());
@@ -1057,39 +1053,43 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     std::string boltsText = Bolts::format(Online::online() ? Online::bolts() : Bolts::balance());
     float boltsW = 18 + 4 + ImGui::CalcTextSize(boltsText.c_str()).x;
     float line2 = boltsW + 14 + ImGui::CalcTextSize(Online::online() && Online::isGuest() ? "Sign up" : "Edit avatar").x;
-    float boxW = std::max(ts.x + badgeW, line2) + 24;
-    const float boxY = pos.y + std::min(10.0f, std::max(2.0f, (bannerH - 50.0f) * 0.5f));
-    ImVec2 a(b1.x - boxW - (shortScreen ? 6 : 10), boxY), c(b1.x - (shortScreen ? 6 : 10), boxY + 50);
-    dl->AddRectFilled(a, c, IM_COL32(255, 255, 255, 215), 5.0f);
-    dl->AddRect(a, c, IM_COL32(120, 140, 170, 255), 5.0f);
-    drawBell(ImVec2(a.x - 22, a.y + 25));
-    if (staff) Badges::drawIcon(dl, ImVec2(a.x + 22, a.y + 15), 20.0f, Badges::Id::Administrator);
-    float nameX = a.x + 12 + (staff ? 24.0f : 0.0f);
-    dl->AddText(ImVec2(nameX, a.y + 7), IM_COL32(30, 30, 40, 255), hi.c_str());
-    if (verifiedMe) Badges::drawCheck(dl, ImVec2(nameX + ts.x + 10, a.y + 7 + ImGui::GetFontSize() * 0.5f), 15.0f);
+    float boxW = std::max(ts.x + badgeW, line2) + 26;
+    const float boxH = std::min(48.0f, bannerH - 8.0f);
+    const float boxY = pos.y + (bannerH - boxH) * 0.5f;
+    ImVec2 a(b1.x - boxW - (shortScreen ? 6 : 10), boxY), c(b1.x - (shortScreen ? 6 : 10), boxY + boxH);
+    dl->AddRectFilled(a, c, IM_COL32(255, 255, 255, 36), Brand::kRadiusMd);
+    dl->AddRect(a, c, IM_COL32(255, 255, 255, 70), Brand::kRadiusMd);
+    drawBell(ImVec2(a.x - 22, a.y + boxH * 0.5f));
+    const float row1 = a.y + boxH * 0.5f - ImGui::GetFontSize() - 1, row2 = a.y + boxH * 0.5f + 1;
+    if (staff) Badges::drawIcon(dl, ImVec2(a.x + 22, row1 + 8), 20.0f, Badges::Id::Administrator);
+    float nameX = a.x + 13 + (staff ? 24.0f : 0.0f);
+    dl->AddText(ImVec2(nameX, row1), IM_COL32(255, 255, 255, 255), hi.c_str());
+    if (verifiedMe) Badges::drawCheck(dl, ImVec2(nameX + ts.x + 10, row1 + ImGui::GetFontSize() * 0.5f), 15.0f);
     // Your Bolts (click to open the Bolts page).
-    ImGui::SetCursorScreenPos(ImVec2(a.x + 10, a.y + 26));
-    if (ImGui::InvisibleButton("##boltsbox", ImVec2(boltsW + 4, 20))) m_page = Page::Bolts;
+    ImGui::SetCursorScreenPos(ImVec2(a.x + 10, row2 - 2));
+    if (ImGui::InvisibleButton("##boltsbox", ImVec2(boltsW + 4, ImGui::GetFontSize() + 4))) m_page = Page::Bolts;
     bool boltsHover = ImGui::IsItemHovered();
     if (boltsHover) {
-        dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 200, 60, 70), 3.0f);
+        dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 255, 255, 40), 6.0f);
         ImGui::SetTooltip("Your Bolts. Click to earn more!");
     }
-    Bolts::drawIcon(dl, ImVec2(a.x + 21, a.y + 36), 18.0f);
-    dl->AddText(ImVec2(a.x + 33, a.y + 29), IM_COL32(140, 90, 0, 255), boltsText.c_str());
-    ImGui::SetCursorScreenPos(ImVec2(a.x + 12 + boltsW + 14, a.y + 29));
-    ImGui::PushStyleColor(ImGuiCol_Text, Classic::kLink);
+    Bolts::drawIcon(dl, ImVec2(a.x + 21, row2 + ImGui::GetFontSize() * 0.5f), 16.0f);
+    dl->AddText(ImVec2(a.x + 33, row2), IM_COL32(255, 224, 138, 255), boltsText.c_str());
+    ImGui::SetCursorScreenPos(ImVec2(a.x + 13 + boltsW + 14, row2));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0.08f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.15f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.25f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
     if (guest) { if (ImGui::SmallButton("Sign up")) { m_page = Page::Login; m_loginTab = 0; } }
     else if (ImGui::SmallButton("Edit avatar")) m_page = Page::Avatar;
     ImGui::PopStyleVar();
-    ImGui::PopStyleColor(3);
+    ImGui::PopStyleColor(4);
 
-    // --- The blue nav bar (wraps onto a second row on narrow, portrait screens) ---
-    const float navH = shortScreen ? 28.0f : 34.0f;
-    const float navGap = portrait ? 16.0f : (shortScreen ? 20.0f : 26.0f);
+    // --- The dark red strip with the page tabs, like the site's (wraps onto a second
+    // row on narrow, portrait screens). The page you're on is a white pill. ---
+    const float navH = shortScreen ? 30.0f : 36.0f;
+    const float navGap = portrait ? 18.0f : (shortScreen ? 22.0f : 26.0f);
     struct Item { const char* label; int action; };
     // "Friends (2)" when friend requests are waiting.
     static std::string friendsLabel;
@@ -1119,21 +1119,22 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
             x += w + navGap;
         }
     }
-    float rows = (at.empty() ? 0 : at.back().y) + navH;
+    const float navPad = 4.0f;   // room around the pills
+    float rows = (at.empty() ? 0 : at.back().y) + navH + navPad * 2;
     ImVec2 n0(pos.x, b1.y), n1(pos.x + width, b1.y + rows);
-    dl->AddRectFilledMultiColor(n0, n1, Classic::kNavTop, Classic::kNavTop, Classic::kNavBottom, Classic::kNavBottom);
-    dl->AddLine(ImVec2(n0.x, n1.y - 1), ImVec2(n1.x, n1.y - 1), Classic::kNavLine);
+    Brand::gradientRect(dl, n0, n1, Classic::kNavTop, Classic::kNavBottom, Brand::kRadiusMd, true, ImDrawFlags_RoundCornersBottom);
+    dl->AddLine(n0, ImVec2(n1.x, n0.y), IM_COL32(255, 255, 255, 20));
     for (size_t k = 0; k < items.size(); ++k) {
         Item it = items[k];
         if (it.action == 3) it.label = friendsLabel.c_str();
         if (it.action == 13) it.label = messagesLabel.c_str();
         float x = at[k].x;
-        float rowY = n0.y + at[k].y;
+        float rowY = n0.y + navPad + at[k].y;
         ImVec2 sz = ImGui::CalcTextSize(it.label);
-        ImVec2 p0(x - navGap * 0.3f, rowY), p1(x + sz.x + navGap * 0.3f, rowY + navH);
+        ImVec2 p0(x - navGap * 0.42f, rowY + 3), p1(x + sz.x + navGap * 0.42f, rowY + navH - 3);
         ImGui::SetCursorScreenPos(p0);
         ImGui::PushID(it.action);
-        bool clicked = ImGui::InvisibleButton("##nav", ImVec2(p1.x - p0.x, navH));
+        bool clicked = ImGui::InvisibleButton("##nav", ImVec2(p1.x - p0.x, p1.y - p0.y));
         ImGui::PopID();
         bool active = (it.action == 0 && m_page == Page::Home) || (it.action == 1 && m_page == Page::Games) ||
                       (it.action == 2 && m_page == Page::Avatar) || (it.action == 6 && m_page == Page::Catalog) ||
@@ -1142,11 +1143,15 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
                       (it.action == 11 && (m_page == Page::People || m_page == Page::Profile)) ||
                       (it.action == 12 && (m_page == Page::Groups || m_page == Page::Group)) ||
                       (it.action == 13 && m_page == Page::Messages) || (it.action == 14 && m_page == Page::Forum);
-        if (ImGui::IsItemHovered() || active)
-            dl->AddRectFilled(p0, p1, IM_COL32(255, 255, 255, active ? 60 : 35));
-        dl->AddText(ImVec2(x + 1, rowY + (navH - sz.y) * 0.5f + 1), IM_COL32(0, 30, 80, 180), it.label);
-        dl->AddText(ImVec2(x, rowY + (navH - sz.y) * 0.5f), IM_COL32(255, 255, 255, 255), it.label);
-        if (it.action == 13 && unread) dl->AddCircleFilled(ImVec2(x + sz.x + 5, rowY + navH * 0.3f), 3.5f, IM_COL32(230, 30, 30, 255));
+        if (active) {
+            Brand::shadow(dl, p0, p1, Brand::kPill, 6.0f, 0.35f);
+            dl->AddRectFilled(p0, p1, IM_COL32(255, 255, 255, 255), Brand::kPill);
+        } else if (ImGui::IsItemHovered()) {
+            dl->AddRectFilled(p0, p1, IM_COL32(255, 255, 255, 36), Brand::kPill);
+        }
+        dl->AddText(ImVec2(x, rowY + (navH - sz.y) * 0.5f), active ? Brand::u32(Brand::kRedDark)
+                    : ImGui::IsItemHovered() ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 218), it.label);
+        if (it.action == 13 && unread) dl->AddCircleFilled(ImVec2(x + sz.x + 5, rowY + navH * 0.3f), 3.5f, IM_COL32(255, 214, 90, 255));
         if (clicked) {
             switch (it.action) {
                 case 0: m_page = Page::Home; m_loaded.clear(); break;
@@ -1170,7 +1175,7 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
             }
         }
     }
-    ImGui::SetCursorScreenPos(ImVec2(pos.x, n1.y));
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, n1.y + (portrait || shortScreen ? 6.0f : 12.0f)));
 }
 
 bool PlayerApp::drawTile(int index) {
@@ -1182,16 +1187,20 @@ bool PlayerApp::drawTile(int index) {
     bool clicked = ImGui::InvisibleButton("##tile", ImVec2(w, h));
     bool hover = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    // A rounded picture card like the site's game cards: it lifts a little, with a
+    // shadow and a red edge, when you point at it.
+    const float lift = hover ? 2.0f : 0.0f;
+    const ImVec2 a(p.x, p.y - lift), b(p.x + w, p.y + h - lift);
+    Brand::shadow(dl, a, b, Brand::kRadiusMd, hover ? 14.0f : 6.0f, hover ? 0.22f : 0.10f);
     if (g.thumb)   // crop the 16:9 picture to a 4:3 tile
-        dl->AddImage((ImTextureID)(intptr_t)g.thumb->colorTexture(), p, ImVec2(p.x + w, p.y + h),
-                     ImVec2(0.125f, 1), ImVec2(0.875f, 0));
+        dl->AddImageRounded((ImTextureID)(intptr_t)g.thumb->colorTexture(), a, b,
+                            ImVec2(0.125f, 1), ImVec2(0.875f, 0), IM_COL32_WHITE, Brand::kRadiusMd);
     else
-        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(120, 40, 40, 255));
-    dl->AddRect(p, ImVec2(p.x + w, p.y + h), hover ? IM_COL32(40, 120, 230, 255) : IM_COL32(160, 165, 175, 255),
-                0.0f, 0, hover ? 2.0f : 1.0f);
+        dl->AddRectFilled(a, b, IM_COL32(120, 40, 40, 255), Brand::kRadiusMd);
+    dl->AddRect(a, b, hover ? Brand::u32(Classic::kBlue) : Brand::u32(Brand::kLine), Brand::kRadiusMd, 0, hover ? 2.0f : 1.0f);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w);
     std::string title = g.info.title.size() > 34 ? g.info.title.substr(0, 32) + "..." : g.info.title;
-    ImGui::TextColored(Classic::kLink, "%s", title.c_str());
+    ImGui::TextColored(hover ? Classic::kBlue : Classic::kInk, "%s", title.c_str());
     ImGui::PopTextWrapPos();
     ImGui::TextDisabled("by %s", g.info.author.c_str());
     ImGui::Dummy(ImVec2(w, 0));
@@ -1206,13 +1215,13 @@ bool PlayerApp::drawTile(int index) {
 
 void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const char* seeAll) {
     if (games.empty()) return;
-    ImGui::SetWindowFontScale(1.25f);
-    ImGui::TextUnformatted(title);
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::sectionTitle(title);
     if (seeAll) {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - 70);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - 80);
         ImGui::PushID(title);
-        if (Classic::button("See All", Classic::kBlue, ImVec2(70, 0))) { m_page = Page::Games; m_category = seeAll; }
+        ImGui::PushStyleColor(ImGuiCol_Text, Classic::kLink);
+        if (ImGui::Button("See All", ImVec2(80, 0))) { m_page = Page::Games; m_category = seeAll; }
+        ImGui::PopStyleColor();
         ImGui::PopID();
     }
     float avail = ImGui::GetContentRegionAvail().x;
@@ -1226,7 +1235,6 @@ void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const 
     }
     ImGui::PopID();
     ImGui::Spacing();
-    ImGui::Separator();
     ImGui::Spacing();
 }
 
@@ -2490,9 +2498,9 @@ void PlayerApp::drawPauseMenu() {
     const float w = fitWidth(640), h = std::min(470.0f, vp->WorkSize.y - 24.0f);
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(w, h));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.12f, 0.13f, 0.15f, 0.96f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(Brand::kDarkBg.x, Brand::kDarkBg.y, Brand::kDarkBg.z, 0.97f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Brand::kRadiusLg);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 16));
     ImGui::Begin("##pause", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                      ImGuiWindowFlags_NoSavedSettings);
     if (ImGui::IsWindowAppearing()) ImGui::SetWindowFocus();   // (so a controller's D-pad moves through it)
@@ -2510,7 +2518,7 @@ void PlayerApp::drawPauseMenu() {
         ImGui::Dummy(ImVec2(0, 30));
         const float bw = std::min(200.0f, (w - 60) * 0.5f);
         ImGui::SetCursorPosX((w - bw * 2 - 16) * 0.5f);
-        bool yes = bigButton(reset ? "Reset" : "Leave", ImVec4(0.75f, 0.25f, 0.25f, 1), ImVec2(bw, 44));
+        bool yes = bigButton(reset ? "Reset" : "Leave", Brand::kRed, ImVec2(bw, 44));
         ImGui::SameLine(0, 16);
         bool no = bigButton(reset ? "Don't Reset" : "Don't Leave",
                             ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 44));
@@ -2594,7 +2602,7 @@ void PlayerApp::drawPauseMenu() {
 #ifdef GB_QUEST
         ImGui::TextUnformatted(m_vrOn ? "Always on (this is the Quest version)" : "Couldn't start");
 #else
-        if (m_vrOn) { if (bigButton("Stop VR", ImVec4(0.75f, 0.25f, 0.25f, 1), ImVec2(160, 0))) stopVr(); }
+        if (m_vrOn) { if (bigButton("Stop VR", Brand::kRed, ImVec2(160, 0))) stopVr(); }
         else if (bigButton("Play in VR", kAccent, ImVec2(160, 0))) { startVr(); if (m_vrOn) m_paused = false; }
 #endif
         if (!m_vrStatus.empty()) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1), "%s", m_vrStatus.c_str());
@@ -2860,7 +2868,7 @@ void PlayerApp::drawPauseMenu() {
     const float bw = (w - 32 - 16) / 3.0f;
     if (bigButton("[R]  Reset Character", ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 40))) m_menuConfirm = 1;
     ImGui::SameLine(0, 8);
-    if (bigButton("[L]  Leave Game", ImVec4(0.75f, 0.25f, 0.25f, 1), ImVec2(bw, 40))) m_menuConfirm = 2;
+    if (bigButton("[L]  Leave Game", Brand::kRed, ImVec2(bw, 40))) m_menuConfirm = 2;
     ImGui::SameLine(0, 8);
     if (bigButton("[Esc]  Resume Game", kGreen, ImVec2(bw, 40))) m_paused = false;
     ImGui::End();
@@ -3378,7 +3386,7 @@ void PlayerApp::drawCatalog() {
         bool hover = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, ImVec2(p.x + tile, p.y + tile), IM_COL32(255, 255, 255, 255));
-        dl->AddRect(p, ImVec2(p.x + tile, p.y + tile), hover ? IM_COL32(40, 120, 230, 255) : IM_COL32(160, 165, 175, 255),
+        dl->AddRect(p, ImVec2(p.x + tile, p.y + tile), hover ? IM_COL32(225, 29, 42, 255) : IM_COL32(160, 165, 175, 255),
                     0, 0, hover ? 2.0f : 1.0f);
         itemPicture(dl, ImVec2(p.x + tile * 0.5f, p.y + tile * 0.5f), tile * 0.8f, it);
         if (Catalog::isWearing(it))
@@ -3452,7 +3460,7 @@ void PlayerApp::drawItemDialog() {
     if (ImGui::Button("Close", ImVec2(100, 34))) { m_openItem = -1; m_buyMsg.clear(); ImGui::CloseCurrentPopup(); }
     if (Account::iAmStaff()) {
         ImGui::SameLine();
-        if (bigButton("Remove from catalog", ImVec4(0.75f, 0.25f, 0.25f, 1), ImVec2(0, 34))) {
+        if (bigButton("Remove from catalog", Brand::kRed, ImVec2(0, 34))) {
             Catalog::remove(it, m_catalogMsg);
             m_items = Catalog::load();
             m_openItem = -1;
