@@ -9,7 +9,7 @@ class Scene;
 class SceneNode;
 class Physics;
 
-// A floppy R6 ragdoll. The body is a skeleton of points joined by fixed-length
+// A floppy B6 ragdoll. The body is a skeleton of points joined by fixed-length
 // sticks ("Verlet" physics): gravity pulls the points, the sticks keep the body
 // together, and the points bounce off parts. Each body part is then placed
 // between its points. Sticks can be cut to knock limbs off (dismemberment).

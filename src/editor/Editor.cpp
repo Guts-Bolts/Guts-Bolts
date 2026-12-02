@@ -3399,7 +3399,7 @@ void Editor::insertObject(const std::string& what, SceneNode* parent) {
         put(std::move(a));
     }
     else if (what == "Rig") {
-        // A classic R6 dummy to animate (or to use as an NPC).
+        // A classic B6 dummy to animate (or to use as an NPC).
         SceneNode* rig = Player::buildRig(*m_scene, "Rig", spawnPoint());
         if (parent && parent != m_scene->root()) m_scene->reparent(rig, parent);
         m_scene->select(rig);

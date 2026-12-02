@@ -428,15 +428,15 @@ const std::vector<Motion>& motions() {
 void fitToRig(Anim::Clip& clip, const std::vector<std::string>& rigParts, std::vector<std::string>* missing) {
     if (rigParts.empty()) return;
     const std::set<std::string> has(rigParts.begin(), rigParts.end());
-    const bool r15 = !has.count("Torso") && (has.count("UpperTorso") || has.count("LowerTorso"));
-    static const std::map<std::string, std::string> kR15 = {{"Torso", "LowerTorso"}, {"Right Arm", "RightUpperArm"}, {"Left Arm", "LeftUpperArm"},
+    const bool b15 = !has.count("Torso") && (has.count("UpperTorso") || has.count("LowerTorso"));
+    static const std::map<std::string, std::string> kB15 = {{"Torso", "LowerTorso"}, {"Right Arm", "RightUpperArm"}, {"Left Arm", "LeftUpperArm"},
         {"Right Leg", "RightUpperLeg"}, {"Left Leg", "LeftUpperLeg"}, {"Head", "Head"}};
     std::set<std::string> gone;
     for (Anim::Keyframe& k : clip.keys) {
         std::map<std::string, Anim::Pose> poses;
         for (auto& [n, p] : k.poses) {
             std::string to = n;
-            if (r15) if (auto it = kR15.find(n); it != kR15.end()) to = it->second;
+            if (b15) if (auto it = kB15.find(n); it != kB15.end()) to = it->second;
             if (has.count(to)) poses[to] = p;
             else gone.insert(n);
         }

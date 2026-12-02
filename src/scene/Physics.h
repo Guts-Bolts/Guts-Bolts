@@ -72,7 +72,7 @@ public:
         std::vector<std::pair<SceneNode*, glm::vec3>> pushed;   // loose parts we walked into
     };
 
-    // The character's body, like Roblox's R6: 2 studs wide and 1 deep (the torso;
+    // The character's body, like the classic B6 body: 2 studs wide and 1 deep (the torso;
     // arms and legs don't collide), from the feet to the top of the head.
     static constexpr float kCharHalfWidth = 0.5f;
     static constexpr float kCharHalfDepth = 0.25f;

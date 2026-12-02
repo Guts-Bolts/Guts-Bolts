@@ -12,10 +12,10 @@ class SceneNode;
 // on Guts&Bolts characters.
 //
 // A Roblox pose is the turn of a Motor6D joint, written in the joint's own
-// axes (which, on R6 rigs, are turned sideways). Our poses are a turn of the
+// axes (which, on B6 rigs, are turned sideways). Our poses are a turn of the
 // part in its own axes about where it bends (Anim::jointPivot). So each pose is:
 //   1. moved from the joint's axes into the part's axes,
-//   2. retargeted if the animation was made for the other body (R15 -> R6 or back),
+//   2. retargeted if the animation was made for the other body (B15 -> B6 or back),
 //   3. flipped front to back (our dummies face +Z, Roblox's face -Z),
 //   4. halved in size (Roblox characters are twice ours), and
 //   5. shifted so it turns about our joint the way it turned about Roblox's.
@@ -43,17 +43,17 @@ struct Clip {
     std::vector<Keyframe> keys;
 };
 
-enum class RigKind { R6, R15, Other };
+enum class RigKind { B6, B15, Other };
 const char* rigKindName(RigKind k);
 
-// R6 (Torso, Left Arm...) or R15 (UpperTorso, LeftUpperArm...), by the parts' names.
+// B6 (Torso, Left Arm...) or B15 (UpperTorso, LeftUpperArm...), by the parts' names.
 RigKind kindOfNames(const std::vector<std::string>& names);
 RigKind kindOfClip(const Clip& clip);
 
 // The body the animation goes on.
 struct Target {
     struct Part { glm::vec3 pivot{0.0f}, size{1.0f}; };   // where it bends (its own space, studs) and its size
-    RigKind                     kind = RigKind::R6;
+    RigKind                     kind = RigKind::B6;
     bool                        mirror = true;   // flip front / back (our dummies face +Z)
     std::map<std::string, Part> parts;
 };

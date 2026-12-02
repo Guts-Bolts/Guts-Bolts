@@ -931,7 +931,7 @@ While the editor is open the rig is only *shown* posed: saving, undo and
 Play all see it exactly as you built it. Close the editor (or press
 **Done**) to put it back.
 
-Arms and legs hang off the torso like Roblox's R6 (and R15) characters, so
+Arms and legs hang off the torso like the classic B6 (and B15) characters, so
 turning the Torso takes the arms and head with it. For your own models, a
 part inside another part follows it, and an **Attachment named `Pivot`**
 inside a part sets where it bends.
@@ -1810,7 +1810,7 @@ at 0 (as in Roblox), so set `MotorMaxForce` / `ServoMaxForce` /
 
 ### The character's body
 
-- **Hitbox like Roblox R6:** the body collides as a box as wide as the torso
+- **Hitbox like the classic B6 body:** the body collides as a box as wide as the torso
   (2 studs) and half as deep (1 stud), from the feet to the top of the head, and
   it turns with the character. Arms and legs don't collide, so you fit through
   gaps sideways and brush past corners.
@@ -3461,7 +3461,7 @@ tools/                  make_sample_games.py, test_multiplayer.py
 src/
   core/                 AppWindow, Log, Settings, Paths, CrashHandler, Account (keys / signatures)
   renderer/             SceneRenderer + Shaders (HDR, shadows, post-fx), Mesh, Camera, ...
-  scene/                Scene tree, Player (R6 rig), Physics, Ragdoll, Particles,
+  scene/                Scene tree, Player (B6 rig), Physics, Ragdoll, Particles,
                         Effects, Serializer (save files / undo)
   scripting/            Lua engine and Roblox-style API
   game/                 GameSession (play mode), Hud, Profile, SettingsWindow, Badges, Catalog,

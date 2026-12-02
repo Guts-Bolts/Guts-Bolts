@@ -9,7 +9,7 @@
 namespace JointRagdoll {
 
 namespace {
-// (R6 names, then R15's: StarterCharacter.h)
+// (B6 names, then B15's: StarterCharacter.h)
 const char* const kLimbs[] = {"Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
                               "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg"};
 const char* const kBody[]  = {"Torso", "HumanoidRootPart", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
@@ -78,7 +78,7 @@ bool restore(Scene& scene, SceneNode* rig) {
         for (const auto& c : n->children) stack.push_back(c.get());
     }
     for (SceneNode* n : old) scene.removeNode(n);
-    if (rig->findChild("UpperTorso")) StarterCharacter::addR15Joints(scene, rig);
+    if (rig->findChild("UpperTorso")) StarterCharacter::addB15Joints(scene, rig);
     else LegacyJoints::addCharacterJoints(scene, rig);
     return true;
 }

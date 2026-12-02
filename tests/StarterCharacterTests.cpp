@@ -1,4 +1,4 @@
-// Avatar Settings (src/scene/StarterCharacter.h): players spawn as R6 (unchanged), R15
+// Avatar Settings (src/scene/StarterCharacter.h): players spawn as B6 (unchanged), B15
 // (fifteen parts that walk) or the game's own StarterCharacter model; the setting is
 // saved with the game, and scripts in the classic character come along to the new body.
 //
@@ -49,7 +49,7 @@ void standOnFloor(GameSession& session, Scene& scene, Player& p) {
     play(session, 1.0f);
 }
 
-int r15PartCount(const SceneNode* rig) {
+int b15PartCount(const SceneNode* rig) {
     static const char* names[] = {"Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand",
                                   "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
                                   "RightUpperLeg", "RightLowerLeg", "RightFoot"};
@@ -68,27 +68,27 @@ int main(int argc, char** argv) {
     int pw = 0, ph = 0;
     ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &pw, &ph);
 
-    // 1. R6 (the default): nothing changes, the same character as before.
+    // 1. B6 (the default): nothing changes, the same character as before.
     {
         Scene scene;
         GameSession session(&scene);
         if (!loadGame(scene, argv[1])) return 1;
-        check(scene.world().avatarType == AvatarType::R6, "games start out as R6");
-        check(std::string(StarterCharacter::describe(scene)) == "R6", "describe() says R6");
+        check(scene.world().avatarType == AvatarType::B6, "games start out as B6");
+        check(std::string(StarterCharacter::describe(scene)) == "B6", "describe() says B6");
         const uint64_t before = scene.player()->rootId();
         session.start();
-        check(scene.player()->rootId() == before, "R6: the same classic character is used (old games unchanged)");
-        check(scene.player()->root()->findChild("Torso") != nullptr, "R6: it has a Torso");
+        check(scene.player()->rootId() == before, "B6: the same classic character is used (old games unchanged)");
+        check(scene.player()->root()->findChild("Torso") != nullptr, "B6: it has a Torso");
         session.stop();
     }
 
-    // 2. R15: fifteen parts with Roblox's joints, the classic character's scripts come along,
+    // 2. B15: fifteen parts with Roblox's joints, the classic character's scripts come along,
     //    the limbs swing as one piece when walking, and the setting is saved with the game.
     {
         Scene scene;
         GameSession session(&scene);
         if (!loadGame(scene, argv[1])) return 1;
-        scene.world().avatarType = AvatarType::R15;
+        scene.world().avatarType = AvatarType::B15;
         // A script in the classic character (StarterCharacterScripts) ...
         auto s = std::make_unique<SceneNode>("SpeedBoost", NodeKind::Script);
         s->source = "-- hello";
@@ -98,25 +98,25 @@ int main(int argc, char** argv) {
         const std::string saved = Serializer::saveScene(scene);
         Scene reloaded;
         Serializer::loadScene(reloaded, saved);
-        check(reloaded.world().avatarType == AvatarType::R15, "the R15 choice is saved with the game");
+        check(reloaded.world().avatarType == AvatarType::B15, "the B15 choice is saved with the game");
 
         session.start();
         Player& p = *scene.player();
         SceneNode* rig = p.root();
-        check(rig && r15PartCount(rig) == 15, "R15: the character has all fifteen body parts");
-        check(rig && rig->findChild("HumanoidRootPart") && !rig->findChild("Torso"), "R15: a HumanoidRootPart and no R6 Torso");
+        check(rig && b15PartCount(rig) == 15, "B15: the character has all fifteen body parts");
+        check(rig && rig->findChild("HumanoidRootPart") && !rig->findChild("Torso"), "B15: a HumanoidRootPart and no B6 Torso");
         check(rig && rig->findChild("LeftUpperArm") && rig->findChild("LeftUpperArm")->findChild("LeftShoulder"),
-              "R15: joints are named like Roblox's (LeftUpperArm.LeftShoulder)");
+              "B15: joints are named like Roblox's (LeftUpperArm.LeftShoulder)");
         check(rig && rig->findChild("SpeedBoost") && rig->findChild("SpeedBoost")->isScript(),
-              "scripts in the classic character come along to the R15 body");
-        check(rig && rig->findChild("Animate"), "the R15 body has an Animate script");
+              "scripts in the classic character come along to the B15 body");
+        check(rig && rig->findChild("Animate"), "the B15 body has an Animate script");
         check(rig && rig->name == oldName, "the new body keeps the character's name");
         int rigs = 0;
         scene.forEach([&](SceneNode* n) { if (n->findChild("HumanoidRootPart") && n->name == oldName) ++rigs; });
-        check(rigs == 1, "the old R6 body is gone (only one character)");
+        check(rigs == 1, "the old B6 body is gone (only one character)");
 
         standOnFloor(session, scene, p);
-        check(p.root() && p.root()->transform.position.y > 98.0f, "R15: the character stands on the floor");
+        check(p.root() && p.root()->transform.position.y > 98.0f, "B15: the character stands on the floor");
         SceneNode* upper = p.root()->findChild("LeftUpperLeg");
         SceneNode* lower = p.root()->findChild("LeftLowerLeg");
         const auto& rest = p.restPose();
@@ -128,14 +128,14 @@ int main(int argc, char** argv) {
             if (lower) lowerMoved = std::max(lowerMoved, glm::length(lower->transform.position - rest.at(lower->id).position));
         }
         p.scriptMove(glm::vec3(0.0f));
-        check(most > 10.0f, "R15: the upper leg swings when walking (" + std::to_string(most) + " degrees)");
-        check(lowerMoved > 0.05f, "R15: the lower leg swings along with it");
+        check(most > 10.0f, "B15: the upper leg swings when walking (" + std::to_string(most) + " degrees)");
+        check(lowerMoved > 0.05f, "B15: the lower leg swings along with it");
         // humanoid.RigType from a script.
         std::string err;
         session.scripts().runCommand("workspace:SetAttribute('Rig', tostring(workspace['" + oldName + "'].Humanoid.RigType))", err);
         std::string rigType;
         for (const auto& a : scene.root()->attributes) if (a.name == "Rig") rigType = a.s;
-        check(rigType.find("R15") != std::string::npos, "humanoid.RigType says R15 (got \"" + rigType + "\" " + err + ")");
+        check(rigType.find("B15") != std::string::npos, "humanoid.RigType says B15 (got \"" + rigType + "\" " + err + ")");
         session.stop();
     }
 

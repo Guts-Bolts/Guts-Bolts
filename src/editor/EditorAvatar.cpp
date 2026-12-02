@@ -1,5 +1,5 @@
 // HOME > Avatar (and AVATAR > Avatar Settings): what players spawn as, like Roblox's
-// Game Settings > Avatar. R6 (the classic body), R15, or the game's own StarterCharacter
+// Game Settings > Avatar. B6 (the classic body), B15, or the game's own StarterCharacter
 // (a Model in StarterPlayer). Also: the character isn't in the world while you build.
 #include "Editor.h"
 #include "../core/Log.h"
@@ -71,23 +71,23 @@ void Editor::renderAvatarSettings() {
     ImGui::SeparatorText("Avatar type");
     ImGui::BeginDisabled(!building || custom != nullptr);
     int type = (int)w.avatarType;
-    if (ImGui::RadioButton("R6 (classic)", &type, 0)) w.avatarType = AvatarType::R6;
+    if (ImGui::RadioButton("B6 (classic)", &type, 0)) w.avatarType = AvatarType::B6;
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Six parts: Head, Torso, two arms and two legs. Every game used this before,\n"
                           "and players' clothing, body bundles and Avatar page look fit it best.");
-    if (ImGui::RadioButton("R15", &type, 1)) w.avatarType = AvatarType::R15;
+    if (ImGui::RadioButton("B15", &type, 1)) w.avatarType = AvatarType::B15;
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Fifteen parts: upper and lower arms and legs, hands, feet and two torso halves,\n"
-                          "with Roblox's R15 joint names (Waist, LeftShoulder, RightKnee...).\n"
+                          "with the usual joint names (Waist, LeftShoulder, RightKnee...).\n"
                           "Players keep their colours, face and hats; shirts, pants and body bundles\n"
-                          "are made for R6, so they don't show on it yet.");
+                          "are made for B6, so they don't show on it yet.");
     ImGui::EndDisabled();
-    if (custom) ImGui::TextDisabled("(Your StarterCharacter is used instead. Delete it to pick R6 or R15 again.)");
+    if (custom) ImGui::TextDisabled("(Your StarterCharacter is used instead. Delete it to pick B6 or B15 again.)");
 
     ImGui::SeparatorText("Your own character (StarterCharacter)");
     ImGui::TextDisabled("Like Roblox: a Model called StarterCharacter inside StarterPlayer replaces the body. "
                         "Make it any shape you like; give it a HumanoidRootPart (one is added if it's missing). "
-                        "Parts named like R6 or R15 limbs swing when walking. Players' own avatars aren't put on it.");
+                        "Parts named like B6 or B15 limbs swing when walking. Players' own avatars aren't put on it.");
     ImGui::BeginDisabled(!building);
     if (editing) {
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
@@ -119,10 +119,10 @@ void Editor::renderAvatarSettings() {
     } else {
         ImGui::TextDisabled("Start from a copy of a body and change it (resize, recolour, swap parts for MeshParts, add "
                             "a tail...). Or drag any Model into StarterPlayer and name it StarterCharacter.");
-        for (int r15 = 0; r15 < 2; ++r15) {
-            if (r15) ImGui::SameLine();
-            if (ImGui::Button(r15 ? "Make one from R15" : "Make one from R6")) {
-                SceneNode* made = StarterCharacter::make(*m_scene, r15 == 1);
+        for (int b15 = 0; b15 < 2; ++b15) {
+            if (b15) ImGui::SameLine();
+            if (ImGui::Button(b15 ? "Make one from B15" : "Make one from B6")) {
+                SceneNode* made = StarterCharacter::make(*m_scene, b15 == 1);
                 m_scene->reparent(made, m_scene->root());   // out where you can see it, to change it
                 made->transform.position = editSpot(*m_scene, spawnPoint());
                 m_scene->select(made);
@@ -135,16 +135,16 @@ void Editor::renderAvatarSettings() {
 
     ImGui::SeparatorText("Scripts");
     ImGui::TextDisabled("Scripts in the classic character (StarterPlayer in the Explorer) come along to the new "
-                        "body. humanoid.RigType says R6 or R15.");
+                        "body. humanoid.RigType says B6 or B15.");
     ImGui::PopTextWrapPos();
     ImGui::End();
 }
 
-// --test-mesh "avatar:open|r15|r6|make|make15|done|report" (screenshot runs).
+// --test-mesh "avatar:open|b15|b6|make|make15|done|report" (screenshot runs).
 void Editor::testAvatar(const std::string& step) {
     if (step == "open") m_showAvatarSettings = true;
-    else if (step == "r15") m_scene->world().avatarType = AvatarType::R15;
-    else if (step == "r6") m_scene->world().avatarType = AvatarType::R6;
+    else if (step == "b15" || step == "r15") m_scene->world().avatarType = AvatarType::B15;   // (old step names still work)
+    else if (step == "b6" || step == "r6") m_scene->world().avatarType = AvatarType::B6;
     else if (step == "make" || step == "make15") {
         SceneNode* made = StarterCharacter::make(*m_scene, step == "make15");
         m_scene->reparent(made, m_scene->root());

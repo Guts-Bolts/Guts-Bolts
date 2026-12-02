@@ -61,6 +61,7 @@ local enumItems = {
         "Foil", "Metal", "DiamondPlate", "CorrodedMetal", "Rust", "Glass",
     },
     MeshType = { "Head", "Torso", "Wedge", "Sphere", "Cylinder", "Brick", "FileMesh" },
+    HumanoidRigType = { "B6", "B15" },
     Font = { "Legacy", "Arial", "ArialBold", "SourceSans", "SourceSansBold",
         "SourceSansLight", "SourceSansItalic", "Bodoni", "Garamond", "Cartoon",
         "Code", "Highway", "SciFi", "Fantasy", "Antique" },
@@ -74,6 +75,10 @@ Enum = setmetatable({}, { __index = function(t, category)
                 for i, item in ipairs(names) do result[i] = item end
                 return result
             end
+        end
+        -- Body types are called B6 / B15 here; scripts made for Roblox still say R6 / R15.
+        if category == "HumanoidRigType" then
+            if name == "R6" then return "B6" elseif name == "R15" then return "B15" end
         end
         return name
     end })

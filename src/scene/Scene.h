@@ -108,7 +108,7 @@ constexpr float kClassicGravity = 22.0f;
 // Rules and physics for the whole place (like Roblox's Workspace properties).
 // Which body players spawn as (Studio's Avatar Settings; StarterCharacter.h). A model
 // called StarterCharacter in StarterPlayer wins over both.
-enum class AvatarType { R6, R15 };
+enum class AvatarType { B6, B15 };
 
 struct WorldSettings {
     float      gravity           = kDefaultGravity;   // units / second²
@@ -174,8 +174,8 @@ struct WorldSettings {
     CameraOptions playerCamera;
     // The in-game player list (leaderboard): shown or not, its colours and title.
     PlayerListStyle playerList;
-    // The body players spawn as: the classic six parts (R6) or fifteen (R15).
-    AvatarType avatarType = AvatarType::R6;
+    // The body players spawn as: the classic six parts (B6) or fifteen (B15).
+    AvatarType avatarType = AvatarType::B6;
 };
 
 // Another player's character in a multiplayer game. On the host, scripts can

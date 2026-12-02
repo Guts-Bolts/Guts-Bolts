@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds assets/emotes/emotes.gbemotes: every emote and animation pack that comes
-with Guts&Bolts, as real keyframes for the classic (R6) character. Run it from the
+with Guts&Bolts, as real keyframes for the classic (B6) character. Run it from the
 repository root after changing a move:
 
     python3 tools/make_emotes.py                  the keyframes

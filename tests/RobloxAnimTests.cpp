@@ -1,5 +1,5 @@
 // Roblox animations (KeyframeSequence in .rbxmx / .rbxm) on Guts&Bolts characters:
-// R6 and R15 animations both go on our R6 dummy the right way round (an arm Roblox
+// B6 and B15 animations both go on our B6 dummy the right way round (an arm Roblox
 // raises forwards goes forwards here too), at our size, and importing a Roblox model
 // with an animation in it gives an Animation object.
 //
@@ -99,17 +99,17 @@ int main() {
     SceneNode* rig = Player::buildRig(scene, "Rig", glm::vec3(0.0f));
     check(rig && Anim::findPart(rig, "Right Arm"), "a dummy to animate");
     const RobloxAnim::Target target = RobloxAnim::targetOf(rig);
-    check(target.kind == RobloxAnim::RigKind::R6 && target.mirror, "the dummy is seen as R6 (facing +Z)");
+    check(target.kind == RobloxAnim::RigKind::B6 && target.mirror, "the dummy is seen as B6 (facing +Z)");
 
-    // --- R6: Right Shoulder turned +90 degrees about its Z (Roblox's tool-holding arm, straight forward) ---
-    const std::string r6 = fileXml("Point", keyframeXml(0.0f, poseXml("HumanoidRootPart", 0, 0, poseXml("Torso", 0, 0, poseXml("Right Arm", 2, 0)))) +
+    // --- B6: Right Shoulder turned +90 degrees about its Z (Roblox's tool-holding arm, straight forward) ---
+    const std::string b6 = fileXml("Point", keyframeXml(0.0f, poseXml("HumanoidRootPart", 0, 0, poseXml("Torso", 0, 0, poseXml("Right Arm", 2, 0)))) +
                                                 keyframeXml(1.0f, poseXml("HumanoidRootPart", 0, 0, poseXml("Torso", 0, 0, poseXml("Right Arm", 2, 90, "", 3)))));
     std::vector<RobloxAnim::Clip> clips;
     std::string error;
-    check(RobloxFile::readAnimations(writeFile("gb_point_r6.rbxmx", r6), clips, error) && clips.size() == 1, "reads an R6 KeyframeSequence " + error);
+    check(RobloxFile::readAnimations(writeFile("gb_point_b6.rbxmx", b6), clips, error) && clips.size() == 1, "reads a B6 KeyframeSequence " + error);
     if (clips.empty()) return 1;
     check(clips[0].keys.size() == 2 && clips[0].keys[1].poses.count("Right Arm"), "its keyframes and nested poses");
-    check(RobloxAnim::kindOfClip(clips[0]) == RobloxAnim::RigKind::R6, "the animation is seen as R6");
+    check(RobloxAnim::kindOfClip(clips[0]) == RobloxAnim::RigKind::B6, "the animation is seen as B6");
     std::vector<std::string> notes;
     Anim::Clip clip = RobloxAnim::convert(clips[0], target, &notes);
     check(clip.loop && clip.priority == Anim::Priority::Movement, "Loop and Priority come across");
@@ -120,23 +120,23 @@ int main() {
     glm::vec3 center, hand;
     poseAt(rig, clip, 1.0f, center, hand);
     // Roblox: the arm swings forward about the shoulder (torso's top right edge); ours is half size and faces +Z.
-    check(near(hand, glm::vec3(0, 0, 1)), "R6: the arm points forward (+Z, where our dummy faces): " + str(hand));
-    check(near(center, glm::vec3(0.75f, 0.25f, 0.25f)), "R6: and sits where Roblox puts it, at our size: " + str(center));
+    check(near(hand, glm::vec3(0, 0, 1)), "B6: the arm points forward (+Z, where our dummy faces): " + str(hand));
+    check(near(center, glm::vec3(0.75f, 0.25f, 0.25f)), "B6: and sits where Roblox puts it, at our size: " + str(center));
     poseAt(rig, clip, 0.0f, center, hand);
-    check(near(hand, glm::vec3(0, -1, 0)) && near(center, glm::vec3(0.75f, 0.0f, 0.0f)), "R6: at the start it hangs down: " + str(center));
+    check(near(hand, glm::vec3(0, -1, 0)) && near(center, glm::vec3(0.75f, 0.0f, 0.0f)), "B6: at the start it hangs down: " + str(center));
 
     // The left arm the same way (its joint is turned the other way round in Roblox).
     const std::string left = fileXml("Wave", keyframeXml(1.0f, poseXml("Left Arm", 2, -90)));
     clips.clear();
-    RobloxFile::readAnimations(writeFile("gb_left_r6.rbxmx", left), clips, error);
+    RobloxFile::readAnimations(writeFile("gb_left_b6.rbxmx", left), clips, error);
     clip = RobloxAnim::convert(clips.at(0), target);
     poseAt(rig, clip, 1.0f, center, hand, "Left Arm");
-    check(near(hand, glm::vec3(0, 0, 1)), "R6: Left Shoulder -90 points the left arm forward too: " + str(hand));
+    check(near(hand, glm::vec3(0, 0, 1)), "B6: Left Shoulder -90 points the left arm forward too: " + str(hand));
 
     // Head turned 30 degrees: Roblox's neck turns it to the character's left; so should ours.
     const std::string look = fileXml("Look", keyframeXml(1.0f, poseXml("Head", 2, 30)));
     clips.clear();
-    RobloxFile::readAnimations(writeFile("gb_look_r6.rbxmx", look), clips, error);
+    RobloxFile::readAnimations(writeFile("gb_look_b6.rbxmx", look), clips, error);
     clip = RobloxAnim::convert(clips.at(0), target);
     {
         Anim::RestPose rest;
@@ -147,21 +147,21 @@ int main() {
         const glm::vec3 face = glm::normalize(glm::vec3(Anim::findPart(rig, "Head")->worldMatrix()[2]));   // our face is +Z
         Anim::restore(rig, rest);
         // Roblox: Neck Transform Rz(+30) turns the face (-Z) toward -X... (the character's left is -X in Roblox).
-        check(face.x < -0.4f && face.z > 0.8f, "R6: a head turn goes the same way: " + str(face));
+        check(face.x < -0.4f && face.z > 0.8f, "B6: a head turn goes the same way: " + str(face));
     }
 
-    // --- R15: RightUpperArm turned +90 about X (forward), fitted to our R6 dummy ---
-    const std::string r15 = fileXml("R15 Point", keyframeXml(0.0f, poseXml("LowerTorso", 0, 0, poseXml("UpperTorso", 0, 0))) +
+    // --- B15: RightUpperArm turned +90 about X (forward), fitted to our B6 dummy ---
+    const std::string b15 = fileXml("B15 Point", keyframeXml(0.0f, poseXml("LowerTorso", 0, 0, poseXml("UpperTorso", 0, 0))) +
                                                      keyframeXml(1.0f, poseXml("RightUpperArm", 0, 90) + poseXml("RightLowerArm", 0, 45)));
     clips.clear();
-    check(RobloxFile::readAnimations(writeFile("gb_point_r15.rbxmx", r15), clips, error), "reads an R15 KeyframeSequence");
-    check(RobloxAnim::kindOfClip(clips.at(0)) == RobloxAnim::RigKind::R15, "the animation is seen as R15");
+    check(RobloxFile::readAnimations(writeFile("gb_point_b15.rbxmx", b15), clips, error), "reads a B15 KeyframeSequence");
+    check(RobloxAnim::kindOfClip(clips.at(0)) == RobloxAnim::RigKind::B15, "the animation is seen as B15");
     notes.clear();
     clip = RobloxAnim::convert(clips.at(0), target, &notes);
-    check(!notes.empty() && notes[0].find("R15") != std::string::npos, "it says it was fitted from R15");
-    check(clip.keys.back().poses.count("Right Arm") && !clip.keys.back().poses.count("RightLowerArm"), "R15 upper arm -> R6 arm");
+    check(!notes.empty() && notes[0].find("B15") != std::string::npos, "it says it was fitted from B15");
+    check(clip.keys.back().poses.count("Right Arm") && !clip.keys.back().poses.count("RightLowerArm"), "B15 upper arm -> B6 arm");
     poseAt(rig, clip, 1.0f, center, hand);
-    check(near(hand, glm::vec3(0, 0, 1)), "R15 on R6: the arm points forward: " + str(hand));
+    check(near(hand, glm::vec3(0, 0, 1)), "B15 on B6: the arm points forward: " + str(hand));
 
     // --- Turn Around flips front and back ---
     RobloxAnim::turnAround(clip);

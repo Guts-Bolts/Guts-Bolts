@@ -7,7 +7,7 @@ export default {
     'G moves and R rotates what\'s selected by following the mouse, like Blender. Press X, Y or Z to lock an axis (twice for the object\'s own axis), type a number like 3 or 90, hold Ctrl for steps. Click or Enter to finish, right-click or Esc to put it back',
     'More Blender keys in Build mode: X deletes, M moves things into a Model or Folder, Ctrl+P puts things inside the last one you picked, Alt+P takes them out, Home shows the whole map',
     'Turn on "Blender keys" (in the F1 window or the View menu) for S to scale, A to pick everything, Shift+D to duplicate and move and Shift+A to add. With it on, W A S D fly the camera while you hold the right mouse button',
-    'Animation Editor: "..." > Import > From Roblox loads a Roblox animation (.rbxm / .rbxmx, saved from Roblox Studio\'s KeyframeSequence) and fixes it to fit: turned to face our way, shrunk to our size, and R15 animations fitted onto R6 dummies (and back)',
+    'Animation Editor: "..." > Import > From Roblox loads a Roblox animation (.rbxm / .rbxmx, saved from Roblox Studio\'s KeyframeSequence) and fixes it to fit: turned to face our way, shrunk to our size, and B15 animations fitted onto B6 dummies (and back)',
     'Roblox models with animations in them now come in with a real Animation object, fitted to the rig it\'s in',
     '"..." > Turn Around flips an animation front to back, for a character that faces the other way',
   ],

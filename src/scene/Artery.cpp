@@ -40,7 +40,7 @@ const char* at(const SceneNode& part, const glm::vec3& worldPoint) {
     if (n == "Head") return l.y < -0.12f ? "Neck" : nullptr;
     if (n == "Torso" || n == "UpperTorso") return l.y > 0.3f && std::abs(l.x) < 0.3f ? "Neck" : nullptr;
     if (!left && !right) return nullptr;
-    // The inside of the thigh (femoral): an R6 leg's top half, an R15 upper leg.
+    // The inside of the thigh (femoral): a B6 leg's top half, a B15 upper leg.
     if (has(n, "UpperLeg")) return inside > -0.1f ? (left ? "Left Thigh" : "Right Thigh") : nullptr;
     if (n == "Left Leg" || n == "Right Leg")
         return l.y > -0.05f && inside > -0.05f ? (left ? "Left Thigh" : "Right Thigh") : nullptr;

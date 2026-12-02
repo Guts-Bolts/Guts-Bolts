@@ -220,7 +220,7 @@ Rigid blend(const Rigid& a, const Rigid& b, float w) {
 }
 
 // Classic characters are flat: the limbs sit next to the torso in the model.
-// These say what each one hangs off, like Roblox's Motor6D joints (R6 and R15).
+// These say what each one hangs off, like Roblox's Motor6D joints (B6 and B15).
 const char* jointParent(const std::string& n) {
     static const std::map<std::string, const char*> parents = {
         {"Torso", "HumanoidRootPart"}, {"Head", "Torso"},
@@ -357,7 +357,7 @@ struct Solver {
         const std::string on = wornOnPart(n, rig);
         if (on.empty()) return nullptr;
         if (on == "head") return find("Head");
-        const SceneNode* p = find(on == "waist" ? "LowerTorso" : "UpperTorso");   // (R15)
+        const SceneNode* p = find(on == "waist" ? "LowerTorso" : "UpperTorso");   // (B15)
         return p ? p : find("Torso");
     }
 

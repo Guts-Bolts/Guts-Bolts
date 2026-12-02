@@ -706,7 +706,7 @@ void AnimationEditor::importText(const std::string& text, const std::string& fal
 }
 
 // A Roblox animation (.rbxm / .rbxmx with a KeyframeSequence in it), made to fit this rig:
-// R15 animations go on R6 bodies (and back), turned to face our way and halved in size.
+// B15 animations go on B6 bodies (and back), turned to face our way and halved in size.
 void AnimationEditor::importRoblox(const std::string& path) {
     std::vector<RobloxAnim::Clip> clips;
     std::string error;
@@ -769,7 +769,7 @@ void AnimationEditor::drawFileMenu(Anim::Clip& c) {
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("In Roblox Studio: right-click the animation's KeyframeSequence\n"
                               "(ServerStorage > RBX_ANIMSAVES) > Save to File.\n"
-                              "R6 and R15 animations both work: they're fitted to this rig.");
+                              "B6 and B15 animations both work: they're fitted to this rig.");
         ImGui::EndMenu();
     }
     if (ImGui::MenuItem("Turn Around (front / back)")) {

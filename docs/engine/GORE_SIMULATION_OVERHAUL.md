@@ -2,7 +2,7 @@
 
 ## Goal
 
-Extend the existing R6 ragdoll and gore systems into a configurable, performance-conscious engine feature. The repository already has ragdoll stick-cutting/dismemberment, gore toggles, and body-part blood smearing; this proposal targets the next layer of physical credibility instead of duplicating those systems.
+Extend the existing B6 ragdoll and gore systems into a configurable, performance-conscious engine feature. The repository already has ragdoll stick-cutting/dismemberment, gore toggles, and body-part blood smearing; this proposal targets the next layer of physical credibility instead of duplicating those systems.
 
 ## Scope
 

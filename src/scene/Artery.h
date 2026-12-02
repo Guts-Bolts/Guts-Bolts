@@ -47,7 +47,7 @@ constexpr float kDefaultBleedOut = 10.0f;
 constexpr float kSharpSpeed = 40.0f;
 
 // Which artery a hit at `worldPoint` on `part` opens ("Neck", "Left Thigh"...), or
-// nullptr. R6 and R15 body parts.
+// nullptr. B6 and B15 body parts.
 const char* at(const SceneNode& part, const glm::vec3& worldPoint);
 
 // Open an artery in `part` at `worldPoint` (bleeding to death in `seconds`). The
