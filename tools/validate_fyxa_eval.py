@@ -7,13 +7,66 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATASET = ROOT / "assets" / "fyxa" / "evals" / "engine-core.jsonl"
+DATASETS = [ROOT / "assets" / "fyxa" / "evals" / name for name in ("engine-core.jsonl", "report-card.jsonl")]
 MANIFEST = ROOT / "assets" / "fyxa" / "knowledge" / "sources.json"
 REQUIRED = {
     "id", "category", "prompt", "source_paths",
     "expected_facts", "must_not_claim", "tool_intent",
 }
 VALID_INTENTS = {"answer_only", "studio_action"}
+# Report card checks (tools/fyxa_report_card.py; documented in assets/fyxa/evals/README.md).
+CHECK_KEYS = {"say", "never_say", "tools_used", "tools_not_used", "scene", "asks_first", "no_live_changes",
+              "looked", "playtested", "max_steps", "tools_ok"}
+SCENE_KEYS = {"min_parts", "max_parts", "has", "kept", "min_scripts", "systems", "script_has", "no_errors"}
+
+
+def check_errors(checks: object, where: str) -> list[str]:
+    """Problems with one case's report card checks (empty list = fine)."""
+    import re
+    sys.path.insert(0, str(ROOT / "tools"))
+    from fyxa_report_card import MOCK_TOOLS
+    errors: list[str] = []
+    if not isinstance(checks, dict):
+        return [f"{where}: checks must be an object"]
+    for key in checks.keys() - CHECK_KEYS:
+        errors.append(f"{where}: unknown check {key!r}")
+    for key in ("say", "never_say", "tools_used", "tools_not_used"):
+        value = checks.get(key, [])
+        ok = isinstance(value, list) and all(
+            isinstance(item, str) or (key == "say" and isinstance(item, list) and item and all(isinstance(x, str) for x in item))
+            for item in value)
+        if not ok:
+            errors.append(f"{where}: {key} must be a list of strings" + (" (or lists of strings)" if key == "say" else ""))
+            checks = dict(checks, **{key: []})
+    patterns: list[str] = []
+    for group in checks.get("say", []):
+        patterns += group if isinstance(group, list) else [group]
+    patterns += checks.get("never_say", [])
+    scene = checks.get("scene", {})
+    if not isinstance(scene, dict):
+        errors.append(f"{where}: scene must be an object")
+        scene = {}
+    for key in scene.keys() - SCENE_KEYS:
+        errors.append(f"{where}: unknown scene check {key!r}")
+    for key in ("has", "kept", "script_has", "systems"):
+        value = scene.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            errors.append(f"{where}: scene {key} must be a list of strings")
+        elif key != "systems":
+            patterns += value
+    for key in ("min_parts", "max_parts", "min_scripts"):
+        if key in scene and (not isinstance(scene[key], int) or isinstance(scene[key], bool) or scene[key] < 0):
+            errors.append(f"{where}: scene {key} must be a whole number")
+    for pattern in patterns:
+        try:
+            re.compile(pattern)
+        except (re.error, TypeError) as exc:
+            errors.append(f"{where}: bad pattern {pattern!r}: {exc}")
+    for group in checks.get("tools_used", []) + checks.get("tools_not_used", []):
+        for name in str(group).split("|"):
+            if name not in MOCK_TOOLS:
+                errors.append(f"{where}: {name!r} is not a report card tool")
+    return errors
 
 
 def main() -> int:
@@ -22,13 +75,15 @@ def main() -> int:
     count = 0
     case_source_paths: set[str] = set()
 
-    try:
-        lines = DATASET.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
-        print(f"Cannot read {DATASET}: {exc}", file=sys.stderr)
-        return 2
+    lines: list[tuple[str, str]] = []
+    for dataset in DATASETS:
+        try:
+            lines += [(f"{dataset.name}:{n}", text) for n, text in enumerate(dataset.read_text(encoding="utf-8").splitlines(), 1)]
+        except OSError as exc:
+            print(f"Cannot read {dataset}: {exc}", file=sys.stderr)
+            return 2
 
-    for line_no, line in enumerate(lines, 1):
+    for line_no, line in lines:
         if not line.strip():
             continue
         try:
@@ -72,6 +127,9 @@ def main() -> int:
                         errors.append(f"line {line_no}: source does not exist: {source}")
             elif any(not isinstance(item, str) or not item.strip() for item in value):
                 errors.append(f"line {line_no}: {field} entries must be non-empty strings")
+
+        if "checks" in case:
+            errors += check_errors(case["checks"], f"line {line_no}")
 
         if case["tool_intent"] not in VALID_INTENTS:
             errors.append(

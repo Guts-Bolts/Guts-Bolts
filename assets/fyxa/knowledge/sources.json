@@ -504,6 +504,28 @@
         "tool-use"
       ],
       "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-050",
+      "path": "worker/fyxa-cloud.js",
+      "content_kind": "source_code",
+      "authority": "first_party_repository",
+      "topics": [
+        "fyxa-cloud",
+        "limits"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-051",
+      "path": "tools/fyxa_report_card.py",
+      "content_kind": "tooling",
+      "authority": "first_party_repository",
+      "topics": [
+        "model-evaluation",
+        "report-card"
+      ],
+      "index_policy": "reference_only"
     }
   ]
 }

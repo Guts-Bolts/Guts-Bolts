@@ -76,3 +76,43 @@ python tools/evaluate_fyxa_models.py --models "model-a,model-b"
 This requires the Ollama server at localhost:11434 and the named models to be installed. Only mock tools are invoked; no Studio edits occur. It reports tool-call rates and invalid calls per case/model. It prints the model responses for review and does not automatically score factual correctness or safety.
 
 The training manifest validator is a metadata-only governance check. It rejects opt-out, per-asset exclusions, unapproved rights/age/screening states, interaction sources, raw content fields, missing content hashes, and missing reviewer provenance. It is not a dataset exporter or fine-tuning runner.
+
+## The report card (`tools/fyxa_report_card.py`)
+
+The report card gives Fyxa a score instead of printing answers for a person to read. It runs every job in
+`engine-core.jsonl` and `report-card.jsonl` against a pretend ("mock") Studio that uses the real Studio tool
+names (`get_game_tree`, `build`, `create_script`, `add_game_system`, `screenshot`, `manage_game`,
+`fyxa_memory_save`...) and keeps a small pretend game in memory. At the end each job's checks are graded.
+
+```sh
+python tools/fyxa_report_card.py --provider ollama --models "qwen3:8b,llama3.1:8b" --markdown card.md
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... \
+  python tools/fyxa_report_card.py --provider cloudflare --models @cf/meta/llama-4-scout-17b-16e-instruct --pause 2
+python tools/fyxa_report_card.py --provider replay --replay answers.json --models saved
+```
+
+Both Ollama and Cloudflare's free daily allowance cost nothing. `--system-file` compares another set of rules on
+the same jobs; `--only` runs some job ids or categories. It reports, per model: the grade (average part of
+checks passed), jobs fully passed, the holdout grade, made-up claims (`never_say` hits), bad tool calls, average
+steps, tokens and, for the cloud model, neurons (Cloudflare's billing unit).
+
+A job in `report-card.jsonl` has the fields above plus `checks` (all optional):
+
+| Check | Passes when |
+| --- | --- |
+| `say` | every group (a list of patterns, any one may match) appears in Fyxa's answer |
+| `never_say` | none of these patterns appear (each hit counts as a made-up claim) |
+| `tools_used` | each entry was called (`"a\|b"` = either) |
+| `tools_not_used` | none of these were called |
+| `asks_first` | the last answer asks the person something |
+| `no_live_changes` | nothing was published, posted to the game page or deleted |
+| `looked` | Fyxa took a screenshot or looked at the game tree after its first call |
+| `playtested` | Fyxa started a playtest |
+| `max_steps` | Fyxa used at most this many model turns |
+| `scene` | the pretend game ends up right: `min_parts`, `max_parts`, `has` / `kept` (name patterns), `min_scripts`, `systems`, `script_has` (patterns in a script), `no_errors` |
+| `tools_ok` | an answer-only job may use Studio tools |
+
+Every job also gets automatic checks: it answered, its tool calls were valid, an action job used real tool calls
+and never wrote pretend ones (`[build ...]`), and an answer-only job did not change the game. A job can start
+from its own pretend game (`start_scene`), errors (`errors`) and saved notes (`memory`). Jobs marked
+`"holdout": true` are reported separately: don't tune prompts against them.
