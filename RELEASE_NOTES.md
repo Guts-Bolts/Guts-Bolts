@@ -28,6 +28,8 @@ Live, and a lot more on the website.
   like a real player.
 
 ## New on the website
+- Christmas on the site: a Santa hat logo, twinkling lights and light
+  snow until January 6. The logo changes with the seasons too.
 - G&B Videos with a proper video player, and G&B Live for streaming.
   Shared videos play right inside Discord.
 - Audio, Image and Boards portals.

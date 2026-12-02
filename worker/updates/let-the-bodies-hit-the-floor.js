@@ -8,6 +8,7 @@ export default {
     'Clean lighting and water, with no more strange spots, stripes or shimmer',
     'Lots more Roblox scripts work: the whole Luau library, more constraints, classes, properties and real UI properties',
     'On the website: Videos, Live, Audio, Image, Boards, levels and streaks, leaderboards, a new forum, safer accounts and new ways to pay',
+    'The website dresses up for Christmas, with a Santa hat logo, lights and snow',
     'Download it from the Download page, or let the app update itself',
   ],
 };
