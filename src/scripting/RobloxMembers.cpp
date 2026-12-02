@@ -678,6 +678,41 @@ end)
 method("RemoveAccessories", isHumanoid, "Humanoid", function(self)
     for _, a in ipairs(self:GetAccessories()) do a:Destroy() end
 end)
+-- The Humanoid now shows in GetChildren / GetDescendants (like Roblox), so loops over every
+-- object that ask each one for its tags or ancestors work on it too.
+method("HasTag", isHumanoid, "Humanoid", function(self, tag) local t = keep(self).tags return t ~= nil and t[tag] == true end)
+method("AddTag", isHumanoid, "Humanoid", function(self, tag) local k = keep(self) k.tags = k.tags or {} k.tags[tag] = true end)
+method("RemoveTag", isHumanoid, "Humanoid", function(self, tag) local t = keep(self).tags if t then t[tag] = nil end end)
+method("GetTags", isHumanoid, "Humanoid", function(self)
+    local out = {}
+    for tag in pairs(keep(self).tags or {}) do out[#out + 1] = tag end
+    table.sort(out)
+    return out
+end)
+method("IsDescendantOf", isHumanoid, "Humanoid", function(self, other)
+    local p = self.Parent
+    return p ~= nil and (p == other or p:IsDescendantOf(other))
+end)
+method("IsAncestorOf", isHumanoid, "Humanoid", function() return false end)
+method("ClearAllChildren", isHumanoid, "Humanoid", function() end)
+method("FindFirstAncestor", isHumanoid, "Humanoid", function(self, n)
+    local p = self.Parent
+    if p == nil then return nil end
+    if p.Name == n then return p end
+    return p:FindFirstAncestor(n)
+end)
+method("FindFirstAncestorOfClass", isHumanoid, "Humanoid", function(self, c)
+    local p = self.Parent
+    if p == nil then return nil end
+    if p.ClassName == c then return p end
+    return p:FindFirstAncestorOfClass(c)
+end)
+method("FindFirstAncestorWhichIsA", isHumanoid, "Humanoid", function(self, c)
+    local p = self.Parent
+    if p == nil then return nil end
+    if isA(p, c) then return p end
+    return p:FindFirstAncestorWhichIsA(c)
+end)
 
 -- ===== Services ======================================================================
 

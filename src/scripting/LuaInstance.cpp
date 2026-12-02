@@ -4333,6 +4333,50 @@ int hum_getChildren(lua_State* L) {
     lua_newtable(L);
     return 1;
 }
+// humanoid:GetAttribute / SetAttribute / GetAttributes: kept per character in a Lua table, so
+// loops over GetDescendants() that read attributes don't stop at the Humanoid.
+void humAttrTable(lua_State* L, bool create) {
+    lua_getfield(L, LUA_REGISTRYINDEX, "GB.humAttr");
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setfield(L, LUA_REGISTRYINDEX, "GB.humAttr");
+    }
+    lua_geti(L, -1, (lua_Integer)humRoot(L));
+    if (lua_isnil(L, -1) && create) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_seti(L, -3, (lua_Integer)humRoot(L));
+    }
+    lua_remove(L, -2);   // (leaves this humanoid's table, or nil)
+}
+int hum_getAttribute(lua_State* L) {
+    const char* name = luaL_checkstring(L, 2);
+    humAttrTable(L, false);
+    if (lua_isnil(L, -1)) return 1;
+    lua_getfield(L, -1, name);
+    return 1;
+}
+int hum_setAttribute(lua_State* L) {
+    const char* name = luaL_checkstring(L, 2);
+    lua_settop(L, 3);
+    humAttrTable(L, true);
+    lua_pushvalue(L, 3);
+    lua_setfield(L, -2, name);
+    return 0;
+}
+int hum_getAttributes(lua_State* L) {
+    lua_newtable(L);
+    humAttrTable(L, false);
+    if (lua_isnil(L, -1)) { lua_pop(L, 1); return 1; }
+    lua_pushnil(L);
+    while (lua_next(L, -2)) { lua_pushvalue(L, -2); lua_insert(L, -2); lua_settable(L, -5); }
+    lua_pop(L, 1);
+    return 1;
+}
+
 int hum_getFullName(lua_State* L) {
     SceneNode* r = E(L)->scene()->findById(humRoot(L));
     std::string s = "Humanoid";
@@ -4620,6 +4664,9 @@ int hum_index(lua_State* L) {
     if (is(k, "IsA"))        { lua_pushcfunction(L, hum_isA); return 1; }
     if (is(k, "GetChildren") || is(k, "GetDescendants")) { lua_pushcfunction(L, hum_getChildren); return 1; }
     if (is(k, "GetFullName")) { lua_pushcfunction(L, hum_getFullName); return 1; }
+    if (is(k, "GetAttribute")) { lua_pushcfunction(L, hum_getAttribute); return 1; }
+    if (is(k, "SetAttribute")) { lua_pushcfunction(L, hum_setAttribute); return 1; }
+    if (is(k, "GetAttributes")) { lua_pushcfunction(L, hum_getAttributes); return 1; }
     if (is(k, "Destroy"))    { lua_pushcfunction(L, hum_destroy); return 1; }
     if (is(k, "LoadAnimation")) { lua_pushcfunction(L, hum_loadAnimation); return 1; }
     if (is(k, "ApplyDescription")) { lua_pushcfunction(L, hum_applyDescription); return 1; }
