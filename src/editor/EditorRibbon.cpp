@@ -560,6 +560,9 @@ void Editor::renderToolbar() {
         }
         if (Group g("Settings"); g) {
             if (bigButton("Player", Icons::Id::Player, false, true, "Walk speed, jump, death and gore")) m_showPanel[kPanelPlayer] = true;
+            if (bigButton("Avatar", Icons::Id::Rig, m_showAvatarSettings, true,
+                          "Avatar Settings: what players spawn as (R6, R15 or your own StarterCharacter)"))
+                m_showAvatarSettings = !m_showAvatarSettings;
             if (bigButton("Lighting", Icons::Id::Lighting, false, true)) m_showPanel[kPanelLighting] = true;
         }
         break;
@@ -568,6 +571,9 @@ void Editor::renderToolbar() {
         if (Group g("Rig"); g) {
             if (bigButton("Rig Builder", Icons::Id::Rig, false, !m_playing, "Insert a dummy character to animate (or use as an NPC)"))
                 insertObject("Rig", nullptr);
+            if (bigButton("Avatar Settings", Icons::Id::Player, m_showAvatarSettings, true,
+                          "What players spawn as: R6, R15 or your own StarterCharacter"))
+                m_showAvatarSettings = !m_showAvatarSettings;
             if (bigButton("Armature", Icons::Id::Rig, m_showArmature, !m_playing,
                           "Bones inside a MeshPart that bend it, posed and animated like a rig's parts"))
                 m_showArmature = !m_showArmature;

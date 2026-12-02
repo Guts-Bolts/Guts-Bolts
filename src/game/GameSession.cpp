@@ -18,6 +18,7 @@
 #include "../scene/Serializer.h"
 #include "../scripting/LuaApi.h"   // SignalKind (tool events)
 #include "../scene/Scene.h"
+#include "../scene/StarterCharacter.h"
 #include "../scene/Player.h"
 #include "ClickDetectors.h"
 #include "../core/Audio.h"
@@ -83,6 +84,8 @@ void GameSession::start() {
     m_scene->camera() = ScriptCamera{};   // workspace.CurrentCamera starts fresh: Custom, following you
     m_scene->coreGui() = CoreGuiState{};  // the emote menu and the rest are back on
     if (Player* p = m_scene->player()) {
+        // The body this game asks for (R15, or its own StarterCharacter): Studio's Avatar Settings.
+        StarterCharacter::useFor(*m_scene, *p);
         // Player.CharacterRemoving: just before coming back to life (CharacterAdded is below).
         p->onRespawning = [this, p]() { if (m_scripts.running()) m_scripts.fireCharacter(false, p->rootId()); };
         p->beginPlay();

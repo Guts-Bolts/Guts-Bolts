@@ -2,14 +2,18 @@
 #include "LegacyJoints.h"
 #include "Scene.h"
 #include "SceneNode.h"
+#include "StarterCharacter.h"
 
 #include <vector>
 
 namespace JointRagdoll {
 
 namespace {
-const char* const kLimbs[] = {"Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"};
-const char* const kBody[]  = {"Torso", "HumanoidRootPart", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"};
+// (R6 names, then R15's: StarterCharacter.h)
+const char* const kLimbs[] = {"Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
+                              "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg"};
+const char* const kBody[]  = {"Torso", "HumanoidRootPart", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
+                              "UpperTorso", "LowerTorso", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg"};
 
 bool isBodyPart(const SceneNode* rig, uint64_t id) {
     if (!id) return false;
@@ -74,7 +78,8 @@ bool restore(Scene& scene, SceneNode* rig) {
         for (const auto& c : n->children) stack.push_back(c.get());
     }
     for (SceneNode* n : old) scene.removeNode(n);
-    LegacyJoints::addCharacterJoints(scene, rig);
+    if (rig->findChild("UpperTorso")) StarterCharacter::addR15Joints(scene, rig);
+    else LegacyJoints::addCharacterJoints(scene, rig);
     return true;
 }
 

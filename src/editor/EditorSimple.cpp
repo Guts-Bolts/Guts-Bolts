@@ -150,6 +150,7 @@ void Editor::renderSearch() {
     add("Find and Change (lots of objects at once)", "Edit", "Ctrl+Shift+E", true, [this] { m_showBulkEdit = true; });
     add("Hide While Building", "Edit", "H", sel != nullptr, [this] { hideSelected(); });
     add("Show Everything Hidden", "Edit", "Alt+H", !m_editorHidden.empty(), [this] { unhideAll(); });
+    add("Avatar Settings (R6, R15, StarterCharacter)", "Window", "", true, [this] { m_showAvatarSettings = true; });
     add("Pivot to middle", "Edit", "", editable && sel->kind == NodeKind::Model, [this] { centerModelPivot(); });
     add("Union (join parts)", "Solid Modeling", "Ctrl+Shift+G", editable, [this] { unionSelected(0); });
     add("Negate (make a hole)", "Solid Modeling", "Ctrl+Shift+N", editable, [this] { negateSelected(); });

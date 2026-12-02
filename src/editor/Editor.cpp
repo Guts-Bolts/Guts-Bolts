@@ -394,6 +394,7 @@ void Editor::render(float dt) {
     if (!m_playing) m_scene->particles().runEmitters(*m_scene, dt);       // particle effects show while you edit too
     Skin::setLive(m_playing || m_armPreview);   // Jiggle / LookAt / IK bones: in the game, or the Armature window's Preview
     applyEditorHidden();   // (the Explorer's eye: still hidden after an undo)
+    hideCharacterWhileBuilding();
     const auto viewportStart = std::chrono::steady_clock::now();
     m_viewport->render(dt);
     renderMoreViews(dt);   // Viewport 2, 3... (EditorWorkspace.cpp)
@@ -421,6 +422,7 @@ void Editor::render(float dt) {
     autoSaveTick();
     renderAccessoryWindow();
     renderBundleWindow();
+    renderAvatarSettings();
     renderArmature();
     renderUVEditor();
     renderPluginLibrary();
@@ -2197,6 +2199,10 @@ void Editor::togglePlay() {
         m_state.objectModal = ObjectModal::None;
         // Everything shows in a playtest (Stop hides it again: the ids are kept).
         for (uint64_t id : m_editorHidden) if (SceneNode* n = m_scene->findById(id)) n->editorHidden = false;
+        if (Player* p = m_scene->player()) if (SceneNode* r = p->root()) r->editorHidden = false;   // (it only shows while playing)
+        if (SceneNode* out = m_scene->root()->findChild("StarterCharacter"); out && out->kind == NodeKind::Model)
+            Log::warn("Your StarterCharacter is out in the Workspace (being changed), so it's just a model in this test. "
+                      "Press \"Done\" in Avatar Settings to use it as the player's body.");
         // Remember the world exactly as it is, so Stop can put it back (PlaySnapshot.h).
         m_playSnapshot.take(*m_scene);
         m_playing = true;

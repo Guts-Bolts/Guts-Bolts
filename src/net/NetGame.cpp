@@ -17,6 +17,7 @@
 #include "../scene/SceneNode.h"
 #include "../scene/Serializer.h"
 #include "../scene/Physics.h"
+#include "../scene/StarterCharacter.h"
 #include "../scene/Player.h"
 #include "../scene/Gore.h"
 #include <glm/gtc/quaternion.hpp>
@@ -1184,8 +1185,11 @@ void NetServer::handle(Client& c, const std::string& text) {
         c.name = name;
 
         // Build their character here, dressed in their avatar.
-        SceneNode* rig = Player::buildRig(*m_scene, name, spawnPoint(*m_scene));
-        if (m.contains("avatar")) Player::dressRig(*m_scene, rig, m["avatar"]);   // (downloads what's missing)
+        // (The body the game picked in its Avatar Settings. A game's own StarterCharacter is
+        // worn as it is, like Roblox: no avatar on it.)
+        SceneNode* rig = StarterCharacter::build(*m_scene, name, spawnPoint(*m_scene));
+        if (m.contains("avatar") && !StarterCharacter::find(*m_scene))
+            Player::dressRig(*m_scene, rig, m["avatar"]);   // (downloads what's missing)
         c.lookSent[rig->id] = m_scene->looks()[rig->id].version;   // (they have their own look already)
         c.rootId = rig->id;
         RemoteCharacter rc;
