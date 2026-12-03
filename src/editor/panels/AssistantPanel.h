@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include "../FyxaEyes.h"
 #include "../FyxaProviderCapabilities.h"
 #include "../StudioMcp.h"
 #include "../StudioRelay.h"
@@ -33,6 +34,7 @@ private:
     void handleClaudeReply(int status, const std::string& body, const std::string& error);
     void handleOllamaReply(int status, const std::string& body, const std::string& error);
     bool retryPseudoToolOutput(const std::string& response);
+    bool askToLookFirst();   // FyxaEyes: "look at your build before you finish"
     void refreshMcpServers();
     void authorizeMcpServer(const std::string& name);
     nlohmann::json externalMcpTools() const;
@@ -112,6 +114,7 @@ private:
     bool m_externalApprovalPending = false;
     bool m_externalApprovalGranted = false;
     int         m_pseudoToolRetries = 0;
+    FyxaEyes::LookCheck m_look;   // did Fyxa look at what it built this request?
     int         m_rounds = 0;
     bool        m_stopAsked = false;
     bool        m_scrollDown = false;

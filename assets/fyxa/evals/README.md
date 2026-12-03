@@ -87,7 +87,7 @@ names (`get_game_tree`, `build`, `create_script`, `add_game_system`, `screenshot
 ```sh
 python tools/fyxa_report_card.py --provider ollama --models "qwen3:8b,llama3.1:8b" --markdown card.md
 CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... \
-  python tools/fyxa_report_card.py --provider cloudflare --models @cf/meta/llama-4-scout-17b-16e-instruct --pause 2
+  python tools/fyxa_report_card.py --provider cloudflare --models @cf/google/gemma-4-26b-a4b-it --pause 2
 python tools/fyxa_report_card.py --provider replay --replay answers.json --models saved
 ```
 

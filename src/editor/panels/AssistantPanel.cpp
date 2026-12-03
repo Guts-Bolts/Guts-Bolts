@@ -9,6 +9,7 @@
 #include "../FyxaTaskStore.h"
 #include "../FyxaToolSelection.h"
 #include "../FyxaPromptBudget.h"
+#include "../FyxaEyes.h"
 #include "../FyxaProviderCapabilities.h"
 #include "../FyxaSkills.h"
 #include "../FyxaKnowledge.h"
@@ -1823,6 +1824,7 @@ void AssistantPanel::send(const std::string& text) {
     }
     m_rounds = 0;
     m_pseudoToolRetries = 0;
+    m_look.reset();
     m_stopAsked = false;
     m_agentCancel = std::make_shared<std::atomic_bool>(false);
     requestNext();
@@ -1868,6 +1870,21 @@ bool AssistantPanel::retryPseudoToolOutput(const std::string& response) {
     m_lines.push_back({Line::Note, "Fyxa produced command-like text instead of a real tool call. Retrying with structured tools (" +
                                   std::to_string(m_pseudoToolRetries) + "/2)..."});
     m_messages.push_back({{"role", "user"}, {"content", correction}});
+    requestNext();
+    return true;
+}
+
+// Fyxa changed the scene but never looked at it afterwards: ask it once to take a screenshot and fix
+// what looks wrong before it answers (FyxaEyes.h). Only models that can see pictures are asked.
+bool AssistantPanel::askToLookFirst() {
+    const bool canSee = m_provider == "claude" || m_provider == "cloud" ||
+                        (m_provider == "ollama" && m_ollamaSupportsVision);
+    if (!m_look.needsLook(canSee) || m_stopAsked) return false;
+    ++m_look.reminders;
+    if (std::find(m_discoveredToolNames.begin(), m_discoveredToolNames.end(), "screenshot") == m_discoveredToolNames.end())
+        m_discoveredToolNames.push_back("screenshot");   // make sure it has the tool to look with
+    m_lines.push_back({Line::Note, "Asking Fyxa to look at what it built before it finishes..."});
+    m_messages.push_back({{"role", "user"}, {"content", FyxaEyes::lookReminder()}});
     requestNext();
     return true;
 }
@@ -1990,6 +2007,7 @@ void AssistantPanel::handleClaudeReply(int status, const std::string& body, cons
     if (stop == "max_tokens") { m_lines.push_back({Line::Note, "That answer hit the length limit. Say \"continue\" for more."}); recordLearningSignal(); return; }
     if (stop != "tool_use") {
         if (retryPseudoToolOutput(j["content"].dump())) return;
+        if (askToLookFirst()) return;
         recordLearningSignal(); return;
     }
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
@@ -2028,6 +2046,7 @@ void AssistantPanel::handleClaudeReply(int status, const std::string& body, cons
         }
         AiToolResult r = runFyxaStudioTool(m_editor, name,
             b.contains("input") && b["input"].is_object() ? b["input"] : json::object());
+        m_look.sawTool(name, !r.error, !r.png.empty());
         if (!r.error) { const std::string evidence = recordToolEvidence(); if (!evidence.empty()) r.text = "Evidence ID: " + evidence + "\n" + r.text; }
         std::string shown = name;
         if (b.contains("input") && b["input"].contains("object") && b["input"]["object"].is_string())
@@ -2077,6 +2096,7 @@ void AssistantPanel::handleOllamaReply(int status, const std::string& body, cons
     const json calls = message.value("tool_calls", json::array());
     if (!calls.is_array() || calls.empty()) {
         if (retryPseudoToolOutput(answer)) return;
+        if (askToLookFirst()) return;
         recordLearningSignal(); return;
     }
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
@@ -2109,12 +2129,17 @@ void AssistantPanel::handleOllamaReply(int status, const std::string& body, cons
             continue;
         }
         AiToolResult result = runFyxaStudioTool(m_editor, name, args);
+        m_look.sawTool(name, !result.error, !result.png.empty());
         if (!result.error) { const std::string evidence = recordToolEvidence(); if (!evidence.empty()) result.text = "Evidence ID: " + evidence + "\n" + result.text; }
         std::string shown = name;
         if (args.contains("object") && args["object"].is_string()) shown += " " + args["object"].get<std::string>();
         m_lines.push_back({result.error ? Line::Error : Line::Tool, shown + (result.error ? ": " + result.text : "")});
         json toolMessage = {{"role", "tool"}, {"name", name}, {"content", result.text}};
-        if (!result.png.empty()) toolMessage["images"] = json::array({Online::base64Encode(result.png)});
+        if (!result.png.empty()) {
+            // The cloud counts every word-piece of a picture: send it a small JPEG instead of the PNG.
+            std::string picture = m_provider == "cloud" || m_provider == "home" ? FyxaEyes::smallJpeg(result.png) : std::string();
+            toolMessage["images"] = json::array({Online::base64Encode(picture.empty() ? result.png : picture)});
+        }
         m_deferredOllamaMessages.push_back(std::move(toolMessage));
     }
 
