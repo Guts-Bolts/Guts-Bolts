@@ -8,6 +8,7 @@
 #include "../../core/CredentialStore.h"
 #include "../FyxaTaskStore.h"
 #include "../FyxaToolSelection.h"
+#include "../FyxaPromptBudget.h"
 #include "../FyxaProviderCapabilities.h"
 #include "../FyxaSkills.h"
 #include "../FyxaKnowledge.h"
@@ -1893,22 +1894,30 @@ void AssistantPanel::requestNext() {
     const bool cloud = m_provider == "cloud";   // Cloudflare Workers AI
     const bool home = m_provider == "home";     // Paired Nexus machines running local Ollama
     const std::string payload = [&]() {
+        // Free AI goes further with less to read: short tool descriptions and older tool results
+        // cut down (FyxaPromptBudget.h). Claude (the person's own key) keeps everything, cached.
+        const json compactTools = FyxaPromptBudget::compactOllamaTools(ollamaTools(nativeTools, localTools, externalTools));
         if (cloud || home) {
             json messages = json::array({{{"role", "system"}, {"content", fyxaSystemGuide()}}});
             const size_t firstMessage = home && m_messages.size() > 79 ? m_messages.size() - 79 : 0;
-            for (size_t i = firstMessage; i < m_messages.size(); ++i) messages.push_back(m_messages[i]);
-            json args = {{"messages", messages}, {"tools", ollamaTools(nativeTools, localTools, externalTools)}};
+            const json history = FyxaPromptBudget::compactHistory(m_messages);
+            for (size_t i = firstMessage; i < history.size(); ++i) messages.push_back(history[i]);
+            json args = {{"messages", messages}, {"tools", compactTools}};
             if (home) args["model"] = m_ollamaModel;
             return Online::signedRequest(home ? "fyxacloud.homeChat" : "fyxacloud.chat", args).dump();
         }
         if (m_provider == "ollama") {
             json messages = json::array({{{"role", "system"}, {"content", fyxaSystemGuide()}}});
-            for (const auto& message : m_messages) messages.push_back(message);
+            for (const auto& message : FyxaPromptBudget::compactHistory(m_messages)) messages.push_back(message);
+            // Ollama only reads num_ctx tokens and silently drops the start (Fyxa's rules) of anything
+            // longer, so ask for a window that fits this request.
+            const size_t tokens = FyxaPromptBudget::estimateTokens(messages) + FyxaPromptBudget::estimateTokens(compactTools);
             return json{
                 {"model", m_ollamaModel},
                 {"stream", false},
                 {"messages", messages},
-                {"tools", ollamaTools(nativeTools, localTools, externalTools)}
+                {"tools", compactTools},
+                {"options", {{"num_ctx", FyxaPromptBudget::ollamaContextFor(tokens)}}}
             }.dump();
         }
 
