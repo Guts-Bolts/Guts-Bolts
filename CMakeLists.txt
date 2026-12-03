@@ -942,6 +942,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaMemoryStore.cpp
     src/editor/FyxaProviderCapabilities.cpp
     src/editor/FyxaPromptBudget.cpp
+    src/editor/FyxaEyes.cpp
     src/editor/AiToolsRun.cpp
     src/editor/AiMeshTools.cpp
     src/editor/AiGameTools.cpp
@@ -1373,6 +1374,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_dependencies(FyxaPromptBudgetTests gb_version)
     target_link_libraries(FyxaPromptBudgetTests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME FyxaPromptBudgetTests COMMAND FyxaPromptBudgetTests)
+endif()
+
+# Fyxa looks at what it builds: the "look before you finish" check and small JPEG screenshots for the cloud.
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(FyxaEyesTests tests/FyxaEyesTests.cpp src/editor/FyxaEyes.cpp)
+    target_include_directories(FyxaEyesTests PRIVATE src/ ${stb_SOURCE_DIR})
+    add_test(NAME FyxaEyesTests COMMAND FyxaEyesTests)
 endif()
 
 # Fyxa exposes only relevant native and external tools, with explicit discovery for omitted capabilities.

@@ -13,6 +13,8 @@
 // Requests:
 //   fyxacloud.usage {}                          -> {used, limit, budgetLeft, resets}
 //   fyxacloud.chat  {messages, tools}           -> {message: {role, content, tool_calls}, usage}  (Ollama's /api/chat shape)
+//                   A message may carry a picture ("images": [base64 JPEG or PNG], like Ollama). The newest one
+//                   is shown to the model (Fyxa sees its screenshots); a step with a picture counts as 2 steps.
 //   admin.fyxaCloud {limits?, budget?, off?}    -> {settings}   (staff)
 
 export const kFyxaModel = '@cf/meta/llama-4-scout-17b-16e-instruct';
@@ -20,6 +22,9 @@ export const kFyxaModel = '@cf/meta/llama-4-scout-17b-16e-instruct';
 export const kNeuronsIn = 24545, kNeuronsOut = 77273;
 export const kFreeNeurons = 10000;
 export const kMaxBody = 400 * 1024, kMaxTokens = 2048;
+// A picture is a big read for the model, so a step that shows one counts as this many steps.
+export const kPictureSteps = 2;
+export const kMaxPicture = 300 * 1024;   // base64 letters: Studio sends small JPEGs (about 100 KB)
 // Steps a day: no club, then each club tier (worker/server.js CLUB_TIERS: bwc, tbc, obc).
 export const DEFAULT_LIMITS = { free: 20, bwc: 75, tbc: 200, obc: 200 };
 
@@ -34,14 +39,39 @@ export function neuronsFor(usage) {
   return Math.ceil((inTok * kNeuronsIn + outTok * kNeuronsOut) / 1e6);
 }
 
-// Studio's (Ollama-style) messages -> what Workers AI takes. Pictures are dropped (too costly).
-export function toWorkersAi(messages) {
+// The picture type from its first base64 letters ("/9j/" is JPEG, "iVBOR" is PNG); '' if neither.
+export function pictureType(b64) {
+  if (typeof b64 !== 'string' || b64.length > kMaxPicture || !/^[A-Za-z0-9+/=]+$/.test(b64)) return '';
+  return b64.startsWith('/9j/') ? 'image/jpeg' : b64.startsWith('iVBOR') ? 'image/png' : '';
+}
+
+// Where the newest usable picture is: {at, url} (at = index in messages), or null.
+export function newestPicture(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    const b64 = m && Array.isArray(m.images) ? m.images[m.images.length - 1] : null;
+    const type = pictureType(b64);
+    if (type) return { at: i, url: 'data:' + type + ';base64,' + b64 };
+  }
+  return null;
+}
+
+// Studio's (Ollama-style) messages -> what Workers AI takes. Only the newest picture is kept
+// (withPicture false drops it too). A tool's picture can't sit inside the tool's answer, so it
+// follows the tool answers as a user message.
+export function toWorkersAi(messages, withPicture = true) {
   const out = [];
   let n = 0;
-  for (const m of messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  const picture = withPicture ? newestPicture(list) : null;
+  let pictureMessage = null;
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i];
     if (!m || typeof m !== 'object') continue;
+    if (pictureMessage && m.role !== 'tool') { out.push(pictureMessage); pictureMessage = null; }
     const role = ['system', 'user', 'assistant', 'tool'].includes(m.role) ? m.role : 'user';
     const content = typeof m.content === 'string' ? m.content : '';
+    const hasPicture = picture && picture.at === i;
     if (role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
       out.push({ role, content, tool_calls: m.tool_calls.map((c) => {
         const fn = (c && c.function) || {};
@@ -50,8 +80,14 @@ export function toWorkersAi(messages) {
       }) });
     } else if (role === 'tool') {
       out.push({ role: 'tool', name: String(m.name || ''), content });
+      if (hasPicture) pictureMessage = { role: 'user', content: [
+        { type: 'text', text: 'The picture from ' + (String(m.name || '') || 'that tool') + ':' },
+        { type: 'image_url', image_url: { url: picture.url } }] };
+    } else if (hasPicture && role === 'user') {
+      out.push({ role, content: [{ type: 'text', text: content }, { type: 'image_url', image_url: { url: picture.url } }] });
     } else out.push({ role, content });
   }
+  if (pictureMessage) out.push(pictureMessage);
   return out;
 }
 
@@ -141,13 +177,18 @@ export function installFyxaCloud(Cls) {
       return fail('Fyxa in the cloud has used all of today\'s AI for the whole site. It comes back at midnight UTC. Fyxa on your own GPU (Ollama) still works.');
     if (!Array.isArray(args.messages) || !args.messages.length) return fail('Nothing to answer.');
     if (JSON.stringify(args).length > kMaxBody) return fail('This conversation is too long for the cloud. Start a new one.');
-    // Count the step now (so two at once can't both slip under the limit); the neurons once it answers.
-    me.fyxaCloud = { day: utcDay(t), steps: u.used + 1 };
+    // A picture costs more steps; with only one step left, the step goes ahead without it.
+    const picture = !!newestPicture(args.messages);
+    const steps = picture && u.used + kPictureSteps <= u.limit ? kPictureSteps : 1;
+    // Count the steps now (so two at once can't both slip under the limit); the neurons once it answers.
+    me.fyxaCloud = { day: utcDay(t), steps: u.used + steps };
     this.saveUser(me);
     const tools = (Array.isArray(args.tools) ? args.tools : []).filter((x) => x && x.function && x.function.name).slice(0, 64)
       .map((x) => ({ type: 'function', function: { name: String(x.function.name), description: String(x.function.description || '').slice(0, 4000),
         parameters: x.function.parameters && typeof x.function.parameters === 'object' ? x.function.parameters : { type: 'object', properties: {} } } }));
-    return okay({ fyxaCloud: { account: me.id, messages: toWorkersAi(args.messages), tools } });
+    const job = { account: me.id, steps, messages: toWorkersAi(args.messages, steps === kPictureSteps), tools };
+    if (picture && steps === kPictureSteps) job.plain = toWorkersAi(args.messages, false);   // in case the model won't take it
+    return okay({ fyxaCloud: job });
   };
 
   // The second half of fyxacloud.chat: ask Workers AI (fetch() calls this, like translate()).
@@ -172,18 +213,30 @@ export function installFyxaCloud(Cls) {
   P.fyxaCloudAnswer = async function (answer) {
     const job = answer.fyxaCloud;
     const t = Math.floor(Date.now() / 1000);
-    let r;
+    const refund = (n) => {
+      const me = this.users.get(job.account);
+      if (me && me.fyxaCloud && me.fyxaCloud.day === utcDay(t) && me.fyxaCloud.steps > 0) {
+        me.fyxaCloud.steps = Math.max(0, me.fyxaCloud.steps - n); this.saveUser(me); this.flush();
+      }
+    };
+    const ask = (messages) => this.env.AI.run(kFyxaModel, { messages, tools: job.tools.length ? job.tools : undefined, max_tokens: kMaxTokens });
+    let r, sawPicture = !!job.plain;
     try {
-      r = await this.env.AI.run(kFyxaModel, { messages: job.messages, tools: job.tools.length ? job.tools : undefined, max_tokens: kMaxTokens });
+      r = await ask(job.messages);
     } catch (e) {
-      const me = this.users.get(job.account);   // it didn't answer: that step doesn't count
-      if (me && me.fyxaCloud && me.fyxaCloud.day === utcDay(t) && me.fyxaCloud.steps > 0) { me.fyxaCloud.steps--; this.saveUser(me); this.flush(); }
-      return fail('Cloudflare\'s AI didn\'t answer (' + String(e && e.message || e).slice(0, 200) + '). Try again in a bit.');
+      let err = e;
+      if (job.plain) {   // the model wouldn't take the picture: answer without it, as one step
+        try { r = await ask(job.plain); sawPicture = false; refund((job.steps || 1) - 1); err = null; } catch (e2) { err = e2; }
+      }
+      if (err) {
+        refund(job.steps || 1);   // it didn't answer: those steps don't count
+        return fail('Cloudflare\'s AI didn\'t answer (' + String(err && err.message || err).slice(0, 200) + '). Try again in a bit.');
+      }
     }
     const used = neuronsFor(r && r.usage);
     const day = this.fyxaCloudDay(t);
     day.neurons += used; day.steps += 1;
     this.sql.exec('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'fyxaclouddayuse', JSON.stringify(day));
-    return okay({ message: fromWorkersAi(r), usage: { neurons: used } });
+    return okay({ message: fromWorkersAi(r), usage: { neurons: used, sawPicture } });
   };
 }
