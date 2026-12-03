@@ -1,5 +1,5 @@
 export default {
-  id: 'travel-light', name: 'Travel Light', time: 1796253384, tag: 'Studio',
+  id: 'travel-light', name: 'Travel Light', version: '0.8.2', time: 1796253384, tag: 'Studio',
   summary: 'Fyxa now packs light: each step sends about a third less to the AI, so free Fyxa goes further and stops forgetting its rules.',
   items: [
     'Fyxa\'s tool notes are trimmed down to what the AI needs: what the tool does, when not to use it, what to fill in and one example',

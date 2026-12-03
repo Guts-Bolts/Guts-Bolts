@@ -1,5 +1,5 @@
 export default {
-  id: 'report-card', name: 'Report Card', time: 1796245930, tag: 'Studio',
+  id: 'report-card', name: 'Report Card', version: '0.8.2', time: 1796245930, tag: 'Studio',
   summary: 'Fyxa now gets graded: 65 real Studio jobs that show how smart each AI model really is.',
   items: [
     'A new test runs Fyxa on 65 jobs like "build a 10 stage obby", "fix my coin script" and "get rid of the trees", in a pretend Studio, and gives it a score',

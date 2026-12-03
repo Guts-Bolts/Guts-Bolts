@@ -1,5 +1,5 @@
 export default {
-  id: 'fresh-coat-of-paint', name: 'Fresh Coat of Paint', time: 1796245200, tag: 'Player',
+  id: 'fresh-coat-of-paint', name: 'Fresh Coat of Paint', version: '0.8.2', time: 1796245200, tag: 'Player',
   summary: 'The Player finally looks like the website.',
   items: [
     'The old 2011 blue sky and blue tabs are gone: the Player now has the site\'s red bar with the logo, and the dark red tabs with a white pill for the page you\'re on',
