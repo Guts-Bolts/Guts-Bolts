@@ -16,7 +16,9 @@ permissions:
 
 # New commits supersede older PR runs. Keep independent workflows separate.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A release build gets a group of its own, so a later push to main can't cancel it
+  # halfway (0.8.2's publish was cancelled twice that way).
+  group: ${{ github.workflow }}-${{ contains(github.event.head_commit.message, '[release v') && github.sha || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

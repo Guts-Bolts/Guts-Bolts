@@ -21,9 +21,11 @@ Live, and a lot more on the website.
 - Roblox UI properties that did nothing now really work.
 - Name tags, the health bar and welds on characters work properly.
 - Battery saver and smarter phone graphics.
+- The Player app wears the website's red and white look.
 
 ## New in Studio
 - No character in your way until you press Play.
+- Fyxa sends a third less per step, so free Fyxa goes further.
 - A plain NPC in Insert Object, and AI helpers can play-test your game
   like a real player.
 
