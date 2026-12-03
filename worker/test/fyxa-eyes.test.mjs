@@ -96,3 +96,10 @@ test('if the cloud fails completely, the picture step is given back', async () =
   assert.match(a.error, /busy/);
   assert.equal(s.call(ann, 'fyxacloud.usage').used, 0);
 });
+
+test("Workers AI's own neuron count is used when it gives one", async () => {
+  const s = withAi(makeServer(), { response: 'ok', usage: { prompt_tokens: 356, completion_tokens: 55, neurons: 4.7 } });
+  const ann = s.signUp('ann');
+  const a = await s.fyxaCloudAnswer(s.call(ann, 'fyxacloud.chat', { messages: [{ role: 'user', content: 'hi' }], tools: [] }));
+  assert.equal(a.usage.neurons, 5);
+});

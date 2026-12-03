@@ -17,9 +17,13 @@
 //                   is shown to the model (Fyxa sees its screenshots); a step with a picture counts as 2 steps.
 //   admin.fyxaCloud {limits?, budget?, off?}    -> {settings}   (staff)
 
-export const kFyxaModel = '@cf/meta/llama-4-scout-17b-16e-instruct';
+// Gemma 4 26B (since 2026-12-03, was Llama 4 Scout): on the report card's first steps it always made
+// real tool calls (Scout wrote pretend ones as text half the time), it can see pictures, and it costs
+// about a quarter as much per step, so the free daily allowance lasts about 4 times longer.
+// (assets/fyxa/evals/results/2026-12-03-cloud-models.md)
+export const kFyxaModel = '@cf/google/gemma-4-26b-a4b-it';
 // Neurons per million tokens for that model (Cloudflare's price list; check it when changing the model).
-export const kNeuronsIn = 24545, kNeuronsOut = 77273;
+export const kNeuronsIn = 9091, kNeuronsOut = 27273;
 export const kFreeNeurons = 10000;
 export const kMaxBody = 400 * 1024, kMaxTokens = 2048;
 // A picture is a big read for the model, so a step that shows one counts as this many steps.
@@ -35,6 +39,8 @@ const nextMidnight = (t) => (Math.floor(t / 86400) + 1) * 86400;
 
 // Estimated neurons for one answer.
 export function neuronsFor(usage) {
+  const told = Number(usage && usage.neurons);   // Workers AI says how many it used, when it can
+  if (Number.isFinite(told) && told >= 0) return Math.ceil(told);
   const inTok = Number(usage && usage.prompt_tokens) || 0, outTok = Number(usage && usage.completion_tokens) || 0;
   return Math.ceil((inTok * kNeuronsIn + outTok * kNeuronsOut) / 1e6);
 }

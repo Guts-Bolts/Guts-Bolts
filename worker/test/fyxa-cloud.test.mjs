@@ -104,9 +104,9 @@ test('guests can\'t use it, and it says when the server has no AI', () => {
 });
 
 test('the site-wide budget runs out for everyone; staff can raise it, change limits or switch it off', async () => {
-  const s = withAi(makeServer(), { response: 'ok', usage: { prompt_tokens: 400000, completion_tokens: 10 } });
+  const s = withAi(makeServer(), { response: 'ok', usage: { prompt_tokens: 1000000, completion_tokens: 10 } });
   const ann = s.signUp('ann'), bob = s.signUp('bob');
-  assert.ok((await chat(s, ann)).ok);   // ~9,800 neurons
+  assert.ok((await chat(s, ann)).ok);   // ~9,100 neurons
   assert.ok((await chat(s, ann)).ok);   // over 10,000 now
   assert.match(s.call(bob, 'fyxacloud.chat', hello).error, /whole site/);
   assert.equal(s.call(ann, 'admin.fyxaCloud', { budget: 1 }).ok, false, 'only staff');

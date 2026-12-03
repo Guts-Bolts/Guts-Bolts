@@ -15,7 +15,7 @@ of its checks pass; its score is the part of its checks that passed.
     python3 tools/fyxa_report_card.py --provider ollama --models qwen3:8b
     # Cloudflare Workers AI, the model "Guts&Bolts cloud" uses (free daily allowance)
     CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... \\
-        python3 tools/fyxa_report_card.py --provider cloudflare --models @cf/meta/llama-4-scout-17b-16e-instruct
+        python3 tools/fyxa_report_card.py --provider cloudflare --models @cf/google/gemma-4-26b-a4b-it
     # replay saved answers (no model; this is what the tests use)
     python3 tools/fyxa_report_card.py --provider replay --replay answers.json --models saved
 
@@ -40,7 +40,12 @@ EVAL_DIR = ROOT / "assets" / "fyxa" / "evals"
 DATASETS = ("engine-core.jsonl", "report-card.jsonl")
 
 # Cloudflare's price for the cloud model, the same numbers as worker/fyxa-cloud.js.
-NEURONS_PER_MILLION = {"@cf/meta/llama-4-scout-17b-16e-instruct": (24545, 77273)}
+NEURONS_PER_MILLION = {
+    "@cf/google/gemma-4-26b-a4b-it": (9091, 27273),             # the Guts&Bolts cloud's model
+    "@cf/meta/llama-4-scout-17b-16e-instruct": (24545, 77273),  # the one before it
+    "@cf/zai-org/glm-4.7-flash": (5500, 36364),
+    "@cf/openai/gpt-oss-20b": (18182, 27273),
+}
 
 DEFAULT_SYSTEM = (
     "You are Fyxa, the AI helper inside Guts & Bolts Studio. Guts & Bolts scripts are Lua 5.4 with Roblox-style "
