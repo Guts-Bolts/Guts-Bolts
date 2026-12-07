@@ -44,6 +44,8 @@ jobs:
           python3 tests/test_fyxa_training_manifest.py
       - name: Check Fyxa's report card scorer
         run: python3 tests/test_fyxa_report_card.py
+      - name: Check Fyxa picks the right how-to guide
+        run: python3 tests/test_fyxa_search.py
       - name: Run the tests
         run: node --no-warnings --import ./worker/test/register.mjs --test 'worker/test/*.test.mjs'
 

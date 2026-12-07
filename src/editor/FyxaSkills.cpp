@@ -1,4 +1,5 @@
 #include "FyxaSkills.h"
+#include "FyxaSearch.h"
 
 #include <cctype>
 #include <fstream>
@@ -77,8 +78,8 @@ void collect(const std::filesystem::path& dir, const char* source, std::map<std:
 }
 } // namespace
 
-FyxaSkills::FyxaSkills(std::filesystem::path bundledDir, std::filesystem::path userDir)
-    : m_bundledDir(std::move(bundledDir)), m_userDir(std::move(userDir)) {
+FyxaSkills::FyxaSkills(std::filesystem::path bundledDir, std::filesystem::path userDir, BuiltIn builtIn)
+    : m_bundledDir(std::move(bundledDir)), m_userDir(std::move(userDir)), m_builtIn(std::move(builtIn)) {
     std::error_code ec;
     std::filesystem::create_directories(m_userDir, ec);
 }
@@ -87,6 +88,9 @@ nlohmann::json FyxaSkills::list() const {
     std::map<std::string, json> skills;
     // User skills are inserted first and therefore override bundled names.
     collect(m_userDir, "user", skills);
+    for (const auto& [name, content] : m_builtIn)
+        if (validName(name) && content.size() <= kMaxSkillBytes)
+            skills.emplace(name, json{{"name", name}, {"description", firstLine(content)}, {"source", "bundled"}});
     collect(m_bundledDir, "bundled", skills);
     json result = json::array();
     for (const auto& [name, item] : skills) result.push_back(item);
@@ -106,5 +110,35 @@ bool FyxaSkills::load(const std::string& name, std::string& content, std::string
     if (!ec && std::filesystem::exists(userStatus))
         return readSkill(userPath, content, error);
     ec.clear();
+    for (const auto& [builtInName, builtInContent] : m_builtIn) {
+        if (builtInName != name) continue;
+        if (builtInContent.size() > kMaxSkillBytes) { error = "Skill exceeds the 64 KiB limit."; return false; }
+        content = builtInContent;
+        return true;
+    }
     return readSkill(m_bundledDir / (name + ".md"), content, error);
+}
+
+std::string FyxaSkills::match(const std::string& request) const {
+    // Only questions with a few real words: "yes" or "continue" never pick a guide.
+    if (FyxaSearch::words(request).size() < 2) return {};
+    const json entries = list();
+    std::vector<std::string> names;
+    FyxaSearch::Index index;
+    for (const auto& item : entries) {
+        const std::string name = item.value("name", std::string());
+        std::string content, error;
+        if (!load(name, content, error)) continue;
+        // The name and title count extra ("cars-and-vehicles", "# Cars and vehicles").
+        index.add(content, name + " " + item.value("description", std::string()));
+        names.push_back(name);
+    }
+    const auto ranked = index.rank(request, 2);
+    if (ranked.empty()) return {};
+    // A clear winner only: a good score, and well ahead of the next guide.
+    constexpr double kMinScore = 4.0, kLead = 1.1;
+    const double best = ranked[0].second;
+    if (best < kMinScore) return {};
+    if (ranked.size() > 1 && best < ranked[1].second * kLead) return {};
+    return names[ranked[0].first];
 }
