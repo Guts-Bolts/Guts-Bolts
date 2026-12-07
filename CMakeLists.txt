@@ -943,6 +943,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaProviderCapabilities.cpp
     src/editor/FyxaPromptBudget.cpp
     src/editor/FyxaEyes.cpp
+    src/editor/FyxaPlan.cpp
     src/editor/AiToolsRun.cpp
     src/editor/AiMeshTools.cpp
     src/editor/AiGameTools.cpp
@@ -1381,6 +1382,14 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(FyxaEyesTests tests/FyxaEyesTests.cpp src/editor/FyxaEyes.cpp)
     target_include_directories(FyxaEyesTests PRIVATE src/ ${stb_SOURCE_DIR})
     add_test(NAME FyxaEyesTests COMMAND FyxaEyesTests)
+endif()
+
+# Fyxa shows its plan and waits for Go before big builds (and what bypass mode does to that).
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(FyxaPlanTests tests/FyxaPlanTests.cpp src/editor/FyxaPlan.cpp)
+    target_include_directories(FyxaPlanTests PRIVATE src/)
+    target_link_libraries(FyxaPlanTests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME FyxaPlanTests COMMAND FyxaPlanTests)
 endif()
 
 # Fyxa exposes only relevant native and external tools, with explicit discovery for omitted capabilities.
