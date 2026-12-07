@@ -37,6 +37,7 @@ import { installPaste, PASTE_LOOK_ONLY, PASTE_COSTLY } from './paste.js';   // G
 import { makePoll, pollJson, pollVote, pollWords } from './polls.js';   // polls on forum threads and group wall posts
 import { installCalendar, CALENDAR_LOOK_ONLY, CALENDAR_COSTLY } from './calendar.js';   // the events calendar
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
+import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
@@ -468,12 +469,13 @@ const kGroupFee = 50, kMaxOwned = 5, kMaxJoined = 50, kWallSize = 200, kPostCool
 // Group ranks (ServerGroups.cpp has the same). Each rank has a level (higher = more in
 // charge) and permissions: shout, manage (let people in, remove people, delete wall posts,
 // change the group's about), ranks (change people's ranks), games (put your games in the
-// group) and funds (see the group's Bolts and pay people). The Owner can do everything.
-const GROUP_PERMS = ['shout', 'manage', 'ranks', 'games', 'funds'];
+// group), funds (see the group's Bolts and pay people) and channels (make, change and
+// delete the group's chat channels, and mute people: group-channels.js). The Owner can do everything.
+const GROUP_PERMS = ['shout', 'manage', 'ranks', 'games', 'funds', 'channels'];
 const kMaxRanks = 10, kGroupLedger = 500;
 const defaultRanks = () => [
   { id: 'Owner', name: 'Owner', level: 255, perms: GROUP_PERMS.slice() },
-  { id: 'Admin', name: 'Admin', level: 200, perms: ['shout', 'manage', 'games'] },
+  { id: 'Admin', name: 'Admin', level: 200, perms: ['shout', 'manage', 'games', 'channels'] },
   { id: 'Member', name: 'Member', level: 1, perms: [] },
 ];
 const kMaxWrongPasswords = 5, kLockoutSeconds = 600;
@@ -576,6 +578,7 @@ Object.assign(COSTLY, AUDIO_COSTLY);   // audio.js
 Object.assign(COSTLY, PASTE_COSTLY);   // paste.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, GROUP_PAGE_COSTLY);   // group-pages.js
+Object.assign(COSTLY, CHANNEL_COSTLY);   // group-channels.js
 Object.assign(COSTLY, PRESS_COSTLY);   // press.js
 Object.assign(COSTLY, IMAGE_COSTLY);   // image.js
 Object.assign(COSTLY, BOARDS_COSTLY);   // boards.js
@@ -2775,6 +2778,7 @@ export class GbServerObject extends DurableObject {
     } else if (op === 'groups.create') { sourceType = 'group'; sourceId = String(answer.group && answer.group.id || ''); fields.push(['group name', args.name], ['group description', args.description]);
     } else if (op === 'groups.post') { sourceType = 'group_post'; sourceId = String(args.id || ''); fields.push(['group wall post', args.text], ['group poll', pollWords(args.poll)]);
     } else if (op === 'groups.shout' || op === 'groups.wall.post') { sourceType = 'group_post'; sourceId = String(args.id || ''); fields.push(['group shout', args.text]);
+    } else if (op === 'groups.channelSend' || op === 'groups.channelEditMessage') { sourceType = 'group_chat'; sourceId = String(args.id || '') + '/' + String(args.channel || ''); fields.push(['group channel message', args.text]);
     } else if (op === 'groups.announce') { sourceType = 'group_post'; sourceId = String(args.id || ''); fields.push(['group announcement title', args.title], ['group announcement', args.text]);
     } else if (op === 'groups.edit') { sourceType = 'group'; sourceId = String(args.id || ''); fields.push(['group description', args.description]);
     } else if (op === 'updates.post') { sourceType = 'platform_update'; sourceId = String(answer.update && answer.update.id || ''); fields.push(['update title', args.name], ['update summary', args.summary], ['update notes', Array.isArray(args.items) ? args.items.join('\n') : '']);
@@ -6531,7 +6535,7 @@ export class GbServerObject extends DurableObject {
     if (name === 'groups.mine') {
       return okay({ groups: this.groupsOf(me.id).map((g) => {
         const r = this.rankIn(g, me.id);
-        return Object.assign(this.publicGroup(g), { role: r.name, perms: r.id === 'Owner' ? GROUP_PERMS.slice() : r.perms });
+        return Object.assign(this.publicGroup(g), { role: r.name, perms: r.id === 'Owner' ? GROUP_PERMS.slice() : r.perms, unread: this.channelUnread(g, me) });
       }) });
     }
     if (name === 'groups.create') {
@@ -6549,6 +6553,7 @@ export class GbServerObject extends DurableObject {
         open: args.open === undefined ? true : !!args.open, members: { [me.id]: 'Owner' }, requests: [],
         shout: { by: '', text: '', time: 0 }, wall: [] };
       this.groups.set(g.id, g);
+      this.channelsJoined(g, me);   // (group-channels.js: nothing unread to start with)
       if (fee > 0) this.add(me, -fee, 'Made the group ' + title, 'group:' + g.id);
       this.saveGroup(g);
       return okay({ group: this.publicGroup(g), me: this.meJson(me) });
@@ -6573,7 +6578,7 @@ export class GbServerObject extends DurableObject {
         .sort((x, y) => (y.plays || 0) - (x.plays || 0)).slice(0, 50).map((x) => this.publicAsset(x, me));
       const r = Object.assign(okay({ group: this.publicGroup(g), myRole: myRank ? myRank.name : '', myRank: myRank ? rankJson(myRank) : null,
         ranks: this.ranksOf(g).slice().sort((x, y) => y.level - x.level).map(rankJson), requested: g.requests.includes(me.id),
-        memberList: members, shoutInfo, wall, games }), this.groupExtras(g));   // (news, rankCounts: group-pages.js)
+        memberList: members, shoutInfo, wall, games, channelUnread: this.channelUnread(g, me) }), this.groupExtras(g));   // (news, rankCounts: group-pages.js)
       if (can('manage')) r.requests = g.requests.map(userJson);
       if (can('funds') || staff) {
         r.funds = this.groupFunds(g);
@@ -6593,6 +6598,7 @@ export class GbServerObject extends DurableObject {
         return okay({ requested: true });
       }
       g.members[me.id] = 'Member';
+      this.channelsJoined(g, me);
       this.saveGroup(g);
       return okay();
     }
@@ -6658,6 +6664,7 @@ export class GbServerObject extends DurableObject {
       if (!dropReq(who)) return fail('They\'re not waiting any more.');
       if (args.accept) {
         g.members[who] = 'Member';
+        this.channelsJoined(g, this.users.get(who));
         this.notify(this.users.get(who), 'group', 'You\'re in ' + g.name + ' now!', g.id);
       }
       this.saveGroup(g);
@@ -6755,9 +6762,11 @@ export class GbServerObject extends DurableObject {
       for (const a of this.assets.values()) if (a.group === g.id) { a.group = ''; this.saveAsset(a); }
       this.groups.delete(g.id);
       this.dirty.groups.add(g.id);
+      this.channelsDropGroup(g.id);   // its channels' messages (group-channels.js)
       return okay();
     }
     if (GROUP_PAGE_OPS.has(name)) return this.groupPageOp(name, me, args, g);   // group-pages.js
+    if (CHANNEL_OPS.has(name)) return this.channelOp(name, me, args, g);   // group-channels.js
     return fail('The server doesn\'t know how to do "' + name + '". It might need updating.');
   }
 
@@ -7539,6 +7548,7 @@ installAudio(GbServerObject);
 installPaste(GbServerObject);
 installCalendar(GbServerObject);
 installGroupPages(GbServerObject, say);
+installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);
 installImage(GbServerObject);
 installBoards(GbServerObject);

@@ -2408,6 +2408,7 @@ void GbServer::load() {
             }
     }
     loadGroups();
+    loadChannels();   // ServerGroupChannels.cpp
     loadReports();
     loadConnect();
     loadStaffLog();

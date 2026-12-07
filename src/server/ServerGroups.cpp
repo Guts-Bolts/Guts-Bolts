@@ -17,12 +17,12 @@ constexpr size_t    kMaxJoined     = 50;
 constexpr size_t    kWallSize      = 200;
 constexpr long long kPostCooldown  = 10;   // seconds between wall posts
 // Ranks: each has a level (higher = more in charge) and permissions. The Owner can do everything.
-const std::vector<std::string> kGroupPerms = {"shout", "manage", "ranks", "games", "funds"};
+const std::vector<std::string> kGroupPerms = {"shout", "manage", "ranks", "games", "funds", "channels"};
 constexpr size_t    kMaxRanks      = 10;
 constexpr size_t    kGroupLedger   = 500;
 json defaultRanks() {
     return json::array({json{{"id", "Owner"}, {"name", "Owner"}, {"level", 255}, {"perms", kGroupPerms}},
-                        json{{"id", "Admin"}, {"name", "Admin"}, {"level", 200}, {"perms", {"shout", "manage", "games"}}},
+                        json{{"id", "Admin"}, {"name", "Admin"}, {"level", 200}, {"perms", {"shout", "manage", "games", "channels"}}},
                         json{{"id", "Member"}, {"name", "Member"}, {"level", 1}, {"perms", json::array()}}});
 }
 bool hasPerm(const json& rank, const std::string& perm) {
@@ -143,6 +143,7 @@ json GbServer::groupOp(const std::string& name, User& me, const json& args) {
             const json rank = rankIn(*g, me.id);
             pg["role"] = rank.value("name", std::string("Member"));
             pg["perms"] = rank.value("id", std::string()) == "Owner" ? json(kGroupPerms) : rank.value("perms", json::array());
+            pg["unread"] = channelUnread(*g, me);   // ServerGroupChannels.cpp
             list.push_back(pg);
         }
         json r = okay(); r["groups"] = list; return r;
@@ -170,6 +171,7 @@ json GbServer::groupOp(const std::string& name, User& me, const json& args) {
         g.open = args.value("open", true);
         g.members[me.id] = "Owner";
         m_groups[g.id] = g;
+        channelsJoined(g, me);   // (ServerGroupChannels.cpp: nothing unread to start with)
         if (fee > 0) add(me, -fee, "Made the group " + title, "group:" + g.id);
         saveGroups();
         log(me.name + " made the group \"" + title + "\"");
@@ -201,6 +203,7 @@ json GbServer::groupOp(const std::string& name, User& me, const json& args) {
         r["ranks"] = sortedRanks();
         r["requested"] = g.requests.count(me.id) > 0;
         r["news"] = groupNewsJson(g);   // announcements (ServerGroupPages.cpp)
+        r["channelUnread"] = channelUnread(g, me);   // ServerGroupChannels.cpp
         json rankCounts = json::object();
         for (const auto& [uid, rid] : g.members) {
             const std::string key = rankIn(g, uid).value("id", std::string("Member"));
@@ -263,6 +266,7 @@ json GbServer::groupOp(const std::string& name, User& me, const json& args) {
             json r = okay(); r["requested"] = true; return r;
         }
         g.members[me.id] = "Member";
+        channelsJoined(g, me);
         saveGroups();
         return okay();
     }
@@ -340,6 +344,7 @@ json GbServer::groupOp(const std::string& name, User& me, const json& args) {
         if (!g.requests.erase(who)) return fail("They're not waiting any more.");
         if (args.value("accept", false)) {
             g.members[who] = "Member";
+            if (User* joined = findUser(who)) channelsJoined(g, *joined);
             notify(findUser(who), "group", "You're in " + g.name + " now!", g.id);
         }
         saveGroups();
@@ -460,12 +465,14 @@ json GbServer::groupOp(const std::string& name, User& me, const json& args) {
         log(me.name + " deleted the group \"" + g.name + "\"");
         for (auto& [id, a] : m_assets) if (a.meta.value("group", std::string()) == g.id) a.meta["group"] = "";
         saveAssets();
+        channelsDropGroup(g.id);   // its channels' messages (ServerGroupChannels.cpp)
         m_groups.erase(it);
         saveGroups();
         return okay();
     }
     if (name == "groups.pictures" || name == "groups.announce" || name == "groups.announceDelete" || name == "groups.members")
         return groupPageOp(name, me, args, g);   // ServerGroupPages.cpp
+    if (name.rfind("groups.channel", 0) == 0) return channelOp(name, me, args, g);   // ServerGroupChannels.cpp
     return fail("The server doesn't know how to do \"" + name + "\". It might need updating.");
 }
 

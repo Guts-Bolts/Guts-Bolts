@@ -1,15 +1,18 @@
 // The Groups and People pages (worker/group-pages.js and server.js groupOp do the work):
 //   #/groups?q=                    group cards with icons and banners, your groups, make a group
 //   #/group/<id>/<tab>/<rank>/<page>   a group: banner, icon, shout, and tabs
-//        tabs: about, news (announcements), members (pick a rank, see who has it), games, chat (Lyreto),
+//        tabs: about, channels (Discord-style chat pages: channels.js), news (announcements), members
+//              (pick a rank, see who has it), games, chat (Lyreto),
 //              bolts (the group's Bolts) and settings
 //   #/people?q=&show=              people as cards: avatar, badges, level, online or playing
 // app.js hands over its helpers with groupPages(ctx).
+import { mountChannels } from './channels.js';
 
 // What each group permission lets a rank do (the server checks the same).
 export const GROUP_PERMS = [['shout', 'Shout and post announcements'], ['manage', 'Let people in, remove people, delete posts, change settings and pictures'],
-  ['ranks', 'Change people\'s ranks'], ['games', 'Add their games to the group'], ['funds', 'See the group\'s Bolts and pay people']];
-const GROUP_TABS = [['about', 'About'], ['news', 'Announcements'], ['members', 'Members'], ['games', 'Games'], ['chat', 'Group chat']];
+  ['ranks', 'Change people\'s ranks'], ['games', 'Add their games to the group'], ['funds', 'See the group\'s Bolts and pay people'],
+  ['channels', 'Make and change chat channels, and mute people in them']];
+const GROUP_TABS = [['about', 'About'], ['channels', 'Channels'], ['news', 'Announcements'], ['members', 'Members'], ['games', 'Games'], ['chat', 'Lyreto']];
 const PEOPLE_SHOW = [['', 'Everyone'], ['online', 'Online now'], ['verified', 'Verified'], ['club', 'Boltworks Club']];
 const MEMBERS_PER_PAGE = 30;
 
@@ -50,7 +53,8 @@ export function groupPages(ctx) {
         <span class="small muted">by ${g.ownerName}${verified(g.ownerVerified)}</span>
         <span class="gp-card-meta"><span class="gp-chip">&#128101; ${Number(g.members).toLocaleString()} ${g.members === 1 ? 'member' : 'members'}</span>
           ${g.open ? '' : html`<span class="gp-chip">&#128274; Ask to join</span>`}
-          ${g.role ? html`<span class="gp-chip gp-chip-red">${g.role}</span>` : ''}</span></div></div>
+          ${g.role ? html`<span class="gp-chip gp-chip-red">${g.role}</span>` : ''}
+          ${g.unread ? html`<span class="gp-chip gp-chip-unread" title="Unread messages in its channels"># ${g.unread >= 99 ? '99+' : g.unread} new</span>` : ''}</span></div></div>
     ${g.shout ? html`<div class="gp-card-shout small">&#128227; ${g.shout}</div>` : ''}</a>`;
 
   // A person card (People page, group members): avatar, badges, level, online.
@@ -89,7 +93,7 @@ export function groupPages(ctx) {
     const [r, mine] = await Promise.all([pageCall('groups.list', { query }), signedIn() ? pageCall('groups.mine', {}) : { ok: false }]);
     const m = me();
     show(html`<div class="portal-hero gp-hero"><div><span class="portal-kicker">G&amp;B COMMUNITIES</span><h1>Groups</h1>
-        <p>Find your people. Groups have their own icon and banner, a shout, announcements, ranks, games and a group chat on Lyreto.</p></div>
+        <p>Find your people. Groups have their own icon and banner, chat channels like a Discord server, a shout, announcements, ranks and games.</p></div>
         <a class="btn green big" href="#/groups" data-gp-make>Make a group</a></div>
       <form class="gp-search" data-form="groupSearch"><input type="search" name="q" placeholder="Search groups" value="${query}">
         <button class="btn blue">Search</button></form>
@@ -160,18 +164,22 @@ export function groupPages(ctx) {
             · <b>${Number(g.members).toLocaleString()}</b> ${g.members === 1 ? 'member' : 'members'}
             ${g.open ? '' : ' · ask to join'}${role ? html` · your rank: <b>${role}</b>` : ''}</p></div>
         <div class="gp-head-act">${join}${owner ? '' : html` ${reportLink('group', g.id, g.name)}`}</div></div>
-      <nav class="gp-tabs">${tabs.map(([k, label]) => html`<a class="${k === tab ? 'on' : ''}" href="${base}/${k}">${label}${k === 'news' && news.length ? html` <span class="gp-count">${news.length}</span>` : ''}${k === 'members' ? html` <span class="gp-count">${g.members}</span>` : ''}</a>`)}</nav></div>`;
+      <nav class="gp-tabs">${tabs.map(([k, label]) => html`<a class="${k === tab ? 'on' : ''}" href="${base}/${k}">${label}${k === 'news' && news.length ? html` <span class="gp-count">${news.length}</span>` : ''}${k === 'members' ? html` <span class="gp-count">${g.members}</span>` : ''}${k === 'channels' && r.channelUnread ? html` <span class="gp-count gp-count-red">${r.channelUnread >= 99 ? '99+' : r.channelUnread}</span>` : ''}</a>`)}</nav></div>`;
 
     let body = '';
     if (tab === 'about') body = aboutTab();
+    else if (tab === 'channels') body = channelsTab();
     else if (tab === 'news') body = newsTab();
     else if (tab === 'members') body = await membersTab();
     else if (tab === 'games') body = gamesTab(true);
     else if (tab === 'chat') body = chatTab();
     else if (tab === 'bolts') body = boltsTab();
     else if (tab === 'settings') body = await settingsTab();
-    show(html`<p class="gp-back"><a href="#/groups">&lt; Groups</a></p>${head}<div class="gp-body">${body}</div>`);
+    show(html`<p class="gp-back"><a href="#/groups">&lt; Groups</a></p>${head}<div class="gp-body${tab === 'channels' ? ' gp-body-channels' : ''}">${body}</div>`);
     wire();
+    const chRoot = tab === 'channels' && view.querySelector('[data-gp-channels]');
+    if (chRoot) mountChannels(chRoot, { call, toast, me, group: g, ranks: r.ranks, myRank: mine, base: base + '/channels', channel: rankArg || '',
+      avatarHead: (av) => avatarSvg(av, 40, [], true).s, check: verified(true).s, onLive: ctx.onLive });
     if (owner && tab === 'settings') addShareBox(view, 'group', g.id, call, toast);   // share links (sharelinks.js)
 
     function newsItem(n, full) {
@@ -209,6 +217,12 @@ export function groupPages(ctx) {
             ${can('manage') ? html`<a class="btn small" href="${base}/chat">Set it up</a>` : ''}</div>`}
           <div class="box small muted">Made ${new Date(g.created * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</div>
         </aside></div>`;
+    }
+    function channelsTab() {
+      if (role || (m.staff && signedIn())) return html`<div class="ch-root" data-gp-channels></div>`;
+      return html`<div class="box gp-chat-empty"><div class="gp-ch-ico">#</div><div><b>${g.name}'s channels are for members</b>
+        <p class="small muted">${signedIn() ? (g.open ? 'Join the group to read and talk in its chat channels.' : 'Ask to join, and once you\'re let in you can read and talk in its chat channels.') : 'Log in and join the group to read and talk in its chat channels.'}</p>
+        <p>${join}</p></div></div>`;
     }
     function newsTab() {
       return html`${can('shout') ? html`<form class="box form gp-news-form" data-gp-news><b>New announcement</b>

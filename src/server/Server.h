@@ -307,6 +307,20 @@ private:
     nlohmann::json backgroundOf(const User& u) const;
     // ServerGroupPages.cpp: group icons and banners, announcements, members by rank, people cards (worker/group-pages.js).
     nlohmann::json groupPageOp(const std::string& name, User& me, const nlohmann::json& args, Group& g);
+    // ServerGroupChannels.cpp: Discord-style chat channels in groups (worker/group-channels.js).
+    nlohmann::json channelOp(const std::string& name, User& me, const nlohmann::json& args, Group& g);
+    nlohmann::json channelsOf(const Group& g) const;
+    bool      canSeeChannel(const Group& g, const nlohmann::json& c, const User& u) const;
+    long long chanLastSeq(const Group& g, const std::string& cid) const;
+    long long chanReadSeq(const Group& g, const std::string& cid, const User& u) const;
+    long long channelUnread(const Group& g, const User& u) const;   // all unread messages in a group's channels
+    void      channelsJoined(const Group& g, const User& u);        // someone joined: what's there counts as read
+    void      channelsDropGroup(const std::string& gid);
+    nlohmann::json& chanStore(const std::string& gid);
+    void      saveChannels();
+    void      loadChannels();
+    nlohmann::json m_chan = nlohmann::json::object();              // groupchannels.json
+    std::map<std::string, long long> m_chanSlow;                   // slow mode: "group/channel/account" -> last message
     nlohmann::json groupPicture(const std::string& id) const;
     nlohmann::json groupNewsJson(const Group& g) const;
     nlohmann::json personCard(const User& u, const User& viewer) const;

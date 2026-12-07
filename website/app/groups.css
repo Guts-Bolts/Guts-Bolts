@@ -154,3 +154,7 @@
   .gp-rank-select { flex: 1; }
   .gp-pic-preview, .gp-banner-mini { width: 100%; }
 }
+.gp-count-red { background: var(--gb-red, #d0242c); color: #fff; }
+.gp-chip-unread { background: #fff0f0; border-color: var(--gb-red, #d0242c); color: var(--gb-red, #d0242c); font-weight: bold; }
+.gp-body-channels { padding: 0; }
+.gp-ch-ico { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--gb-red, #d0242c); color: #fff; font: 900 30px var(--gb-font); }
