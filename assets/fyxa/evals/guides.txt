@@ -1,0 +1,30 @@
+# Questions and the Fyxa guide (assets/fyxa/skills) that should be handed over for each.
+# "-" means no guide should be picked. Checked by tests/FyxaSearchTests.cpp and
+# tests/test_fyxa_search.py. Add a line when a guide is added or a question picks the wrong one.
+make me an obby | obby
+I want a parkour course with checkpoints | obby
+make a sword fighting game with rounds | round-based-fighting
+add an intermission and a round timer | round-based-fighting
+make a gun that shoots | shooter
+how do I make a tycoon with droppers | tycoon
+add coins that give points when you touch them | coins-and-leaderboard
+show kills and wins on the leaderboard | coins-and-leaderboard
+save the player's coins when they leave | saving-data
+how do I use DataStoreService | saving-data
+put a health bar on the screen | screen-ui
+make a menu with a play button | screen-ui
+make the door open when I press E | doors-and-buttons
+add a button that opens a gate | doors-and-buttons
+make a zombie that chases players | npcs-and-enemies
+add an NPC that walks to the shop | npcs-and-enemies
+add a car I can drive | cars-and-vehicles
+make red vs blue teams | teams-and-spawns
+add a shop to buy a speed coil | shop
+make it a rainy night | world-look
+make hills and a lake with terrain | world-look
+build a house with stairs | building-maps
+my script has an error, help me fix it | debugging
+continue | -
+yes | -
+hi | -
+what's your name | -

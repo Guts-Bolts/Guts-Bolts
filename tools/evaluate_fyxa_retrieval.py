@@ -6,13 +6,13 @@ This measures source-path retrieval only. It does not call a model or imply an a
 from __future__ import annotations
 import argparse
 import json
-import re
+import sys
 from pathlib import Path
 
-STOP = {"a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","me","my","of","on","or","our","please","the","this","to","us","we","what","when","where","which","with","you","your"}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fyxa_search import Index, load_synonyms  # noqa: E402  (the same search Studio uses)
 
-def tokens(text: str) -> list[str]:
-    return [t.lower() for t in re.findall(r"[A-Za-z0-9]+", text) if len(t) > 1 and t.lower() not in STOP]
+MAX_CHUNKS_PER_SOURCE = 2  # like FyxaKnowledge: at most two pieces of one file in the results
 
 def chunks(text: str, size: int = 1200) -> list[str]:
     out, current = [], ""
@@ -38,6 +38,8 @@ def main() -> int:
     cases = [json.loads(line) for line in (root / "assets/fyxa/evals/engine-core.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     if manifest.get("purpose") != "reference_only" or manifest.get("schema_version") != 1:
         raise SystemExit("Knowledge corpus manifest is not reference_only/schema v1.")
+    synonyms_path = root / "assets/fyxa/knowledge/synonyms.txt"
+    synonyms = load_synonyms(synonyms_path.read_text(encoding="utf-8")) if synonyms_path.is_file() else {}
     source_texts = {}
     for src in manifest.get("sources", []):
         if src.get("authority") != "first_party_repository" or src.get("index_policy") != "reference_only":
@@ -49,17 +51,21 @@ def main() -> int:
         except (OSError, UnicodeError) as exc: print(f"skip source {path}: {exc}")
     scores = []
     misses = []
+    index, owners = Index(), []
+    for path, pieces in source_texts.items():
+        for piece in pieces:
+            index.add(piece, path)
+            owners.append(path)
     for case in cases:
-        query = tokens(case["prompt"])
-        ranked = []
-        for path, pieces in source_texts.items():
-            for chunk_index, piece in enumerate(pieces):
-                terms = tokens(piece)
-                freq = {term: terms.count(term) for term in set(terms)}
-                piece_score = sum(2.0 + min(freq.get(term, 0), 3) * 0.35 for term in query if freq.get(term, 0))
-                if piece_score: ranked.append((piece_score, path, chunk_index))
-        ranked.sort(key=lambda row: row[0], reverse=True)
-        top = [path for _, path, _ in ranked[:args.top_k]]
+        top, per_path = [], {}
+        for doc, _score in index.rank(case["prompt"], len(owners), synonyms):
+            path = owners[doc]
+            if per_path.get(path, 0) >= MAX_CHUNKS_PER_SOURCE:
+                continue
+            per_path[path] = per_path.get(path, 0) + 1
+            top.append(path)
+            if len(top) >= args.top_k:
+                break
         expected = set(case.get("source_paths", []))
         hits = len(expected.intersection(top))
         recall = hits / max(1, len(expected))
