@@ -1,11 +1,12 @@
-# Guts & Bolts Debugging
+# Fixing errors and bugs in scripts and games
 
-Use this skill when diagnosing a broken project, script, playtest, or editor workflow.
+Use this when a script has an error, something is broken, or "it doesn't work".
 
-1. Reproduce the issue or gather the exact error before changing code.
-2. Inspect the relevant object, script, runtime output, and recent changes.
-3. Separate observed facts from hypotheses. Do not treat a likely cause as confirmed.
-4. Make one minimal, reversible change at a time.
-5. Re-run the failing operation or playtest and inspect the new output.
-6. If the issue remains, report what was tested and what evidence is still missing.
-7. Preserve user work. Never delete or overwrite project content as speculative cleanup.
+1. Get the exact error first: get_errors {run: "latest"} lists script errors with their line numbers. get_output shows print() and warn() lines too.
+2. Read the script that failed with read_script, at the line the error names. Check the object it talks about really exists (get_game_tree, get_object): many errors are "attempt to index nil", meaning a name or path is wrong or the object wasn't there yet (use :WaitForChild(name)).
+3. Separate what you saw from what you guess. Don't call a likely cause confirmed.
+4. Make one small fix with edit_script. Don't rewrite the whole script or delete the user's work.
+5. Test again: playtest start, get_errors {run: "latest"}, playtest stop. "latest" only shows the newest playtest, so old fixed errors don't confuse you.
+6. If it still fails, say what you tried and what is still unknown.
+
+Common causes: a Script where a LocalScript was needed (or the other way round), code in the wrong place (ServerScriptService, StarterPlayerScripts, inside a ScreenGui), a Roblox API this engine doesn't have (search fyxa_knowledge_search before inventing one), and changing money or items from a LocalScript.
