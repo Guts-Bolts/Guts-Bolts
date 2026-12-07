@@ -3709,6 +3709,7 @@ function staffNumbersBox(r) {
   return html`<div class="box"><h2 class="boxhead">Right now</h2>
     <div class="staff-cards">${card(n.online, 'Online', 'signed-up people seen in the last few minutes')}${card(n.playing, 'In games')}
       ${card(n.accounts, 'Accounts')}${card(n.games, 'Games')}${card(n.items, 'Catalog items')}</div></div>
+    ${staffActiveBox(r)}
     <div class="box"><h2 class="boxhead">The last ${days.length || 60} days</h2>
     ${r.unavailable ? html`<p class="error">Supabase didn't answer, so the history can't be shown right now.</p>`
       : days.length ? html`<div class="staff-cards">${card(week, 'Sign-ups this week')}
@@ -3721,6 +3722,35 @@ function staffNumbersBox(r) {
     <div class="box"><h2 class="boxhead">Most played this week</h2>
     ${(r.topGames || []).length ? html`<ol class="top-games">${r.topGames.map((g) => html`<li><a class="link" href="#/game/${g.id}">${g.name}</a>
         <span class="small muted">${Number(g.plays).toLocaleString()} plays</span></li>`)}</ol>` : html`<p class="muted">No plays recorded this week yet.</p>`}</div>`;
+}
+// Staff > Numbers > Active people: how many signed-up people actually DID something (played
+// someone's game, made, posted, traded, watched, joined) in a day, week and month. Counted
+// from hashed ids in Supabase (worker/active.js), so nobody in it can be named.
+const ACTIVE_KIND_NAMES = [['played', 'Played a game'], ['made', 'Made or published'], ['posted', 'Posted or commented'],
+  ['traded', 'Bought or traded'], ['watched', 'Watched, listened or learned'], ['joined', 'Joined a group, event or friend']];
+function staffActiveBox(r) {
+  const a = r.active;
+  const card = (v, label, note) => html`<div class="staff-card"><b>${typeof v === 'number' ? v.toLocaleString() : v}</b><span>${label}</span>${note ? html`<span class="small muted">${note}</span>` : ''}</div>`;
+  if (!a) return r.days ? html`<div class="box"><h2 class="boxhead">Active people</h2><p class="muted">${r.unavailable || r.activeUnavailable
+    ? 'Supabase didn\'t answer, so active people can\'t be counted right now.' : 'Not counted on this server.'}</p></div>` : '';
+  const pct = (x) => x && x.base ? Math.round(100 * x.back / x.base) + '%' : '-';
+  const of = (x) => x && x.base ? x.back + ' of ' + x.base : 'nobody to check yet';
+  const change = a.lastWeek ? Math.round(100 * (a.week - a.lastWeek) / a.lastWeek) : null;
+  const weeks = a.weeks || [];
+  return html`<div class="box"><h2 class="boxhead">Active people</h2>
+    <div class="staff-cards">${card(a.week || 0, 'Active this week', change === null ? 'did something in the last 7 days'
+        : (change >= 0 ? 'up ' : 'down ') + Math.abs(change) + '% on the week before')}
+      ${card(a.today || 0, 'Active today')}${card(a.month || 0, 'Active this month', 'last 30 days')}
+      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}</div>
+    <div class="staff-cards">${card(pct(a.cameBack), 'Came back', of(a.cameBack) + ' of last week\'s people')}
+      ${card(pct(a.d1), 'Back next day', of(a.d1))}${card(pct(a.d7), 'Back after a week', of(a.d7))}
+      ${card(pct(a.d30), 'Back after a month', of(a.d30))}</div>
+    <table class="small"><tbody>${ACTIVE_KIND_NAMES.map(([k, label]) => html`<tr><td>${label}</td><td><b>${Number((a.kinds || {})[k] || 0).toLocaleString()}</b> this week</td></tr>`)}</tbody></table>
+    ${weeks.length ? html`<div class="charts staff-charts"><div><span class="small muted">Active people a week</span>
+      ${statBars(weeks.map((w) => w.active), weeks.map((w) => 'week to ' + w.end), 'active', 'the last ' + weeks.length + ' weeks')}</div></div>` : ''}
+    <p class="small muted">Active means a signed-up person played someone else's game, made, posted, bought or traded,
+      watched or listened, or joined something. Just visiting the website doesn't count. People are counted by a
+      scrambled code, never their name or account, and days older than 400 are thrown away.</p></div>`;
 }
 function fyxaReviewBox(r) {
   if (!r || !r.ok) return html`<div class="box"><h2 class="boxhead">Fyxa AI rights review</h2><p class="error">${r && r.error || 'The review queue is unavailable.'}</p></div>`;

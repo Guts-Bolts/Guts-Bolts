@@ -54,11 +54,12 @@ import { Events, achievementsOf, achievementStats, gameLogView, gameLogPost, gam
   kLogTitle, kLogText, kEventName, kEventText } from './extras.js';   // achievements, game update logs, events
 import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote } from './roadmap.js';
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
-import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc } from './supabase.js';
+import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
+import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow } from './active.js';   // weekly active people (Staff > Numbers)
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
-const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity']);
+const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days']);
 const SUPABASE_UPSERT = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 // The example games that come with Guts&Bolts: always on the server (as Guts's
 // games), so the website and the apps have something to play from day one.
@@ -1060,6 +1061,8 @@ export class GbServerObject extends DurableObject {
     // Live pings to send through Supabase Realtime once the request is done (see sendLivePings):
     // { topic, event }. They carry no data, only "look again", so a lost one costs nothing.
     this.livePings = [];
+    this.activeSeen = new Set();   // who was already counted active today (active.js), so each counts once
+    this.activeForget = [];   // deleted accounts whose active days Supabase should drop
     this.canMail = !!(((env.BREVO_API_KEY || env.RESEND_API_KEY) && env.MAIL_FROM) || env.MAIL_DEBUG);
     this.mailLast = null;   // how the last email went: { at, to, ok, error } (for the Staff page)
     this.failedLogins = new Map();
@@ -1324,6 +1327,36 @@ export class GbServerObject extends DurableObject {
       created_at: new Date(now() * 1000).toISOString(),
     });
   }
+  // Weekly active people (active.js): u did something of this kind today. Supabase gets a
+  // salted hash, never the account id; the salt is made once and never leaves this server.
+  activeWho(u) {
+    let salt = this.activeSalt || this.getMeta('activeSalt', '');
+    if (!salt) { salt = randomHex(32); this.sql.exec('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'activeSalt', JSON.stringify(salt)); }
+    this.activeSalt = salt;
+    return hashHex('gb-active\n' + salt + '\n' + u.id).slice(0, 40);
+  }
+  markActive(u, kind) {
+    if (!u || u.userId === 0 || u.banned || this.isOfficial(u)) return;
+    if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SECRET_KEY) return;
+    const day = utcDay(now()), key = day + '|' + kind + '|' + u.id;
+    if (this.activeSeenDay !== day) { this.activeSeen.clear(); this.activeSeenDay = day; }
+    if (this.activeSeen.has(key)) return;
+    this.activeSeen.add(key);
+    this.queueSupabaseEvent('gb_active_days', activeRow(this.activeWho(u), day, kind));
+  }
+  // Their account is being deleted: drop what's waiting to be sent, and ask Supabase to drop
+  // the rest (sent after the request, see fetch).
+  forgetActive(u) {
+    const who = this.activeWho(u);
+    this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_active_days' AND id LIKE ?", '%:' + who);
+    if (this.env.SUPABASE_URL && this.env.SUPABASE_SECRET_KEY) this.activeForget.push(who);
+  }
+  async sendActiveForgets() {
+    while (this.activeForget.length) {
+      try { await forgetSupabaseActive(this.env, this.activeForget[0]); this.activeForget.shift(); }
+      catch { return; }   // (tried again after the next request)
+    }
+  }
   // Live updates (Supabase Realtime Broadcast). Each signed-up account has its own secret
   // topic name; the website listens on it and asks the server again when a ping comes.
   liveOn() { return !!(this.env.SUPABASE_URL && this.env.SUPABASE_SECRET_KEY && this.env.SUPABASE_PUBLISHABLE_KEY); }
@@ -1396,6 +1429,10 @@ export class GbServerObject extends DurableObject {
       await supabaseRpc(this.env, 'gb_record_daily', { p_day: new Date(t * 1000).toISOString().slice(0, 10),
         p_accounts: n.accounts, p_online: n.online, p_playing: n.playing });
     } catch { /* the next reading will do */ }
+    if (t - (this.activeTrimmedAt || 0) >= 86400) {   // once a day: throw away old active days
+      try { await supabaseRpc(this.env, 'gb_trim_active_days', { p_keep_days: ACTIVE_KEEP_DAYS }); this.activeTrimmedAt = t; }
+      catch { /* tomorrow's will */ }
+    }
   }
   // Answers that need something read from Supabase: the op checked who's asking and left
   // { supabase: {what} } in its answer; here we fetch it. Supabase being down never fails
@@ -1456,6 +1493,10 @@ export class GbServerObject extends DurableObject {
           return { id: g.game, num: a ? a.num || 0 : 0, name: a ? a.name : '(deleted)', plays: g.plays };
         });
       } catch { answer.unavailable = true; }
+      // Weekly active people (active.js), counted from the hashed active days.
+      answer.active = null;
+      try { answer.active = await supabaseRpc(this.env, 'gb_active_numbers', {}); }
+      catch { answer.activeUnavailable = true; }   // (the rest of the numbers still show)
     }
     if (want.playtimes) {
       answer.playtimes = null;
@@ -2695,6 +2736,7 @@ export class GbServerObject extends DurableObject {
       this.openGiftBoxes();
       this.finishAuctions();
       const reply = this.op(c.opName, c.me, c.args);
+      if (reply && reply.ok && ACTIVE_OPS[c.opName]) this.markActive(c.me, ACTIVE_OPS[c.opName]);
       if (reply && typeof reply === 'object') Object.defineProperty(reply, 'moderationActor', { value: c.me, enumerable: false });
       // (who asked, for answers finished after a Supabase lookup; not sent back)
       if (reply && reply.supabase) Object.defineProperty(reply, 'asker', { value: c.me, enumerable: false });
@@ -4908,6 +4950,7 @@ export class GbServerObject extends DurableObject {
         const returning = me.played.includes(a.id);
         if (!returning) { me.played.push(a.id); if (me.played.length > 500) me.played.shift(); this.saveUser(me); }
         this.recordFriendActivity(me, 'playing', a);
+        this.markActive(me, 'played');
         // For the creator's "when people play" charts (who played isn't kept, only when).
         this.queueSupabaseEvent('gb_play_events', { id: randomHex(12), game_id: a.id, creator_id: a.creator,
           is_returning: returning && me.userId > 0, is_guest: me.userId === 0, created_at: new Date(t * 1000).toISOString() });
@@ -5731,6 +5774,7 @@ export class GbServerObject extends DurableObject {
     // Conversation sessions and user-authored memories are personal account data and must not
     // survive account deletion. The memory audit is also removed; training-rights audit follows
     // the existing retention behavior below.
+    this.forgetActive(u);   // their hashed active days (active.js)
     this.sql.exec('DELETE FROM ai_memories WHERE account_id = ?', u.id);
     this.sql.exec('DELETE FROM ai_sessions WHERE account_id = ?', u.id);
     this.sql.exec('DELETE FROM ai_memory_audit WHERE account_id = ?', u.id);
@@ -7484,6 +7528,7 @@ export class GbServerObject extends DurableObject {
       if (typeof this.ctx.waitUntil === 'function') this.ctx.waitUntil(delivery);
       else await delivery;
     }
+    if (this.activeForget.length) await this.sendActiveForgets();
     if (answer.ok && answer.supabase) answer = await this.supabaseFollowUp(answer);
     if (answer.ok && answer.translate) answer = await this.translate(answer);
     if (answer.ok && answer.fyxaCloud) answer = await this.fyxaCloudAnswer(answer);

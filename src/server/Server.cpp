@@ -1954,6 +1954,9 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         json r = okay();
         r["now"] = {{"accounts", std::max(0LL, m_nextUserId - 1)}, {"online", online}, {"playing", playing}, {"games", games}, {"items", items}};
         r["days"] = json::array(); r["topGames"] = json::array();
+        // Weekly active people are counted from hashed ids in Supabase (worker/active.js);
+        // this server has no Supabase, so the Staff page shows "Not counted on this server".
+        r["active"] = nullptr;
         return r;
     }
     if (name == "stats") {
