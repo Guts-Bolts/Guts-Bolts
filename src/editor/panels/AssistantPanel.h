@@ -42,6 +42,7 @@ private:
     std::string planRefusal(const std::string& name, bool external, bool planInBatch);
     enum class PlanAnswer { Go, Cancel, Change, Stopped };
     void answerPlan(PlanAnswer answer, const std::string& notes = std::string());
+    void offerGuide(const std::string& request);   // hand over the how-to guide that fits
     void refreshMcpServers();
     void authorizeMcpServer(const std::string& name);
     nlohmann::json externalMcpTools() const;
@@ -131,6 +132,7 @@ private:
     nlohmann::json m_planHeld = nlohmann::json::array();   // the batch's tool results, held until the answer
     size_t m_planHeldIndex = 0;          // where fyxa_plan_show's own result is in m_planHeld
     std::string m_planNotes;             // "change the plan" box
+    std::string m_lastGuide;      // the guide already handed over in this chat (offerGuide)
     int         m_rounds = 0;
     bool        m_stopAsked = false;
     bool        m_scrollDown = false;

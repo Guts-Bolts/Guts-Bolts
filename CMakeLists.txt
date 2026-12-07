@@ -450,6 +450,47 @@ endif()
 if(NOT "${GB_REAL_OLD}" STREQUAL "${GB_REAL_SOUNDS_TEXT}")
     file(WRITE "${GB_GENERATED}/RealSounds.h" "${GB_REAL_SOUNDS_TEXT}")
 endif()
+# Fyxa's guides (assets/fyxa/skills) and the docs its knowledge search reads (every file in
+# assets/fyxa/knowledge/sources.json), baked into Studio: before this, released Studios
+# didn't have them at all, because only the games and catalog folders were shipped.
+# FyxaDocsData.h lists them by their repository path (src/editor/FyxaBuiltinDocs.cpp).
+set(GB_FYXA_DOCS "assets/fyxa/knowledge/sources.json" "assets/fyxa/knowledge/synonyms.txt")
+file(GLOB GB_FYXA_SKILLS CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/assets/fyxa/skills/*.md")
+list(SORT GB_FYXA_SKILLS)
+list(APPEND GB_FYXA_DOCS ${GB_FYXA_SKILLS})
+if(NOT GB_MOBILE)   # phones and the web Player have no Studio, so they skip the docs
+    file(READ "${CMAKE_SOURCE_DIR}/assets/fyxa/knowledge/sources.json" GB_FYXA_MANIFEST)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/assets/fyxa/knowledge/sources.json")
+    string(JSON GB_FYXA_SOURCE_COUNT LENGTH "${GB_FYXA_MANIFEST}" sources)
+    if(GB_FYXA_SOURCE_COUNT GREATER 0)
+        math(EXPR GB_FYXA_LAST "${GB_FYXA_SOURCE_COUNT} - 1")
+        foreach(i RANGE ${GB_FYXA_LAST})
+            string(JSON p GET "${GB_FYXA_MANIFEST}" sources ${i} path)
+            if(EXISTS "${CMAKE_SOURCE_DIR}/${p}" AND NOT p MATCHES "\\.\\.")
+                list(APPEND GB_FYXA_DOCS "${p}")
+            endif()
+        endforeach()
+    endif()
+else()
+    set(GB_FYXA_DOCS "")
+endif()
+list(REMOVE_DUPLICATES GB_FYXA_DOCS)
+set(GB_FYXA_DOC_INCLUDES "")
+set(GB_FYXA_DOC_ROWS "")
+set(GB_FYXA_DOC_NUMBER 0)
+foreach(p ${GB_FYXA_DOCS})
+    gb_embed("${CMAKE_SOURCE_DIR}/${p}" kFyxaDoc${GB_FYXA_DOC_NUMBER} "${GB_GENERATED}/fyxa_docs/doc${GB_FYXA_DOC_NUMBER}.h")
+    string(APPEND GB_FYXA_DOC_INCLUDES "#include \"fyxa_docs/doc${GB_FYXA_DOC_NUMBER}.h\"\n")
+    string(APPEND GB_FYXA_DOC_ROWS "    {\"${p}\", kFyxaDoc${GB_FYXA_DOC_NUMBER}, kFyxaDoc${GB_FYXA_DOC_NUMBER}Size},\n")
+    math(EXPR GB_FYXA_DOC_NUMBER "${GB_FYXA_DOC_NUMBER} + 1")
+endforeach()
+set(GB_FYXA_DOCS_TEXT "#pragma once\n// Made by CMakeLists.txt from assets/fyxa. Don't edit.\n#include <cstddef>\n${GB_FYXA_DOC_INCLUDES}struct GbFyxaDoc { const char* path; const unsigned char* data; std::size_t size; };\ninline const GbFyxaDoc kFyxaDocs[] = {\n${GB_FYXA_DOC_ROWS}    {nullptr, nullptr, 0},\n};\n")
+if(EXISTS "${GB_GENERATED}/FyxaDocsData.h")
+    file(READ "${GB_GENERATED}/FyxaDocsData.h" GB_FYXA_DOCS_OLD)
+endif()
+if(NOT "${GB_FYXA_DOCS_OLD}" STREQUAL "${GB_FYXA_DOCS_TEXT}")
+    file(WRITE "${GB_GENERATED}/FyxaDocsData.h" "${GB_FYXA_DOCS_TEXT}")
+endif()
 # The emotes and animation packs that come with Guts&Bolts (tools/make_emotes.py): the
 # engine plays the built-in ones, and both servers put the starter ones in the catalog.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/emotes.gbemotes" kEmotesData "${GB_GENERATED}/EmotesData.h")
@@ -944,6 +985,8 @@ set(EDITOR_SOURCES
     src/editor/FyxaPromptBudget.cpp
     src/editor/FyxaEyes.cpp
     src/editor/FyxaPlan.cpp
+    src/editor/FyxaSearch.cpp
+    src/editor/FyxaBuiltinDocs.cpp
     src/editor/AiToolsRun.cpp
     src/editor/AiMeshTools.cpp
     src/editor/AiGameTools.cpp
@@ -1398,7 +1441,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(FyxaToolSelectionTests PRIVATE src/)
     target_link_libraries(FyxaToolSelectionTests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME FyxaToolSelectionTests COMMAND FyxaToolSelectionTests)
-    add_executable(FyxaKnowledgeTests tests/FyxaKnowledgeTests.cpp src/editor/FyxaKnowledge.cpp)
+    add_executable(FyxaKnowledgeTests tests/FyxaKnowledgeTests.cpp src/editor/FyxaKnowledge.cpp src/editor/FyxaSearch.cpp)
     target_include_directories(FyxaKnowledgeTests PRIVATE src/)
     target_link_libraries(FyxaKnowledgeTests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
     add_test(NAME FyxaKnowledgeTests COMMAND FyxaKnowledgeTests)
@@ -1416,10 +1459,18 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT GB_MOBILE)
 endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
-    add_executable(FyxaSkillsTests tests/FyxaSkillsTests.cpp src/editor/FyxaSkills.cpp)
+    add_executable(FyxaSkillsTests tests/FyxaSkillsTests.cpp src/editor/FyxaSkills.cpp src/editor/FyxaSearch.cpp)
     target_include_directories(FyxaSkillsTests PRIVATE src/)
     target_link_libraries(FyxaSkillsTests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME FyxaSkillsTests COMMAND FyxaSkillsTests)
+    # Fyxa's word search, and the guides + docs baked into Studio (every one is there, and
+    # each question in assets/fyxa/evals/guides.txt finds the right guide).
+    add_executable(FyxaSearchTests tests/FyxaSearchTests.cpp src/editor/FyxaSearch.cpp src/editor/FyxaSkills.cpp
+                   src/editor/FyxaKnowledge.cpp src/editor/FyxaBuiltinDocs.cpp)
+    target_include_directories(FyxaSearchTests PRIVATE src/ ${GB_GENERATED})
+    target_link_libraries(FyxaSearchTests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
+    target_compile_definitions(FyxaSearchTests PRIVATE GB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME FyxaSearchTests COMMAND FyxaSearchTests)
 endif()
 
 # Approval grant schema for additive, per-tool/per-server, expiring trust tiers.

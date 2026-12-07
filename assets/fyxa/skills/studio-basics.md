@@ -9,4 +9,4 @@ Use this skill when the user asks to create, inspect, or modify a Guts & Bolts S
 5. Use the native AI Activity and undo workflow. Explain which changes were made and report any failed operations.
 6. Do not claim a scene, script, asset, or playtest was changed unless the corresponding tool confirms it.
 
-Studio is one part of Guts & Bolts. If the request concerns accounts, friends, inventory, marketplace, or live game sessions, use those capabilities only when real authorized tools are available.
+Studio is one part of Guts & Bolts. If the request concerns accounts, friends, inventory, the Library, or live game sessions, use those capabilities only when real authorized tools are available.

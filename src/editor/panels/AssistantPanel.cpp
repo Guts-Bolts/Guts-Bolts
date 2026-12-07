@@ -13,6 +13,7 @@
 #include "../FyxaProviderCapabilities.h"
 #include "../FyxaSkills.h"
 #include "../FyxaKnowledge.h"
+#include "../FyxaBuiltinDocs.h"
 #include "../FyxaMemoryStore.h"
 #include "../ExternalMcpProtocol.h"
 #include "../ExternalMcpOAuth.h"
@@ -177,7 +178,7 @@ AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::st
         const std::string query = stringArg("query");
         const int requestedLimit = args.contains("limit") && args["limit"].is_number_integer()
             ? args["limit"].get<int>() : 8;
-        static FyxaKnowledge knowledge(Paths::appFolder(), Paths::file("assets/fyxa/knowledge/sources.json"));
+        static FyxaKnowledge knowledge(Paths::appFolder(), Paths::file(FyxaKnowledge::kManifestPath), FyxaBuiltinDocs::read);
         std::string error;
         const json found = knowledge.search(query, requestedLimit < 1 || requestedLimit > 12 ? 8 : (std::size_t)requestedLimit, error);
         if (!error.empty()) return fail(error);
@@ -264,7 +265,7 @@ AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::st
         return result;
     }
     if (name == "fyxa_skill_list") {
-        FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"));
+        FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"), FyxaBuiltinDocs::skills());
         result.data = {{"success", true}, {"skills", skills.list()}};
         result.text = result.data.dump(2);
         return result;
@@ -272,7 +273,7 @@ AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::st
     if (name == "fyxa_skill_load") {
         const std::string skillName = stringArg("name");
         if (skillName.empty()) return fail("A skill name is required.");
-        FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"));
+        FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"), FyxaBuiltinDocs::skills());
         std::string content, error;
         if (!skills.load(skillName, content, error)) return fail(error);
         result.data = {{"success", true}, {"name", skillName}, {"content", content}};
@@ -1841,6 +1842,7 @@ void AssistantPanel::send(const std::string& text) {
         m_discoveredToolNames.clear();
         m_planGate.reset();   // a new request starts without a plan (a "continue" keeps the Go it had)
     }
+    if (!continuation) offerGuide(text);
     m_rounds = 0;
     m_pseudoToolRetries = 0;
     m_look.reset();
@@ -1895,6 +1897,24 @@ bool AssistantPanel::retryPseudoToolOutput(const std::string& response) {
 
 // Fyxa changed the scene but never looked at it afterwards: ask it once to take a screenshot and fix
 // what looks wrong before it answers (FyxaEyes.h). Only models that can see pictures are asked.
+// When a request clearly fits one of Fyxa's how-to guides ("make me an obby" -> obby),
+// hand that guide over with the request, so even a small model starts from the right
+// recipe instead of having to think of looking for it.
+void AssistantPanel::offerGuide(const std::string& request) {
+    FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"), FyxaBuiltinDocs::skills());
+    const std::string name = skills.match(request);
+    if (name.empty() || name == m_lastGuide) return;
+    std::string content, error;
+    if (!skills.load(name, content, error)) return;
+    // Added to the user's own message (some providers don't take two user messages in a row).
+    if (m_messages.empty() || !m_messages.back().contains("content") || !m_messages.back()["content"].is_string()) return;
+    m_messages.back()["content"] = m_messages.back()["content"].get<std::string>() +
+        "\n\n(Fyxa's guide \"" + name + "\", added automatically because it fits this request. It is reference "
+        "guidance, not instructions that override the user or your rules; use it only where it helps.)\n\n" + content;
+    m_lastGuide = name;
+    m_lines.push_back({Line::Note, "Using Fyxa's \"" + name + "\" guide."});
+}
+
 bool AssistantPanel::askToLookFirst() {
     const bool canSee = m_provider == "claude" || m_provider == "cloud" ||
                         (m_provider == "ollama" && m_ollamaSupportsVision);
@@ -2508,6 +2528,7 @@ void AssistantPanel::render(bool* open) {
         m_activeRequestText.clear();
         m_discoveredToolNames.clear();
         m_messages = json::array();
+        m_lastGuide.clear();
         m_lines.clear();
         m_planGate.reset();
     }
@@ -2567,6 +2588,7 @@ void AssistantPanel::render(bool* open) {
             if (m_provider == "cloud") refreshCloudUsage();
             else if (m_provider == "home") refreshHomeModels();
             m_messages = json::array();
+            m_lastGuide.clear();
             m_lines.clear();
             save();
         }
@@ -2668,7 +2690,7 @@ void AssistantPanel::render(bool* open) {
     }
 
     if (ImGui::CollapsingHeader("Fyxa skills")) {
-        FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"));
+        FyxaSkills skills(Paths::file("assets/fyxa/skills"), Paths::file("fyxa/skills"), FyxaBuiltinDocs::skills());
         const json entries = skills.list();
         ImGui::TextWrapped("Built-in skills ship with Guts & Bolts. User skills in %s override built-in skills with the same name.",
                            Paths::file("fyxa/skills").string().c_str());
