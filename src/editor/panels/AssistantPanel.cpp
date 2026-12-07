@@ -149,6 +149,11 @@ AiToolResult runFyxaStudioTool(Editor& editor, const std::string& name, const js
     return r;
 }
 
+// The memory tools run outside the panel; these hand the panel's sync setting in and a
+// "sync soon" note back out (both only touched on the main thread).
+bool g_memorySyncOn = true;
+bool g_memorySyncSoon = false;
+
 AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::string& activeTaskId) {
     AiToolResult result;
     auto fail = [&](const std::string& message) {
@@ -199,8 +204,8 @@ AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::st
         std::string error;
         const json saved = store.save(project, title, content, error);
         if (!error.empty() || !saved.is_object()) return fail(error.empty() ? "Memory could not be saved." : error);
-        const bool synced = m_memorySync && Online::online() && !Online::isGuest();
-        if (synced) { m_memorySyncAt = -1; m_memorySyncAgain = m_memorySyncBusy; }
+        const bool synced = g_memorySyncOn && Online::online() && !Online::isGuest();
+        if (synced) g_memorySyncSoon = true;
         result.data = {{"success", true}, {"memory", saved}, {"local_only", !synced}};
         result.text = result.data.dump(2);
         return result;
@@ -210,8 +215,8 @@ AiToolResult runFyxaAgentTool(const std::string& name, const json& args, std::st
         FyxaMemoryStore store(Paths::file("fyxa-project-memory.json"));
         std::string error;
         if (!store.remove(project, id, error)) return fail(error);
-        const bool synced = m_memorySync && Online::online() && !Online::isGuest();
-        if (synced) { m_memorySyncAt = -1; m_memorySyncAgain = m_memorySyncBusy; }
+        const bool synced = g_memorySyncOn && Online::online() && !Online::isGuest();
+        if (synced) g_memorySyncSoon = true;
         result.data = {{"success", true}, {"id", id}, {"deleted", true}, {"local_only", !synced}};
         result.text = result.data.dump(2);
         return result;
@@ -1647,6 +1652,8 @@ void AssistantPanel::finishExternalCalls() {
 void AssistantPanel::update() {
     m_mcp.update(m_editor);
     // Fyxa's memory follows your account: once soon after you're signed in, then every 10 minutes.
+    g_memorySyncOn = m_memorySync;
+    if (g_memorySyncSoon) { g_memorySyncSoon = false; m_memorySyncAt = -1; m_memorySyncAgain = m_memorySyncBusy; }
     if (m_memorySync && !m_memorySyncBusy && Online::online() && !Online::isGuest() &&
         (m_memorySyncAt < 0 || ImGui::GetTime() - m_memorySyncAt > 600)) syncMemory();
     if (m_ollamaCapabilitiesPending.valid() &&
