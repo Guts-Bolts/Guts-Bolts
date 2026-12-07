@@ -981,6 +981,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaToolSelection.cpp
     src/editor/FyxaKnowledge.cpp
     src/editor/FyxaMemoryStore.cpp
+    src/editor/FyxaMemorySync.cpp
     src/editor/FyxaProviderCapabilities.cpp
     src/editor/FyxaPromptBudget.cpp
     src/editor/FyxaEyes.cpp
@@ -1440,6 +1441,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(FyxaMemoryStoreTests PRIVATE src/)
     target_link_libraries(FyxaMemoryStoreTests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
     add_test(NAME FyxaMemoryStoreTests COMMAND FyxaMemoryStoreTests)
+    # Fyxa's memory follows your account: what is sent, taken back and deleted.
+    add_executable(FyxaMemorySyncTests tests/FyxaMemorySyncTests.cpp src/editor/FyxaMemoryStore.cpp src/editor/FyxaMemorySync.cpp)
+    target_include_directories(FyxaMemorySyncTests PRIVATE src/)
+    target_link_libraries(FyxaMemorySyncTests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
+    add_test(NAME FyxaMemorySyncTests COMMAND FyxaMemorySyncTests)
 endif()
 
 # Fyxa's shared HTTP client must interrupt stalled requests when cancellation is signalled.

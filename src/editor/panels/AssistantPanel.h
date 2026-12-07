@@ -61,6 +61,13 @@ private:
     std::string m_provider = "ollama";
     nlohmann::json m_cloudUsage;   // "Guts&Bolts cloud": today's steps (refreshCloudUsage)
     void refreshCloudUsage();
+    // Fyxa's memory follows your account (FyxaMemorySync): on, signed in -> synced now and then.
+    bool        m_memorySync = true;
+    bool        m_memorySyncBusy = false;
+    bool        m_memorySyncAgain = false;
+    double      m_memorySyncAt = -1;   // ImGui time of the last sync (-1: not yet)
+    std::string m_memorySyncStatus;
+    void syncMemory();
     nlohmann::json m_homeModels = nlohmann::json::array();
     std::string m_homeModelsStatus;
     void refreshHomeModels();
