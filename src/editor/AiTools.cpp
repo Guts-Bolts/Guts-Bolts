@@ -891,13 +891,18 @@ const std::vector<Tool>& tools() {
                                                          "continue", "step_over", "step_into", "step_out"}}}},
                  {"object", kObject}, {"line", {{"type", "integer"}, {"minimum", 1}}}}, {"action"})},
         {"validate_scene", "Check the whole game for problems", "DEBUG", true, false, true, Risk::None,
-         {"Runs diagnose_object over the whole game and adds up the results: script syntax errors, broken constraints, "
-          "misplaced objects, invisible or falling-through parts, plus recent errors in the Output.",
+         {"Studio's \"Check my game\" button, for AI. First the whole game: nowhere to spawn (or a hidden / loose spawn, "
+          "a team with no spawn), nothing to stand on, a LocalScript where it never runs, odd gravity, fog too thick to see, "
+          "the default title. Then diagnose_object over every object: script syntax errors and likely script mistakes, "
+          "broken constraints, misplaced objects, invisible or falling-through parts, an unanchored floor. Plus recent "
+          "errors in the Output. A finding with auto_fix has a safe fix: run its steps (tool + args, \"$1\" = the "
+          "object_id the first step made) in order.",
           "\"Check my game\", \"is everything set up right?\", before and after big changes, before publishing.",
           "For one object use diagnose_object.",
           "include_info (optional, also list harmless info notes, default false); limit (optional, most findings to list, default 100).",
-          "{object_count, script_count, findings: [...], error_count, warning_count, recent_output_errors}.",
-          "None.", "Nothing changes.", "validate_scene -> fix -> validate_scene.", "\"Is my game ready to publish?\""},
+          "{object_count, script_count, findings: [{object_id (null = the whole game), name, severity, code, message, fix, "
+          "auto_fix?: {label, steps: [{tool, args}]}}], error_count, warning_count, recent_output_errors}.",
+          "None.", "Nothing changes.", "validate_scene -> fix (auto_fix steps, or set_property / edit_script) -> validate_scene.", "\"Is my game ready to publish?\""},
          schema({{"include_info", {{"type", "boolean"}}}, {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}}}, {})},
 
         // ------------------------------------------------------------- COMPOUND

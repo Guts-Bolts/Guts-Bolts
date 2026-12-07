@@ -228,6 +228,7 @@ void Editor::renderSearch() {
     window("Stress test (memory and physics)", &m_showStressTest);
     window("Network simulator (lag, 3G, 4G, Wi-Fi)", &m_showNetSim);
     window("Lua Debugger", &m_showLuaDebugger);
+    window("Check my game (find problems, fix them)", &m_showGameCheck);
     window("Scene Validator", &m_showSceneValidator);
     window("Project Time Machine", &m_showProjectTimeMachine);
     window("Visual Scripting (Blocks)", &m_showBlocks);

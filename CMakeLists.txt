@@ -990,6 +990,7 @@ set(EDITOR_SOURCES
     src/editor/EditorPlatform.cpp
     src/editor/EditorPhoneTest.cpp
     src/editor/EditorStressTest.cpp
+    src/editor/EditorGameCheck.cpp
     src/editor/EditorNetSim.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp

@@ -500,6 +500,17 @@ private:
     int m_debugLineInput = 1;
     int m_debugSeenPauses = 0;   // the Lua Debugger's pause count we've already jumped to
     bool m_showSceneValidator = false;
+    // Check my game (EditorGameCheck.cpp): the whole place at once, in plain words, with Fix it buttons
+    bool m_showGameCheck = false, m_gameCheckTips = false;
+    double m_gameCheckAt = -1.0;          // when it last checked (-1 = check when the window opens)
+    nlohmann::json m_gameCheck;           // validate_scene's answer
+    std::string m_gameCheckMsg;           // "Fixed 3 things."
+    void renderCheckMyGame();
+    void runGameCheck();
+    bool applyGameCheckFix(const nlohmann::json& fix, std::string& error);
+public:
+    nlohmann::json gameWideFindings();    // the whole-game checks (validate_scene adds them first)
+private:
     bool m_showProjectTimeMachine = false;
     // Visual Scripting: the block script being shown and its blocks (EditorBlocks.cpp)
     bool m_showBlocks = false, m_blocksEdited = false, m_blocksMoving = false;
