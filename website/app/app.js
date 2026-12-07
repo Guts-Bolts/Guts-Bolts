@@ -39,6 +39,7 @@ import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
 import { placeAds } from './ads.js';
 import { loadFront, frontPage } from './frontpage.js';   // the busy front page's shelves
+import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Home, Friends)
 
 // --- small helpers ------------------------------------------------------------
 
@@ -914,10 +915,12 @@ pages.home = async () => {
             : html`<p class="small muted">Come back tomorrow for 25 more.</p>`}</div>
         <div class="box"><h2 class="boxhead">Friends online (${onlineFriends.length})</h2>
           ${onlineFriends.length ? html`<div class="list">${onlineFriends.slice(0, 8).map((p) => html`<div>
-              <span class="dot on"></span><a class="grow" href="#/user/${p.userId || p.id}">${p.username || p.name}</a></div>`)}</div>`
+              <span class="dot on"></span><a class="grow" href="#/user/${p.userId || p.id}">${p.username || p.name}</a>
+              ${p.playing && p.playing.session ? html`<button class="btn green small" data-act="joinServer" data-id="${p.playing.game}"
+                  data-name="${p.playing.title}" data-server="${p.playing.session}" title="Join ${p.playing.title}"${p.playing.full ? raw(' disabled') : ''}>Join</button>` : ''}</div>`)}</div>`
             : html`<p class="small muted">${friends.length ? 'None of your friends are on right now.' : html`No friends yet. <a href="#/people">Find some!</a>`}</p>`}</div>
       </div>
-      <div class="home-right">${gamesShelf}${frontBox}${feedBox}${productsBox}${updateBox}</div>
+      <div class="home-right">${raw(friendsPlayingBox(friends, { limit: 4, more: '#/friends' }))}${gamesShelf}${frontBox}${feedBox}${productsBox}${updateBox}</div>
     </div>`);
   // Dressed in what you're wearing (the server says which items those are).
   const worn = mine.ok ? mine.wearing || [] : [];
@@ -3171,9 +3174,12 @@ pages.friends = async () => {
     ${r.incoming.length ? html`<h2>Friend requests</h2><div class="list">${r.incoming.map((p) => html`<div>${person(p)}
       <button class="btn green small" data-act="friend" data-op="friends.accept" data-user="${p.id}">Accept</button>
       <button class="btn small" data-act="friend" data-op="friends.decline" data-user="${p.id}">Decline</button></div>`)}</div>` : ''}
+    ${raw(friendsPlayingBox(r.friends))}
     <h2>My friends (${r.friends.length})</h2>
     ${r.friends.length ? html`<div class="list">${r.friends.map((p) => html`<div><span class="dot ${p.online ? 'on' : ''}"></span>${person(p)}
       <span class="muted small">${p.playing ? 'Playing ' + p.playing.title : p.online ? 'Online' : 'Offline'}</span>
+      ${p.playing && p.playing.session ? html`<button class="btn green small" data-act="joinServer" data-id="${p.playing.game}"
+          data-name="${p.playing.title}" data-server="${p.playing.session}"${p.playing.full ? raw(' disabled title="That server is full"') : ''}>Join</button>` : ''}
       <button class="btn small" data-act="friend" data-op="friends.remove" data-user="${p.id}">Unfriend</button></div>`)}</div>`
       : signedIn() ? html`<p class="muted">No friends yet. Find people on the <a href="#/people">People</a> page!</p>`
         : html`<p class="muted">Your friends show up here once you <a href="#/login">log in</a>.
