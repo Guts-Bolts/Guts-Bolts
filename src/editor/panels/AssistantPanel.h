@@ -35,6 +35,7 @@ private:
     void handleOllamaReply(int status, const std::string& body, const std::string& error);
     bool retryPseudoToolOutput(const std::string& response);
     bool askToLookFirst();   // FyxaEyes: "look at your build before you finish"
+    void offerGuide(const std::string& request);   // hand over the how-to guide that fits
     void refreshMcpServers();
     void authorizeMcpServer(const std::string& name);
     nlohmann::json externalMcpTools() const;
@@ -115,6 +116,7 @@ private:
     bool m_externalApprovalGranted = false;
     int         m_pseudoToolRetries = 0;
     FyxaEyes::LookCheck m_look;   // did Fyxa look at what it built this request?
+    std::string m_lastGuide;      // the guide already handed over in this chat (offerGuide)
     int         m_rounds = 0;
     bool        m_stopAsked = false;
     bool        m_scrollDown = false;
