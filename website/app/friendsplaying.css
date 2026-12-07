@@ -1,0 +1,10 @@
+/* "Friends playing" box (friendsplaying.js): one card per server your friends are in, with Join. */
+.friends-playing .fp-list { display: flex; flex-direction: column; gap: 6px; }
+.fp-card { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); }
+.fp-thumb { flex: none; width: 72px; height: 54px; border-radius: 3px; overflow: hidden; background: var(--panel); display: block; }
+.fp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fp-text { flex: 1; min-width: 0; }
+.fp-who { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-text .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-card .btn, .fp-nojoin { flex: none; }
+@media (max-width: 480px) { .fp-thumb { width: 56px; height: 42px; } }
