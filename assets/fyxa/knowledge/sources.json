@@ -526,6 +526,180 @@
         "report-card"
       ],
       "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-052",
+      "path": "assets/fyxa/skills/make-a-whole-game.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "game-design",
+        "studio-workflows"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-053",
+      "path": "assets/fyxa/skills/obby.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "obby",
+        "game-design"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-054",
+      "path": "assets/fyxa/skills/round-based-fighting.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "rounds",
+        "combat"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-055",
+      "path": "assets/fyxa/skills/shooter.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "combat",
+        "weapons"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-056",
+      "path": "assets/fyxa/skills/tycoon.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "tycoon",
+        "economy"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-057",
+      "path": "assets/fyxa/skills/coins-and-leaderboard.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "leaderboard",
+        "economy"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-058",
+      "path": "assets/fyxa/skills/saving-data.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "datastore",
+        "saving"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-059",
+      "path": "assets/fyxa/skills/screen-ui.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "ui"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-060",
+      "path": "assets/fyxa/skills/doors-and-buttons.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "interaction",
+        "tween"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-061",
+      "path": "assets/fyxa/skills/npcs-and-enemies.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "npc",
+        "navigation"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-062",
+      "path": "assets/fyxa/skills/cars-and-vehicles.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "vehicles"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-063",
+      "path": "assets/fyxa/skills/teams-and-spawns.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "teams",
+        "spawning"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-064",
+      "path": "assets/fyxa/skills/shop.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "shop",
+        "economy"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-065",
+      "path": "assets/fyxa/skills/world-look.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "terrain",
+        "lighting",
+        "weather"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-066",
+      "path": "assets/fyxa/skills/building-maps.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "building",
+        "coordinates"
+      ],
+      "index_policy": "reference_only"
+    },
+    {
+      "source_id": "gb-067",
+      "path": "assets/fyxa/skills/debugging.md",
+      "content_kind": "documentation",
+      "authority": "first_party_repository",
+      "topics": [
+        "debugging"
+      ],
+      "index_policy": "reference_only"
     }
   ]
 }
