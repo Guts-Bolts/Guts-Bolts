@@ -1121,6 +1121,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     target_link_libraries(ServerWishlistAlertTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerWishlistAlertTests COMMAND ServerWishlistAlertTests)
 
+    # Game update alerts: favouriters of a game get a bell note when it posts an update (ServerExtras.cpp).
+    add_executable(ServerGameUpdateAlertTests tests/ServerGameUpdateAlertTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerGameUpdateAlertTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerGameUpdateAlertTests gb_version)
+    target_link_libraries(ServerGameUpdateAlertTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerGameUpdateAlertTests COMMAND ServerGameUpdateAlertTests)
+
     # Achievements, game update logs and events (ServerExtras.cpp).
     add_executable(ServerExtrasTests tests/ServerExtrasTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerExtrasTests PRIVATE src/ ${GB_GENERATED})

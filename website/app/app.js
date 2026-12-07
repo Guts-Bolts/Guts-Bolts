@@ -3918,7 +3918,7 @@ function noteLink(n) {
   if (n.kind === 'stream') return '#/live/' + n.about;   // streams.js
   if (n.kind === 'academy') return '#/course/' + n.about;   // academy.js
   if (n.kind === 'group') return '#/group/' + n.about;
-  if (n.kind === 'comment' || n.kind === 'featured') return '#/game/' + n.about;
+  if (n.kind === 'comment' || n.kind === 'featured' || n.kind === 'gameupdate') return '#/game/' + n.about;
   if (n.kind === 'forum') return '#/forum/t/' + n.about;
   if (n.kind === 'calendar') return '#/calevent/' + n.about;   // calendar.js
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
@@ -3934,7 +3934,7 @@ pages.notifications = async () => {
   if (!signedIn()) { show(html`<h1>Notifications</h1>${needSignIn('see your notifications')}`); return; }
   const r = await pageCall('notes.list', {});
   if (!r.ok) { show(html`<h1>Notifications</h1><p class="error">${r.error}</p>`); return; }
-  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬' };
+  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕' };
   show(html`<h1>Notifications</h1><p class="small muted">New notifications are archived securely, so your history can grow beyond the 50-entry account preview.</p>
     <div class="list notes">${r.notes.length ? r.notes.map((n) => {
       const link = noteLink(n);
