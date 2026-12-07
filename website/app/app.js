@@ -16,6 +16,7 @@ import { mountGameJourneys } from './journeys.js';
 import { mountGamePromo, promoLine } from './promotext.js';
 import { openShareLink, checkShareLinks, addShareBox } from './sharelinks.js';
 import { ratingPill, mountGameRating, mountRatingWhy, mountRatingLimit } from './ratings.js';   // content levels (how intense a game is)
+import { mountNotifySettings } from './notifysettings.js';   // Settings > Notifications (mute kinds)
 import { mountLaunchpad, mountLaunchpadShelf, launchpadPill } from './launchpad.js';   // Launchpad creator program
 import { backgroundStyle, mountBackgroundPicker } from './backgrounds.js';   // profile backgrounds
 import { levelPill, levelBox, streakLine, mountShowcase, mountWall } from './levels.js';   // levels, streaks, walls, showcases
@@ -4244,6 +4245,7 @@ pages.settings = async () => {
           username, user number and a picture of your avatar. If you allowed it, they can also use Studio's AI tools while Studio is open.</p>
         <div class="list" id="appsList"><p class="muted small">Loading...</p></div></div>
       <div class="box" id="ratingLimit"></div>
+      <div class="box" id="notifySettings"></div>
       <div class="box" id="fyxaBox"><h2 class="boxhead">Fyxa and your uploads</h2>
         <p class="small muted">Loading...</p></div>
       ${me.official ? '' : html`<div class="box" id="recoveryBox"><h2 class="boxhead">Recovery key</h2>
@@ -4308,6 +4310,7 @@ pages.settings = async () => {
       : html`<p class="muted small">You haven't connected any apps.</p>`).s;
   fyxaSettingsBox();
   mountRatingLimit($('#ratingLimit'), call, toast);   // the highest content level to show (ratings.js)
+  mountNotifySettings($('#notifySettings'), call, toast);   // which bell notes you get (notifysettings.js)
 };
 
 // Settings > "Fyxa and your uploads": the AI training switch (on unless you turn it off) and the
