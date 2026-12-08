@@ -125,11 +125,12 @@ export const PRODUCTS = [
   {
     id: 'communities', name: 'Communities', status: 'open', href: '#/forum',
     blurb: 'Forums, groups and people to meet.',
-    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'calendar', 'calevent', 'calnew'],
+    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew'],
     links: [
       ['Forum', '#/forum', 'forum'],
       ['Groups', '#/groups', 'groups'],
       ['Calendar', '#/calendar', 'calendar'],
+      ['Game Jams', '#/jams', 'jams'],
       ['People', '#/people', 'people'],
       ['Leaderboards', '#/leaderboards', 'leaderboards'],
     ],
@@ -240,6 +241,7 @@ export function activeLink(page, hash) {
   if (page === 'trade') return 'trades';
   if (page === 'forumsearch') return 'forum';
   if (page === 'calevent' || page === 'calnew') return 'calendar';
+  if (page === 'jam' || page === 'jamnew') return 'jams';
   if (page === 'press') { const m = /[?&]kind=(news|spotlight|devlog)/.exec(String(hash || '')); return m ? 'press-' + m[1] : 'press'; }
   if (page === 'pressview') return 'press';
   if (page === 'group') return 'groups';

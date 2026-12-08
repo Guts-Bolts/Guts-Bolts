@@ -392,6 +392,12 @@ private:
     std::string calendarReportName(const std::string& target) const;
     void saveCalendar();
     void loadCalendar();
+    // ServerJams.cpp: Game Jams (kept on their calendar event, event["jam"]), same rules as worker/jams.js.
+    nlohmann::json jamOp(const std::string& name, User* me, const nlohmann::json& args);
+    nlohmann::json jamJson(const nlohmann::json& e, const User* me, long long t, bool full) const;
+    nlohmann::json jamGame(const std::string& id) const;
+    void jamFinish(nlohmann::json& e, long long t);
+    bool m_jamEditing = false;   // jam.edit is changing the event (calendar.edit refuses jams otherwise)
     // ServerPress.cpp: Press posts by staff (press.json), same rules as worker/press.js.
     nlohmann::json pressOp(const std::string& name, User* me, const nlohmann::json& args);
     nlohmann::json pressJson(const nlohmann::json& p, const User* me, bool full) const;
