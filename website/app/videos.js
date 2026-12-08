@@ -2,6 +2,10 @@
 //   #/videos?sort=&cat=&tag=&by=&q=&page=   the home feed (newest, trending this week, most liked)
 //   #/watch/<id>                            one video: the player, likes, comments, up next
 //   #/videoupload[?edit=<id>]               upload a video (or change its words)
+//   #/watch/<id>?list=<playlist>            a video, playing a playlist in order (the next one starts when it ends)
+//   #/playlists?by=<userId|me>              someone's playlists (yours: make new ones)
+//   #/playlist/<id>                         one playlist: play all, and (yours) reorder or take videos out
+//   #/videostats?days=7|28|90               your creator stats: views and watch time per day, and per video
 // app.js hands over its helpers with videoPages(ctx), and adds the pages it returns.
 
 import { gbPlayer } from './videoplayer.js';   // the YouTube-style player
@@ -75,6 +79,12 @@ function sendFile(address, file, onProgress) {
   });
 }
 
+// 5400 seconds -> "1.5 h", 300 -> "5 min"
+export function watchHours(secs) {
+  const s = Math.max(0, Number(secs) || 0);
+  if (s >= 3600) return (s / 3600).toFixed(s >= 36000 ? 0 : 1).replace(/\.0$/, '') + ' h';
+  return Math.round(s / 60) + ' min';
+}
 export function videoPages(ctx) {
   const { html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified } = ctx;
   const me = () => ctx.me();
@@ -101,6 +111,82 @@ export function videoPages(ctx) {
 
   const pages = {};
 
+  // A small bar chart, one bar a day (the newest on the right), in the site's red.
+  const barChart = (days, value, label) => {
+    const vals = days.map(value), top = Math.max(0, ...vals), w = 100 / Math.max(1, days.length);
+    const date = (d) => new Date(d * 86400000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return html`<div class="video-chart"><svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="${label(top)} on the busiest day">${vals.map((n, i) => {
+      const h = n && top ? Math.max(0.6, (n / top) * 38) : 0;
+      return html`<rect x="${(i * w + w * 0.12).toFixed(3)}" y="${(40 - h).toFixed(3)}" width="${(w * 0.76).toFixed(3)}" height="${h.toFixed(3)}"><title>${date(days[i].day)}: ${label(n)}</title></rect>`;
+    })}</svg><div class="video-chart-axis small muted"><span>${date(days[0].day)}</span><span>busiest day: ${label(top)}</span><span>${date(days[days.length - 1].day)}</span></div></div>`;
+  };
+
+  // --- playlists (worker/video-playlists.js) ---
+  const watchLink = (vid, list, auto) => '#/watch/' + encodeURIComponent(vid) + (list ? '?list=' + encodeURIComponent(list) + (auto ? '&auto=1' : '') : '');
+  const listTime = (secs) => secs >= 3600 ? Math.floor(secs / 3600) + ' h ' + Math.round((secs % 3600) / 60) + ' min' : Math.max(secs ? 1 : 0, Math.round(secs / 60)) + ' min';
+  const listCard = (p) => html`<a class="video-card" href="#/playlist/${p.id}">
+      <span class="video-thumb">${p.poster ? html`<img loading="lazy" src="${p.poster}" alt="${p.title}">` : html`<span class="video-nopic">&#9776;</span>`}
+        <span class="video-list-count">&#9776; ${p.count} video${p.count === 1 ? '' : 's'}</span></span>
+      <span class="video-card-text"><b>${p.title}</b><span class="small muted">${p.by.name}${p.open ? '' : ' \u00b7 Private'}</span>
+        <span class="small muted">${listTime(p.secs)}${p.edited || p.at ? html` &middot; updated ${ago(p.edited || p.at)}` : ''}</span></span></a>`;
+  // The box beside the player while you play a playlist.
+  const playlistPanel = (p, current) => {
+    const at = p.videos.findIndex((x) => x.id === current);
+    return html`<div class="video-playlist"><h2 class="boxhead"><a href="#/playlist/${p.id}">${p.title}</a></h2>
+      <p class="small muted">${p.by.name} &middot; ${at >= 0 ? at + 1 : '-'} / ${p.count}</p>
+      <div class="video-playlist-list">${p.videos.map((x, i) => html`<a class="${x.id === current ? 'on' : ''}" href="${watchLink(x.id, p.id)}">
+        <span class="video-playlist-n">${x.id === current ? '\u25B6' : i + 1}</span>
+        <span class="video-playlist-pic">${x.poster ? html`<img loading="lazy" src="${x.poster}" alt="">` : ''}</span>
+        <span class="video-playlist-words"><b>${x.title}</b><span class="small muted">${x.by.name} &middot; ${videoTime(x.secs)}</span></span></a>`)}</div></div>`;
+  };
+  // "Save": tick the playlists this video is in, or make a new one with it.
+  async function saveBox(box, v) {
+    box.innerHTML = html`<p class="small muted">Loading your playlists...</p>`.s;
+    const r = await call('video.playlists', { video: v.id });
+    if (!r.ok) { box.innerHTML = html`<p class="error">${r.error}</p>`.s; return; }
+    box.innerHTML = html`<b>Save to...</b>
+      ${r.playlists.length ? html`<div class="video-save-list">${r.playlists.map((p) => html`<label><input type="checkbox" data-list="${p.id}" ${p.has ? 'checked' : ''}>
+        ${p.title} <span class="small muted">(${p.count})${p.open ? '' : ' \u00b7 Private'}</span></label>`)}</div>`
+        : html`<p class="small muted">You don't have any playlists yet. Make one:</p>`}
+      <form class="row video-save-new" data-list-new><input type="text" name="title" maxlength="100" placeholder="New playlist name" required style="flex:1">
+        <label class="small"><input type="checkbox" name="private"> Private</label> <button class="btn small green">Make</button></form>`.s;
+    box.querySelectorAll('[data-list]').forEach((c) => c.addEventListener('change', async () => {
+      const done = await call('video.playlistAdd', { id: c.dataset.list, video: v.id, on: c.checked });
+      if (!done.ok) { toast(done.error); c.checked = !c.checked; return; }
+      toast(c.checked ? 'Saved to ' + done.playlist.title + '.' : 'Taken out of ' + done.playlist.title + '.');
+    }));
+    box.querySelector('[data-list-new]').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      const done = await call('video.playlistMake', { title: f.title.value, open: !f.private.checked, video: v.id });
+      if (!done.ok) { toast(done.error); return; }
+      toast('Saved to ' + done.playlist.title + '.');
+      saveBox(box, v);
+    });
+  }
+  // Tell the server how long the video really played (for the uploader's stats): when it's paused
+  // or ends, about once a minute while it plays, and when you leave the page.
+  function countWatching(el, v) {
+    let secs = 0, last = null;
+    const send = () => {
+      const n = Math.round(secs);
+      if (n >= 1) { secs -= n; call('video.watched', { id: v.id, secs: n }).catch(() => {}); }
+    };
+    el.addEventListener('timeupdate', () => {
+      const t = el.currentTime;
+      if (last !== null && !el.paused && t > last && t - last < 2) secs += t - last;   // (seconds of the video seen)
+      last = t;
+      if (secs >= 60) send();
+    });
+    el.addEventListener('seeking', () => { last = null; });
+    el.addEventListener('pause', send);
+    el.addEventListener('ended', send);
+    const leave = () => { send(); window.removeEventListener('hashchange', leave); document.removeEventListener('visibilitychange', hidden); };
+    const hidden = () => { if (document.visibilityState === 'hidden') send(); };
+    window.addEventListener('hashchange', leave);
+    document.addEventListener('visibilitychange', hidden);
+  }
+
   pages.videos = async () => {
     const q = params();
     const staff = signedIn() && me().staff;
@@ -125,7 +211,9 @@ export function videoPages(ctx) {
     const channel = by && r.videos[0] ? r.videos[0].by : null;
     const title = q.get('by') === 'me' ? 'My videos' : channel ? channel.name + '\'s videos' : args.tag ? 'Tagged #' + args.tag : args.q ? 'Search: ' + args.q : 'Home';
     show(html`${hero}<div id="videoLiveRow"></div><div class="box"><h2 class="boxhead">${title} <span class="small muted">(${r.total})</span></h2>
-      ${channel && q.get('by') !== 'me' ? html`<p class="small">${videoCount(channel.followers)} follower${channel.followers === 1 ? '' : 's'} &middot; <a href="#/user/${channel.userId}">Profile</a></p>` : ''}
+      ${channel && q.get('by') !== 'me' ? html`<p class="small">${videoCount(channel.followers)} follower${channel.followers === 1 ? '' : 's'} &middot; <a href="#/user/${channel.userId}">Profile</a>
+        &middot; <a href="#/playlists?by=${channel.userId}">Playlists</a></p>` : ''}
+      ${q.get('by') === 'me' ? html`<p class="small"><a href="#/playlists?by=me">My playlists</a> &middot; <a href="#/videostats">My stats</a></p>` : ''}
       <form class="row video-search" data-video-search><input type="search" name="q" value="${args.q}" placeholder="Search videos" style="flex:1">
         <button class="btn small">Search</button></form>
       ${sortBar}${catBar}
@@ -142,7 +230,9 @@ export function videoPages(ctx) {
   };
 
   pages.watch = async (id) => {
-    const r = await pageCall('video.get', { id });
+    const listId = params().get('list') || '', auto = params().get('auto') === '1';
+    const [r, pl] = await Promise.all([pageCall('video.get', { id }), listId ? pageCall('video.playlist', { id: listId }) : null]);
+    const list = pl && pl.ok ? pl.playlist : null;
     if (!r.ok) { show(html`<h1>Videos</h1><p class="error">${r.error}</p><p><a href="#/videos">&laquo; Back to videos</a></p>`); return; }
     const v = r.video;
     const staff = signedIn() && me().staff;
@@ -168,8 +258,10 @@ export function videoPages(ctx) {
           <div class="video-bar">
             <span class="video-channel">${person(v.by)} <span class="small muted">${videoCount(v.by.followers)} follower${v.by.followers === 1 ? '' : 's'}</span> ${followBtn}</span>
             <span class="video-actions"><button class="btn small ${v.liked ? 'red' : ''}" data-video="like" ${open ? '' : 'disabled'}>&#128077; ${v.liked ? 'Liked' : 'Like'} (${videoCount(v.likes)})</button>
+              <button class="btn small" data-video="save" ${open || v.mine ? '' : 'disabled'}>&#10010; Save</button>
               <button class="btn small" data-video="share" ${open ? '' : 'disabled'}>Share</button></span>
           </div>
+          <div class="video-save box" id="videoSave" hidden></div>
           ${v.game ? html`<div class="video-game box">
             <a class="video-game-pic" href="#/game/${v.game.id}">${v.game.thumb ? html`<img src="${v.game.thumb}" alt="${v.game.name}" loading="lazy">` : html`<span>&#127918;</span>`}</a>
             <div class="video-game-words"><span class="small muted">Game in this video</span><br><a href="#/game/${v.game.id}"><b>${v.game.name}</b></a>
@@ -191,13 +283,24 @@ export function videoPages(ctx) {
                 <p><button class="btn green">Post comment</button></p></form>` : needSignIn('comment')}
             ${comments.length ? comments : html`<p class="muted small">No comments yet.</p>`}</div>
         </div>
-        <aside class="video-next box"><h2 class="boxhead">Up next</h2><div id="videoNext" class="small muted">Loading...</div></aside>
+        <aside class="video-next box">${list ? playlistPanel(list, v.id) : ''}<h2 class="boxhead">Up next</h2><div id="videoNext" class="small muted">Loading...</div></aside>
       </div>`);
 
     // The player (videoplayer.js): its own controls, keys, theater mode, and picking up where you left off.
     const playerVideo = document.getElementById('videoPlayer');
     if (playerVideo) gbPlayer(playerVideo, { id: v.id, title: v.title, by: v.by.name, poster: v.poster,
       onTheater: (on) => document.getElementById('videoWatch')?.classList.toggle('theater', on) });
+    if (playerVideo && open) countWatching(playerVideo, v);
+    // Playing a playlist: the next one starts when this one ends.
+    const nextInList = list ? list.videos[list.videos.findIndex((x) => x.id === v.id) + 1] : null;
+    if (playerVideo && list) {
+      if (auto) playerVideo.play().catch(() => {});   // (the browser may want a tap first)
+      playerVideo.addEventListener('ended', () => {
+        if (nextInList && location.hash.startsWith('#/watch/' + encodeURIComponent(id))) location.hash = watchLink(nextInList.id, list.id, true);
+      });
+    }
+    const listBox = document.querySelector('.video-playlist-list .on');
+    if (listBox) listBox.scrollIntoView({ block: 'nearest' });
 
     // Up next: more from the same person first, then what's popular.
     Promise.all([call('video.list', { by: v.by.userId }), call('video.list', { sort: 'week' }), call('video.list', { sort: 'top' })]).then((lists) => {
@@ -218,6 +321,12 @@ export function videoPages(ctx) {
         const done = await call('video.like', { id, on: !v.liked });
         if (!done.ok) { toast(done.error); return; }
         again();
+      } else if (what === 'save') {
+        if (!signedIn()) { toast('Sign up to save videos to playlists.'); return; }
+        const box = document.getElementById('videoSave');
+        if (!box.hidden) { box.hidden = true; return; }
+        box.hidden = false;
+        saveBox(box, v);
       } else if (what === 'share') {
         // The /videos/<id> address (worker/seo.js), not #/watch/: chat apps and search engines never
         // see what's after "#", so only this one shows the video right in Discord, Telegram, X...
@@ -253,6 +362,135 @@ export function videoPages(ctx) {
       if (!done.ok) { toast(done.error); return; }
       again();
     }));
+  };
+
+  // Someone's playlists. Yours (by=me): all of them, and a box to make a new one.
+  pages.playlists = async () => {
+    const q = params();
+    const mine = !q.get('by') || q.get('by') === 'me' || (signedIn() && String(me().userId) === q.get('by'));
+    if (mine && !signedIn()) { show(html`${hero}${needSignIn('make playlists')}`); return; }
+    const r = await pageCall('video.playlists', mine ? {} : { by: q.get('by') });
+    if (!r.ok) { show(html`${hero}<div class="box"><p class="error">${r.error}</p></div>`); return; }
+    const who = mine ? null : r.playlists[0] ? r.playlists[0].by : null;
+    show(html`${hero}<div class="box"><h2 class="boxhead">${mine ? 'My playlists' : who ? who.name + '\'s playlists' : 'Playlists'} <span class="small muted">(${r.playlists.length})</span></h2>
+      ${mine ? html`<form class="row video-save-new" data-list-new><input type="text" name="title" maxlength="100" placeholder="New playlist name" required style="flex:1">
+          <label class="small"><input type="checkbox" name="private"> Private</label> <button class="btn small green">Make a playlist</button></form>
+        <p class="small muted">Tip: press <b>&#10010; Save</b> under any video to put it in a playlist.</p>` : ''}
+      ${r.playlists.length ? html`<div class="video-grid">${r.playlists.map(listCard)}</div>`
+        : html`<p class="muted">${mine ? 'No playlists yet.' : 'No public playlists yet.'}</p>`}
+      <p class="small"><a href="#/videos">&laquo; Back to videos</a></p></div>`);
+    const form = document.querySelector('[data-list-new]');
+    if (form) form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const done = await call('video.playlistMake', { title: form.title.value, open: !form.private.checked });
+      if (!done.ok) { toast(done.error); return; }
+      location.hash = '#/playlist/' + done.playlist.id;
+    });
+  };
+
+  // One playlist: play all, and (yours) change its name, move videos, take them out.
+  pages.playlist = async (id) => {
+    const r = await pageCall('video.playlist', { id });
+    if (!r.ok) { show(html`<h1>Playlist</h1><p class="error">${r.error}</p><p><a href="#/videos">&laquo; Back to videos</a></p>`); return; }
+    const p = r.playlist;
+    const canDelete = p.mine || (signedIn() && me().staff);
+    show(html`<p class="small"><a href="#/videos">&laquo; Videos</a></p>
+      <div class="video-playlist-page">
+        <div class="box video-playlist-head">
+          <span class="video-thumb">${p.poster ? html`<img src="${p.poster}" alt="${p.title}">` : html`<span class="video-nopic">&#9776;</span>`}</span>
+          <h1 class="video-title">${p.title}</h1>
+          <p class="small">${person(p.by)}</p>
+          <p class="small muted">${p.count} video${p.count === 1 ? '' : 's'} &middot; ${listTime(p.secs)} &middot; ${p.open ? 'Public' : 'Private'}${p.edited ? html` &middot; updated ${ago(p.edited)}` : ''}</p>
+          ${p.text ? html`<p class="video-text">${p.text}</p>` : ''}
+          <p>${p.first ? html`<a class="btn green" href="${watchLink(p.first, p.id, true)}">&#9654; Play all</a>` : ''}
+            <button class="btn small" data-list-act="share" ${p.open ? '' : 'disabled'}>Share</button></p>
+          ${p.mine ? html`<details class="video-playlist-edit"><summary class="small">Change name or who can see it</summary>
+            <form class="form" data-list-edit><p><input type="text" name="title" maxlength="100" required value="${p.title}" style="width:100%"></p>
+              <p><textarea name="text" maxlength="1000" rows="3" placeholder="What's it about? (optional)" style="width:100%">${p.text}</textarea></p>
+              <p><label><input type="radio" name="open" value="1" ${p.open ? 'checked' : ''}> Public</label>
+                <label><input type="radio" name="open" value="0" ${p.open ? '' : 'checked'}> Private (only you)</label></p>
+              <p><button class="btn green small">Save</button></p></form></details>` : ''}
+          ${canDelete ? html`<p class="small"><a href="#" data-list-act="delete">Delete this playlist</a></p>` : ''}
+          ${signedIn() && !p.mine && p.open ? html`<p class="small"><a href="#/playlists?by=${p.by.userId}">More playlists from ${p.by.name}</a></p>` : ''}
+        </div>
+        <div class="box video-playlist-items">${p.videos.length ? p.videos.map((v, i) => html`<div class="video-playlist-row">
+            <span class="video-playlist-n">${i + 1}</span>
+            <a class="video-card" href="${watchLink(v.id, p.id)}"><span class="video-thumb">${v.poster ? html`<img loading="lazy" src="${v.poster}" alt="${v.title}">` : html`<span class="video-nopic">&#9654;</span>`}
+              ${v.secs ? html`<span class="video-time">${videoTime(v.secs)}</span>` : ''}</span>
+              <span class="video-card-text"><b>${v.title}</b><span class="small muted">${v.by.name} &middot; ${videoCount(v.views)} views &middot; ${ago(v.at)}</span></span></a>
+            ${p.mine ? html`<span class="video-playlist-tools">
+              <button class="btn small" title="Move up" data-move="${v.id}" data-to="${i - 1}" ${i ? '' : 'disabled'}>&#9650;</button>
+              <button class="btn small" title="Move down" data-move="${v.id}" data-to="${i + 1}" ${i < p.videos.length - 1 ? '' : 'disabled'}>&#9660;</button>
+              <button class="btn small" title="Take out" data-out="${v.id}">&#10005;</button></span>` : ''}</div>`)
+          : html`<p class="muted">No videos in here yet.${p.mine ? html` Press <b>&#10010; Save</b> under a video to add it.` : ''}</p>`}</div>
+      </div>`);
+    const again = () => pages.playlist(id);
+    document.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', async () => {
+      const done = await call('video.playlistMove', { id, video: b.dataset.move, to: Number(b.dataset.to) });
+      if (!done.ok) { toast(done.error); return; }
+      again();
+    }));
+    document.querySelectorAll('[data-out]').forEach((b) => b.addEventListener('click', async () => {
+      const done = await call('video.playlistAdd', { id, video: b.dataset.out, on: false });
+      if (!done.ok) { toast(done.error); return; }
+      again();
+    }));
+    document.querySelectorAll('[data-list-act]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (b.dataset.listAct === 'share') {
+        const link = location.origin + '/app/#/playlist/' + encodeURIComponent(id);
+        try { await navigator.clipboard.writeText(link); toast('Link copied!'); } catch { prompt('Copy this link:', link); }
+      } else if (b.dataset.listAct === 'delete') {
+        if (!confirm('Delete the playlist "' + p.title + '"? (The videos stay.)')) return;
+        const done = await call('video.playlistDelete', { id });
+        if (!done.ok) { toast(done.error); return; }
+        toast('Deleted.');
+        location.hash = '#/playlists?by=me';
+      }
+    }));
+    const edit = document.querySelector('[data-list-edit]');
+    if (edit) edit.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const done = await call('video.playlistEdit', { id, title: edit.title.value, text: edit.text.value, open: edit.open.value === '1' });
+      if (!done.ok) { toast(done.error); return; }
+      toast('Saved.');
+      again();
+    });
+  };
+
+  // Creator stats (worker/video-stats.js): how your videos are doing.
+  pages.videostats = async () => {
+    if (!signedIn()) { show(html`${hero}${needSignIn('see your video stats')}`); return; }
+    const days = [7, 28, 90].includes(Number(params().get('days'))) ? Number(params().get('days')) : 28;
+    const r = await pageCall('video.stats', { days });
+    if (!r.ok) { show(html`${hero}<div class="box"><p class="error">${r.error}</p></div>`); return; }
+    const t = r.totals;
+    const tile = (n, label) => html`<div class="video-stat"><b>${n}</b><span class="small muted">${label}</span></div>`;
+    const rangeBar = html`<div class="video-tabs">${[[7, 'Last 7 days'], [28, 'Last 28 days'], [90, 'Last 90 days']].map(([d, label]) =>
+      html`<a class="btn small ${days === d ? 'blue' : ''}" href="#/videostats${d === 28 ? '' : '?days=' + d}">${label}</a> `)}</div>`;
+    show(html`${hero}<div class="box"><h2 class="boxhead">My video stats</h2>
+      <p class="small muted">How your videos are doing. Views and watch time from you don't count. Views each day and watch time are counted from this update on, so older days look quiet.</p>
+      ${rangeBar}
+      <div class="video-stat-tiles">
+        ${tile(videoCount(t.rangeViews), 'views in these ' + days + ' days')}
+        ${tile(watchHours(t.rangeWatched), 'watch time in these ' + days + ' days')}
+        ${tile(videoCount(t.views), 'views, all time')}
+        ${tile(videoCount(t.likes), 'likes')}
+        ${tile(videoCount(t.comments), 'comments')}
+        ${tile(videoCount(t.followers), 'followers')}
+      </div>
+      <h3>Views each day</h3>${barChart(r.days, (d) => d.views, (n) => videoCount(n) + ' views')}
+      <h3>Watch time each day</h3>${barChart(r.days, (d) => d.secs / 60, (n) => Math.round(n) + ' min')}
+      <h3>Your videos <span class="small muted">(${t.videos})</span></h3>
+      ${r.videos.length ? html`<div class="video-stat-table-wrap"><table class="video-stat-table"><thead><tr><th>Video</th><th>Views (${days} days)</th><th>Views (all)</th>
+          <th>Watch time</th><th>People stay</th><th>Likes</th><th>Comments</th></tr></thead><tbody>
+        ${r.videos.map((v) => html`<tr><td><a href="#/watch/${v.id}">${v.title}</a>${v.review ? html` <span class="video-flag small">${flag(v)}</span>` : ''}
+            <br><span class="small muted">${ago(v.at)}${v.secs ? ' \u00b7 ' + videoTime(v.secs) : ''}</span></td>
+          <td>${videoCount(v.rangeViews)}</td><td>${videoCount(v.views)}</td><td>${watchHours(v.watched)}</td>
+          <td>${v.avgSecs ? html`${videoTime(v.avgSecs)}${v.avgPart ? html` <span class="small muted">(${Math.round(v.avgPart * 100)}%)</span>` : ''}` : '-'}</td>
+          <td>${videoCount(v.likes)}</td><td>${videoCount(v.comments)}</td></tr>`)}</tbody></table></div>`
+        : html`<p class="muted">You haven't uploaded any videos yet. <a href="#/videoupload">Upload one!</a></p>`}
+      </div>`);
   };
 
   pages.videoupload = async () => {

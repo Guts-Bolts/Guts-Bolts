@@ -3491,6 +3491,7 @@ function fyxaModerationBox(result) {
     else if (item.sourceType === 'forum_thread' || item.sourceType === 'forum_reply') href = '#/forum/t/' + item.sourceId;
     else if (item.sourceType === 'group' || item.sourceType === 'group_post') href = '#/group/' + item.sourceId;
     else if (item.sourceType === 'video' || item.sourceType === 'video_comment') href = '#/watch/' + item.sourceId;   // videos.js
+    else if (item.sourceType === 'video_playlist') href = '#/playlist/' + item.sourceId;   // videos.js
     return href ? html`<a href="${href}">${item.sourceName || item.sourceId}</a>` : (item.sourceName || item.sourceId || 'not recorded');
   };
   return html`<div class="box">
