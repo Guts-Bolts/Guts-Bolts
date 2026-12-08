@@ -81,7 +81,8 @@ std::string trim(std::string s) {
     return s;
 }
 bool validText(const std::string& value, std::size_t max) { return !trim(value).empty() && value.size() <= max; }
-bool readStore(const std::filesystem::path& file, json& entries, std::string& error) {
+bool readStore(const std::filesystem::path& file, json& entries, std::string& error, json* pending = nullptr) {
+    if (pending) *pending = json::array();
     std::error_code ec;
     const auto status = std::filesystem::symlink_status(file, ec);
     if (ec == std::errc::no_such_file_or_directory) { ec.clear(); entries = json::array(); return true; }
@@ -106,15 +107,19 @@ bool readStore(const std::filesystem::path& file, json& entries, std::string& er
         }
     }
     entries = root["entries"];
+    // Account notes deleted here while offline, still to be deleted from the account (FyxaMemorySync).
+    if (pending && root.contains("pending_deletes") && root["pending_deletes"].is_array()) *pending = root["pending_deletes"];
     return true;
 }
-bool writeStore(const std::filesystem::path& file, const json& entries, std::string& error) {
+bool writeStore(const std::filesystem::path& file, const json& entries, std::string& error, const json& pending = json::array()) {
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
     if (ec) { error = "Cannot create memory directory: " + ec.message(); return false; }
     const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(g_memorySeq.fetch_add(1));
     const auto temp = std::filesystem::path(file.string() + ".tmp-" + suffix);
-    const std::string data = json{{"version",1},{"entries",entries}}.dump(2) + "\n";
+    json root = {{"version",1},{"entries",entries}};
+    if (pending.is_array() && !pending.empty()) root["pending_deletes"] = pending;
+    const std::string data = root.dump(2) + "\n";
     { std::ofstream out(temp, std::ios::binary | std::ios::trunc); if (!out) { error = "Cannot create memory temp file."; return false; } out.write(data.data(), (std::streamsize)data.size()); out.flush(); if (!out) { error = "Cannot write memory temp file."; out.close(); std::filesystem::remove(temp,ec); return false; } }
 #ifdef _WIN32
     if (!MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { error = "Cannot replace project memory (Windows error " + std::to_string(GetLastError()) + ")."; std::filesystem::remove(temp,ec); return false; }
@@ -146,10 +151,28 @@ json FyxaMemoryStore::search(const std::string& project,const std::string& query
 }
 json FyxaMemoryStore::save(const std::string& project,const std::string& title,const std::string& content,std::string& error){
     error.clear();if(!validText(project,kMaxProject)||!validText(title,kMaxTitle)||!validText(content,kMaxContent)){error="Project, title, and memory content must be non-empty and within size limits.";return nullptr;}
-    std::lock_guard lock(g_memoryMutex);MemoryFileLock fileLock(m_file,error);if(!fileLock.locked())return nullptr;json entries;if(!readStore(m_file,entries,error))return nullptr;if(entries.size()>=kMaxEntries){error="Project memory has reached its 500-entry limit.";return nullptr;}
-    const auto id="memory-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+"-"+std::to_string(g_memorySeq.fetch_add(1));json item={{"id",id},{"project",trim(project)},{"title",trim(title)},{"content",trim(content)},{"created_at",timestamp()}};entries.push_back(item);if(!writeStore(m_file,entries,error))return nullptr;return item;
+    std::lock_guard lock(g_memoryMutex);MemoryFileLock fileLock(m_file,error);if(!fileLock.locked())return nullptr;json entries,pending;if(!readStore(m_file,entries,error,&pending))return nullptr;if(entries.size()>=kMaxEntries){error="Project memory has reached its 500-entry limit.";return nullptr;}
+    const auto id="memory-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+"-"+std::to_string(g_memorySeq.fetch_add(1));json item={{"id",id},{"project",trim(project)},{"title",trim(title)},{"content",trim(content)},{"created_at",timestamp()}};entries.push_back(item);if(!writeStore(m_file,entries,error,pending))return nullptr;return item;
 }
 bool FyxaMemoryStore::remove(const std::string& project,const std::string& id,std::string& error){
     error.clear();if(!validText(project,kMaxProject)||!validText(id,96)){error="Project and memory ID are required.";return false;}
-    std::lock_guard lock(g_memoryMutex);MemoryFileLock fileLock(m_file,error);if(!fileLock.locked())return false;json entries;if(!readStore(m_file,entries,error))return false;auto it=std::find_if(entries.begin(),entries.end(),[&](const json&e){return matchesProject(e,project)&&e.value("id",std::string())==id;});if(it==entries.end()){error="Memory was not found in this project.";return false;}entries.erase(it);return writeStore(m_file,entries,error);
+    std::lock_guard lock(g_memoryMutex);MemoryFileLock fileLock(m_file,error);if(!fileLock.locked())return false;json entries,pending;if(!readStore(m_file,entries,error,&pending))return false;auto it=std::find_if(entries.begin(),entries.end(),[&](const json&e){return matchesProject(e,project)&&e.value("id",std::string())==id;});if(it==entries.end()){error="Memory was not found in this project.";return false;}
+    // A note that is also in the account: remember to delete it there too (FyxaMemorySync).
+    if(it->contains("remote_id")&&(*it)["remote_id"].is_string()&&pending.size()<kMaxEntries)
+        pending.push_back({{"remote_id",(*it)["remote_id"]},{"owner",it->value("owner",0LL)}});
+    entries.erase(it);return writeStore(m_file,entries,error,pending);
+}
+
+bool FyxaMemoryStore::edit(const std::function<void(json& entries, json& pendingDeletes)>& change, std::string& error){
+    error.clear();std::lock_guard lock(g_memoryMutex);MemoryFileLock fileLock(m_file,error);if(!fileLock.locked())return false;
+    json entries,pending;if(!readStore(m_file,entries,error,&pending))return false;
+    change(entries,pending);
+    if(entries.size()>kMaxEntries){error="Project memory has reached its 500-entry limit.";return false;}
+    for(const auto& item:entries)if(!item.is_object()||!item.contains("id")||!item["id"].is_string()||!item.contains("project")||!item["project"].is_string()||
+        !item.contains("title")||!item["title"].is_string()||!item.contains("content")||!item["content"].is_string()){error="A memory record is invalid; nothing was changed.";return false;}
+    return writeStore(m_file,entries,error,pending);
+}
+json FyxaMemoryStore::all(json& pendingDeletes,std::string& error)const{
+    error.clear();std::lock_guard lock(g_memoryMutex);MemoryFileLock fileLock(m_file,error);if(!fileLock.locked())return json::array();
+    json entries;if(!readStore(m_file,entries,error,&pendingDeletes))return json::array();return entries;
 }

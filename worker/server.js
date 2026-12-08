@@ -3189,7 +3189,7 @@ export class GbServerObject extends DurableObject {
     if (name === 'ai.memory.create') {
       const count = Array.from(this.sql.exec('SELECT COUNT(*) AS count FROM ai_memories WHERE account_id = ?', me.id));
       if (Number(count[0]?.count || 0) >= 500) return fail('You have reached the memory limit. Delete an older memory first.');
-      const content = cleanText(str(args, 'content'), 4000);
+      const content = cleanText(str(args, 'content'), 4300, true);   // notes keep their lines (Studio: title, then the note)
       if (!content) return fail('Memory content is required.');
       const types = ['user', 'feedback', 'project', 'reference', 'preference'];
       const memoryType = str(args, 'memoryType') || 'project';
@@ -3232,7 +3232,7 @@ export class GbServerObject extends DurableObject {
       const rows = id ? Array.from(this.sql.exec('SELECT id, content, tags, importance FROM ai_memories WHERE id = ? AND account_id = ?', id, me.id)) : [];
       if (!rows.length) return fail('That memory was not found.');
       const previous = rows[0];
-      const content = args.content === undefined ? previous.content : cleanText(str(args, 'content'), 4000);
+      const content = args.content === undefined ? previous.content : cleanText(str(args, 'content'), 4300, true);
       if (!content) return fail('Memory content is required.');
       let tags = []; try { tags = JSON.parse(previous.tags); } catch { tags = []; }
       if (Array.isArray(args.tags)) tags = [...new Set(args.tags.filter((x) => typeof x === 'string')
