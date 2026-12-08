@@ -79,6 +79,7 @@ test('Staff numbers read the active counts from Supabase', async () => {
     const fn = new URL(input).pathname;
     seen.push(fn);
     if (fn === '/rest/v1/rpc/gb_staff_numbers') return Response.json({ days: [], topGames: [] });
+    if (fn === '/rest/v1/rpc/gb_retention_numbers') return Response.json({ today: '2026-12-08', since: null, d1: { base: 0, back: 0 }, weeks: [] });
     assert.equal(fn, '/rest/v1/rpc/gb_active_numbers');
     return Response.json({ today: 2, week: 5, month: 9, lastWeek: 4, kinds: { played: 3 }, weeks: [], cameBack: { base: 4, back: 2 },
       newThisWeek: 1, d1: { base: 1, back: 1 }, d7: { base: 0, back: 0 }, d30: { base: 0, back: 0 } });
@@ -87,7 +88,7 @@ test('Staff numbers read the active counts from Supabase', async () => {
     assert.equal(r.active.week, 5);
     assert.equal(r.activeUnavailable, undefined);
   });
-  assert.deepEqual(seen, ['/rest/v1/rpc/gb_staff_numbers', '/rest/v1/rpc/gb_active_numbers']);
+  assert.deepEqual(seen, ['/rest/v1/rpc/gb_staff_numbers', '/rest/v1/rpc/gb_active_numbers', '/rest/v1/rpc/gb_retention_numbers']);
   // Supabase failing for this part leaves the rest standing.
   await withFetch(async (input) => new URL(input).pathname.endsWith('gb_staff_numbers')
     ? Response.json({ days: [], topGames: [] }) : new Response('no', { status: 500 }), async () => {
@@ -109,7 +110,7 @@ test('deleting an account drops its waiting rows and asks Supabase to delete the
   const calls = [];
   await withFetch(async (input, init) => { calls.push([init.method, new URL(input).pathname + new URL(input).search]); return new Response(null, { status: 204 }); },
     () => s.sendActiveForgets());
-  assert.deepEqual(calls, [['DELETE', '/rest/v1/gb_active_days?who=eq.' + who]]);
+  assert.deepEqual(calls, [['DELETE', '/rest/v1/gb_signup_days?who=eq.' + who], ['DELETE', '/rest/v1/gb_active_days?who=eq.' + who]]);
   assert.equal(s.activeForget.length, 0);
 });
 

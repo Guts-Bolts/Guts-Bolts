@@ -3719,6 +3719,7 @@ function staffNumbersBox(r) {
     <div class="staff-cards">${card(n.online, 'Online', 'signed-up people seen in the last few minutes')}${card(n.playing, 'In games')}
       ${card(n.accounts, 'Accounts')}${card(n.games, 'Games')}${card(n.items, 'Catalog items')}</div></div>
     ${staffActiveBox(r)}
+    ${staffRetentionBox(r)}
     <div class="box"><h2 class="boxhead">The last ${days.length || 60} days</h2>
     ${r.unavailable ? html`<p class="error">Supabase didn't answer, so the history can't be shown right now.</p>`
       : days.length ? html`<div class="staff-cards">${card(week, 'Sign-ups this week')}
@@ -3750,16 +3751,57 @@ function staffActiveBox(r) {
     <div class="staff-cards">${card(a.week || 0, 'Active this week', change === null ? 'did something in the last 7 days'
         : (change >= 0 ? 'up ' : 'down ') + Math.abs(change) + '% on the week before')}
       ${card(a.today || 0, 'Active today')}${card(a.month || 0, 'Active this month', 'last 30 days')}
-      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}</div>
-    <div class="staff-cards">${card(pct(a.cameBack), 'Came back', of(a.cameBack) + ' of last week\'s people')}
-      ${card(pct(a.d1), 'Back next day', of(a.d1))}${card(pct(a.d7), 'Back after a week', of(a.d7))}
-      ${card(pct(a.d30), 'Back after a month', of(a.d30))}</div>
+      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}
+      ${card(pct(a.cameBack), 'Came back this week', of(a.cameBack) + ' of last week\'s people')}</div>
     <table class="small"><tbody>${ACTIVE_KIND_NAMES.map(([k, label]) => html`<tr><td>${label}</td><td><b>${Number((a.kinds || {})[k] || 0).toLocaleString()}</b> this week</td></tr>`)}</tbody></table>
     ${weeks.length ? html`<div class="charts staff-charts"><div><span class="small muted">Active people a week</span>
       ${statBars(weeks.map((w) => w.active), weeks.map((w) => 'week to ' + w.end), 'active', 'the last ' + weeks.length + ' weeks')}</div></div>` : ''}
     <p class="small muted">Active means a signed-up person played someone else's game, made, posted, bought or traded,
       watched or listened, or joined something. Just visiting the website doesn't count. People are counted by a
       scrambled code, never their name or account, and days older than 400 are thrown away.</p></div>`;
+}
+// Staff > Numbers > Come-back numbers (retention): of the people who signed up, how many came
+// back and did something (the same "active" as above) 1, 7 and 30 days later. Worked out in
+// Supabase from hashed ids (gb_retention_numbers), so it's only ever counts, never people.
+// The numbers fill in over time: a day-30 number needs people who signed up 31+ days ago.
+const RETENTION_DAYS = [['d1', 1, 'Back the next day'], ['d7', 7, 'Back after a week'], ['d30', 30, 'Back after a month']];
+const RETENTION_FEW = 10;   // fewer people than this: the % can jump around a lot, so say so
+function retentionDate(day, plus) {
+  const t = Date.parse(day + 'T00:00:00Z');
+  return Number.isFinite(t) ? new Date(t + plus * 86400000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+}
+function staffRetentionBox(r) {
+  const k = r.retention;
+  const head = html`<h2 class="boxhead">Do new people come back?</h2>`;
+  if (!k) return r.days ? html`<div class="box">${head}<p class="muted">${r.unavailable || r.retentionUnavailable
+    ? 'Supabase didn\'t answer, so the come-back numbers can\'t be worked out right now.' : 'Not counted on this server.'}</p></div>` : '';
+  const pct = (x) => Math.round(100 * x.back / x.base) + '%';
+  // When a number shows up for the first time: the day after day N of the first sign-up.
+  const firstOn = (n) => k.since ? retentionDate(k.since, n + 1) : '';
+  const card = ([key, n, label]) => {
+    const x = k[key] || { base: 0, back: 0 };
+    if (!x.base) {
+      const when = firstOn(n), ready = k.since && Date.parse(k.since) + (n + 1) * 86400000 <= Date.parse(k.today);
+      return html`<div class="staff-card retention-wait"><b>Not yet</b><span>${label}</span><span class="small muted">${!k.since
+        ? 'Nobody has signed up since counting started.' : ready ? 'Nobody signed up in the 4 weeks this looks at.' : 'Not enough data yet: first number on ' + when + '.'}</span></div>`;
+    }
+    return html`<div class="staff-card"><b>${pct(x)}</b><span>${label}</span><span class="small muted">${x.back} of ${x.base} new people${x.base < RETENTION_FEW ? ' (a small group, so this jumps around)' : ''}</span></div>`;
+  };
+  const weeks = (k.weeks || []).filter((w) => w.joined > 0);
+  const cell = (x, n, w) => x && x.base ? html`<td><b>${pct(x)}</b> <span class="small muted">${x.back}/${x.base}</span></td>`
+    : html`<td class="muted small">from ${retentionDate(w.to, n + 1)}</td>`;
+  return html`<div class="box">${head}
+    <p class="small muted">Of the people who signed up, how many came back and did something (played, made, posted, traded,
+      watched or joined) 1, 7 and 30 days later. The big numbers look at everyone who signed up in the last 4 weeks.</p>
+    <div class="staff-cards">${RETENTION_DAYS.map(card)}</div>
+    ${weeks.length ? html`<table class="small retention-table"><thead><tr><th>Signed up in the week to</th><th>New people</th>
+        ${RETENTION_DAYS.map(([, n]) => html`<th>Day ${n}</th>`)}</tr></thead>
+      <tbody>${weeks.slice().reverse().map((w) => html`<tr><td>${retentionDate(w.to, 0)}</td><td>${w.joined}</td>
+        ${RETENTION_DAYS.map(([key, n]) => cell(w[key], n, w))}</tr>`)}</tbody></table>`
+      : html`<p class="muted">Not enough data yet. ${k.since ? 'Counting started on ' + retentionDate(k.since, 0) + '.' : 'Counting starts with the next person who signs up.'}
+        The day-1 number shows up after 2 days, day 7 after 8 days and day 30 after 31 days.</p>`}
+    <p class="small muted">Days are in UTC. A day only counts once it's over. People who signed up before counting started
+      aren't in it, and people are counted by a scrambled code, never their name or account.</p></div>`;
 }
 function fyxaReviewBox(r) {
   if (!r || !r.ok) return html`<div class="box"><h2 class="boxhead">Fyxa AI rights review</h2><p class="error">${r && r.error || 'The review queue is unavailable.'}</p></div>`;

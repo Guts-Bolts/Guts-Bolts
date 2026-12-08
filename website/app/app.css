@@ -912,6 +912,11 @@ table.forum a { color: var(--link); }
 .staff-card b { font-size: 26px; line-height: 1.1; color: var(--muted); }
 .staff-card.busy { border-left: 4px solid var(--red); }
 .staff-card.busy b { color: var(--red); }
+/* Staff > Numbers > come-back numbers: a card still waiting for enough days, and the weeks table. */
+.staff-card.retention-wait b { font-size: 20px; }
+.retention-table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
+.retention-table th, .retention-table td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+@media (max-width: 600px) { .retention-table { display: block; overflow-x: auto; } }
 
 
 /* Keep signing out visible in the account bar, not hidden behind a profile page. */

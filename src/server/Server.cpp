@@ -1960,6 +1960,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         // Weekly active people are counted from hashed ids in Supabase (worker/active.js);
         // this server has no Supabase, so the Staff page shows "Not counted on this server".
         r["active"] = nullptr;
+        r["retention"] = nullptr;   // (come-back numbers come from Supabase too)
         return r;
     }
     if (name == "stats") {
