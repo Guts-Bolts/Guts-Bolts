@@ -56,6 +56,7 @@ export const NOTIFY_GROUPS = [
     ['group', 'Group announcements'],
     ['forum', 'Forum replies'],
     ['calendar', 'Changes to events you\'re going to'],
+    ['jam', 'Game jam results and entries'],
     ['board', 'Boards'],
     ['banlist', 'Ban lists you edit'],
     ['roadmap', 'Answers to your roadmap ideas'],

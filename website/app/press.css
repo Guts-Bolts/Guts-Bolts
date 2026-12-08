@@ -76,3 +76,14 @@
 .poll-make summary { cursor: pointer; font-size: 13px; color: var(--red); }
 .poll-make .fx-input, .poll-make input[type=text] { display: block; width: 100%; max-width: 420px; margin: 4px 0; }
 .fx-tag.poll { background: var(--red); color: #fff; }
+
+/* Game Jams (jams.js) */
+.jam-theme { font-size: 1.15em; }
+.jam-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.jam-entry { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 8px; }
+.jam-entry .pic { height: 110px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
+.jam-entry.voted { border-color: #2a9d3a; box-shadow: 0 0 0 2px #2a9d3a33; }
+.jam-results { list-style: none; padding: 0; }
+.jam-results li { padding: 6px 0; border-bottom: 1px solid var(--line, #eee); }
+.jam-place { display: inline-block; min-width: 2.2em; font-weight: 800; }
+.cal-row.cal-jam .cal-tag { align-self: flex-start; }

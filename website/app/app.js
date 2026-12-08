@@ -33,6 +33,7 @@ import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos
 import { academyPages } from './academy.js';   // G&B Academy's pages
 import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
+import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
 import { groupPages } from './groups.js';   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
@@ -958,6 +959,7 @@ Object.assign(pages, pastePages({ html, show, call, pageCall, signedIn, toast, a
 Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, verified, gameCard, me: () => me }));
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
+Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
 // G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
 Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
@@ -3958,6 +3960,7 @@ function noteLink(n) {
   if (n.kind === 'comment' || n.kind === 'featured' || n.kind === 'gameupdate') return '#/game/' + n.about;
   if (n.kind === 'forum') return '#/forum/t/' + n.about;
   if (n.kind === 'calendar') return '#/calevent/' + n.about;   // calendar.js
+  if (n.kind === 'jam') return '#/jam/' + n.about;   // jams.js
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
   if (n.kind === 'sale' || n.kind === 'upload') return '#/library/' + n.about;
   if (n.kind === 'gift' || n.kind === 'auction' || n.kind === 'wishlist') return '#/item/' + n.about;

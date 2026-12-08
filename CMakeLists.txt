@@ -41,6 +41,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerAudio.cpp
     src/server/ServerPaste.cpp
     src/server/ServerCalendar.cpp
+    src/server/ServerJams.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
@@ -1253,6 +1254,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerLevelsTests gb_version)
     target_link_libraries(ServerLevelsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerLevelsTests COMMAND ServerLevelsTests)
+
+    # Game Jams: entries, votes (one counted per device), results (ServerJams.cpp).
+    add_executable(ServerJamsTests tests/ServerJamsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerJamsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerJamsTests gb_version)
+    target_link_libraries(ServerJamsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerJamsTests COMMAND ServerJamsTests)
 
     # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
     add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
