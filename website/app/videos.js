@@ -79,11 +79,11 @@ function sendFile(address, file, onProgress) {
   });
 }
 
-// 5400 seconds -> "1.5 h", 300 -> "5 min"
+// 5400 seconds -> "1.5 h", 300 -> "5 min", 40 -> "40 s"
 export function watchHours(secs) {
-  const s = Math.max(0, Number(secs) || 0);
+  const s = Math.max(0, Math.round(Number(secs) || 0));
   if (s >= 3600) return (s / 3600).toFixed(s >= 36000 ? 0 : 1).replace(/\.0$/, '') + ' h';
-  return Math.round(s / 60) + ' min';
+  return s < 60 ? s + ' s' : Math.round(s / 60) + ' min';
 }
 export function videoPages(ctx) {
   const { html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified } = ctx;

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makeServer } from './helpers.mjs';
 import { kStatDays, tallyDaily, statDay } from '../video-stats.js';
 import { PRODUCTS, activeLink } from '../../website/app/products.js';
+import { watchHours } from '../../website/app/videos.js';
 
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(200, 7)]);
 
@@ -132,6 +133,9 @@ test('old days are forgotten, and Videos has the new pages', () => {
   let d = tallyDaily({ [day - kStatDays - 3]: [5, 50] }, day, 1, 10);
   d = tallyDaily(d, day, 1, 0);
   assert.deepEqual(d, { [day]: [2, 10] });
+  assert.equal(watchHours(40), '40 s');
+  assert.equal(watchHours(300), '5 min');
+  assert.equal(watchHours(5400), '1.5 h');
   const p = PRODUCTS.find((x) => x.id === 'videos');
   for (const page of ['playlists', 'playlist', 'videostats']) assert.ok(p.pages.includes(page), page);
   assert.equal(activeLink('playlists', '#/playlists?by=me'), 'videos-playlists');
