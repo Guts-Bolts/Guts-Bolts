@@ -28,6 +28,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerExtras.cpp
     src/server/ServerBanLists.cpp
     src/server/ServerTesters.cpp
+    src/server/ServerNotifyPrefs.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
     src/server/ServerPromoText.cpp
@@ -1283,6 +1284,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerTestersTests gb_version)
     target_link_libraries(ServerTestersTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerTestersTests COMMAND ServerTestersTests)
+    # Notification settings: muted kinds of bell notes (ServerNotifyPrefs.cpp).
+    add_executable(ServerNotifyPrefsTests tests/ServerNotifyPrefsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerNotifyPrefsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerNotifyPrefsTests gb_version)
+    target_link_libraries(ServerNotifyPrefsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerNotifyPrefsTests COMMAND ServerNotifyPrefsTests)
     # Experiments (A/B tests): versions, metrics from the game's server, results (ServerExperiments.cpp).
     add_executable(ServerExperimentsTests tests/ServerExperimentsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerExperimentsTests PRIVATE src/ ${GB_GENERATED})

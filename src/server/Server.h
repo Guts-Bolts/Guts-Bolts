@@ -97,6 +97,7 @@ private:
         std::string messageDay; int messagesToday = 0;
         std::string privacyMessages = "everyone";            // who can send you messages
         bool        dnd = false;                             // Do Not Disturb: calls don't ring (ServerChats.cpp)
+        std::vector<std::string> notifyMuted;                // kinds of bell notes they switched off (ServerNotifyPrefs.cpp)
         std::string background;                              // a decal behind their avatar on their profile (ServerBackgrounds.cpp)
         std::string ratingLimit;                             // the highest content level they want to see, '' = all (ServerRatings.cpp)
         std::string privacyInventory = "everyone";           // who can see what you own (and trade with you)
@@ -444,6 +445,10 @@ private:
     // ServerPromoText.cpp: a short promotional line on a game's listing, like worker/promotext.js.
     nlohmann::json promoTextOp(User& me, const nlohmann::json& args);
     nlohmann::json promoJson(const Asset& a) const;   // {text, until} while it's running, else null
+    // ServerNotifyPrefs.cpp: Settings > Notifications, mute kinds of bell notes (worker/notify-prefs.js).
+    nlohmann::json notifyPrefsOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json notifyPrefsJson(const User& u) const;
+    bool notifyMuted(const User& u, const std::string& kind) const;
     // ServerTesters.cpp: early testers play a game before it's public.
     nlohmann::json testerOp(const std::string& name, User& me, const nlohmann::json& args);
     bool isTester(const Asset& a, const User& me) const;

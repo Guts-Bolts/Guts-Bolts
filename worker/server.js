@@ -23,6 +23,7 @@ import { installGameWeb } from './game-web.js';
 import { installBanLists } from './banlists.js';   // creators' ban lists, used across their games
 import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
 import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
+import { installNotifyPrefs, isMuted } from './notify-prefs.js';   // Settings > Notifications: mute kinds of bell notes
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -1209,6 +1210,7 @@ export class GbServerObject extends DurableObject {
   // kind says what (the apps pick an icon and a page from it), id is what it's about.
   notify(u, kind, text, id = '') {
     if (!u || u.userId === 0) return;
+    if (isMuted(u, kind)) return;   // they switched this kind off in Settings (notify-prefs.js)
     const at = now();
     const note = { id: randomHex(12), kind, text, about: id, at, read: false };
     u.notes = [note, ...(u.notes || [])].slice(0, kMaxNotes);
@@ -3626,6 +3628,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('share.')) return this.shareOp(name, me, args);   // sharelinks.js
     if (name.startsWith('launchpad.')) return this.launchpadOp(name, me, args);   // launchpad.js
     if (name === 'game.rating' || name === 'game.rate' || name === 'rating.limit') return this.ratingOp(name, me, args);   // ratings.js
+    if (name === 'notes.prefs' || name === 'notes.mute') return this.notifyPrefsOp(name, me, args);   // notify-prefs.js
     if (['game.testers', 'game.addTester', 'game.removeTester', 'game.testerNote', 'game.amTester'].includes(name)) return this.testerOp(name, me, args);   // testers.js
     if (name.startsWith('art.')) return this.artOp(name, me, args);   // art.js
     if (name.startsWith('audio.')) return this.audioOp(name, me, args);   // audio.js
@@ -7524,6 +7527,7 @@ installMcpRelay(GbServerObject);
 installGameWeb(GbServerObject);
 installChats(GbServerObject);
 installBanLists(GbServerObject);
+installNotifyPrefs(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);
