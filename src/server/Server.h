@@ -314,6 +314,7 @@ private:
     long long chanLastSeq(const Group& g, const std::string& cid) const;
     long long chanReadSeq(const Group& g, const std::string& cid, const User& u) const;
     long long channelUnread(const Group& g, const User& u) const;   // all unread messages in a group's channels
+    long long channelUnreadIn(const Group& g, const std::string& cid, const User& u) const;   // one channel's unread messages
     void      channelsJoined(const Group& g, const User& u);        // someone joined: what's there counts as read
     void      channelsDropGroup(const std::string& gid);
     nlohmann::json& chanStore(const std::string& gid);

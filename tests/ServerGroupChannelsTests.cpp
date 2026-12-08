@@ -136,13 +136,25 @@ int main() {
         check(error(askAs(s, bob, "groups.channelSend", {{"id", gid}, {"channel", "general"}, {"text", "two"}})).find("Slow") != std::string::npos, "slow mode");
         check(askAs(s, cat, "groups.join", {{"id", gid}}).value("ok", false) && askAs(s, cat, "groups.channels", {{"id", gid}})["channels"][1].value("unread", 9) == 0,
               "new members start with nothing unread");
+
+        // Deleted messages stop counting, and replies to someone you blocked hide their words.
+        const long long secret = askAs(s, cat, "groups.channelSend", {{"id", gid}, {"channel", "general"}, {"text", "secret words"}})["messages"][0].value("id", 0LL);
+        check(askAs(s, bob, "block.add", {{"user", "cat"}}).value("ok", false), "bob blocks cat");
+        ask(s, "groups.channelSend", {{"id", gid}, {"channel", "general"}, {"text", "nice"}, {"reply", secret}});
+        const long long oops = ask(s, "groups.channelSend", {{"id", gid}, {"channel", "general"}, {"text", "oops"}})["messages"][0].value("id", 0LL);
+        check(askAs(s, bob, "groups.channels", {{"id", gid}})["channels"][0].value("unread", 0) == 2, "bob: 2 unread (not counting cat)");
+        check(ask(s, "groups.channelDeleteMessage", {{"id", gid}, {"channel", "general"}, {"message", oops}}).value("ok", false), "Guts deletes oops");
+        check(askAs(s, bob, "groups.channels", {{"id", gid}})["channels"][0].value("unread", 0) == 1, "the deleted one stops counting");
+        r = askAs(s, bob, "groups.channelRead", {{"id", gid}, {"channel", "general"}});
+        check(r.dump().find("secret words") == std::string::npos && r["messages"].back()["reply"].value("hidden", false), "bob never sees cat's words in a reply");
+        check(ask(s, "groups.channelRead", {{"id", gid}, {"channel", "general"}})["messages"].back()["reply"].value("text", std::string()) == "secret words", "others still do");
     }
     {
         auto server = startServer();
         if (!server) { std::cout << "FAIL  couldn't start again: " << err << "\n"; return 1; }
         GbServer& s = *server;
         json r = ask(s, "groups.channelRead", {{"id", gid}, {"channel", "general"}});
-        check(r["messages"].size() == 4 && ask(s, "groups.channels", {{"id", gid}})["channels"][0].value("id", std::string()) == room, "kept after a restart");
+        check(r["messages"].size() == 6 && ask(s, "groups.channels", {{"id", gid}})["channels"][0].value("id", std::string()) == room, "kept after a restart");
         check(ask(s, "groups.channelRemove", {{"id", gid}, {"channel", room}})["channels"].size() == 2, "channels can be deleted");
     }
     std::error_code ec;

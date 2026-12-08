@@ -127,3 +127,25 @@ test('deleting the group drops its channel messages', () => {
   assert.ok(s.call(ann, 'groups.delete', { id: g.id }).ok);
   assert.equal([...s.sql.exec('SELECT COUNT(*) AS n FROM groupchat WHERE grp = ?', g.id)][0].n, 0);
 });
+
+test('deleted messages stop counting as unread, and replies to blocked people hide their words', () => {
+  const { s, ann, bob, cat, g } = setup();
+  assert.ok(s.call(cat, 'groups.join', { id: g.id }).ok);
+  const a = s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'oops wrong channel' }).messages[0].id;
+  s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'hello' });
+  assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 2);
+  assert.ok(s.call(ann, 'groups.channelDeleteMessage', { id: g.id, channel: 'general', message: a }).ok);
+  assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 1, 'the deleted one is gone from the count');
+  assert.equal(s.call(bob, 'groups.get', { id: g.id }).channelUnread, 1);
+
+  const secret = s.call(cat, 'groups.channelSend', { id: g.id, channel: 'general', text: 'secret words' }).messages[0].id;
+  assert.ok(s.call(bob, 'block.add', { user: cat.id }).ok);
+  assert.ok(s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'nice', reply: secret }).ok);
+  const r = s.call(bob, 'groups.channelRead', { id: g.id, channel: 'general' });
+  const rep = r.messages.find((m) => m.text === 'nice');
+  assert.ok(rep.reply.hidden, 'the reply is marked hidden');
+  assert.ok(!JSON.stringify(r).includes('secret words'), 'the blocked person\'s words never reach bob');
+  assert.equal(rep.reply.name, '');
+  const seen = s.call(ann, 'groups.channelRead', { id: g.id, channel: 'general' }).messages.find((m) => m.text === 'nice');
+  assert.equal(seen.reply.text, 'secret words', 'people who did not block still see it');
+});

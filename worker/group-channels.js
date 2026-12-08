@@ -102,9 +102,20 @@ export function installGroupChannels(Cls, say) {
     if (c.kind === 'news') return this.groupCan(g, u, 'shout') ? '' : 'Only ranks that can Shout post in announcement channels.';
     return myLevel(this, g, u) >= (c.talk || 1) ? '' : 'Your rank can only read this channel.';
   };
+  // Unread = messages still there, newer than your read marker, written by someone else and not by
+  // someone you blocked (a deleted message stops counting).
   const unreadOf = (s, g, c, u) => {
     const last = s.chanLastSeq(g, c), read = ((u.chanRead || {})[g.id] || {})[c.id] || 0;
-    return Math.min(99, Math.max(0, last - read));
+    if (last <= read) return 0;
+    let n = 0;
+    for (const r of rows(s.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? AND seq > ? ORDER BY seq DESC LIMIT 300', g.id, c.id, read))) {
+      const by = JSON.parse(r.data).by;
+      if (by === u.id) continue;
+      const a = s.users.get(by);
+      if (a && s.blocks(u, a)) continue;
+      if (++n >= 99) break;
+    }
+    return n;
   };
   P.channelJson = function (g, c, u) {
     return { id: c.id, name: c.name, kind: c.kind, topic: c.topic || '', category: c.category || '', see: c.see || 1, talk: c.talk || 1,
@@ -163,7 +174,13 @@ export function installGroupChannels(Cls, say) {
     }
     return out;
   };
-  const msgJson = (m, me) => ({ id: m.seq, by: m.by, text: m.text, at: m.at, edited: m.edited || 0, reply: m.reply || null, reacts: m.reacts || null, mine: m.by === me.id });
+  // A reply to someone you blocked keeps its link but not their words or name.
+  const replyFor = (s, m, me) => {
+    if (!m.reply) return null;
+    const a = s.users.get(m.reply.by);
+    return a && s.blocks(me, a) ? { id: m.reply.id, by: '', name: '', text: '', hidden: true } : m.reply;
+  };
+  const msgJson = (s, m, me) => ({ id: m.seq, by: m.by, text: m.text, at: m.at, edited: m.edited || 0, reply: replyFor(s, m, me), reacts: m.reacts || null, mine: m.by === me.id });
 
   P.channelOp = function (name, me, args, g) {
     const t = now();
@@ -253,7 +270,7 @@ export function installGroupChannels(Cls, say) {
       const last = this.chanLastSeq(g, c);
       if (!before) this.markChannelRead(g, c, me, after > 0 && more ? (msgs.length ? msgs[msgs.length - 1].seq : after) : last);
       const why = this.whyNoTalk(g, c, me, t);
-      return okay({ channel: this.channelJson(g, c, me), messages: msgs.map((m) => msgJson(m, me)), people: this.channelPeople(g, [...new Set(msgs.map((m) => m.by))]),
+      return okay({ channel: this.channelJson(g, c, me), messages: msgs.map((m) => msgJson(this, m, me)), people: this.channelPeople(g, [...new Set(msgs.map((m) => m.by))]),
         more, last, canTalk: !why, why, canManage: manage, mod: manage || staff });
     }
     if (name === 'groups.channelSend') {
@@ -294,7 +311,7 @@ export function installGroupChannels(Cls, say) {
         const u = this.users.get(id);
         if (u && this.canSeeChannel(g, c, u)) { this.livePing(u, 'channels'); pinged++; }
       }
-      return okay({ messages: [msgJson(m, me)], people: this.channelPeople(g, [me.id]), last: seq });
+      return okay({ messages: [msgJson(this, m, me)], people: this.channelPeople(g, [me.id]), last: seq });
     }
     const seq = int(args, 'message');
     const m = seq > 0 ? getMsg(this, g, c, seq) : null;
@@ -307,7 +324,7 @@ export function installGroupChannels(Cls, say) {
       if (!text) return fail('Write a message first (or delete it).');
       m.text = text; m.edited = t;
       putMsg(this, g, c, m);
-      return okay({ message: msgJson(m, me) });
+      return okay({ message: msgJson(this, m, me) });
     }
     if (name === 'groups.channelDeleteMessage') {
       if (m.by !== me.id && !manage && !staff) return fail('You can only delete your own messages.');
@@ -322,7 +339,7 @@ export function installGroupChannels(Cls, say) {
       const bad = toggleReaction(m, str(args, 'emoji'), me.id);
       if (bad) return fail(bad);
       putMsg(this, g, c, m);
-      return okay({ message: msgJson(m, me) });
+      return okay({ message: msgJson(this, m, me) });
     }
     return fail('Unknown request.');
   };

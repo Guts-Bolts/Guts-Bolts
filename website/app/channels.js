@@ -128,7 +128,8 @@ export function mountChannels(root, opts) {
     const editing = st.editing === m.id;
     return (st.newFrom && m.id === st.newFrom ? '<div class="ch-new"><span>New</span></div>' : '') +
       '<div class="ch-msg' + (joined ? ' joined' : '') + (m.mine ? ' mine' : '') + (meNow.username && new RegExp('@' + meNow.username + '\\b', 'i').test(m.text) ? ' pinged' : '') + '" data-msg="' + m.id + '">' +
-      (m.reply ? '<div class="ch-replyline"><span class="ch-replyname">@' + esc(m.reply.name) + '</span> ' + esc(m.reply.text) + '</div>' : '') +
+      (m.reply ? (m.reply.hidden ? '<div class="ch-replyline">' + 'Replying to someone you blocked' + '</div>'
+        : '<div class="ch-replyline"><span class="ch-replyname">@' + esc(m.reply.name) + '</span> ' + esc(m.reply.text) + '</div>') : '') +
       (joined ? '<span class="ch-time-side">' + esc(new Date(m.at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + '</span>'
         : '<a class="ch-avatar" href="#/user/' + esc(p.userId) + '">' + opts.avatarHead(p.avatar) + '</a>' +
           '<div class="ch-who"><a class="ch-author" href="#/user/' + esc(p.userId) + '"' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(p.name) + '</a>' +

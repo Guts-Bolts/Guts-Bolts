@@ -96,11 +96,29 @@ long long GbServer::chanReadSeq(const Group& g, const std::string& cid, const Us
     if (it == m_chan.end() || !it->contains("read") || !(*it)["read"].contains(u.id)) return 0;
     return (*it)["read"][u.id].value(cid, 0LL);
 }
+// Unread = messages still there, newer than your read marker, written by someone else and not by
+// someone you blocked (a deleted message stops counting).
+long long GbServer::channelUnreadIn(const Group& g, const std::string& cid, const User& u) const {
+    const long long read = chanReadSeq(g, cid, u);
+    if (chanLastSeq(g, cid) <= read) return 0;
+    auto it = m_chan.find(g.id);
+    if (it == m_chan.end() || !it->contains("msgs") || !(*it)["msgs"].contains(cid)) return 0;
+    long long n = 0;
+    for (const json& m : (*it)["msgs"][cid]) {
+        if (m.value("seq", 0LL) <= read) continue;
+        const std::string by = m.value("by", std::string());
+        if (by == u.id) continue;
+        auto a = m_users.find(by);
+        if (a != m_users.end() && blocks(u, a->second)) continue;
+        if (++n >= 99) break;
+    }
+    return n;
+}
 long long GbServer::channelUnread(const Group& g, const User& u) const {
     if (!g.members.count(u.id)) return 0;
     long long n = 0;
     for (const json& c : channelsOf(g))
-        if (canSeeChannel(g, c, u)) n += std::min(99LL, std::max(0LL, chanLastSeq(g, c.value("id", std::string())) - chanReadSeq(g, c.value("id", std::string()), u)));
+        if (canSeeChannel(g, c, u)) n += channelUnreadIn(g, c.value("id", std::string()), u);
     return std::min(99LL, n);
 }
 void GbServer::channelsJoined(const Group& g, const User& u) {
@@ -135,7 +153,7 @@ json GbServer::channelOp(const std::string& name, User& me, const json& args, Gr
         const std::string id = c.value("id", std::string());
         return json{{"id", id}, {"name", c.value("name", std::string())}, {"kind", c.value("kind", std::string("text"))}, {"topic", c.value("topic", std::string())},
                     {"category", c.value("category", std::string())}, {"see", c.value("see", 1)}, {"talk", c.value("talk", 1)}, {"slow", c.value("slow", 0)},
-                    {"unread", std::min(99LL, std::max(0LL, chanLastSeq(g, id) - chanReadSeq(g, id, me)))}};
+                    {"unread", channelUnreadIn(g, id, me)}};
     };
     auto channelList = [&]() {
         json out = json::array();
@@ -160,9 +178,17 @@ json GbServer::channelOp(const std::string& name, User& me, const json& args, Gr
         rd[cid] = seq;
         saveChannels();
     };
+    // A reply to someone you blocked keeps its link but not their words or name.
+    auto replyFor = [&](const json& m) -> json {
+        if (!m.contains("reply") || !m["reply"].is_object()) return json(nullptr);
+        auto a = m_users.find(m["reply"].value("by", std::string()));
+        if (a != m_users.end() && blocks(me, a->second))
+            return json{{"id", m["reply"].value("id", 0LL)}, {"by", ""}, {"name", ""}, {"text", ""}, {"hidden", true}};
+        return m["reply"];
+    };
     auto msgJson = [&](const json& m) {
         return json{{"id", m.value("seq", 0LL)}, {"by", m.value("by", std::string())}, {"text", m.value("text", std::string())}, {"at", m.value("at", 0LL)},
-                    {"edited", m.value("edited", 0LL)}, {"reply", m.contains("reply") ? m["reply"] : json(nullptr)},
+                    {"edited", m.value("edited", 0LL)}, {"reply", replyFor(m)},
                     {"reacts", m.contains("reacts") ? m["reacts"] : json(nullptr)}, {"mine", m.value("by", std::string()) == me.id}};
     };
     auto peopleOf = [&](const std::set<std::string>& ids) {
