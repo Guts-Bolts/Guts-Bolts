@@ -40,6 +40,7 @@ import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
 import { placeAds } from './ads.js';
 import { loadFront, frontPage } from './frontpage.js';   // the busy front page's shelves
+import { discoverPages } from './discover.js';   // Game of the Day, Surprise me, hidden gems, friends' games, game lists
 import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Home, Friends)
 
 // --- small helpers ------------------------------------------------------------
@@ -768,6 +769,7 @@ async function fetchPublicActivity(path) {
 // before Guts&Bolts became more than games. The account column and feed live on Home now.
 const gamesHome = async () => {
   // Everything the page needs is asked for at once, so it waits for one round trip, not four.
+  const discWait = discover.shelves();   // Game of the Day, friends' games, hidden gems, game lists (discover.js)
   const [games, newest, updatedGames, playingGames, recommendPool, items, recent, favs, featured, , auctions, auctionEvents] = await Promise.all([
     pageCall('list', { kind: 'game', sort: 'popular', limit: 8 }),
     pageCall('list', { kind: 'game', sort: 'new', limit: 8 }),
@@ -782,6 +784,7 @@ const gamesHome = async () => {
     pageCall('list', { kind: 'clothing', auctions: true, sort: 'ending', limit: 12 }),
     fetchPublicActivity('/api/activity/auctions?limit=6'),
   ]);
+  const disc = await discWait;
   // "Continue playing" and your favourites (only when there's something in them).
   const mineBox = (title, r, more) => r.ok && r.assets.length ? html`<div class="box"><h2 class="boxhead">${title}
       <a href="${more}" style="float:right">See all &raquo;</a></h2><div class="grid">${r.assets.map(gameCard)}</div></div>` : '';
@@ -837,7 +840,7 @@ const gamesHome = async () => {
         <input type="hidden" name="sort" value="popular"><button class="btn blue">Search</button></form>
     </div>
     <div class="genre-chips">${GENRES.map((gn) => html`<a class="chip" href="#/games?genre=${encodeURIComponent(gn)}">${gn}</a>`)}</div>
-    ${auctionBroadcastBox}${auctionBox}${featuredBox}<div class="box" id="launchpadShelf" hidden></div>${continueBox}${favBox}${recommendedBox}${discoveryBox('New Releases', newest, 'new')}${discoveryBox('Recently Updated', updatedGames, 'updated')}${discoveryBox('Playing Now', playingGames, 'playing')}${gameBox('Best of Guts&Bolts', games, '#/games?sort=popular')}${shopBox}`);
+    ${disc.day}${auctionBroadcastBox}${auctionBox}${featuredBox}<div class="box" id="launchpadShelf" hidden></div>${continueBox}${favBox}${disc.rest}${recommendedBox}${discoveryBox('New Releases', newest, 'new')}${discoveryBox('Recently Updated', updatedGames, 'updated')}${discoveryBox('Playing Now', playingGames, 'playing')}${gameBox('Best of Guts&Bolts', games, '#/games?sort=popular')}${shopBox}`);
   tickCountdowns();
   mountLaunchpadShelf($('#launchpadShelf'), call, (g) => gameCard(g).s);   // games staff are helping build (launchpad.js)
 };
@@ -960,6 +963,8 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
+Object.assign(pages, discover.pages);
 // G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
 Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
@@ -1899,7 +1904,8 @@ pages.game = async (id) => {
           <div class="vote-bar"><div style="width:${(g.likes || 0) + (g.dislikes || 0) ? Math.round(100 * g.likes / (g.likes + g.dislikes)) : 50}%"></div></div>
           <button class="btn small ${g.myVote === -1 ? 'red' : ''}" data-act="vote" data-id="${g.id}" data-vote="${g.myVote === -1 ? 0 : -1}" title="Not for me">&#128078; ${g.dislikes || 0}</button>
           <button class="btn small fav ${g.myFavorite ? 'on' : ''}" data-act="favorite" data-id="${g.id}" data-on="${g.myFavorite ? '' : '1'}"
-            title="${g.myFavorite ? 'Take it out of your favourites' : 'Add to your favourites'}">${g.myFavorite ? raw('&#9733;') : raw('&#9734;')} ${g.favorites || 0}</button></div>
+            title="${g.myFavorite ? 'Take it out of your favourites' : 'Add to your favourites'}">${g.myFavorite ? raw('&#9733;') : raw('&#9734;')} ${g.favorites || 0}</button>
+          ${signedIn() ? discover.addToListButton(g) : ''}</div>
         <table class="stats game-stats">
           <tr><td>Playing</td><td>${g.playing || 0}</td><td>Visits</td><td>${g.plays || 0}</td></tr>
           <tr><td>Created</td><td>${new Date(g.created * 1000).toLocaleDateString()}</td><td>Updated</td><td>${ago(g.updated || g.created)}</td></tr>

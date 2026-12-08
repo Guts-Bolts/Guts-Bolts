@@ -191,6 +191,9 @@ json GbServer::checkRequest(const json& req, User*& out) {
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
                                                     "experiments.forGame", "analytics.log", "share.open"};   // (guests can host games too, and read chat)
+    // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
+    static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
+    if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
     // (A game server machine's own account is never signed up, but staff are let in.)
     if (me.userId == 0 && opName != "hello" && opName != "ping" && opName.rfind("account.", 0) != 0 &&
         !kLookOnly.count(opName) && opName != "support.send" && opName != "support.mine" && !isStaff(me))
@@ -801,6 +804,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
+    if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
@@ -2432,6 +2436,7 @@ void GbServer::load() {
     loadShareLinks();
     loadPastes();
     loadCalendar();
+    loadDiscover();
     loadPress();
     loadImages();
     loadKanban();

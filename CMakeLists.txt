@@ -42,6 +42,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerPaste.cpp
     src/server/ServerCalendar.cpp
     src/server/ServerJams.cpp
+    src/server/ServerDiscover.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
@@ -1261,6 +1262,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerJamsTests gb_version)
     target_link_libraries(ServerJamsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerJamsTests COMMAND ServerJamsTests)
+
+    # Finding games: Game of the Day, hidden gems, friends' games, game lists (ServerDiscover.cpp).
+    add_executable(ServerDiscoverTests tests/ServerDiscoverTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerDiscoverTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerDiscoverTests gb_version)
+    target_link_libraries(ServerDiscoverTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerDiscoverTests COMMAND ServerDiscoverTests)
 
     # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
     add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
