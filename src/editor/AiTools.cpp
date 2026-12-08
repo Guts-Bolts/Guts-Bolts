@@ -1093,7 +1093,8 @@ const std::vector<Tool>& tools() {
           "Studio is signed in with, through the same server request, with the server's own checks and limits. With "
           "mode auto it updates the game's published copy if it has one, else publishes it as a new game. It refuses "
           "cleanly (NOT_SIGNED_IN) when Studio isn't signed in, and never signs in by itself. action status reports how "
-          "the last publish went (it finishes in the background).",
+          "the last publish went (it finishes in the background). Every publish also waits for the person to press Allow in "
+          "Studio's AI Activity window (NEEDS_PERSON_OK), even in bypass mode: then make exactly the same call again.",
           "Only when the person explicitly asks to publish / release / put the game online / update the published game.",
           "Never on your own initiative, to \"save\" work, or to test something: publishing makes the game public. "
           "Saving the file is the person's job (File > Save).",

@@ -55,6 +55,12 @@ public:
     void importDialog();                          // the computer's Open window, then importFiles
     void togglePlay();
     void runCommand(const std::string& code);   // Command Bar
+    // Put a Library model, decal (on the selected part) or sound in the game. Models are
+    // downloaded first, so `done` may come a moment later. Buying is the caller's job.
+    void insertLibraryAsset(const nlohmann::json& asset, std::function<void(bool ok, const std::string& message)> done);
+    // The same for an AI (source: "Fyxa"): logged in AI Activity, so Undo all covers it.
+    void insertLibraryAssetFrom(const std::string& source, const nlohmann::json& asset,
+                                std::function<void(bool ok, const std::string& message)> done);
     // AI helpers (Assistant tab and MCP): run one of Studio's tools (see AiTools.h).
     AiToolResult runAiTool(const std::string& name, const nlohmann::json& args);
     // The same, for a call from an AI (source: "Assistant" or "AI app"): it goes in the AI

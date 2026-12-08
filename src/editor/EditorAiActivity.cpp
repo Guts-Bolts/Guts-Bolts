@@ -6,10 +6,13 @@
 #include "../core/Paths.h"
 #include "../scene/Scene.h"
 #include "../scene/Serializer.h"
+#include "../online/OnlineClient.h"
+#include "FyxaLibrary.h"
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
 #include <map>
+#include <memory>
 #include <set>
 #include <imgui.h>
 
@@ -121,6 +124,17 @@ bool needsOk(const std::string& tool, const json& args) {
     return false;
 }
 
+// Things on the hard-coded "always ask" list (FyxaLibrary::alwaysAsks): they wait for the
+// person's Allow even in Fyxa's bypass mode and even with "ask first" turned off. Only when
+// they would really happen (signed in, not playtesting), so a call that can't work anyway
+// gets its normal answer.
+std::string alwaysAskAction(const std::string& tool, const json& args, bool playing) {
+    if (tool == "publish_game" && args.value("action", std::string("publish")) == "publish" && args.value("confirm", false) &&
+        Online::online() && !Online::isGuest() && !playing)
+        return "publish";
+    return {};
+}
+
 std::string argsText(const json& args) {
     std::string s = args.dump();
     if (s.size() > 300) s = s.substr(0, 297) + "...";
@@ -163,20 +177,24 @@ AiToolResult Editor::runAiToolFrom(const std::string& source, const std::string&
 
     AiToolResult r;
     const std::string key = name + " " + args.dump();
-    if (m_aiAskFirst && !bypass && needsOk(name, args) && !m_aiAllowed.count(key)) {
+    const bool mustAsk = FyxaLibrary::alwaysAsks(alwaysAskAction(name, args, m_playing));
+    if ((mustAsk || (m_aiAskFirst && !bypass && needsOk(name, args))) && !m_aiAllowed.count(key)) {
         if (m_aiRefused.erase(key)) {
             r = refusal(name, "NOT_ALLOWED", "The person said no to this in Studio.",
                         "Don't do it another way. Ask the person what they want instead.");
         } else {
             const bool waiting = std::any_of(m_aiAsks.begin(), m_aiAsks.end(), [&](const AiAsk& a) { return a.tool + " " + a.args.dump() == key; });
             if (!waiting) {
-                std::string what = name == "delete_object" ? "Delete " + args.value("object", std::string("?"))
+                std::string what = name == "publish_game" ? "Publish this game to Guts&Bolts for everyone" +
+                                       (args.value("name", std::string()).empty() ? std::string() : " as \"" + args.value("name", std::string()) + "\"")
+                                 : name == "delete_object" ? "Delete " + args.value("object", std::string("?"))
                                  : "Checkpoint " + args.value("action", std::string()) + " \"" + args.value("name", std::string("default")) + "\"";
                 m_aiAsks.push_back({source, name, what, args});
                 m_showAiActivity = true;
             }
             r = refusal(name, "NEEDS_PERSON_OK",
-                        "Studio is set to ask the person before this. It's waiting in the AI Activity window for them to press Allow.",
+                        mustAsk ? "Publishing always waits for the person to press Allow (even in bypass mode). It's waiting in the AI Activity window."
+                                : "Studio is set to ask the person before this. It's waiting in the AI Activity window for them to press Allow.",
                         "Tell the person to press Allow in the AI Activity window, wait for them to say they did, then make exactly the same call again.");
         }
         e.result = r.data["error"].value("code", std::string());
@@ -209,6 +227,41 @@ AiToolResult Editor::runAiToolFrom(const std::string& source, const std::string&
     if (m_aiLog.size() > kMaxLog) m_aiLog.erase(m_aiLog.begin());
     saveAiLog();
     return r;
+}
+
+// Fyxa adding a Library item (FyxaLibrary.h): it goes in the AI Activity log like a tool
+// call, and "Undo all" takes it back out. Models arrive a moment later, so the change is
+// measured when the insert is done. (Buying, if it cost Bolts, was already asked.)
+void Editor::insertLibraryAssetFrom(const std::string& source, const json& asset,
+                                    std::function<void(bool ok, const std::string& message)> done) {
+    loadAiLog();
+    if (!m_aiBaseline.empty() && m_aiBaselinePath != m_path) m_aiBaseline.clear();
+    AiLogEntry e;
+    e.time = (long long)std::time(nullptr);
+    e.source = m_fyxaBypass && source == "Fyxa" ? "Fyxa (bypass mode)" : source;
+    e.tool = "library_insert";
+    e.args = argsText({{"id", asset.value("id", std::string())}, {"name", asset.value("name", std::string())}});
+    const bool track = !m_playing;
+    auto before = std::make_shared<std::string>(track ? Serializer::saveScene(*m_scene) : std::string());
+    const std::string path = m_path;
+    insertLibraryAsset(asset, [this, e, before, track, path, done](bool ok, const std::string& message) mutable {
+        if (track && !m_playing && m_path == path) {
+            const std::string after = Serializer::saveScene(*m_scene);
+            if (after != *before) {
+                json d = diffScenes(*before, after);
+                e.added = (int)d["added"].size();
+                e.removed = (int)d["removed"].size();
+                e.changed = (int)d["changed"].size();
+                e.settings = d["settings"].get<bool>();
+                if (m_aiBaseline.empty()) { m_aiBaseline = std::move(*before); m_aiBaselinePath = m_path; }
+            }
+        }
+        if (!ok) e.result = "error";
+        m_aiLog.push_back(e);
+        if (m_aiLog.size() > kMaxLog) m_aiLog.erase(m_aiLog.begin());
+        saveAiLog();
+        if (done) done(ok, message);
+    });
 }
 
 void Editor::loadAiLog() {
