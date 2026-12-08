@@ -139,7 +139,7 @@ const SUPABASE_ACTIVITY_TABLES = new Set(['gb_auction_events', 'gb_forum_activit
 
 /** Insert idempotent outbox rows. Replayed delivery cannot duplicate an event. */
 // The tables the Worker writes. Events are written once; the others are "latest value wins".
-const INSERT_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_play_events', 'gb_friend_activity', 'gb_active_days']);
+const INSERT_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_play_events', 'gb_friend_activity', 'gb_active_days', 'gb_signup_days']);
 const UPSERT_TABLES = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 
 export async function insertSupabaseRows(env, table, rows) {
@@ -201,7 +201,7 @@ export async function markSupabaseNotificationsRead(env, accountId) {
 }
 
 // The database functions the Worker may call (each one's grants allow only service_role).
-const RPC_FUNCTIONS = new Set(['gb_leaderboard_top', 'gb_creator_playtimes', 'gb_search', 'gb_record_daily', 'gb_staff_numbers', 'gb_active_numbers', 'gb_trim_active_days']);
+const RPC_FUNCTIONS = new Set(['gb_leaderboard_top', 'gb_creator_playtimes', 'gb_search', 'gb_record_daily', 'gb_staff_numbers', 'gb_active_numbers', 'gb_retention_numbers', 'gb_trim_active_days']);
 
 /** Call one of the known database functions with JSON arguments; returns its JSON answer. */
 export async function supabaseRpc(env, fn, args) {
@@ -222,11 +222,14 @@ export async function supabaseRpc(env, fn, args) {
 /** A deleted account's active days (Staff numbers): `who` is the salted hash, never the id. */
 export async function forgetSupabaseActive(env, who) {
   if (typeof who !== 'string' || !/^[a-f0-9]{40}$/.test(who)) throw new TypeError('Invalid active id.');
-  const response = await supabaseRest(env, '/rest/v1/gb_active_days?' + new URLSearchParams({ who: 'eq.' + who }).toString(), {
-    method: 'DELETE', headers: { prefer: 'return=minimal' },
-  });
-  if (response.body) await response.body.cancel();
-  if (!response.ok) throw new Error('Supabase active-days delete failed (' + response.status + ').');
+  // (their sign-up day too, for the come-back numbers)
+  for (const table of ['gb_signup_days', 'gb_active_days']) {
+    const response = await supabaseRest(env, '/rest/v1/' + table + '?' + new URLSearchParams({ who: 'eq.' + who }).toString(), {
+      method: 'DELETE', headers: { prefer: 'return=minimal' },
+    });
+    if (response.body) await response.body.cancel();
+    if (!response.ok) throw new Error('Supabase ' + table + ' delete failed (' + response.status + ').');
+  }
 }
 
 /**

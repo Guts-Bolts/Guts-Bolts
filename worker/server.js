@@ -58,11 +58,11 @@ import { Events, achievementsOf, achievementStats, gameLogView, gameLogPost, gam
 import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote } from './roadmap.js';
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
 import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
-import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow } from './active.js';   // weekly active people (Staff > Numbers)
+import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow, signupRow } from './active.js';   // weekly active people (Staff > Numbers)
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
-const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days']);
+const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days', 'gb_signup_days']);
 const SUPABASE_UPSERT = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 // The example games that come with Guts&Bolts: always on the server (as Guts's
 // games), so the website and the apps have something to play from day one.
@@ -1368,11 +1368,18 @@ export class GbServerObject extends DurableObject {
     this.activeSeen.add(key);
     this.queueSupabaseEvent('gb_active_days', activeRow(this.activeWho(u), day, kind));
   }
+  // A new account: its sign-up day, for the come-back numbers (same hash, same rules).
+  markSignup(u) {
+    if (!u || u.userId === 0 || u.banned || this.isOfficial(u)) return;
+    if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SECRET_KEY) return;
+    this.queueSupabaseEvent('gb_signup_days', signupRow(this.activeWho(u), utcDay(now())));
+  }
   // Their account is being deleted: drop what's waiting to be sent, and ask Supabase to drop
   // the rest (sent after the request, see fetch).
   forgetActive(u) {
     const who = this.activeWho(u);
     this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_active_days' AND id LIKE ?", '%:' + who);
+    this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_signup_days' AND id = ?", 'gb_signup_days:' + who);
     if (this.env.SUPABASE_URL && this.env.SUPABASE_SECRET_KEY) this.activeForget.push(who);
   }
   async sendActiveForgets() {
@@ -1521,6 +1528,10 @@ export class GbServerObject extends DurableObject {
       answer.active = null;
       try { answer.active = await supabaseRpc(this.env, 'gb_active_numbers', {}); }
       catch { answer.activeUnavailable = true; }   // (the rest of the numbers still show)
+      // Come-back numbers: of the people who signed up, how many did something 1, 7, 30 days later.
+      answer.retention = null;
+      try { answer.retention = await supabaseRpc(this.env, 'gb_retention_numbers', {}); }
+      catch { answer.retentionUnavailable = true; }
     }
     if (want.playtimes) {
       answer.playtimes = null;
@@ -5469,6 +5480,7 @@ export class GbServerObject extends DurableObject {
         this.takenNames.add(lower(username));
         me.name = username;
         this.gutsFollows(me);
+        this.markSignup(me);   // (for the come-back numbers on Staff > Numbers)
       }
       me.pwSalt = salt; me.pwHash = hashHex(auth); me.keyBlob = blob;
       if (recovery.key) { me.recoveryPublicKey = recovery.key; me.recoveryKeyAt = now(); }

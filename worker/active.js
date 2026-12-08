@@ -42,3 +42,10 @@ export const ACTIVE_KEEP_DAYS = 400;
 export function activeRow(who, day, kind) {
   return { id: day + ':' + kind + ':' + who, day, kind, who };
 }
+
+// Come-back numbers (retention): one row when someone signs up, with the same hash, so
+// Supabase can tell how many new people did something again 1, 7 and 30 days later
+// (gb_retention_numbers). One row a person, so the id is just the hash.
+export function signupRow(who, day) {
+  return { id: who, day, who };
+}
