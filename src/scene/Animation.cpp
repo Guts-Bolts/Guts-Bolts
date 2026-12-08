@@ -240,16 +240,70 @@ const char* jointParent(const std::string& n) {
 // The built-in hats are parts named "Hat..." in the character; the ones made in
 // Studio's Accessory window are an "Accessory (<kind>)" model of parts.
 // Returns "head", "body", "waist" or "" (not worn).
+//
+// Roblox-style accessories count too, so heads always carry what's on them: an Accessory
+// / Hat model (from a .rbxm, or a script's Instance.new), or any other model or loose
+// part hung on the character, worn by the attachment it fits onto (HatAttachment,
+// HairAttachment, FaceFrontAttachment...: head) or by a weld holding it to the head.
+namespace {
+const char* attachmentPlace(const std::string& a) {
+    static const char* const head[] = {"HatAttachment", "HairAttachment", "FaceFrontAttachment", "FaceCenterAttachment"};
+    static const char* const body[] = {"NeckAttachment", "BodyFrontAttachment", "BodyBackAttachment", "LeftCollarAttachment",
+                                       "RightCollarAttachment", "LeftShoulderAttachment", "RightShoulderAttachment"};
+    static const char* const waist[] = {"WaistFrontAttachment", "WaistBackAttachment", "WaistCenterAttachment"};
+    for (const char* n : head) if (a == n) return "head";
+    for (const char* n : body) if (a == n) return "body";
+    for (const char* n : waist) if (a == n) return "waist";
+    return nullptr;
+}
+
+// What `top` (something hung straight on the rig that isn't a body part) is worn on.
+// (A loose part only by a weld: its attachments may just be a body part's own.)
+std::string hungOn(const SceneNode* top, const SceneNode* rig) {
+    const bool loose = top->kind == NodeKind::Part;
+    if (top->kind == NodeKind::Tool) return "";   // held in the hand, not worn
+    const SceneNode* head = nullptr;
+    for (const auto& c : rig->children) if (c->name == "Head" && c->isPart()) { head = c.get(); break; }
+    std::string byAttachment;
+    bool welded = false;
+    std::vector<const SceneNode*> stack{top};
+    while (!stack.empty()) {
+        const SceneNode* n = stack.back(); stack.pop_back();
+        if (n->isAttachment() && byAttachment.empty() && !loose)
+            if (const char* place = attachmentPlace(n->name)) byAttachment = place;
+        if (n->isConstraint() && !n->characterJoint && head && (n->ref0 == head->id || n->ref1 == head->id)) welded = true;
+        for (const auto& k : n->children) stack.push_back(k.get());
+    }
+    if (!byAttachment.empty()) return byAttachment;
+    if (welded) return "head";
+    if (const Attribute* a = top->findAttribute("RobloxClass"); a && a->type == Attribute::String &&
+        (a->s == "Accessory" || a->s == "Accoutrement" || a->s == "Hat"))
+        return "head";
+    return "";
+}
+} // namespace
+
 std::string wornOnPart(const SceneNode* n, const SceneNode* rig) {
-    if (n->parent == rig) return n->name.rfind("Hat", 0) == 0 ? "head" : "";
-    for (const SceneNode* p = n->parent; p && p != rig; p = p->parent)
+    const SceneNode* top = n;
+    for (const SceneNode* p = n->parent; p && p != rig; p = p->parent) {
         if (p->kind == NodeKind::Model && p->name.rfind("Accessory (", 0) == 0) {
             const std::string kind = p->name.substr(11, p->name.size() > 12 ? p->name.size() - 12 : 0);
             if (kind == "neck" || kind == "shoulder") return "body";
             if (kind == "waist") return "waist";
             return "head";   // hat, hair, faceacc (and anything new)
         }
-    return "";
+        top = p;
+    }
+    if (top->parent != rig) return "";
+    if (top == n) {
+        if (n->name.rfind("Hat", 0) == 0) return "head";
+        // A body part (or the root) is never worn; a loose part is if it's welded on.
+        if (jointParent(n->name) || n->name == "HumanoidRootPart" || n->name == "Head") return "";
+    } else if (top->kind == NodeKind::Part) {
+        // Inside a body part (a face, a hat glued into the Head): it follows that part already.
+        return "";
+    }
+    return hungOn(top, rig);
 }
 
 // Where a part bends, in its own space (-0.5..0.5 across): an Attachment named
@@ -518,6 +572,35 @@ std::vector<SceneNode*> rigParts(SceneNode* rig) {
 }
 
 std::string wornOn(const SceneNode* n, const SceneNode* rig) { return n && rig ? wornOnPart(n, rig) : std::string(); }
+
+void turnHead(SceneNode* rig, const glm::quat& turn) {
+    if (!rig) return;
+    SceneNode* head = nullptr;
+    for (auto& c : rig->children) if (c->name == "Head" && c->isPart()) { head = c.get(); break; }
+    if (!head) return;
+    // Everything worn on the head, found (and placed) before anything moves.
+    std::vector<SceneNode*> all, worn;
+    collectParts(rig, all);
+    for (SceneNode* n : all)
+        if (!(n->parent && n->parent->kind == NodeKind::Part) && wornOnPart(n, rig) == "head") worn.push_back(n);
+    const glm::mat4 H = head->worldMatrix();
+    const glm::vec3 pivot(H * glm::vec4(pivotOf(head), 1.0f));   // the neck
+    glm::mat3 axes(H);
+    for (int i = 0; i < 3; ++i) axes[i] = glm::normalize(axes[i]);
+    const glm::quat hq = glm::quat_cast(axes);
+    const glm::mat4 W = glm::translate(glm::mat4(1.0f), pivot) * glm::mat4_cast(hq * turn * glm::inverse(hq)) *
+                        glm::translate(glm::mat4(1.0f), -pivot);
+    std::vector<std::pair<SceneNode*, glm::mat4>> moved;
+    moved.push_back({head, W * H});
+    for (SceneNode* n : worn) moved.push_back({n, W * n->worldMatrix()});
+    for (auto& [n, world] : moved) {
+        const glm::mat4 local = glm::inverse(n->parentFrame()) * world;
+        glm::mat3 r(local);
+        for (int i = 0; i < 3; ++i) r[i] = glm::normalize(r[i]);
+        n->transform.position = glm::vec3(local[3]);
+        n->transform.rotation = quatToEuler(glm::quat_cast(r));
+    }
+}
 
 std::vector<SceneNode*> wornParts(SceneNode* rig) {
     std::vector<SceneNode*> all, out;

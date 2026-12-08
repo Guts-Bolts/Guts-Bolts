@@ -1497,7 +1497,7 @@ json settingsJson(Scene& scene) {
                   {"fallDamageScale", ws.fallDamageScale}, {"bloodColor", vec(ws.bloodColor)},
                   {"bloodAmount", ws.bloodAmount}, {"bloodStay", ws.bloodStay},
                   {"liquidBlood", ws.liquidBlood}, {"softTissue", ws.softTissue}, {"arteries", ws.arteries},
-                  {"injuries", ws.injuries}, {"stamina", ws.stamina}, {"fireSpread", ws.fireSpread},
+                  {"injuries", ws.injuries}, {"stamina", ws.stamina}, {"fireSpread", ws.fireSpread}, {"headLook", ws.headLook},
                   {"acoustics", ws.acoustics}, {"impactSounds", ws.impactSounds},
                   {"globalWind", {ws.globalWind.x, ws.globalWind.y, ws.globalWind.z}}, {"airDensity", ws.airDensity},
                   {"playerCollisions", ws.playerCollisions}, {"voiceChat", ws.voiceChat}, {"maxFluidParticles", ws.maxFluidParticles},
@@ -1577,6 +1577,7 @@ void applySettings(Scene& scene, const json& j) {
         w.arteries          = get<bool>(j["world"], "arteries", w.arteries);
         w.injuries          = get<bool>(j["world"], "injuries", w.injuries);
         w.stamina           = get<bool>(j["world"], "stamina", w.stamina);
+        w.headLook          = get<bool>(j["world"], "headLook", w.headLook);
         w.fireSpread        = get<bool>(j["world"], "fireSpread", w.fireSpread);
         w.acoustics         = get<bool>(j["world"], "acoustics", w.acoustics);
         w.impactSounds      = get<bool>(j["world"], "impactSounds", w.impactSounds);

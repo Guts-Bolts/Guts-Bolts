@@ -1,4 +1,5 @@
 #include "Ragdoll.h"
+#include "Animation.h"
 #include "Scene.h"
 #include "SceneNode.h"
 #include "Physics.h"
@@ -216,10 +217,24 @@ void Ragdoll::start(Scene& scene, SceneNode* root, const glm::vec3& velocity,
         }
         // Accessories made in Studio's Accessory window: an "Accessory (<kind>)" model of
         // parts. Hats, hair and face ones go with the head; neck, shoulder and waist ones
-        // with the body.
+        // with the body. Roblox-style Accessories (by their attachment, or welded to the
+        // head: Anim::wornOn) too.
+        std::string on;
         if (ch->kind == NodeKind::Model && n.rfind("Accessory (", 0) == 0) {
             const std::string kind = n.substr(11, n.size() > 12 ? n.size() - 12 : 0);
-            const bool onBody = kind == "neck" || kind == "shoulder" || kind == "waist";
+            on = kind == "neck" || kind == "shoulder" || kind == "waist" ? "body" : "head";
+        } else if (ch->kind == NodeKind::Model) {
+            std::function<SceneNode*(SceneNode*)> firstPart = [&](SceneNode* x) -> SceneNode* {
+                for (auto& c : x->children) {
+                    if (c->isPart()) return c.get();
+                    if (SceneNode* p = firstPart(c.get())) return p;
+                }
+                return nullptr;
+            };
+            if (SceneNode* p = firstPart(ch.get())) on = Anim::wornOn(p, root);
+        }
+        if (!on.empty()) {
+            const bool onBody = on != "head";
             std::function<void(SceneNode*)> add = [&](SceneNode* x) {
                 for (auto& c : x->children) {
                     if (c->isPart()) {
