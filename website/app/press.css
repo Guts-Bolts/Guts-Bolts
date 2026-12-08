@@ -86,3 +86,4 @@
 .jam-results { list-style: none; padding: 0; }
 .jam-results li { padding: 6px 0; border-bottom: 1px solid var(--line, #eee); }
 .jam-place { display: inline-block; min-width: 2.2em; font-weight: 800; }
+.cal-row.cal-jam .cal-tag { align-self: flex-start; }
