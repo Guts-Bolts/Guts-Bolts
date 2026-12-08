@@ -161,3 +161,12 @@ test('a page full of blocked people\'s messages never stalls loading older ones'
   assert.equal(r.more, false);
   assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 0);
 });
+
+test('unread still counts older messages behind a long run of blocked people\'s messages', () => {
+  const { s, ann, bob, cat, g } = setup();
+  assert.ok(s.call(cat, 'groups.join', { id: g.id }).ok);
+  assert.ok(s.call(bob, 'block.add', { user: cat.id }).ok);
+  s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'for bob' });
+  for (let i = 0; i < 320; i++) s.call(cat, 'groups.channelSend', { id: g.id, channel: 'general', text: 'spam ' + i });
+  assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 1);
+});

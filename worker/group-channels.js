@@ -107,15 +107,21 @@ export function installGroupChannels(Cls, say) {
   const unreadOf = (s, g, c, u) => {
     const last = s.chanLastSeq(g, c), read = ((u.chanRead || {})[g.id] || {})[c.id] || 0;
     if (last <= read) return 0;
-    let n = 0;
-    for (const r of rows(s.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? AND seq > ? ORDER BY seq DESC LIMIT 300', g.id, c.id, read))) {
-      const by = JSON.parse(r.data).by;
-      if (by === u.id) continue;
-      const a = s.users.get(by);
-      if (a && s.blocks(u, a)) continue;
-      if (++n >= 99) break;
+    // Walk back in batches (a channel keeps at most kChannelKept), so a run of blocked people's
+    // messages can't hide older ones from the count.
+    let n = 0, cursor = Number.MAX_SAFE_INTEGER;
+    for (;;) {
+      const got = rows(s.sql.exec('SELECT seq, data FROM groupchat WHERE grp = ? AND chan = ? AND seq > ? AND seq < ? ORDER BY seq DESC LIMIT 200', g.id, c.id, read, cursor));
+      for (const r of got) {
+        const by = JSON.parse(r.data).by;
+        if (by === u.id) continue;
+        const a = s.users.get(by);
+        if (a && s.blocks(u, a)) continue;
+        if (++n >= 99) return n;
+      }
+      if (got.length < 200) return n;
+      cursor = got[got.length - 1].seq;
     }
-    return n;
   };
   P.channelJson = function (g, c, u) {
     return { id: c.id, name: c.name, kind: c.kind, topic: c.topic || '', category: c.category || '', see: c.see || 1, talk: c.talk || 1,
