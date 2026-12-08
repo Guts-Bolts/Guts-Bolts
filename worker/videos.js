@@ -38,7 +38,10 @@
 //   video.review {id, ok, note}                  -> {video}                       (staff)
 // And on the server on a computer (GB_SERVER), where worker/index.js passes the file on in pieces:
 //   video.chunk {id, t, at, data, last}  video.bytes {id, k, from}  video.thumb {id, k}  (ServerVideo.cpp)
+// Playlists (video.playlist*) live in video-playlists.js, and creator stats (video.stats, video.watched) in video-stats.js.
 import { clean } from './banlists.js';
+import { installVideoPlaylists } from './video-playlists.js';
+import { installVideoStats } from './video-stats.js';
 
 export const VIDEO_CATS = ['gaming', 'music', 'funny', 'howto', 'animation', 'vlog', 'sports', 'science', 'news', 'other'];
 export const kTitle = 100, kText = 3000, kTag = 20, kMostTags = 10, kCommentText = 1000, kCommentsKept = 1000;
@@ -47,8 +50,9 @@ export const kMostBytes = 95 * 1024 * 1024, kThumbBytes = 200 * 1024, kPageSize 
 export const kMostSecs = 60 * 60;   // an hour (only what the browser says: it's for the label)
 export const kPerDay = 3, kPerDayVerified = 15, kUploadWait = 3600, kStorageGb = 5, kTellFollowers = 500;
 // Requests guests can make, and how often people can do things (server.js adds these to its lists).
-export const VIDEO_LOOK_ONLY = ['video.list', 'video.get'];
-export const VIDEO_COSTLY = { 'video.start': [10, 30, 3600], 'video.comment': [30, 90, 600], 'video.like': [240, 720, 600] };
+export const VIDEO_LOOK_ONLY = ['video.list', 'video.get', 'video.playlists', 'video.playlist', 'video.watched'];
+export const VIDEO_COSTLY = { 'video.start': [10, 30, 3600], 'video.comment': [30, 90, 600], 'video.like': [240, 720, 600],
+  'video.playlistMake': [30, 90, 3600], 'video.playlistAdd': [300, 900, 3600], 'video.watched': [600, 1800, 3600] };
 
 const okay = (extra) => Object.assign({ ok: true }, extra || {});
 const fail = (error) => ({ ok: false, error });
@@ -116,6 +120,8 @@ export function videoGameOk(a) { return !!a && a.kind === 'game' && !a.review &&
 
 export function installVideos(Cls) {
   const P = Cls.prototype;
+  installVideoPlaylists(Cls);
+  installVideoStats(Cls);
 
   // The videos, kept in their own table (one row each) and in memory.
   P.videoInit = function () {
@@ -286,6 +292,8 @@ export function installVideos(Cls) {
 
   P.videoOp = function (name, me, args) {
     this.videoInit();
+    if (name.startsWith('video.playlist')) return this.playlistOp(name, me, args);   // video-playlists.js
+    if (name === 'video.stats' || name === 'video.watched') return this.videoStatsOp(name, me, args);   // video-stats.js
     const t = now();
     if (name === 'video.list') {
       const sort = ['new', 'week', 'top', 'views'].includes(str(args, 'sort')) ? str(args, 'sort') : 'new';
@@ -313,7 +321,7 @@ export function installVideos(Cls) {
     const v = this.videos.get(str(args, 'id'));
     if (name === 'video.get') {
       if (!this.videoCanSee(v, me)) return fail('That video isn\'t here (any more).');
-      if (args.quiet !== true && v.state === 'ready' && (!me || v.by !== me.id)) { v.views = (v.views || 0) + 1; this.videoSave(v); }
+      if (args.quiet !== true && v.state === 'ready' && (!me || v.by !== me.id)) { v.views = (v.views || 0) + 1; this.videoTally(v, 1, 0); this.videoSave(v); }
       return okay({ video: this.videoJson(v, me, true) });
     }
 

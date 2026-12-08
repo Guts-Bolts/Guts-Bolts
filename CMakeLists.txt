@@ -50,6 +50,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerFarm.cpp
     src/server/ServerLeaderboards.cpp
     src/server/ServerVideo.cpp
+    src/server/ServerVideoPlaylists.cpp
     src/server/ServerStream.cpp
     src/server/ServerAcademy.cpp
     src/server/ServerConnect.cpp
@@ -1281,6 +1282,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerVideoGameTests gb_version)
     target_link_libraries(ServerVideoGameTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerVideoGameTests COMMAND ServerVideoGameTests)
+    # Videos playlists and creator stats (ServerVideoPlaylists.cpp).
+    add_executable(ServerVideoPlaylistTests tests/ServerVideoPlaylistTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerVideoPlaylistTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerVideoPlaylistTests gb_version)
+    target_link_libraries(ServerVideoPlaylistTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerVideoPlaylistTests COMMAND ServerVideoPlaylistTests)
     # G&B Live: going live, pieces in and out, chat with time outs and slow mode, followers, reports (ServerStream.cpp).
     add_executable(ServerStreamTests tests/ServerStreamTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerStreamTests PRIVATE src/ ${GB_GENERATED})

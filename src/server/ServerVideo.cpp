@@ -12,6 +12,7 @@
 //   - kPerDay uploads a day (Verified: kPerDayVerified); all videos together fit in GB_VIDEO_STORAGE_GB (default kStorageGb)
 //   video.list {sort, cat, tag, by, q, page}  video.get {id, quiet}  video.start {..., game}  video.edit {..., game}  video.delete {id}
 //   video.like {id, on}  video.comment {id, text}  video.uncomment {id, comment}  video.pending {}  video.review {id, ok, note}
+//   Playlists and creator stats (video.playlist*, video.stats, video.watched): ServerVideoPlaylists.cpp.
 //   No account (worker/index.js asks): video.chunk {id, t, at, data, last}  video.bytes {id, k, from, size}  video.thumb {id, k}
 // Kept in videos.json ({videos: id -> video, made: account -> {day, n}}); files are files/video-<id> and files/vidthumb-<id>.
 #include "Server.h"
@@ -226,6 +227,8 @@ std::string GbServer::videoReportName(const std::string& target) const {
 }
 
 json GbServer::videoOp(const std::string& name, User* me, const json& args) {
+    if (name.rfind("video.playlist", 0) == 0) return videoPlaylistOp(name, me, args);   // ServerVideoPlaylists.cpp
+    if (name == "video.stats" || name == "video.watched") return videoStatsOp(name, me, args);
     const long long t = Online::unixNow();
     json& all = m_videos["videos"];
     if (name == "video.list") {
@@ -324,7 +327,7 @@ json GbServer::videoOp(const std::string& name, User* me, const json& args) {
 
     if (name == "video.get") {
         if (!v || !videoCanSee(*v, me)) return fail("That video isn't here (any more).");
-        if (!(args.contains("quiet") && args["quiet"] == true) && sv(*v, "state") == "ready" && (!me || sv(*v, "by") != me->id)) { (*v)["views"] = v->value("views", 0LL) + 1; saveVideos(); }
+        if (!(args.contains("quiet") && args["quiet"] == true) && sv(*v, "state") == "ready" && (!me || sv(*v, "by") != me->id)) { (*v)["views"] = v->value("views", 0LL) + 1; videoTally(*v, 1, 0); saveVideos(); }
         json r = okay(); r["video"] = videoJson(*v, me, true); return r;
     }
 

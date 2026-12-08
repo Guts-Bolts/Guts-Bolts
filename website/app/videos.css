@@ -57,3 +57,50 @@
 .video-game-pic img { width: 100%; height: 100%; object-fit: cover; }
 .video-game-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .video-game { flex-wrap: wrap; } .video-game .btn { width: 100%; text-align: center; } }
+/* Playlists (videos.js: the Save box, the box beside the player, #/playlists and #/playlist/<id>) */
+.video-list-count { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; display: grid; place-items: center; background: rgba(0, 0, 0, .78);
+  color: #fff; font-size: 12px; font-weight: bold; text-align: center; }
+.video-save { margin: 0 0 12px; }
+.video-save-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; max-height: 220px; overflow: auto; }
+.video-save-new { gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.video-playlist { margin: 0 0 14px; border: 2px solid var(--gb-red, #d4202a); padding: 8px; }
+.video-playlist .boxhead { margin-top: 0; overflow-wrap: anywhere; }
+.video-playlist-list { display: flex; flex-direction: column; max-height: 360px; overflow: auto; }
+.video-playlist-list a { display: grid; grid-template-columns: 20px 88px minmax(0, 1fr); gap: 6px; align-items: center; padding: 4px 2px;
+  color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); }
+.video-playlist-list a:hover, .video-playlist-list a.on { background: var(--panel2); }
+.video-playlist-list a.on .video-playlist-n { color: var(--gb-red, #d4202a); }
+.video-playlist-n { text-align: center; font-size: 12px; font-weight: bold; color: var(--muted, #777); }
+.video-playlist-pic { aspect-ratio: 16 / 9; background: #11161e; overflow: hidden; display: block; }
+.video-playlist-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-playlist-words { display: flex; flex-direction: column; min-width: 0; }
+.video-playlist-words b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-playlist-page { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; align-items: start; }
+.video-playlist-head { border-top: 4px solid var(--gb-red, #d4202a); }
+.video-playlist-head .video-thumb { margin-bottom: 6px; }
+.video-playlist-edit { margin: 8px 0; }
+.video-playlist-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.video-playlist-row .video-card { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px; }
+.video-playlist-row .video-card-text { padding: 0; }
+.video-playlist-row .video-nopic { min-height: 0; font-size: 20px; }
+.video-playlist-tools { display: flex; gap: 4px; }
+@media (max-width: 860px) { .video-playlist-page { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .video-playlist-row { grid-template-columns: 18px minmax(0, 1fr); }
+  .video-playlist-row .video-card { grid-template-columns: 110px minmax(0, 1fr); }
+  .video-playlist-tools { grid-column: 2; }
+}
+/* Creator stats (#/videostats) */
+.video-stat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0 16px; }
+.video-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 2px solid var(--line); border-left: 4px solid var(--gb-red, #d4202a); background: var(--panel2); }
+.video-stat b { font-size: 22px; }
+.video-chart { border: 2px solid var(--line); padding: 6px 6px 2px; margin: 4px 0 14px; }
+.video-chart svg { display: block; width: 100%; height: 140px; }
+.video-chart rect { fill: var(--gb-red, #d4202a); }
+.video-chart rect:hover { opacity: .75; }
+.video-chart-axis { display: flex; justify-content: space-between; padding-top: 2px; }
+.video-stat-table-wrap { overflow-x: auto; }
+.video-stat-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.video-stat-table th, .video-stat-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+.video-stat-table th:first-child, .video-stat-table td:first-child { text-align: left; min-width: 200px; overflow-wrap: anywhere; }
+.video-stat-table th { font-size: 12px; white-space: nowrap; }

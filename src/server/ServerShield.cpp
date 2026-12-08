@@ -57,6 +57,9 @@ constexpr Rule kCostly[] = {
     {"video.start", 10, 30, 3600},   // ServerVideo.cpp (worker/videos.js VIDEO_COSTLY)
     {"video.comment", 30, 90, 600},
     {"video.like", 240, 720, 600},
+    {"video.playlistMake", 30, 90, 3600},   // ServerVideoPlaylists.cpp
+    {"video.playlistAdd", 300, 900, 3600},
+    {"video.watched", 600, 1800, 3600},
     {"stream.start", 10, 30, 3600},   // ServerStream.cpp (worker/streams.js STREAM_COSTLY)
     {"stream.chat", 60, 180, 600},
     {"stream.snap", 120, 360, 3600},

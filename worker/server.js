@@ -2867,6 +2867,7 @@ export class GbServerObject extends DurableObject {
     } else if (op === 'art.post') { sourceType = 'art'; sourceId = String(answer.piece && answer.piece.id || ''); fields.push(['art title', args.title], ['art description', args.text], ['art tags', Array.isArray(args.tags) ? args.tags.join(' ') : args.tags]);
     } else if (op === 'video.start' || op === 'video.edit') { sourceType = 'video'; sourceId = String(answer.video && answer.video.id || ''); fields.push(['video title', args.title], ['video description', args.text], ['video tags', Array.isArray(args.tags) ? args.tags.join(' ') : args.tags]);
     } else if (op === 'video.comment') { sourceType = 'video_comment'; sourceId = String(args.id || ''); fields.push(['video comment', args.text]);
+    } else if (op === 'video.playlistMake' || op === 'video.playlistEdit') { sourceType = 'video_playlist'; sourceId = String(answer.playlist && answer.playlist.id || ''); fields.push(['playlist name', args.title], ['playlist description', args.text]);
     } else if (op === 'calendar.make' || op === 'calendar.edit') { sourceType = 'calendar_event'; sourceId = String(answer.event && answer.event.id || ''); fields.push(['event title', args.title], ['event description', args.text]);
     } else if (op === 'image.upload') { sourceType = 'image'; sourceId = String(answer.image && answer.image.id || ''); fields.push(['image title', args.title || 'Untitled picture']);
     } else if ((op === 'board.set' || op === 'board.card' || op === 'board.column') && answer.board && answer.board.visibility !== 'private') {

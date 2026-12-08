@@ -235,7 +235,7 @@ test('Videos is an open product with its own pages and second bar', () => {
   const p = PRODUCTS.find((x) => x.id === 'videos');
   assert.equal(p.status, 'open');
   assert.equal(p.href, '#/videos');
-  assert.deepEqual(p.pages, ['videos', 'watch', 'videoupload']);
+  assert.deepEqual(p.pages, ['videos', 'watch', 'videoupload', 'playlists', 'playlist', 'videostats']);
   assert.equal(activeLink('videos', '#/videos?sort=week'), 'videos-week');
   assert.equal(activeLink('videos', '#/videos?by=me'), 'videos-mine');
   assert.equal(activeLink('watch', '#/watch/vid-1'), 'videos');

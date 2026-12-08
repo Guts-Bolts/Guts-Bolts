@@ -359,6 +359,11 @@ private:
     std::string videoReportName(const std::string& target) const;
     void saveVideos();
     void loadVideos();
+    nlohmann::json videoPlaylistOp(const std::string& name, User* me, const nlohmann::json& args);   // ServerVideoPlaylists.cpp
+    nlohmann::json videoStatsOp(const std::string& name, User* me, const nlohmann::json& args);
+    void videoTally(nlohmann::json& v, long long views, long long secs);
+    std::vector<const nlohmann::json*> playlistVideos(const nlohmann::json& p, const User* me) const;
+    nlohmann::json playlistJson(const nlohmann::json& p, const User* me, bool full) const;
     // ServerLevels.cpp: levels and XP, daily streaks, profile walls, showcases (worker/levels.js).
     nlohmann::json levelsOp(const std::string& name, User& me, const nlohmann::json& args);
     nlohmann::json levelsJson(const User& u) const;

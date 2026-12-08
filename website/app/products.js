@@ -36,12 +36,14 @@ export const PRODUCTS = [
   {
     id: 'videos', name: 'Videos', status: 'open', href: '#/videos',
     blurb: 'Upload videos about anything, follow channels, like and comment.',
-    pages: ['videos', 'watch', 'videoupload'],
+    pages: ['videos', 'watch', 'videoupload', 'playlists', 'playlist', 'videostats'],
     links: [
       ['Home', '#/videos', 'videos'],
       ['Trending', '#/videos?sort=week', 'videos-week'],
       ['Most liked', '#/videos?sort=top', 'videos-top'],
       ['My videos', '#/videos?by=me', 'videos-mine'],
+      ['Playlists', '#/playlists?by=me', 'videos-playlists'],
+      ['Stats', '#/videostats', 'videos-stats'],
       ['Upload', '#/videoupload', 'videoupload'],
       ['Live', '#/live', ''],
     ],
@@ -227,6 +229,8 @@ export function activeLink(page, hash) {
     return /[?&]sort=week/.test(h) ? 'videos-week' : /[?&]sort=top/.test(h) ? 'videos-top' : /[?&]by=me/.test(h) ? 'videos-mine' : 'videos';
   }
   if (page === 'watch') return 'videos';
+  if (page === 'playlists' || page === 'playlist') return 'videos-playlists';   // (videos.js)
+  if (page === 'videostats') return 'videos-stats';
   if (page === 'paste') return /[?&]by=me/.test(String(hash || '')) ? 'paste-mine' : 'paste';
   if (page === 'pasteview') return 'paste';
   if (page === 'image') return /[?&]by=me/.test(String(hash || '')) ? 'image-mine' : 'image';   // image.js
