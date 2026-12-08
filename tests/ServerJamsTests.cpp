@@ -122,6 +122,11 @@ int main() {
         check(askAs(s, cat, "jam.submit", {{"id", jamId}, {"game", "g-lava"}}).value("ok", false), "cat enters");
         check(error(askAs(s, dan, "jam.vote", {{"id", jamId}, {"game", "g-ice"}})).find("Voting starts") != std::string::npos, "no votes while making");
         check(askAs(s, dan, "jam.list")["jams"].size() == 2, "jam.list shows both");
+        Other guest;
+        check(askAs(s, guest, "hello", {{"name", ""}}).value("ok", false), "a guest says hello");
+        check(askAs(s, guest, "jam.list")["jams"].size() == 2, "guests can see the jams");
+        check(askAs(s, guest, "jam.get", {{"id", jamId}}).value("ok", false), "and open one");
+        check(!askAs(s, guest, "jam.vote", {{"id", jamId}, {"game", "g-ice"}}).value("ok", true), "but not vote");
     }
     // Move the clock: voting is on, everyone is old enough and played the games, cat and dan share a device.
     {
