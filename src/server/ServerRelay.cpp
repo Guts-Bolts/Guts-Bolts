@@ -187,7 +187,7 @@ json GbServer::serverOp(const std::string& name, User& me, const json& args) {
         if (balance(me) < price) return fail("You need " + std::to_string(price - balance(me)) + " more Bolts for that.");
         const std::string ref = "private:" + game + ":" + Account::randomHex(4);
         add(me, -price, "Private server: " + a.name, ref);
-        paySeller(a, me, price * Online::kCreatorSharePercent / 100, ref);   // to the group, or the creator
+        paySeller(a, me, price, ref);   // to the group, or the creator
         if (!me.privateServers.is_object()) me.privateServers = json::object();
         const long long now = Online::unixNow();
         me.privateServers[game] = std::max(now, privateUntil(me, game)) + kPrivateDays * 86400;

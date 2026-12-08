@@ -24,6 +24,7 @@ import { installBanLists } from './banlists.js';   // creators' ban lists, used 
 import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
 import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';   // Settings > Notifications: mute kinds of bell notes
+import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -2567,10 +2568,14 @@ export class GbServerObject extends DurableObject {
     const game = gameId ? this.assets.get(gameId) : null;
     return game && game.group ? this.groups.get(game.group) || null : null;
   }
-  // Pay the seller's share of a sale: to the group when it's a group's game, else to the creator.
-  paySeller(a, buyer, share, ref) {
+  // Pay the seller's share of a sale at this price: to the group when it's a group's game, else
+  // to the creator. The rest is the fee (earnings.js counts both).
+  paySeller(a, buyer, price, ref) {
     const seller = this.findUser(a.creator);
     if (!seller || seller === buyer) return;
+    const { share, fee } = splitSale(price);
+    this.recordEarning(a, share, fee);
+    this.tally(a, 'fee', fee);
     const g = this.groupFor(a);
     if (g) {
       if (share > 0) this.groupAdd(g, share, buyer.name + ' bought ' + a.name, ref);
@@ -4738,7 +4743,7 @@ export class GbServerObject extends DurableObject {
       const receipt = { id: 'r-' + randomHex(6), product: a.id, game: (a.meta || {}).game, price: a.price, at: t, granted: false };
       if (a.price > 0) {
         this.add(me, -a.price, 'Bought ' + a.name, 'product:' + receipt.id);
-        this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'productsale:' + receipt.id);
+        this.paySeller(a, me, a.price, 'productsale:' + receipt.id);
       }
       me.receipts = [receipt, ...(me.receipts || [])].slice(0, 200);
       a.sales++;
@@ -5006,7 +5011,7 @@ export class GbServerObject extends DurableObject {
       if (a.price > 0) {
         if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
         this.add(me, -a.price, 'Bought ' + a.name, 'buy:' + a.id);
-        this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'sale:' + a.id + ':' + randomHex(4));
+        this.paySeller(a, me, a.price, 'sale:' + a.id + ':' + randomHex(4));
       }
       a.sales++;
       if (a.creator !== me.id) this.tally(a, 'sales');
@@ -5042,7 +5047,7 @@ export class GbServerObject extends DurableObject {
       if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
       const ref = a.id + ':' + to.id + ':' + randomHex(4);
       this.add(me, -a.price, 'Gift for ' + to.name + ': ' + a.name, 'giftfor:' + ref);
-      this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'sale:' + ref);
+      this.paySeller(a, me, a.price, 'sale:' + ref);
       this.add(to, 0, 'Gift from ' + me.name + ': ' + a.name, 'giftfrom:' + ref);   // (in their history, costs them nothing)
       a.sales++;
       if (a.creator !== to.id) this.tally(a, 'sales');
@@ -5386,6 +5391,7 @@ export class GbServerObject extends DurableObject {
       this.unsearch(a.id);
       return okay();
     }
+    if (name === 'creator.earnings') return this.earningsOp(name, me);   // earnings.js
     // Creator stats: everything you made, with totals and the last 30 days (plays, sales, Bolts earned).
     if (name === 'creator.stats') {
       if (me.userId === 0) return fail('Sign up first.');
@@ -6978,7 +6984,7 @@ export class GbServerObject extends DurableObject {
       if (this.balance(me) < price) return fail('You need ' + (price - this.balance(me)) + ' more Bolts for that.');
       const ref = 'private:' + game + ':' + randomHex(4);
       this.add(me, -price, 'Private server: ' + asset.name, ref);
-      this.paySeller(asset, me, Math.floor(price * kCreatorSharePercent / 100), ref);   // to the group, or the creator
+      this.paySeller(asset, me, price, ref);   // to the group, or the creator
       me.privateServers = me.privateServers || {};
       me.privateServers[game] = Math.max(t, this.privateUntil(me, game)) + kPrivateDays * 86400;
       this.saveUser(me);
@@ -7603,6 +7609,7 @@ installGameWeb(GbServerObject);
 installChats(GbServerObject);
 installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
+installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);

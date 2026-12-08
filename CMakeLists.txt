@@ -29,6 +29,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerBanLists.cpp
     src/server/ServerTesters.cpp
     src/server/ServerNotifyPrefs.cpp
+    src/server/ServerEarnings.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
     src/server/ServerPromoText.cpp
@@ -1313,6 +1314,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerNotifyPrefsTests gb_version)
     target_link_libraries(ServerNotifyPrefsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerNotifyPrefsTests COMMAND ServerNotifyPrefsTests)
+    # Creator earnings: Bolts earned and fees per thing you made (ServerEarnings.cpp).
+    add_executable(ServerEarningsTests tests/ServerEarningsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerEarningsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerEarningsTests gb_version)
+    target_link_libraries(ServerEarningsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerEarningsTests COMMAND ServerEarningsTests)
     # Experiments (A/B tests): versions, metrics from the game's server, results (ServerExperiments.cpp).
     add_executable(ServerExperimentsTests tests/ServerExperimentsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerExperimentsTests PRIVATE src/ ${GB_GENERATED})

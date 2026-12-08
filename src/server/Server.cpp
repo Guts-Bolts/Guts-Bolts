@@ -810,6 +810,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("stream.", 0) == 0) return streamOp(name, &me, args);   // ServerStream.cpp
     if (name.rfind("academy.", 0) == 0) return academyOp(name, &me, args);   // ServerAcademy.cpp
     if (name == "notes.prefs" || name == "notes.mute") return notifyPrefsOp(name, me, args);   // ServerNotifyPrefs.cpp
+    if (name == "creator.earnings") return earningsOp(me);   // ServerEarnings.cpp
     if (name == "game.testers" || name == "game.addTester" || name == "game.removeTester" || name == "game.testerNote" || name == "game.amTester")
         return testerOp(name, me, args);   // ServerTesters.cpp
     // Fyxa in the cloud (worker/fyxa-cloud.js) needs Cloudflare's AI, which this server doesn't have.
@@ -1422,7 +1423,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         const std::string rid = "r-" + Account::randomHex(6);
         if (a.price > 0) {
             add(me, -a.price, "Bought " + a.name, "product:" + rid);
-            paySeller(a, me, a.price * Online::kCreatorSharePercent / 100, "productsale:" + rid);
+            paySeller(a, me, a.price, "productsale:" + rid);
         }
         if (!me.receipts.is_array()) me.receipts = json::array();
         me.receipts.insert(me.receipts.begin(), json{{"id", rid}, {"product", a.id}, {"game", a.meta.value("game", std::string())},
@@ -1824,7 +1825,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             if (balance(me) < a.price)
                 return fail("You need " + std::to_string(a.price - balance(me)) + " more Bolts for that.");
             add(me, -a.price, "Bought " + a.name, "buy:" + a.id);
-            paySeller(a, me, a.price * Online::kCreatorSharePercent / 100, "sale:" + a.id + ":" + Account::randomHex(4));
+            paySeller(a, me, a.price, "sale:" + a.id + ":" + Account::randomHex(4));
         }
         a.sales++;
         if (a.creator != me.id) tally(&a, "sales");
@@ -1870,7 +1871,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (balance(me) < a.price) return fail("You need " + std::to_string(a.price - balance(me)) + " more Bolts for that.");
         const std::string ref = a.id + ":" + to->id + ":" + Account::randomHex(4);
         add(me, -a.price, "Gift for " + to->name + ": " + a.name, "giftfor:" + ref);
-        paySeller(a, me, a.price * Online::kCreatorSharePercent / 100, "sale:" + ref);
+        paySeller(a, me, a.price, "sale:" + ref);
         add(*to, 0, "Gift from " + me.name + ": " + a.name, "giftfrom:" + ref);   // (in their history, costs them nothing)
         a.sales++;
         if (a.creator != to->id) tally(&a, "sales");
@@ -2108,6 +2109,7 @@ void GbServer::saveAssets() {
         all[id] = {{"kind", a.kind}, {"name", a.name}, {"description", a.description}, {"creator", a.creator},
                    {"price", a.price}, {"created", a.created}, {"sales", a.sales}, {"plays", a.plays},
                    {"size", a.size}, {"meta", a.meta}, {"thumb", a.thumb}, {"badges", a.badges}, {"num", a.num}, {"days", a.days}, {"comments", a.comments}};
+        if (!a.earned.empty()) all[id]["earned"] = a.earned;
         if (a.icon) all[id]["icon"] = a.icon;
         if (hasVotes(a.kind)) { all[id]["likes"] = a.likes; all[id]["dislikes"] = a.dislikes; all[id]["votes"] = a.votes; }
         if (a.limited) { all[id]["limited"] = true; all[id]["stock"] = a.stock; all[id]["copies"] = a.copies; }
@@ -2383,6 +2385,7 @@ void GbServer::load() {
                 if (j.contains("meta")) a.meta = j["meta"];
                 if (j.contains("badges") && j["badges"].is_array()) a.badges = j["badges"];
                 if (j.contains("days") && j["days"].is_object()) a.days = j["days"];
+                if (j.contains("earned") && j["earned"].is_object()) a.earned = j["earned"];
                 if (j.contains("comments") && j["comments"].is_array()) a.comments = j["comments"];
                 a.thumb = j.value("thumb", 0LL);
                 a.num = j.value("num", 0LL);
@@ -2414,7 +2417,8 @@ void GbServer::load() {
                 if (j.contains("shots") && j["shots"].is_array())
                     for (const json& s : j["shots"])
                         if (s.is_object() && s.contains("id") && s["id"].is_string()) a.shots.push_back(s);
-                if (Online::validKind(a.kind)) m_assets[id] = a;
+                // (game passes and developer products too: they were dropped on every restart before)
+                if (Online::validKind(a.kind) || a.kind == "gamepass" || a.kind == "devproduct") m_assets[id] = a;
             }
     }
     loadGroups();
