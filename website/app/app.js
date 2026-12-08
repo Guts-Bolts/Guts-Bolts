@@ -6,6 +6,7 @@ import * as RK from './recoverykey.js';   // recovery keys: the text format and 
 import { openMediaPicker, safeMediaUrl, REACTIONS } from './media-picker.js';
 import { renderInline, embedCards, fillEmbeds } from './embeds.js';
 import { mountAvatar, avatarPicture, itemPicture, itemCamera } from './avatar3d.js';
+import { headshot as headshotText, setupHeadshots } from './headshots.js';   // round 2D avatar pictures in lists
 import { startTranslating, languagePicker } from '../lang/i18n.js';
 import { startLive, listen, stopListening, onLive } from './live.js';
 import { mountGameWeb } from './gameweb.js';
@@ -359,6 +360,10 @@ function avatarSvg(av, size = 160, items = [], head = false) {
     ${hats[hat] || ''}</svg>`;
   return raw(svg);
 }
+
+// A person's round profile picture for lists: their real 2D avatar render (head and
+// shoulders, in their clothes), drawn by headshots.js once the page is up.
+const headshot = (person, size = 40) => raw(headshotText(person, size));
 
 // How many people are in each game's servers right now (game id -> players), for the cards.
 let playingNow = {};
@@ -928,7 +933,6 @@ pages.home = async () => {
   // Dressed in what you're wearing (the server says which items those are).
   const worn = mine.ok ? mine.wearing || [] : [];
   if ($('#homeAvatar')) mountAvatar($('#homeAvatar'), me.avatar || defaultAvatar(), worn, { width: 170 }).catch(() => {});
-  feedPictures(feedR, view);
 };
 
 // #/soon/<product>: what's coming for a product that isn't open yet (Videos, Live), or
@@ -968,7 +972,7 @@ Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, a
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
 Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
-Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, gameIcon, me: () => me }));
+Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, headshot, gameIcon, me: () => me }));
 // G&B Videos (#/videos, #/watch/<id>, #/videoupload): its pages live in videos.js.
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me });
@@ -989,20 +993,9 @@ function feedList(feedR) {
     return html`🛠️ made ${x.assetKind === 'game' ? 'a new game' : 'something new'}: ${thing}`;
   };
   return html`<div class="feed-list">${feedR.feed.map((p) => p.kind === 'gamelog' ? gameLogFeedItem(p) : html`<div class="feed-item">
-      <a href="#/user/${p.user.userId}" class="feed-pic" data-feed-avatar="${p.user.id}">${avatarSvg(p.user.avatar, 40)}</a>
+      <a href="#/user/${p.user.userId}" class="feed-pic">${headshot(p.user, 44)}</a>
       <div><a class="link" href="#/user/${p.user.userId}">${p.user.name}</a>${verified(p.user.verified)}${club(p.user)}
         <div>${p.activity ? did(p.activity) : html`"${p.text}"`}</div><div class="small muted">${ago(p.at)}</div></div></div>`)}</div>`;
-}
-// Each person's character next to what they said or did.
-function feedPictures(feedR, where) {
-  const seen = new Set();
-  for (const p of feedR.ok ? feedR.feed : []) {
-    if (seen.has(p.user.id)) continue;
-    seen.add(p.user.id);
-    avatarPicture(p.user.avatar, p.user.wearing || [], 40).then((url) => {
-      if (url) where.querySelectorAll(`[data-feed-avatar="${p.user.id}"]`).forEach((el) => { el.innerHTML = html`<img src="${url}" alt="${(p.user.name || 'Player') + '\'s avatar'}" width="40" height="50">`.s; });
-    }).catch(() => {});
-  }
 }
 // A live ping said a friend did something: redraw just the feed (not the whole home page).
 let feedRefreshBusy = false;
@@ -1012,7 +1005,7 @@ async function refreshFeed() {
   feedRefreshBusy = true;
   try {
     const r = await gb.call('feed.list', {});
-    if (r.ok && $('#myFeed') === box) { box.innerHTML = feedList(r).s; feedPictures(r, box); }
+    if (r.ok && $('#myFeed') === box) { box.innerHTML = feedList(r).s; }
   } finally { feedRefreshBusy = false; }
 }
 
@@ -1089,59 +1082,8 @@ const forumWho = (u) => html`<a class="fx-name" href="#/user/${u.userId || u.id}
 const FORUM_ICONS = { all: '🔥', news: '📣', help: '🛟', scripting: '📜', building: '🧱', games: '🎮', trading: '🔁', offtopic: '💬' };
 const forumIcon = (id, big = false) => html`<span class="fx-icon fx-icon-${id}${big ? ' big' : ''}" aria-hidden="true">${FORUM_ICONS[id] || '💬'}</span>`;
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-// Use the same rendered 2D PNG as the avatar page's 2D mode, with SVG as a fast fallback.
-const forumAvatarUsers = new Map();
-const forumAvatar = (u, size) => {
-  const id = String(u && (u.userId || u.id) || '');
-  if (id) forumAvatarUsers.set(id, u);
-  return html`<span data-forum-avatar="${id}" data-size="${size}">${avatarSvg(u && u.avatar, size, u && Array.isArray(u.wearing) ? u.wearing : [], false)}</span>`;
-};
-function loadForumAvatars(root = view) {
-  root.querySelectorAll('[data-forum-avatar]').forEach(async (el) => {
-    if (el.dataset.loading) return;
-    const key = el.dataset.forumAvatar;
-    const listedUser = forumAvatarUsers.get(key);
-    if (!listedUser) return;
-    el.dataset.loading = '1';
-    const size = Number(el.dataset.size) || 72;
-    try {
-      // Use the same profile lookup and worn-item resolution as the actual player page.
-      // This is a background avatar request, so it must not be cancelled by pageToken.
-      const ids = [...new Set([listedUser.userId, listedUser.id, key].filter((x) => x != null && String(x)))];
-      let profile = null;
-      let lastError = null;
-      for (const id of ids) {
-        try {
-          const r = await call('profile', { id: String(id) });
-          if (r.ok && r.user && r.user.avatar && typeof r.user.avatar === 'object') {
-            profile = r;
-            break;
-          }
-          lastError = new Error(r.error || 'Profile response did not include avatar data');
-        } catch (err) { lastError = err; }
-      }
-      if (!profile) throw lastError || new Error('Could not load player avatar profile');
-      const user = profile.user;
-      let worn = profile.wearing;
-      if (!worn) {
-        const idsToResolve = user.avatar && Array.isArray(user.avatar.wearing) ? user.avatar.wearing : [];
-        worn = idsToResolve.length
-          ? ((await call('list', { kind: 'clothing', limit: 100 })).assets || []).filter((item) => idsToResolve.includes(item.id))
-          : [];
-      }
-      const url = await avatarPicture(user.avatar, worn, size);
-      if (!el.isConnected) return;
-      if (url) {
-        el.innerHTML = html`<img src="${url}" alt="${user.username || user.name || listedUser.name || 'Player'}" width="${size}" height="${Math.round(size * 1.28)}" style="display:block;object-fit:contain">`.s;
-      } else {
-        el.innerHTML = avatarSvg(user.avatar, size, worn, false).s;
-      }
-    } catch (err) {
-      console.warn('Forum avatar render failed for player', key, err);
-      // Keep the initial avatar placeholder rather than incorrectly presenting a default noob as their real avatar.
-    }
-  });
-}
+// The round 2D avatar render next to forum posts, like every other list (headshots.js).
+const forumAvatar = (u, size) => headshot(u, size);
 
 function forumSearchForm(boards, selected = 'all', query = '') {
   return html`<form class="fx-search" data-form="forumSearch" role="search">
@@ -1289,7 +1231,6 @@ pages.forumsearch = async (query, board = 'all', page = '1') => {
       ${r.pages > 1 ? forumPager(base, r.page, r.pages) : ''}`
       : html`<div class="fx-empty"><b>Nothing found</b><p class="muted">Try fewer or different words, or search all boards.</p></div>`}
     </div>${forumSidebar(br.boards, board, null)}</div>`);
-  loadForumAvatars();
 };
 pages.forum = async (board, a, b) => {
   if (board === 't') { await forumThread(a, Math.max(0, (Number(b) || 1) - 1)); return; }
@@ -1317,7 +1258,6 @@ pages.forum = async (board, a, b) => {
       : html`<div class="fx-empty"><b>No posts yet</b><p class="muted">Be the first to post here!</p></div>`}
     ${forumPager(base, r.page, r.pages, query)}
   </div>${forumSidebar(br.boards, board, activity && activity.ok ? activity.events : (board === 'all' ? [] : null))}</div>`);
-  loadForumAvatars();
 };
 async function forumThread(id, page) {
   const [r, br] = await Promise.all([pageCall('forum.thread', { thread: id, page: page >= 9998 ? -1 : page }), pageCall('forum.boards', {})]);
@@ -1362,7 +1302,6 @@ async function forumThread(id, page) {
     <section class="fx-comments">${comments.length ? comments.map(comment) : html`<p class="muted fx-none">No comments yet. Say something!</p>`}</section>
     ${forumPager(base, r.page, r.pages)}
   </div>${br.ok ? forumSidebar(br.boards, t.board, null) : ''}</div>`);
-  loadForumAvatars();
   fillEmbeds(view, call);
 }
 
@@ -1872,7 +1811,7 @@ pages.game = async (id) => {
   const card = (sv) => {
     const people = sv.people || [], more = (sv.players || 1) - people.length;
     return html`<div class="server-card ${sv.id === shared ? 'shared' : ''}">
-      <div class="server-faces">${people.map((p) => html`<a class="face" href="#/user/${p.id}" title="${p.name}">${avatarSvg(p.avatar, 52, [], true)}</a>`)}
+      <div class="server-faces">${people.map((p) => html`<a class="face" href="#/user/${p.id}" title="${p.name}">${headshot(p, 52)}</a>`)}
         ${more > 0 ? html`<span class="face more">+${more}</span>` : ''}</div>
       <p class="server-count">${sv.players || 1} of ${sv.max || '?'} people max${sv.private ? html` <span class="badge-pill">Private</span>` : ''}</p>
       ${sv.friends ? html`<p class="small muted">${sv.friends} friend${sv.friends === 1 ? '' : 's'} here</p>` : ''}
@@ -1944,7 +1883,7 @@ pages.game = async (id) => {
 
 // Comments under a game, newest first, 20 at a time.
 const commentRow = (g, c) => html`<div class="comment" data-comment="${c.id}">
-    <a class="face" href="#/user/${c.by.userId || c.by.id}">${c.by.name.slice(0, 1).toUpperCase()}</a>
+    <a class="face" href="#/user/${c.by.userId || c.by.id}">${headshot(c.by, 36)}</a>
     <div class="grow"><p class="comment-head"><a href="#/user/${c.by.userId || c.by.id}"><b>${c.by.name}</b></a>${verified(c.by.verified)}${club(c.by)}${partner(c.by)}
         ${c.creator ? html` <span class="badge-pill" title="Made this game">Creator</span>` : ''}
         <span class="small muted">${ago(c.at)}</span></p>
@@ -6492,7 +6431,7 @@ function drawSectionBar(name, path) {
 }
 
 // Groups (#/groups, #/group/<id>/<tab>) and People (#/people): their pages live in groups.js.
-const groupPageSet = groupPages({ html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, lyretoCard,
+const groupPageSet = groupPages({ html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, headshot, lyretoCard,
   LYRETO_FIELD_NOTE, gameCard, pollBox, pollFields, reportLink, ago, bolts, addShareBox, render, view, me: () => me, onLive });
 pages.groups = groupPageSet.groups;
 pages.group = groupPageSet.group;
@@ -6567,4 +6506,5 @@ document.querySelector('.foot').append(languagePicker());
     if (event === 'feed' && page === 'home') refreshFeed();
   });
   startLive();
+  setupHeadshots({ call, flatHead: (av, size, items) => avatarSvg(av, size, items, true).s });
 })();
