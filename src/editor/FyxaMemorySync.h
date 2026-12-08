@@ -29,4 +29,10 @@ struct Plan { nlohmann::json upload, add, drop, remove; };
 Plan plan(const nlohmann::json& localEntries, const nlohmann::json& remoteMemories,
           const nlohmann::json& pendingDeletes, long long owner);
 
+// After ai.memory.create answers for one uploaded note: link the local note to the
+// account copy. If the note was deleted here while it was uploading, the account copy is
+// queued for deletion instead, so it doesn't come back on the next sync.
+void linkUploaded(nlohmann::json& entries, nlohmann::json& pendingDeletes, const std::string& localId,
+                  const std::string& remoteId, long long owner);
+
 } // namespace FyxaMemorySync

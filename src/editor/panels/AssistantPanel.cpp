@@ -3021,6 +3021,11 @@ void AssistantPanel::syncMemory() {
             for (const auto& m : r["memories"]) remote->push_back(m);
             if (r["memories"].size() >= 100 && offset < 1000) { (*fetch)(offset + 100); return; }
             *fetch = nullptr;   // all pages read
+            if (!m_memorySync) {   // switched off while the account was being read: send nothing
+                m_memorySyncBusy = false;
+                m_memorySyncStatus.clear();
+                return;
+            }
             FyxaMemoryStore store(Paths::file("fyxa-project-memory.json"));
             std::string error;
             json pending;
@@ -3050,9 +3055,7 @@ void AssistantPanel::syncMemory() {
                     if (c.value("ok", false) && !rid.empty()) {
                         FyxaMemoryStore s(Paths::file("fyxa-project-memory.json"));
                         std::string err;
-                        s.edit([&](json& e, json&) {
-                            for (auto& item : e) if (item.value("id", std::string()) == localId) { item["remote_id"] = rid; item["owner"] = owner; }
-                        }, err);
+                        s.edit([&](json& e, json& p) { FyxaMemorySync::linkUploaded(e, p, localId, rid, owner); }, err);
                     }
                     finish();
                 });

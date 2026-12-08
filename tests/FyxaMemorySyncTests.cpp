@@ -68,6 +68,22 @@ int main() {
     check(!store.edit([&](json& e, json&) { e.push_back({{"id", 5}}); }, error) && !error.empty(), "refuses a broken note");
     fs::remove_all(file.parent_path());
 
+    // ---- linking a note after its upload answers
+    {
+        json e = json::array({{{"id", "a"}, {"project", "P"}, {"title", "T"}, {"content", "c"}}});
+        json p = json::array();
+        FyxaMemorySync::linkUploaded(e, p, "a", "r1", 7);
+        check(e[0].value("remote_id", std::string()) == "r1" && e[0].value("owner", 0LL) == 7 && p.empty(),
+              "an uploaded note is linked to its account copy");
+        json gone = json::array(), p2 = json::array();
+        FyxaMemorySync::linkUploaded(gone, p2, "a", "r2", 7);
+        check(p2.size() == 1 && p2[0].value("remote_id", std::string()) == "r2" && p2[0].value("owner", 0LL) == 7,
+              "a note deleted while uploading gets its account copy deleted too");
+        const auto again = FyxaMemorySync::plan(gone, json::array({{{"id", "r2"}, {"projectId", "P"}, {"content", "T\nc"},
+                                                {"tags", json::array({FyxaMemorySync::kTag})}}}), p2, 7);
+        check(again.add.empty() && again.remove.size() == 1, "and the next sync removes it instead of bringing it back");
+    }
+
     std::cout << (failures ? "Fyxa memory sync tests FAILED\n" : "Fyxa memory sync tests passed\n");
     return failures ? 1 : 0;
 }

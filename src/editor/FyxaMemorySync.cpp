@@ -78,4 +78,13 @@ Plan plan(const json& localEntries, const json& remoteMemories, const json& pend
     return p;
 }
 
+void linkUploaded(json& entries, json& pendingDeletes, const std::string& localId,
+                  const std::string& remoteId, long long owner) {
+    if (remoteId.empty()) return;
+    for (auto& item : entries)
+        if (str(item, "id") == localId) { item["remote_id"] = remoteId; item["owner"] = owner; return; }
+    if (!pendingDeletes.is_array()) pendingDeletes = json::array();
+    pendingDeletes.push_back({{"remote_id", remoteId}, {"owner", owner}});
+}
+
 } // namespace FyxaMemorySync
