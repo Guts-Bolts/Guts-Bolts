@@ -259,14 +259,23 @@ export function installGroupChannels(Cls, say) {
 
     if (name === 'groups.channelRead') {
       const before = int(args, 'before'), after = int(args, 'after');
-      let list;
-      if (after > 0) list = rows(this.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? AND seq > ? ORDER BY seq LIMIT ?', g.id, c.id, after, kChanPage + 1));
-      else if (before > 0) list = rows(this.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? AND seq < ? ORDER BY seq DESC LIMIT ?', g.id, c.id, before, kChanPage + 1)).reverse();
-      else list = rows(this.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? ORDER BY seq DESC LIMIT ?', g.id, c.id, kChanPage + 1)).reverse();
-      const more = list.length > kChanPage;
-      if (more) list = after > 0 ? list.slice(0, kChanPage) : list.slice(1);
-      // (never the messages of someone you blocked)
-      const msgs = list.map((r) => JSON.parse(r.data)).filter((m) => { const u = this.users.get(m.by); return !u || !this.blocks(me, u); });
+      // Messages from people you blocked are skipped before paging, so a page full of them never
+      // stalls "load older" (the cursor walks past them).
+      const visible = (m) => { const u = this.users.get(m.by); return !u || !this.blocks(me, u); };
+      const up = after > 0;
+      let cursor = up ? after : (before > 0 ? before : Number.MAX_SAFE_INTEGER);
+      let msgs = [];
+      for (let batch = 0; batch < 20 && msgs.length <= kChanPage; batch++) {
+        const got = rows(up
+          ? this.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? AND seq > ? ORDER BY seq LIMIT 100', g.id, c.id, cursor)
+          : this.sql.exec('SELECT data FROM groupchat WHERE grp = ? AND chan = ? AND seq < ? ORDER BY seq DESC LIMIT 100', g.id, c.id, cursor)).map((r) => JSON.parse(r.data));
+        for (const m of got) if (visible(m)) msgs.push(m);
+        if (got.length < 100) break;
+        cursor = got[got.length - 1].seq;
+      }
+      const more = msgs.length > kChanPage;
+      msgs = msgs.slice(0, kChanPage);
+      if (!up) msgs.reverse();
       const last = this.chanLastSeq(g, c);
       if (!before) this.markChannelRead(g, c, me, after > 0 && more ? (msgs.length ? msgs[msgs.length - 1].seq : after) : last);
       const why = this.whyNoTalk(g, c, me, t);

@@ -149,3 +149,15 @@ test('deleted messages stop counting as unread, and replies to blocked people hi
   const seen = s.call(ann, 'groups.channelRead', { id: g.id, channel: 'general' }).messages.find((m) => m.text === 'nice');
   assert.equal(seen.reply.text, 'secret words', 'people who did not block still see it');
 });
+
+test('a page full of blocked people\'s messages never stalls loading older ones', () => {
+  const { s, ann, bob, cat, g } = setup();
+  assert.ok(s.call(cat, 'groups.join', { id: g.id }).ok);
+  for (let i = 0; i < 3; i++) s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'old ' + i });
+  for (let i = 0; i < kChanPage + 10; i++) s.call(cat, 'groups.channelSend', { id: g.id, channel: 'general', text: 'spam ' + i });
+  assert.ok(s.call(bob, 'block.add', { user: cat.id }).ok);
+  const r = s.call(bob, 'groups.channelRead', { id: g.id, channel: 'general' });
+  assert.deepEqual(r.messages.map((m) => m.text), ['old 0', 'old 1', 'old 2'], 'the older visible messages come through');
+  assert.equal(r.more, false);
+  assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 0);
+});
