@@ -106,6 +106,11 @@ MOCK_TOOLS: dict[str, tuple[str, dict]] = {
     "fyxa_task_create": ("Create a task for a multi-step goal.", _schema({"title": S, "description": S}, ["title"])),
     "fyxa_task_update": ("Update a task's status (pending, in_progress, blocked, completed).",
                          _schema({"id": S, "status": S, "note": S, "evidence_id": S}, ["id", "status"])),
+    "fyxa_plan_show": ("Before a big build, show the person your plan (title, 3 to 8 steps, anything it deletes under removes) and wait for Go.",
+                       _schema({"title": S, "steps": {"type": "array", "items": S}, "removes": {"type": "array", "items": S}}, ["title", "steps"])),
+    "fyxa_plan_done": ("When a planned build is finished, show what changed, what you checked and what is left.",
+                       _schema({"summary": S, "changed": {"type": "array", "items": S}, "checked": {"type": "array", "items": S},
+                                "left": {"type": "array", "items": S}}, ["summary"])),
 }
 WRITES_LIVE = {"manage_game": {"post_update", "make_pass", "make_product", "edit_pass", "settings"}, "publish_game": None}
 # manage_game's actions, as in src/editor/AiTools.cpp.
@@ -276,6 +281,10 @@ class MockStudio:
             return ok(id="task-1")
         if name == "fyxa_task_update":
             return ok(id=args.get("id"), status=args.get("status"), evidence_id="ev-1")
+        if name == "fyxa_plan_show":   # the pretend person always presses Go (Studio: the plan card)
+            return ok(answer="go", note="The person pressed Go. Build the plan now.")
+        if name == "fyxa_plan_done":
+            return ok(shown=True)
         return fail("Unknown tool " + name + ".")
 
 

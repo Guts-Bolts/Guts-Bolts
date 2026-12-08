@@ -8,6 +8,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "../FyxaEyes.h"
+#include "../FyxaPlan.h"
 #include "../FyxaProviderCapabilities.h"
 #include "../StudioMcp.h"
 #include "../StudioRelay.h"
@@ -25,7 +26,7 @@ public:
     void render(bool* open);
 
 private:
-    struct Line { enum Kind { You, Assistant, Tool, Note, Error } kind; std::string text; };
+    struct Line { enum Kind { You, Assistant, Tool, Note, Error, Card } kind; std::string text; };
     void load();
     void save() const;
     void send(const std::string& text);
@@ -35,6 +36,12 @@ private:
     void handleOllamaReply(int status, const std::string& body, const std::string& error);
     bool retryPseudoToolOutput(const std::string& response);
     bool askToLookFirst();   // FyxaEyes: "look at your build before you finish"
+    // FyxaPlan: the plan card. runPlanTool handles fyxa_plan_show / fyxa_plan_done (false for other
+    // tools); pause = the batch must wait for the person's Go. planRefusal is "" if a tool may run.
+    bool runPlanTool(const std::string& name, const nlohmann::json& args, std::string& text, bool& error, bool& pause);
+    std::string planRefusal(const std::string& name, bool external, bool planInBatch);
+    enum class PlanAnswer { Go, Cancel, Change, Stopped };
+    void answerPlan(PlanAnswer answer, const std::string& notes = std::string());
     void offerGuide(const std::string& request);   // hand over the how-to guide that fits
     void refreshMcpServers();
     void authorizeMcpServer(const std::string& name);
@@ -123,6 +130,15 @@ private:
     bool m_externalApprovalGranted = false;
     int         m_pseudoToolRetries = 0;
     FyxaEyes::LookCheck m_look;   // did Fyxa look at what it built this request?
+    FyxaPlan::Settings m_planSettings;   // saved in assistant.json
+    FyxaPlan::Gate m_planGate;           // this request's plan state
+    FyxaPlan::Plan m_shownPlan;          // the plan on the card
+    bool m_planWaiting = false;          // the card is up, waiting for Go / Cancel / changes
+    bool m_planShownByItself = false;    // the card's plan started by itself (bypass mode setting)
+    bool m_planHeldClaude = false;       // the held results are Claude tool_results (else Ollama messages)
+    nlohmann::json m_planHeld = nlohmann::json::array();   // the batch's tool results, held until the answer
+    size_t m_planHeldIndex = 0;          // where fyxa_plan_show's own result is in m_planHeld
+    std::string m_planNotes;             // "change the plan" box
     std::string m_lastGuide;      // the guide already handed over in this chat (offerGuide)
     int         m_rounds = 0;
     bool        m_stopAsked = false;
