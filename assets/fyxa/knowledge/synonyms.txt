@@ -1,0 +1,30 @@
+# Extra words Fyxa's knowledge search also looks for.
+# "word, word: more words" means: when someone asks about the words on the left,
+# also find pages that use the words on the right (they count a bit less).
+money, cash, coin, currency, point, score, gem: leaderstats leaderboard currency coins collectibles
+leaderboard, stat, stats: leaderstats leaderboard
+save, saving, remember, progress, data: DataStoreService datastore save
+gui, ui, hud, menu, button, screen, label, counter: ScreenGui TextLabel TextButton create_ui
+kill, die, death, damage, hurt, health, lava: Humanoid Health TakeDamage Died KillBrick
+obby, parkour, course, jump: obby checkpoints Checkpoint
+checkpoint, stage, respawn: checkpoints Stage SpawnLocation
+gun, weapon, shoot, shooter, bullet: Tool Blaster FireBullet Raycast
+sword, melee, fight, fighting: Tool ClassicSword
+car, vehicle, drive, driving, kart: VehicleSeat Car
+door, gate, open: ProximityPrompt TweenService Touched
+npc, enemy, zombie, monster, bot: Humanoid PathfindingService MoveTo NPC Zombie
+walk, path, chase, follow: PathfindingService MoveTo navmesh
+round, match, intermission, minigame: rounds intermission
+team, teams, red, blue: Teams TeamColor
+shop, store, buy, sell: shop currency
+weather, rain, snow, storm, fog, night, day, sunset, sky, spooky: set_atmosphere Lighting ClockTime weather
+ground, hill, hills, mountain, island, lake, river: terrain
+multiplayer, server, client, remote: RemoteEvent FireServer OnServerEvent
+click, press: ClickDetector MouseClick ProximityPrompt Triggered
+tween, slide, smooth, animate: TweenService TweenInfo
+animation, dance, emote, wave: make_animation Animation LoadAnimation
+sound, music, song, audio: Sound SoundService
+tycoon, dropper, factory, conveyor: tycoon dropper collectibles leaderstats
+map, level, dungeon: generate_level build
+light, lamp, glow: PointLight SpotLight Neon
+error, bug, broken, crash, fix: get_errors debugging Output

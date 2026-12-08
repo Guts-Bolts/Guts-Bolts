@@ -7,8 +7,10 @@
 //     uploader and staff watch it, with the video's own key
 //   - when one goes public, the uploader's followers are told
 //   - likes, comments (the uploader is told), views; edits by the uploader, deletes by the uploader or staff
+//   - "Play this game": the uploader can link a public game (`game`: its link or number); it's shown
+//     under the video while the game stays public (gone private, waiting for a check or deleted: hidden)
 //   - kPerDay uploads a day (Verified: kPerDayVerified); all videos together fit in GB_VIDEO_STORAGE_GB (default kStorageGb)
-//   video.list {sort, cat, tag, by, q, page}  video.get {id, quiet}  video.start {...}  video.edit {...}  video.delete {id}
+//   video.list {sort, cat, tag, by, q, page}  video.get {id, quiet}  video.start {..., game}  video.edit {..., game}  video.delete {id}
 //   video.like {id, on}  video.comment {id, text}  video.uncomment {id, comment}  video.pending {}  video.review {id, ok, note}
 //   No account (worker/index.js asks): video.chunk {id, t, at, data, last}  video.bytes {id, k, from, size}  video.thumb {id, k}
 // Kept in videos.json ({videos: id -> video, made: account -> {day, n}}); files are files/video-<id> and files/vidthumb-<id>.
@@ -74,6 +76,34 @@ json videoTags(const json& in) {
     }
     return out;
 }
+// The game the uploader typed: a number or id, or a link ("#/game/12", "/games/12", ".../app/#/game/12").
+// "" = none; ok=false = that can't be a game. (worker/videos.js videoGameRef is the same.)
+bool idChar(char c) { return std::isalnum((unsigned char)c) || c == '_' || c == '-'; }
+std::string videoGameRef(const json& in, bool& ok) {
+    ok = true;
+    std::string s = in.is_string() ? in.get<std::string>() : in.is_number_integer() ? std::to_string(in.get<long long>()) : "";
+    const auto first = s.find_first_not_of(" \t\r\n"), last = s.find_last_not_of(" \t\r\n");
+    s = first == std::string::npos ? "" : s.substr(first, last - first + 1);
+    if (s.empty()) return "";
+    auto allId = [](const std::string& x) { return !x.empty() && x.size() <= 40 && std::all_of(x.begin(), x.end(), idChar); };
+    // The last "game/" or "games/" (after the start, a "/" or a "#"), then the id, then maybe "/" and "?..." or "#...".
+    for (size_t at = s.size(); at-- > 0;) {
+        if (s.compare(at, 5, "game/") != 0 && s.compare(at, 6, "games/") != 0) continue;
+        if (at > 0 && s[at - 1] != '/' && s[at - 1] != '#') continue;
+        std::string id = s.substr(at + (s.compare(at, 6, "games/") == 0 ? 6 : 5));
+        const auto cut = id.find_first_of("?#");
+        if (cut != std::string::npos) id.resize(cut);
+        if (!id.empty() && id.back() == '/') id.pop_back();
+        if (allId(id)) return id;
+        break;
+    }
+    if (allId(s)) return s;
+    ok = false;
+    return "";
+}
+bool gameOk(const std::string& kind, const json& meta) {
+    return kind == "game" && meta.is_object() && meta.value("review", std::string()).empty() && meta.value("access", std::string("public")) == "public";
+}
 bool isPublic(const json& v) { return sv(v, "state") == "ready" && sv(v, "review").empty(); }
 long long storageRoom() {
     const char* e = std::getenv("GB_VIDEO_STORAGE_GB");
@@ -137,6 +167,15 @@ json GbServer::videoJson(const json& v, const User* me, bool full) const {
     out["canDelete"] = mine || staff;
     auto up = m_users.find(sv(v, "by"));
     out["following"] = me && up != m_users.end() && up->second.followers.count(me->id) > 0;
+    if (!sv(v, "game").empty()) {   // "Play this game", while it's still public
+        auto g = findAsset(sv(v, "game"));
+        if (g != m_assets.end() && gameOk(g->second.kind, g->second.meta)) {
+            const Asset& a = g->second;
+            auto c = m_users.find(a.creator);
+            out["game"] = {{"id", a.id}, {"name", a.name}, {"by", c != m_users.end() ? c->second.name : std::string("?")}, {"plays", a.plays},
+                           {"thumb", a.thumb ? "/thumb/" + a.id : a.icon ? "/icon/" + a.id : std::string()}};
+        }
+    }
     json list = json::array();
     for (auto it = v["comments"].rbegin(); it != v["comments"].rend(); ++it)   // newest first
         list.push_back({{"id", sv(*it, "id")}, {"text", sv(*it, "text")}, {"at", it->value("at", 0LL)}, {"by", person(sv(*it, "by"))},
@@ -301,10 +340,22 @@ json GbServer::videoOp(const std::string& name, User* me, const json& args) {
         std::string thumb;
         if (!sv(args, "thumb").empty() && (!Online::base64Decode(sv(args, "thumb"), thumb) || !(isJpg(thumb) || isPng(thumb)) || (long long)thumb.size() > kThumbBytes))
             return fail("The video's picture must be a .jpg or .png under " + std::to_string(kThumbBytes >> 10) + " KB.");
+        const bool gameSent = args.contains("game");   // (left out: an edit keeps the old one)
+        std::string game;
+        if (gameSent) {
+            bool ok = true;
+            const std::string ref = videoGameRef(args["game"], ok);
+            if (!ok || !ref.empty()) {
+                auto g = ok ? findAsset(ref) : m_assets.end();
+                if (g == m_assets.end() || !gameOk(g->second.kind, g->second.meta)) return fail("That isn't a public game. Paste a game's link or number (or leave it empty).");
+                game = g->second.id;
+            }
+        }
         if (name == "video.edit") {
             if (!v || !videoCanSee(*v, me)) return fail("That video isn't here (any more).");
             if (sv(*v, "by") != me->id) return fail("Only the uploader can change this.");
             (*v)["title"] = title; (*v)["text"] = text; (*v)["cat"] = cat; (*v)["tags"] = tags; (*v)["edited"] = t;
+            if (gameSent) { if (game.empty()) v->erase("game"); else (*v)["game"] = game; }
             if (!thumb.empty() && writeFile(m_opts.data / "files" / ("vidthumb-" + id), thumb)) (*v)["thumb"] = true;
             saveVideos();
             json r = okay(); r["video"] = videoJson(*v, me, true); return r;
@@ -331,6 +382,7 @@ json GbServer::videoOp(const std::string& name, User* me, const json& args) {
                       {"w", std::clamp((long long)nv(args, "w"), 0LL, 8192LL)}, {"h", std::clamp((long long)nv(args, "h"), 0LL, 8192LL)},
                       {"thumb", !thumb.empty()}, {"key", Account::randomHex(12)}, {"state", "uploading"},
                       {"up", {{"token", token}, {"until", t + kUploadWait}, {"got", 0}}}};
+        if (!game.empty()) video["game"] = game;
         if (!verified && !staff) video["review"] = "pending";
         if (!thumb.empty()) writeFile(m_opts.data / "files" / ("vidthumb-" + vid), thumb);
         all[vid] = video;

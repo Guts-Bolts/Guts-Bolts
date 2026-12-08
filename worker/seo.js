@@ -216,10 +216,22 @@ export async function embedPage(ask, id) {
     '.gbp,video.full{position:absolute;inset:0;width:100%;height:100%}video{object-fit:contain;background:#000}' +
     '.gb-tag{position:absolute;top:10px;left:12px;z-index:5;color:#fff;text-decoration:none;font-weight:700;font-size:15px;' +
     'text-shadow:0 1px 3px rgba(0,0,0,.8);max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s}' +
-    '.gb-tag small{display:block;font-weight:500;opacity:.85}.gbp:not(.gbp-paused):not(:hover) ~ .gb-tag{opacity:0}</style>\n' + PLAYER_HEAD +
-    '</head>\n<body>\n' + videoTag(v, 'full') +
+    '.gb-tag small{display:block;font-weight:500;opacity:.85}.gbp:not(.gbp-paused):not(:hover) ~ .gb-tag{opacity:0}' +
+    // "Play this game" (worker/videos.js): stays in the corner while the video plays, so people can jump in
+    '.gb-play{position:absolute;top:10px;right:12px;z-index:6;display:flex;align-items:center;gap:8px;max-width:45%;padding:6px 12px 6px 6px;' +
+    'border-radius:8px;background:#d32f2f;color:#fff;text-decoration:none;font-weight:700;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.5)}' +
+    '.gb-play:hover{background:#b71c1c}.gb-play img{width:32px;height:32px;border-radius:5px;object-fit:cover;background:#0003}' +
+    '.gb-play span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gb-play small{display:block;font-weight:500;opacity:.9;font-size:12px}' +
+    '.has-game .gb-tag{max-width:calc(55% - 24px)}</style>\n' + PLAYER_HEAD +
+    '</head>\n<body' + (v.game ? ' class="has-game"' : '') + '>\n' + videoTag(v, 'full') +
     '<a class="gb-tag" href="' + SITE + path + '" target="_blank" rel="noopener">' + esc(v.title) +
-    '<small>' + esc(v.by && v.by.name) + ' · Guts&amp;Bolts</small></a>\n</body>\n</html>\n';
+    '<small>' + esc(v.by && v.by.name) + ' · Guts&amp;Bolts</small></a>\n' + (v.game ? embedGameButton(v.game) : '') + '</body>\n</html>\n';
+}
+
+// "Play this game" in the corner of the embed: opens the game on Guts&Bolts in a new tab.
+function embedGameButton(g) {
+  return '<a class="gb-play" href="' + SITE + '/app/#/game/' + encodeURIComponent(g.id) + '" target="_blank" rel="noopener" title="Play ' + esc(g.name) + ' on Guts&amp;Bolts">' +
+    (g.thumb ? '<img src="' + esc(g.thumb) + '" alt="">' : '') + '<span>&#9654; Play this game<small>' + esc(g.name) + '</small></span></a>\n';
 }
 
 // ---------- one page for each kind of thing ----------
@@ -315,6 +327,8 @@ const BUILDERS = {
       body: '<article><div class="hero"><div>' + videoTag(v, 'media') +
         '<h1>' + esc(v.title) + '</h1>' + byLine(v.by, ' · ' + count(v.views, 'view') + ' · ' + day(v.at)) +
         (v.text ? '<p class="lead">' + esc(v.text) + '</p>' : '') + '</div><div class="card">' +
+        (v.game ? '<p class="small">Made in <a href="/games/' + encodeURIComponent(v.game.id) + '">' + esc(v.game.name) + '</a>, a game by ' + esc(v.game.by) + '.</p>' +
+          openBtn('#/game/' + encodeURIComponent(v.game.id), '\u25B6 Play this game') + ' ' : '') +
         openBtn('#/watch/' + encodeURIComponent(v.id), 'Watch on Guts&Bolts') +
         '<p>Like it, comment and follow ' + esc(v.by.name) + ' on Guts&amp;Bolts.</p>' +
         ((v.tags || []).length ? '<dl><dt>Tags</dt><dd>' + esc(v.tags.join(', ')) + '</dd></dl>' : '') + '</div></div></article>',

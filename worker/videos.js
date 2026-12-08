@@ -18,6 +18,9 @@
 //   - When a video goes public, the uploader's followers are told (that's "subscribing").
 //   - Likes, comments (the uploader is told), views. Only the uploader changes the words; the
 //     uploader or staff can delete a video (the file in R2 goes too).
+//   - "Play this game": the uploader can link a public game (its link or number, in `game`). The
+//     watch page, the /videos/<id> page and the /embed/<id> player show a button to play it. If the
+//     game later goes private, waits for a check or is deleted, the button just goes away.
 //   - It stays free: R2 keeps 10 GB for free, so videos together may use at most
 //     VIDEO_STORAGE_GB (a setting, default kStorageGb). Over that, uploads wait for space.
 //     Not-Verified people can upload kPerDay videos a day (Verified: kPerDayVerified).
@@ -25,8 +28,8 @@
 // Requests:
 //   video.list   {sort, cat, tag, by, q, page}   -> {videos, more, page, total}   (guests too)
 //   video.get    {id}                            -> {video}                       (guests too; counts a view)
-//   video.start  {title, text, tags, cat, size, secs, w, h, thumb} -> {video, upload}
-//   video.edit   {id, title, text, tags, cat, thumb} -> {video}                    (the uploader)
+//   video.start  {title, text, tags, cat, size, secs, w, h, thumb, game} -> {video, upload}
+//   video.edit   {id, title, text, tags, cat, thumb, game} -> {video}                 (the uploader)
 //   video.delete {id}                            -> {}                            (the uploader or staff)
 //   video.like   {id, on}                        -> {likes, liked}
 //   video.comment {id, text}                     -> {video}
@@ -98,6 +101,19 @@ export function videoRange(header, size) {
   return { offset: from, length: to - from + 1 };
 }
 
+// "Play this game": the game a video links to, as its uploader typed it. A game's number or id, or a
+// link to it ("#/game/12", "/games/12", "https://gutsandbolts.net/app/#/game/12"). '' = none,
+// null = that can't be a game. (src/server/ServerVideo.cpp videoGameRef is the same.)
+export function videoGameRef(text) {
+  const s = String(text ?? '').trim();
+  if (!s) return '';
+  const m = /(?:^|[/#])games?\/([A-Za-z0-9_-]{1,40})\/?(?:[?#].*)?$/.exec(s);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : null;
+}
+// Only a game everyone can play can be linked (or shown under a video).
+export function videoGameOk(a) { return !!a && a.kind === 'game' && !a.review && (a.access || 'public') === 'public'; }
+
 export function installVideos(Cls) {
   const P = Cls.prototype;
 
@@ -139,6 +155,22 @@ export function installVideos(Cls) {
     const k = this.videoPublic(v) ? '' : '?k=' + v.key;
     return { src: '/vid/' + encodeURIComponent(v.id) + k, poster: v.thumb ? '/vidthumb/' + encodeURIComponent(v.id) + k : '' };
   };
+  // The game under a video ("Play this game"), if it's still there and public; null if not.
+  P.videoGame = function (v) {
+    const a = v.game ? this.assets.get(v.game) : null;
+    if (!videoGameOk(a)) return null;
+    const c = this.users.get(a.creator);
+    return { id: a.id, name: a.name, by: c ? c.name : '?', plays: a.plays || 0,
+      thumb: a.thumb ? '/thumb/' + encodeURIComponent(a.id) : a.icon ? '/icon/' + encodeURIComponent(a.id) : '' };
+  };
+  // What the uploader typed in the game box: { id } ('' = none) or { error }.
+  P.videoPickGame = function (raw) {
+    const ref = videoGameRef(raw);
+    if (ref === '') return { id: '' };
+    const a = ref === null ? null : this.assets.get(ref);
+    if (!videoGameOk(a)) return { error: 'That isn\'t a public game. Paste a game\'s link or number (or leave it empty).' };
+    return { id: a.id };
+  };
   // A video as the website sees it (full: with comments and whether you liked it).
   P.videoJson = function (v, me, full = false) {
     const out = Object.assign({ id: v.id, title: v.title, cat: v.cat, tags: v.tags, secs: v.secs || 0, at: v.at, by: this.videoPerson(v.by),
@@ -152,6 +184,7 @@ export function installVideos(Cls) {
       reviewNote: (mine || staff) ? v.reviewNote || undefined : undefined,
       liked: !!me && v.likes.includes(me.id), mine, canDelete: mine || staff,
       following: !!me && !!uploader && (uploader.followers || []).includes(me.id),
+      game: this.videoGame(v) || undefined,
       commentList: v.comments.map((c) => ({ id: c.id, text: c.text, at: c.at, by: this.videoPerson(c.by),
         canDelete: !!me && (c.by === me.id || mine || staff) })).reverse(),   // newest first
     });
@@ -298,10 +331,13 @@ export function installVideos(Cls) {
         try { thumb = fromB64(str(args, 'thumb')); } catch { thumb = null; }
         if (!thumb || !(isJpg(thumb) || isPng(thumb)) || thumb.length > kThumbBytes) return fail('The video\'s picture must be a .jpg or .png under ' + (kThumbBytes >> 10) + ' KB.');
       }
+      const game = args.game === undefined ? null : this.videoPickGame(args.game);   // (left out: an edit keeps the old one)
+      if (game && game.error) return fail(game.error);
       if (name === 'video.edit') {
         if (!v || !this.videoCanSee(v, me)) return fail('That video isn\'t here (any more).');
         if (v.by !== me.id) return fail('Only the uploader can change this.');
         Object.assign(v, { title, text, cat, tags, edited: t });
+        if (game) { if (game.id) v.game = game.id; else delete v.game; }
         if (thumb) { this.writeFile('vidthumb:' + v.id, thumb); v.thumb = true; }
         this.videoSave(v);
         return okay({ video: this.videoJson(v, me, true) });
@@ -320,6 +356,7 @@ export function installVideos(Cls) {
         secs: Math.max(0, Math.min(kMostSecs, Math.round(num(args, 'secs')))), w: Math.max(0, Math.min(8192, Math.trunc(num(args, 'w')))),
         h: Math.max(0, Math.min(8192, Math.trunc(num(args, 'h')))), thumb: !!thumb, key: hex(12), state: 'uploading',
         up: { token: hex(16), until: t + kUploadWait } };
+      if (game && game.id) video.game = game.id;
       if (!verified && !staff) video.review = 'pending';
       if (thumb) this.writeFile('vidthumb:' + video.id, thumb);
       this.videos.set(video.id, video);

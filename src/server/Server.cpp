@@ -212,6 +212,7 @@ GbServer::User* GbServer::findUser(const std::string& id) {
 // (the apps pick an icon and a page from it), about is what it's about. Saved with the account.
 void GbServer::notify(User* u, const std::string& kind, const std::string& text, const std::string& about, bool save) {
     if (!u || u->userId == 0) return;
+    if (notifyMuted(*u, kind)) return;   // they switched this kind off in Settings (ServerNotifyPrefs.cpp)
     if (!u->notes.is_array()) u->notes = json::array();
     u->notes.insert(u->notes.begin(), json{{"id", Account::randomHex(5)}, {"kind", kind}, {"text", text}, {"about", about},
                                            {"at", Online::unixNow()}, {"read", false}});
@@ -808,6 +809,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("video.", 0) == 0) return videoOp(name, &me, args);   // ServerVideo.cpp
     if (name.rfind("stream.", 0) == 0) return streamOp(name, &me, args);   // ServerStream.cpp
     if (name.rfind("academy.", 0) == 0) return academyOp(name, &me, args);   // ServerAcademy.cpp
+    if (name == "notes.prefs" || name == "notes.mute") return notifyPrefsOp(name, me, args);   // ServerNotifyPrefs.cpp
     if (name == "game.testers" || name == "game.addTester" || name == "game.removeTester" || name == "game.testerNote" || name == "game.amTester")
         return testerOp(name, me, args);   // ServerTesters.cpp
     // Fyxa in the cloud (worker/fyxa-cloud.js) needs Cloudflare's AI, which this server doesn't have.
@@ -1955,6 +1957,9 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         json r = okay();
         r["now"] = {{"accounts", std::max(0LL, m_nextUserId - 1)}, {"online", online}, {"playing", playing}, {"games", games}, {"items", items}};
         r["days"] = json::array(); r["topGames"] = json::array();
+        // Weekly active people are counted from hashed ids in Supabase (worker/active.js);
+        // this server has no Supabase, so the Staff page shows "Not counted on this server".
+        r["active"] = nullptr;
         return r;
     }
     if (name == "stats") {
@@ -2042,6 +2047,7 @@ void GbServer::saveUsers() {
         if (u.keyRevoked) all[id]["keyRevoked"] = true;
         all[id]["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
         if (u.dnd) all[id]["dnd"] = true;
+        if (!u.notifyMuted.empty()) all[id]["notifyMuted"] = u.notifyMuted;
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
@@ -2273,6 +2279,9 @@ void GbServer::load() {
                     u.privacyInventory = ok(inv) ? inv : "everyone";
                 }
                 u.dnd = j.value("dnd", false) == true;
+                u.notifyMuted.clear();
+                if (j.contains("notifyMuted") && j["notifyMuted"].is_array())
+                    for (const json& k : j["notifyMuted"]) if (k.is_string()) u.notifyMuted.push_back(k.get<std::string>());
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
                 if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];

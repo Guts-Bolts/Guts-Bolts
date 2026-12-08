@@ -43,7 +43,10 @@ test('history and the week\'s top games come from Supabase, with game names', as
 test('a reading goes to Supabase at most every 5 minutes', async () => {
   const s = makeServer(ENV);
   const calls = [];
-  await withFetch(async (input, init) => { calls.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }, async () => {
+  await withFetch(async (input, init) => {
+    if (new URL(input).pathname.endsWith('/gb_record_daily')) calls.push(JSON.parse(init.body));   // (not the daily trim)
+    return new Response(null, { status: 204 });
+  }, async () => {
     await s.recordDailyNumbers();
     await s.recordDailyNumbers();
   });

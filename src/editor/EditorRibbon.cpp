@@ -384,6 +384,12 @@ void Editor::renderToolbar() {
             ImGui::SameLine(0, 4);
         }
         test(m_playing, false, g_simple);   // Pause only while testing (Pause and Step are always on the TEST tab)
+        if (Group g("Check"); g) {
+            if (bigButton("Check Game", Icons::Id::Done, m_showGameCheck, true,
+                          "Check my game: look over the whole place for things that would break when people play it\n"
+                          "(nowhere to spawn, broken scripts, parts that fall through the floor...) and fix them"))
+                m_showGameCheck = !m_showGameCheck;
+        }
         if (Group g("Team", kSimpleMore); g) {
             if (bigButton("Team Create", Icons::Id::Team, false, true, "Edit together with friends")) m_openTeam = true;
         }
@@ -531,6 +537,12 @@ void Editor::renderToolbar() {
     }
     case 2: {   // TEST
         test(true, true);
+        if (Group g("Check"); g) {
+            if (bigButton("Check Game", Icons::Id::Done, m_showGameCheck, true,
+                          "Check my game: look over the whole place for things that would break when people play it\n"
+                          "(nowhere to spawn, broken scripts, parts that fall through the floor...) and fix them"))
+                m_showGameCheck = !m_showGameCheck;
+        }
         if (Group g("Multiplayer"); g) {
             // Test with 2-4 players: a local test server and that many Player windows on this computer.
             MultiTest& mt = multiTest();

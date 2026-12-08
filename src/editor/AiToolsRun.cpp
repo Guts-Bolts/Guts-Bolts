@@ -4,6 +4,7 @@
 // it can be fixed and what to try next.
 #include "../scene/AnimFromText.h"
 #include "AiTools.h"
+#include "GameCheck.h"
 #include "VisualScript.h"
 #include "Editor.h"
 #include "../scripting/ScriptCheck.h"
@@ -38,6 +39,7 @@ extern "C" {
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <sstream>
 
 using nlohmann::json;
@@ -481,12 +483,23 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     };
 
     // diagnose_object's checks: likely problems, each with a way to fix it.
+    auto s0 = [](const SceneNode* n) { return glm::abs(n->transform.scale); };
     auto diagnose = [&](SceneNode* top, bool recursive, json& findings) {
         auto add = [&](const SceneNode* n, const char* severity, const char* code, const std::string& msg, const std::string& fix) {
             findings.push_back({{"object_id", idOf(n)}, {"name", n->name}, {"severity", severity}, {"code", code},
                                 {"message", msg}, {"fix", fix}});
         };
         auto inPart = [](const SceneNode* n) { return n->parent && isPartLike(n->parent); };
+        // Parts something holds on to (a weld, a hinge, a rope...): loose but not falling on their own.
+        std::set<uint64_t> joined;
+        m_scene->forEach([&](SceneNode* c) {
+            if (!c->isConstraint()) return;
+            for (uint64_t ref : {c->ref0, c->ref1})
+                if (SceneNode* end = ref ? m_scene->findById(ref) : nullptr) {
+                    joined.insert(end->id);
+                    if (end->parent) joined.insert(end->parent->id);   // an Attachment's part
+                }
+        });
         std::function<void(SceneNode*)> check = [&](SceneNode* n) {
             if (n->internal || m_scene->isCharacterPart(n)) return;   // characters are the engine's own business
             if (isPartLike(n)) {
@@ -496,6 +509,11 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
                 if (!n->anchored && !n->canCollide)
                     add(n, "warning", "FALLS_THROUGH", "Unanchored with CanCollide off: in play it will fall straight through the floor.",
                         "set_property CanCollide true, or Anchored true.");
+                // A big flat slab that isn't anchored or held by anything: almost always a floor that
+                // falls away the moment the game starts (and the players with it).
+                if (!n->anchored && n->canCollide && s0(n).x >= 20.0f && s0(n).z >= 20.0f && s0(n).y <= 4.0f && !joined.count(n->id))
+                    add(n, "warning", "LOOSE_FLOOR", "A big flat part that isn't anchored: it looks like a floor, but it falls "
+                        "as soon as the game starts.", "set_property Anchored true.");
                 if (n->transparency >= 1.0f || !n->visible)
                     add(n, "warning", "INVISIBLE", "Can't be seen (Transparency 1 or not Visible).", "set_property Transparency 0.");
                 const glm::vec3 s = n->transform.scale;
@@ -516,6 +534,16 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
                 if (!n->enabled) add(n, "warning", "DISABLED", "The script is disabled: it won't run.", "set_property Enabled true.");
                 if (n->source.find_first_not_of(" \t\r\n") == std::string::npos)
                     add(n, "warning", "EMPTY_SCRIPT", "The script is empty.", "Write its code with edit_script.");
+                if (syn["ok"].get<bool>()) {
+                    int shown = 0;
+                    for (const ScriptCheck::Mark& m : ScriptCheck::check(n->source)) {
+                        if (m.error) continue;
+                        if (++shown > 3) break;   // the first few: the Script editor underlines the rest
+                        add(n, "warning", "SCRIPT_MISTAKE", "Line " + std::to_string(m.line) + ": " + m.text,
+                            m.fix.empty() ? "Open the script: the line is underlined in orange."
+                                          : "Open the script and change it to " + m.fix + " (it's underlined in orange).");
+                    }
+                }
                 if (n->isModule)
                     add(n, "info", "MODULE", "A ModuleScript only runs when another script require()s it.", "");
             }
@@ -1734,8 +1762,14 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     }
 
     if (name == "validate_scene") {
-        json all = json::array();
+        // The whole game first (nowhere to spawn, nothing to stand on...), then every object.
+        json all = gameWideFindings();
         diagnose(root, true, all);
+        for (auto& f : all)   // the safe one-click fixes ("Fix it" in Check my game)
+            if (!f.contains("auto_fix")) {
+                json fix = GameCheck::autoFix(f.value("code", ""), f["object_id"].is_string() ? f["object_id"].get<std::string>() : "");
+                if (!fix.is_null()) f["auto_fix"] = fix;
+            }
         const bool info = args.value("include_info", false);
         const int limit = std::clamp(args.value("limit", 100), 1, 1000);
         json shown = json::array();
