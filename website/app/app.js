@@ -34,7 +34,8 @@ import { academyPages } from './academy.js';   // G&B Academy's pages
 import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
-import { groupPages } from './groups.js';   // the Groups, group and People pages
+import { groupPages } from './groups.js';
+import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups only, no spending   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
@@ -960,6 +961,7 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me }).fyxa;   // Fyxa on the website (fyxaweb.js)
 // G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
 Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
