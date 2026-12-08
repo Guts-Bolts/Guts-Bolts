@@ -74,9 +74,13 @@ GbServer::Group* GbServer::groupFor(const Asset& a) {
     return g == m_groups.end() ? nullptr : &g->second;
 }
 
-void GbServer::paySeller(Asset& a, User& buyer, long long share, const std::string& ref) {
+void GbServer::paySeller(Asset& a, User& buyer, long long price, const std::string& ref) {
     User* seller = findUser(a.creator);
     if (!seller || seller == &buyer) return;
+    const long long gross = std::max(0LL, price);
+    const long long share = gross * Online::kCreatorSharePercent / 100, fee = gross - share;   // (worker/earnings.js splitSale)
+    recordEarning(a, share, fee);
+    tally(&a, "fee", fee);
     if (Group* g = groupFor(a)) {
         if (share > 0) groupAdd(*g, share, buyer.name + " bought " + a.name, ref);
         tally(&a, "bolts", share);
