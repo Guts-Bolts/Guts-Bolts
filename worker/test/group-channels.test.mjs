@@ -170,3 +170,15 @@ test('unread still counts older messages behind a long run of blocked people\'s 
   for (let i = 0; i < 320; i++) s.call(cat, 'groups.channelSend', { id: g.id, channel: 'general', text: 'spam ' + i });
   assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 1);
 });
+
+test('deleting the newest message never lets the next one reuse its number (even after a restart)', () => {
+  const { s, ann, bob, g } = setup();
+  s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'one' });
+  const two = s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'two' }).messages[0].id;
+  s.call(bob, 'groups.channelRead', { id: g.id, channel: 'general' });
+  assert.ok(s.call(ann, 'groups.channelDeleteMessage', { id: g.id, channel: 'general', message: two }).ok);
+  s.chanLast.clear();   // what a restart forgets
+  const three = s.call(ann, 'groups.channelSend', { id: g.id, channel: 'general', text: 'three' }).messages[0].id;
+  assert.ok(three > two, 'a new number');
+  assert.equal(s.call(bob, 'groups.channels', { id: g.id }).channels[0].unread, 1, 'and bob sees it as unread');
+});

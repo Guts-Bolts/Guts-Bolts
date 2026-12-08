@@ -79,6 +79,8 @@ export function installGroupChannels(Cls, say) {
     this.chanLast = new Map();   // 'group/channel' -> its newest message number
     this.chanSlow = new Map();   // 'group/channel/account' -> when they last talked (slow mode)
     this.sql.exec('CREATE TABLE IF NOT EXISTS groupchat (grp TEXT NOT NULL, chan TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (grp, chan, seq))');
+    // Each channel's newest message number, kept even when that message is deleted (so numbers are never reused).
+    this.sql.exec('CREATE TABLE IF NOT EXISTS groupchatseq (grp TEXT NOT NULL, chan TEXT NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (grp, chan))');
   };
   P.channelsOf = function (g) { return Array.isArray(g.channels) ? g.channels : defaultChannels(); };
   P.chanLastSeq = function (g, c) {
@@ -86,7 +88,8 @@ export function installGroupChannels(Cls, say) {
     const key = g.id + '/' + c.id;
     if (!this.chanLast.has(key)) {
       const r = rows(this.sql.exec('SELECT MAX(seq) AS seq FROM groupchat WHERE grp = ? AND chan = ?', g.id, c.id))[0];
-      this.chanLast.set(key, Number(r && r.seq) || 0);
+      const k = rows(this.sql.exec('SELECT last FROM groupchatseq WHERE grp = ? AND chan = ?', g.id, c.id))[0];
+      this.chanLast.set(key, Math.max(Number(r && r.seq) || 0, Number(k && k.last) || 0));
     }
     return this.chanLast.get(key);
   };
@@ -155,6 +158,7 @@ export function installGroupChannels(Cls, say) {
   P.channelsDropGroup = function (gid) {
     this.channelsInit();
     this.sql.exec('DELETE FROM groupchat WHERE grp = ?', gid);
+    this.sql.exec('DELETE FROM groupchatseq WHERE grp = ?', gid);
     for (const k of [...this.chanLast.keys()]) if (k.startsWith(gid + '/')) this.chanLast.delete(k);
   };
   const dropChannel = (s, g, cid) => {
@@ -308,6 +312,7 @@ export function installGroupChannels(Cls, say) {
       }
       putMsg(this, g, c, m);
       this.chanLast.set(g.id + '/' + c.id, seq);
+      this.sql.exec('INSERT INTO groupchatseq (grp, chan, last) VALUES (?, ?, ?) ON CONFLICT (grp, chan) DO UPDATE SET last = excluded.last', g.id, c.id, seq);
       if (seq % 50 === 0) this.sql.exec('DELETE FROM groupchat WHERE grp = ? AND chan = ? AND seq <= ?', g.id, c.id, seq - kChannelKept);
       this.markChannelRead(g, c, me, seq);
       // @mentions ring the people named (if they can see the channel), and open pages hear about it.
