@@ -32,3 +32,11 @@ test('deleting a Fyxa note twice says it is not found (Studio stops retrying)', 
   assert.equal(again.ok, false);
   assert.match(again.error, /not found/);
 });
+
+test('the longest Studio note (160-letter title + 4096-letter note) comes back whole', () => {
+  const s = makeServer();
+  const alice = s.signUp('alice');
+  const text = 't'.repeat(160) + '\n' + 'n'.repeat(4096);
+  assert.ok(s.call(alice, 'ai.memory.create', { content: text, projectId: 'P', tags: ['fyxa-studio'] }).ok);
+  assert.equal(s.call(alice, 'ai.memory.list', { limit: 100, offset: 0 }).memories[0].content, text);
+});
