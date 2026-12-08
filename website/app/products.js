@@ -157,14 +157,12 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'fyxa', name: 'Fyxa', status: 'studio', href: '#/soon/fyxa',
-    blurb: 'The G&B AI helper. In Studio today, everywhere later.',
-    pages: [],
-    links: [],
-    plans: [
-      'Works in Studio today: ask it to build or fix things in your game',
-      'Later: help with videos, streams, search and community tools',
-      'Only ever does what you yourself are allowed to do',
+    id: 'fyxa', name: 'Fyxa', status: 'open', href: '#/fyxa',
+    blurb: 'The G&B AI helper. Ask it about games, items, the Library and your account, or let it build in Studio.',
+    pages: ['fyxa'],
+    links: [
+      ['Ask Fyxa', '#/fyxa', 'fyxa'],
+      ['Fyxa in Studio', '../#download', ''],
     ],
   },
 ];
