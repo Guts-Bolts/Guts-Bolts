@@ -36,6 +36,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerRatings.cpp
     src/server/ServerBackgrounds.cpp
     src/server/ServerGroupPages.cpp
+    src/server/ServerGroupChannels.cpp
     src/server/ServerArt.cpp
     src/server/ServerAudio.cpp
     src/server/ServerPaste.cpp
@@ -1346,6 +1347,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerGroupPagesTests gb_version)
     target_link_libraries(ServerGroupPagesTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerGroupPagesTests COMMAND ServerGroupPagesTests)
+    # Group channels: Discord-style chat pages in groups (ServerGroupChannels.cpp).
+    add_executable(ServerGroupChannelsTests tests/ServerGroupChannelsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerGroupChannelsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerGroupChannelsTests gb_version)
+    target_link_libraries(ServerGroupChannelsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerGroupChannelsTests COMMAND ServerGroupChannelsTests)
 
     # Studio Learn progress: account validation, persistence across server restarts and guest denial.
     add_executable(ServerLearnProgressTests tests/ServerLearnProgressTests.cpp ${GB_SERVER_TEST_SOURCES})

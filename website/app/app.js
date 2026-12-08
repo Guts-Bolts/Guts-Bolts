@@ -6443,7 +6443,7 @@ function drawSectionBar(name, path) {
 
 // Groups (#/groups, #/group/<id>/<tab>) and People (#/people): their pages live in groups.js.
 const groupPageSet = groupPages({ html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, lyretoCard,
-  LYRETO_FIELD_NOTE, gameCard, pollBox, pollFields, reportLink, ago, bolts, addShareBox, render, view, me: () => me });
+  LYRETO_FIELD_NOTE, gameCard, pollBox, pollFields, reportLink, ago, bolts, addShareBox, render, view, me: () => me, onLive });
 pages.groups = groupPageSet.groups;
 pages.group = groupPageSet.group;
 pages.people = groupPageSet.people;

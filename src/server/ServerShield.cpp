@@ -82,6 +82,11 @@ constexpr Rule kCostly[] = {
     {"groups.create", 5, 15, 3600},
     {"groups.announce", 20, 60, 3600},   // (ServerGroupPages.cpp)
     {"groups.pictures", 30, 90, 3600},
+    {"groups.channelSend", 120, 360, 600},   // ServerGroupChannels.cpp (worker/group-channels.js CHANNEL_COSTLY)
+    {"groups.channelEditMessage", 60, 180, 600},
+    {"groups.channelReact", 240, 720, 600},
+    {"groups.channelSave", 30, 90, 3600},
+    {"groups.channelMute", 30, 90, 3600},
     {"bolts.redeem", 20, 60, 600},   // (so nobody can guess promo codes over and over)
     {"roadmap.suggest", 5, 15, 3600},
     {"roadmap.vote", 120, 360, 600},
