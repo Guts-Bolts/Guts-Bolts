@@ -170,6 +170,11 @@ export function videoPages(ctx) {
             <span class="video-actions"><button class="btn small ${v.liked ? 'red' : ''}" data-video="like" ${open ? '' : 'disabled'}>&#128077; ${v.liked ? 'Liked' : 'Like'} (${videoCount(v.likes)})</button>
               <button class="btn small" data-video="share" ${open ? '' : 'disabled'}>Share</button></span>
           </div>
+          ${v.game ? html`<div class="video-game box">
+            <a class="video-game-pic" href="#/game/${v.game.id}">${v.game.thumb ? html`<img src="${v.game.thumb}" alt="${v.game.name}" loading="lazy">` : html`<span>&#127918;</span>`}</a>
+            <div class="video-game-words"><span class="small muted">Game in this video</span><br><a href="#/game/${v.game.id}"><b>${v.game.name}</b></a>
+              <span class="small muted">by ${v.game.by} &middot; ${videoCount(v.game.plays)} visit${v.game.plays === 1 ? '' : 's'}</span></div>
+            <a class="btn green" href="#/game/${v.game.id}">&#9654; Play this game</a></div>` : ''}
           <div class="video-about box">
             <p class="small"><b>${videoCount(v.views)} views</b> &middot; ${ago(v.at)}${v.edited ? ' (edited)' : ''} &middot;
               <a href="#/videos?cat=${v.cat}">${VIDEO_CAT_NAMES[v.cat] || 'Other'}</a>
@@ -274,6 +279,8 @@ export function videoPages(ctx) {
         <p><label>Tags <span class="small muted">(up to 10, split by spaces or commas)</span><br>
           <input type="text" name="tags" maxlength="250" value="${old ? old.tags.join(' ') : ''}" placeholder="speedrun funny obby" style="width:100%"></label></p>
         <p><label>Description <span class="small muted">(optional)</span><br><textarea name="text" maxlength="3000" rows="5" style="width:100%">${old ? old.text : ''}</textarea></label></p>
+        <p><label>Game in this video <span class="small muted">(optional: paste a public game's link or number, and a "Play this game" button shows under the video)</span><br>
+          <input type="text" name="game" maxlength="200" value="${old && old.game ? old.game.id : ''}" placeholder="https://gutsandbolts.net/app/#/game/12" style="width:100%"></label></p>
         <p><label>Picture <span class="small muted">(optional: we take one from the video if you don't pick one)</span><br>
           <input type="file" name="pic" accept="image/png,image/jpeg,image/webp"></label></p>
         <div class="video-progress" id="videoProgress" hidden><span></span></div>
@@ -309,6 +316,8 @@ export function videoPages(ctx) {
       e.preventDefault();
       const btn = form.querySelector('button');
       const words = { title: form.title.value, cat: form.cat.value, tags: form.tags.value, text: form.text.value };
+      // (only sent when it changed, so a game that went private for a while isn't taken off by saving)
+      if (!old || form.game.value.trim() !== (old.game ? old.game.id : '')) words.game = form.game.value.trim();
       let pic = null;
       try { pic = await ownPicture(); } catch (err) { say(err.message, true); return; }
       if (old) {

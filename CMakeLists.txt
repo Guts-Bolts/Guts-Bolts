@@ -28,6 +28,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerExtras.cpp
     src/server/ServerBanLists.cpp
     src/server/ServerTesters.cpp
+    src/server/ServerNotifyPrefs.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
     src/server/ServerPromoText.cpp
@@ -985,6 +986,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaProviderCapabilities.cpp
     src/editor/FyxaPromptBudget.cpp
     src/editor/FyxaEyes.cpp
+    src/editor/FyxaPlan.cpp
     src/editor/FyxaSearch.cpp
     src/editor/FyxaBuiltinDocs.cpp
     src/editor/AiToolsRun.cpp
@@ -1034,6 +1036,7 @@ set(EDITOR_SOURCES
     src/editor/EditorPlatform.cpp
     src/editor/EditorPhoneTest.cpp
     src/editor/EditorStressTest.cpp
+    src/editor/EditorGameCheck.cpp
     src/editor/EditorNetSim.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
@@ -1256,6 +1259,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerVideoTests gb_version)
     target_link_libraries(ServerVideoTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerVideoTests COMMAND ServerVideoTests)
+    add_executable(ServerVideoGameTests tests/ServerVideoGameTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerVideoGameTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerVideoGameTests gb_version)
+    target_link_libraries(ServerVideoGameTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerVideoGameTests COMMAND ServerVideoGameTests)
     # G&B Live: going live, pieces in and out, chat with time outs and slow mode, followers, reports (ServerStream.cpp).
     add_executable(ServerStreamTests tests/ServerStreamTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerStreamTests PRIVATE src/ ${GB_GENERATED})
@@ -1283,6 +1291,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerTestersTests gb_version)
     target_link_libraries(ServerTestersTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerTestersTests COMMAND ServerTestersTests)
+    # Notification settings: muted kinds of bell notes (ServerNotifyPrefs.cpp).
+    add_executable(ServerNotifyPrefsTests tests/ServerNotifyPrefsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerNotifyPrefsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerNotifyPrefsTests gb_version)
+    target_link_libraries(ServerNotifyPrefsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerNotifyPrefsTests COMMAND ServerNotifyPrefsTests)
     # Experiments (A/B tests): versions, metrics from the game's server, results (ServerExperiments.cpp).
     add_executable(ServerExperimentsTests tests/ServerExperimentsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerExperimentsTests PRIVATE src/ ${GB_GENERATED})
@@ -1431,6 +1445,14 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(FyxaEyesTests tests/FyxaEyesTests.cpp src/editor/FyxaEyes.cpp)
     target_include_directories(FyxaEyesTests PRIVATE src/ ${stb_SOURCE_DIR})
     add_test(NAME FyxaEyesTests COMMAND FyxaEyesTests)
+endif()
+
+# Fyxa shows its plan and waits for Go before big builds (and what bypass mode does to that).
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(FyxaPlanTests tests/FyxaPlanTests.cpp src/editor/FyxaPlan.cpp)
+    target_include_directories(FyxaPlanTests PRIVATE src/)
+    target_link_libraries(FyxaPlanTests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME FyxaPlanTests COMMAND FyxaPlanTests)
 endif()
 
 # Fyxa exposes only relevant native and external tools, with explicit discovery for omitted capabilities.
