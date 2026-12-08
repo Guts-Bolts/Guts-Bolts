@@ -88,6 +88,7 @@ Editor::Editor(GLFWwindow* window, Scene* scene)
     m_showCompare = std::getenv("GB_TEST_COMPARE") != nullptr;   // (tests: start with it showing)
     m_showLiveProfiler = std::getenv("GB_TEST_PROFILER") != nullptr;   // (tests: start with it showing)
     m_showStressTest = std::getenv("GB_TEST_STRESS") != nullptr;   // (tests: start with it showing)
+    m_showGameCheck = std::getenv("GB_TEST_GAMECHECK") != nullptr; // (screenshots: start with Check my game open)
     m_showNetSim = std::getenv("GB_TEST_NETSIM") != nullptr;       // (tests: start with it showing)
     m_viewport = std::make_unique<ViewportPanel>(window, scene, &m_state);
     registerWorkspaceSettings();   // (before the layout file is read, on the first frame)
@@ -472,6 +473,7 @@ void Editor::render(float dt) {
     renderNetSim();
     renderLuaDebugger();
     renderSceneValidator();
+    renderCheckMyGame();
     renderProjectTimeMachine();
     renderBlocks();
     renderMaterialEditor();
@@ -4044,6 +4046,7 @@ void Editor::renderMenuBar() {
         if (ImGui::MenuItem("Stress test...", nullptr, &m_showStressTest)) {}
         if (ImGui::MenuItem("Network simulator...", nullptr, &m_showNetSim)) {}
         if (ImGui::MenuItem("Lua Debugger", nullptr, &m_showLuaDebugger)) {}
+        if (ImGui::MenuItem("Check my game", nullptr, &m_showGameCheck)) {}
         if (ImGui::MenuItem("Scene Validator", nullptr, &m_showSceneValidator)) {}
         if (ImGui::MenuItem("Project Time Machine", nullptr, &m_showProjectTimeMachine)) {}
         if (ImGui::MenuItem("Visual Scripting", nullptr, &m_showBlocks)) {}

@@ -238,6 +238,9 @@ void Editor::renderPublishDialog() {
         if (riskyScripts) ImGui::BulletText("%d script(s) use API names that deserve manual security review.", riskyScripts);
         if (!scripts) ImGui::TextDisabled("No scripts in this scene.");
         else ImGui::TextDisabled("%d script(s), %zu source bytes. Static keyword matches can be false positives.", scripts, scriptBytes);
+        if (ImGui::Button("Check my game")) m_showGameCheck = true;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Find what would break when people play it (nowhere to spawn, broken scripts...) and fix it");
+        ImGui::SameLine();
         if (ImGui::Button("Open Scene Validator")) m_showSceneValidator = true;
         ImGui::SameLine();
         if (ImGui::Button("Open Performance Doctor")) m_showPerformanceDoctor = true;
