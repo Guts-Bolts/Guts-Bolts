@@ -1,7 +1,7 @@
 // Achievements on profiles, game update logs and timed events (worker/extras.js has the same
 // rules, so read that file's notes for what each one is for).
 //   gamelog.list   {id}                 -> {entries}           (anyone)
-//   gamelog.post   {id, title, text}    -> {entries}           (the game's creator, or staff)
+//   gamelog.post   {id, title, text}    -> {entries}           (the game's creator, or staff; rings its favouriters)
 //   gamelog.delete {id, entry}          -> {entries}
 //   events.list    {}                   -> {events, now}       (anyone)
 //   events.claim   {id}                 -> {events, got}       (signed up; played enough while it was on)
@@ -132,7 +132,25 @@ json GbServer::gameLogOp(const std::string& name, User& me, const json& args) {
         return fail("Unknown request: " + name);
     }
     saveAssets();
+    if (name == "gamelog.post") gameUpdateAlert(a, sv(a.updateLog[0], "title"), me);
     return view();
+}
+
+// Game update alerts (worker/server.js gameUpdateAlert has the same rules): the game's
+// creator posted an update note, so everyone who favourited the game (following it) gets a
+// bell note about it. Not the person who posted, only people who can still see the game.
+void GbServer::gameUpdateAlert(const Asset& a, const std::string& title, const User& by) {
+    const std::string text = a.name + " has a new update: " + title;
+    int sent = 0;
+    for (auto& [id, u] : m_users) {
+        if (sent >= 5000) break;   // (most followers one update rings; the rest still see it in My Feed)
+        if (u.id == by.id) continue;
+        if (std::find(u.favorites.begin(), u.favorites.end(), a.id) == u.favorites.end()) continue;
+        if (!canSee(a, u)) continue;
+        notify(&u, "gameupdate", text, a.id, false);
+        ++sent;
+    }
+    if (sent) saveUsers();
 }
 
 json GbServer::eventsView(const User& me) const {

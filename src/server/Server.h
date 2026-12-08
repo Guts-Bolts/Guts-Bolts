@@ -537,6 +537,7 @@ private:
     bool isOffsale(const Asset& a) const;   // staff took it off sale, or its timed sale ended
     // Wishlist alerts: it got cheaper or came back on sale, so ring everyone who favourited it.
     void wishlistAlert(const Asset& a, long long priceBefore, bool offsaleBefore, const User& by);
+    void gameUpdateAlert(const Asset& a, const std::string& title, const User& by);   // ServerExtras.cpp
     // Paid private servers (ServerRelay.cpp; worker/server.js has the same).
     long long   privateUntil(const User& u, const std::string& gameId) const;   // 0 = they don't have one
     std::string privateBlocked(const User& u, const std::string& gameId) const; // why they can't start one ("" = they can)

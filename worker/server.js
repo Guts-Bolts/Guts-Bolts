@@ -88,6 +88,7 @@ const kDailyUploadsUnverified = 5;
 const REVIEWED_KINDS = ['decal', 'audio', 'tshirt'];
 const kCreatorSharePercent = 70;
 const kMaxNotes = 50;   // notifications kept per account (the bell)
+const kMaxGameUpdateAlerts = 5000;   // most followers one game update rings (the rest still see it in My Feed)
 const kMaxWishlistAlerts = 2000;   // most people one price change rings (the rest still see the new price)
 const KINDS = ['hat', 'shirt', 'pants', 'audio', 'plugin', 'game', 'decal', 'model', 'hair', 'faceacc', 'neck', 'shoulder', 'waist', 'face', 'tshirt', 'gear', 'animation',
   'emote', 'animpack', 'bundle', 'bodypart'];
@@ -1253,6 +1254,21 @@ export class GbServerObject extends DurableObject {
       sent++;
     }
   }
+  // Game update alerts: a game's creator posted an update note (gamelog.post), so everyone
+  // who favourited the game (following it) gets a bell note that opens the game's page.
+  // Not the person who posted it, only people who can still see the game.
+  // (src/server/ServerExtras.cpp gameUpdateAlert has the same rules.)
+  gameUpdateAlert(a, title, by) {
+    const text = a.name + ' has a new update: ' + title;
+    let sent = 0;
+    for (const u of this.users.values()) {
+      if (sent >= kMaxGameUpdateAlerts) break;
+      if (u.id === by.id || !(u.favorites || []).includes(a.id)) continue;
+      if (!this.canPlay(a, u)) continue;
+      this.notify(u, 'gameupdate', text, a.id);
+      sent++;
+    }
+  }
   queueSupabaseEvent(table, row) {
     if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SECRET_KEY) return;
     if (!SUPABASE_TABLES.has(table)) return;
@@ -1879,6 +1895,7 @@ export class GbServerObject extends DurableObject {
     else return fail('Unknown request: ' + name);
     if (r) return r;
     this.saveAsset(a);
+    if (name === 'gamelog.post') this.gameUpdateAlert(a, a.updateLog[0].title, me);
     return okay({ entries: gameLogView(a) });
   }
   // --- Events: timed, with a free item for playing (extras.js has the rules) ---
