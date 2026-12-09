@@ -1854,7 +1854,9 @@ pages.game = async (id) => {
           <tr><td>Server size</td><td>${g.maxPlayers || 12}</td><td>Genre</td><td>${(g.genres || []).join(', ') || 'All'}</td></tr></table>
         <button class="btn green big" data-act="play" data-id="${g.id}" data-name="${g.name}">Play</button>
         ${mine ? html` <a class="btn" href="#/configure/${g.id}">Configure this game</a>
-          <button class="btn" data-act="editInStudio" data-id="${g.id}" data-name="${g.name}">Edit in Studio</button>` : ''}
+          <button class="btn" data-act="editInStudio" data-id="${g.id}" data-name="${g.name}">Edit in Studio</button>
+          <a class="btn" href="#/feedback/${g.id}">Player feedback</a>`
+          : html` <button class="btn" data-act="gameFeedback" data-id="${g.id}" data-name="${g.name}">Send feedback</button>`}
         ${signedIn() && me.staff ? html`<p><button class="btn small ${g.featured ? '' : 'gold'}" data-act="featureGame" data-id="${g.id}" data-on="${g.featured ? '' : '1'}">
           ${g.featured ? 'Stop featuring' : 'Feature this game'}</button> <span class="small muted">(staff)</span></p>` : ''}
         <p class="small muted">Games run in the Guts&amp;Bolts app (Windows, Mac, Linux and Android).${mine ? '' : html` ${reportLink('game', g.id, g.name)}`}</p>
@@ -1957,6 +1959,27 @@ function emoteSlotPicker(id, slot) {
     ${slot >= 0 ? html`<button class="btn small" data-act="emoteEquip" data-slot="${slot + 1}" data-id="">Take out</button>` : ''}</span></div>`;
 }
 
+// A game's player feedback inbox, for its creator (worker/game-feedback.js). #/feedback/<game>?show=open
+pages.feedback = async (id) => {
+  if (!signedIn()) { show(html`<h1>Player feedback</h1>${needSignIn('read your games\' feedback')}`); return; }
+  const show_ = new URLSearchParams(location.hash.split('?')[1] || '').get('show') || 'open';
+  const r = await pageCall('feedback.list', { game: id, show: show_ });
+  if (!r.ok) { show(html`<h1>Player feedback</h1><p class="error">${r.error}</p>`); return; }
+  const tabs = [['open', 'Open', r.counts.open], ['bug', 'Bugs', r.counts.bug], ['idea', 'Ideas', r.counts.idea], ['other', 'Other', r.counts.other],
+    ['done', 'Done', r.counts.done], ['all', 'All', r.counts.open + r.counts.done]];
+  const icon = { bug: '🐞', idea: '💡', other: '💬' };
+  show(html`<p class="small"><a href="#/game/${r.game.id}">&larr; ${r.game.name}</a></p>
+    <h1>Player feedback</h1>
+    <p class="muted small">Bug reports and ideas players sent about <b>${r.game.name}</b>. Only you (and staff) can see them. Mark each one done when you've dealt with it.</p>
+    <div class="tabs feedback-tabs">${tabs.map(([k, label, n]) => html`<a class="btn ${r.show === k ? 'blue' : ''}" href="#/feedback/${r.game.id}?show=${k}">${label} (${n})</a>`)}</div>
+    ${r.items.length ? html`<div class="list feedback-list">${r.items.map((x) => html`<div class="feedback-item ${x.done ? 'done' : ''}">
+        <span class="feedback-kind" title="${x.kind}" aria-label="${x.kind}">${icon[x.kind] || '💬'}</span>
+        <div class="grow"><p class="feedback-text">${x.text}</p>
+          <p class="small muted">${x.by.userId ? html`<a href="#/user/${x.by.userId}">${x.by.name}</a>` : x.by.name} · ${ago(x.at)}</p></div>
+        <button class="btn small ${x.done ? '' : 'green'}" data-act="markFeedback" data-game="${r.game.id}" data-id="${x.id}" data-done="${x.done ? '0' : '1'}">${x.done ? 'Reopen' : 'Done'}</button>
+        <button class="btn small" data-act="deleteFeedback" data-game="${r.game.id}" data-id="${x.id}">Delete</button></div>`)}</div>`
+      : html`<p class="muted">${r.show === 'open' ? 'Nothing open. Players can send feedback with the "Send feedback" button on your game\'s page.' : 'Nothing here.'}</p>`}`);
+};
 pages.item = async (id) => {
   // (Asked for by ID: Exclusive items aren't in the catalog's list, and it only holds the newest 100.)
   const r = await pageCall('asset.info', { id });
@@ -3966,6 +3989,7 @@ function noteLink(n) {
   if (n.kind === 'group') return '#/group/' + n.about;
   if (n.kind === 'comment' || n.kind === 'featured' || n.kind === 'gameupdate') return '#/game/' + n.about;
   if (n.kind === 'forum') return '#/forum/t/' + n.about;
+  if (n.kind === 'feedback') return '#/feedback/' + n.about;   // game-feedback.js
   if (n.kind === 'mention') return /^(forum\/t|game|user)\/[A-Za-z0-9_-]{1,40}$/.test(n.about || '') ? '#/' + n.about : '';   // mentions.js
   if (n.kind === 'calendar') return '#/calevent/' + n.about;   // calendar.js
   if (n.kind === 'jam') return '#/jam/' + n.about;   // jams.js
@@ -3982,7 +4006,7 @@ pages.notifications = async () => {
   if (!signedIn()) { show(html`<h1>Notifications</h1>${needSignIn('see your notifications')}`); return; }
   const r = await pageCall('notes.list', {});
   if (!r.ok) { show(html`<h1>Notifications</h1><p class="error">${r.error}</p>`); return; }
-  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱' };
+  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱', feedback: '📮' };
   show(html`<h1>Notifications</h1><p class="small muted">New notifications are archived securely, so your history can grow beyond the 50-entry account preview.</p>
     <div class="list notes">${r.notes.length ? r.notes.map((n) => {
       const link = noteLink(n);
@@ -5334,6 +5358,35 @@ const actions = {
   },
   closeModal(d, el) { el.closest('.modal').remove(); },
   // Report something to staff: pick what's wrong, add a note, and (for people and messages) block them too.
+  // Players tell a game's creator about a bug or an idea (worker/game-feedback.js).
+  gameFeedback(d) {
+    popup(html`<h1 class="popup-title">Feedback for ${d.name}</h1>
+      <p>Found a bug, or have an idea? It goes straight to the game's creator. Only they (and staff) can read it.</p>
+      <p><label for="fbKind">What is it?</label><br>
+        <select id="fbKind"><option value="bug">A bug (something is broken)</option><option value="idea">An idea</option><option value="other">Something else</option></select></p>
+      <p><label for="fbText">Tell them about it</label><br>
+        <textarea id="fbText" maxlength="1000" rows="5" style="width:100%" placeholder="What happened, and where in the game?"></textarea></p>
+      <p class="small muted">Something against the rules? Use Report instead, so staff see it.</p>
+      <p><button class="btn green" data-act="sendGameFeedback" data-id="${d.id}">Send</button>
+         <button class="btn" data-act="closeModal">Cancel</button> <span id="fbMsg"></span></p>`);
+  },
+  async sendGameFeedback(d, el) {
+    const r = await call('feedback.send', { game: d.id, kind: $('#fbKind').value, text: $('#fbText').value });
+    if (!r.ok) { const m = $('#fbMsg'); m.className = 'error'; m.textContent = r.error; return; }
+    el.closest('.modal').remove();
+    toast('Thanks! The creator got your feedback.');
+  },
+  async markFeedback(d) {
+    const r = await call('feedback.mark', { game: d.game, id: d.id, done: d.done === '1' });
+    if (!r.ok) toast(r.error);
+    render();
+  },
+  async deleteFeedback(d) {
+    if (!confirm('Delete this feedback?')) return;
+    const r = await call('feedback.delete', { game: d.game, id: d.id });
+    if (!r.ok) toast(r.error);
+    render();
+  },
   report(d) {
     const what = { user: d.name, game: 'the game "' + d.name + '"', item: '"' + d.name + '"', message: 'this message from ' + d.name,
       group: 'the group "' + d.name + '"', comment: 'this comment by ' + d.name }[d.kind] || d.name;

@@ -1,4 +1,4 @@
 export default {
-  id: 'player-feedback-portal', title: 'Player feedback for games', status: 'planned', version: '', pr: 0, time: 1796733869,
-  text: "Players send bug reports and ideas to a game's creator in a tidy inbox.",
+  id: 'player-feedback-portal', title: 'Player feedback for games', status: 'working', version: '', pr: 500, time: 1796733869,
+  text: "Players send bug reports and ideas to a game's creator from the game's page, and the creator reads them in a tidy inbox (open, bugs, ideas, done).",
 };

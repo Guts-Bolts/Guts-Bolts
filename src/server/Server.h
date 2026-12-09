@@ -416,6 +416,10 @@ private:
     std::string pasteReportTarget(const std::string& id, const User& me, std::string& target, std::string& about, nlohmann::json& copy);
     std::string pasteReportName(const std::string& target) const;
     void savePastes();
+    // ServerGameFeedback.cpp: players send bug reports and ideas to a game's creator.
+    nlohmann::json feedbackOp(const std::string& name, User& me, const nlohmann::json& args);
+    void saveFeedback();
+    void loadFeedback();
     void loadPastes();
     // ServerCalendar.cpp: the events calendar (calendar.json), same rules as worker/calendar.js.
     nlohmann::json calendarOp(const std::string& name, User* me, const nlohmann::json& args);
@@ -690,6 +694,7 @@ private:
     std::map<std::string, std::map<std::string, long long>> m_streamWatch;    // stream id -> watcher -> last seen
     nlohmann::json m_experiments = {{"games", nlohmann::json::object()}, {"data", nlohmann::json::object()}, {"journeys", nlohmann::json::object()}, {"jdata", nlohmann::json::object()}};   // ServerExperiments.cpp
     nlohmann::json m_shareLinks = {{"links", nlohmann::json::object()}, {"seen", nlohmann::json::object()}};   // ServerShareLinks.cpp
+    nlohmann::json m_feedback = nlohmann::json::object();   // game id -> {items, rang} (ServerGameFeedback.cpp)
     nlohmann::json m_pastes = {{"pastes", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerPaste.cpp
     nlohmann::json m_calendar = {{"events", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerCalendar.cpp
     nlohmann::json m_press = {{"posts", nlohmann::json::object()}};   // ServerPress.cpp

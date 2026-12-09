@@ -24,7 +24,7 @@ const std::vector<NoteGroup> kGroups = {
         {"comment", "Comments on your games and items"}, {"sale", "Someone bought something you made"},
         {"upload", "Staff checked your upload"}, {"featured", "Your game got featured"},
         {"rating", "Staff changed your game's content level"},
-        {"testers", "Early testers (picked to test, tester notes, game is out)"}, {"launchpad", "Launchpad updates"}}},
+        {"testers", "Early testers (picked to test, tester notes, game is out)"}, {"launchpad", "Launchpad updates"}, {"feedback", "Player feedback for your games"}}},
     {"favourites", "Favourites", {
         {"gameupdate", "Updates to games you favourited"}, {"wishlist", "Wishlist items on sale or cheaper"}}},
     {"shopping", "Shopping and trading", {

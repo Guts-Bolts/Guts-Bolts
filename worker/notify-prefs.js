@@ -34,6 +34,7 @@ export const NOTIFY_GROUPS = [
     ['rating', 'Staff changed your game\'s content level'],
     ['testers', 'Early testers (picked to test, tester notes, game is out)'],
     ['launchpad', 'Launchpad updates'],
+    ['feedback', 'Player feedback for your games'],
   ] },
   { id: 'favourites', name: 'Favourites', kinds: [
     ['gameupdate', 'Updates to games you favourited'],
