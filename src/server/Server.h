@@ -40,6 +40,8 @@ public:
     nlohmann::json handle(const nlohmann::json& request);
     nlohmann::json handle(const nlohmann::json& request, const From& from);
 
+    // ServerDiscover.cpp: the Game of the Day's hash (FNV-1a, the same as worker/discover.js dayHash).
+    static uint32_t discoverHash(const std::string& text);
 private:
     struct Entry { long long amount = 0; std::string reason; long long time = 0; std::string ref; };
     struct User {
@@ -420,6 +422,18 @@ private:
     nlohmann::json jamGame(const std::string& id) const;
     void jamFinish(nlohmann::json& e, long long t);
     bool m_jamEditing = false;   // jam.edit is changing the event (calendar.edit refuses jams otherwise)
+    // ServerDiscover.cpp: Game of the Day, hidden gems, friends' games, game lists (discover.json), same rules as worker/discover.js.
+    nlohmann::json discoverOp(const std::string& name, User& me, const nlohmann::json& args);
+    static double likedOf(const Asset& a);
+    static bool openToAll(const Asset& a);
+    static bool isGem(const Asset& a);
+    std::string pickForDay(long long day, const std::set<std::string>& recent) const;
+    nlohmann::json gameOfDay(long long day);
+    bool discoverShowable(const Asset& a, const User& me) const;
+    nlohmann::json gameListJson(const nlohmann::json& l, const User& me, bool full) const;
+    bool gameListVisible(const nlohmann::json& l, const User& me) const;
+    void saveDiscover();
+    void loadDiscover();
     // ServerPress.cpp: Press posts by staff (press.json), same rules as worker/press.js.
     nlohmann::json pressOp(const std::string& name, User* me, const nlohmann::json& args);
     nlohmann::json pressJson(const nlohmann::json& p, const User* me, bool full) const;
@@ -662,6 +676,7 @@ private:
     nlohmann::json m_pastes = {{"pastes", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerPaste.cpp
     nlohmann::json m_calendar = {{"events", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerCalendar.cpp
     nlohmann::json m_press = {{"posts", nlohmann::json::object()}};   // ServerPress.cpp
+    nlohmann::json m_discover = {{"days", nlohmann::json::object()}, {"lists", nlohmann::json::object()}};   // ServerDiscover.cpp
     nlohmann::json m_images = {{"images", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerImage.cpp
     nlohmann::json m_kanban = {{"boards", nlohmann::json::object()}};   // ServerBoards.cpp
     nlohmann::json m_leadersCache = nlohmann::json::object();   // ServerLeaderboards.cpp: "week" / "all" -> the last answer
