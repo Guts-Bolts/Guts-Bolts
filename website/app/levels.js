@@ -5,6 +5,8 @@
 //   mountShowcase(box, user, lv, opts)             the "Showcase" box (pick up to 6 things on your own)
 //   mountWall(box, user, lv, opts)                 the profile wall: read, post, delete, who can post
 
+import { mentionLinks } from './embeds.js';   // @name -> a link to their profile
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
 function ago(t) {
@@ -78,7 +80,7 @@ export function mountWall(box, user, lv, opts) {
     else h += '<p class="small muted">' + (who === 'nobody' ? 'This wall is closed.' : 'Only ' + esc(user.username) + '\'s friends can post here.') + '</p>';
     h += posts.length ? '<div class="lv-posts">' + posts.map((p) => '<div class="lv-post"><div class="small"><a href="#/user/' + p.by.userId + '"><b>' + esc(p.by.name) + '</b></a> ' +
       '<span class="muted">' + ago(p.at) + '</span>' + (p.canDelete ? ' <button type="button" class="linkish small" data-del="' + esc(p.id) + '">Delete</button>' : '') +
-      '</div><div class="lv-text">' + esc(p.text).replace(/\n/g, '<br>') + '</div></div>').join('') + '</div>'
+      '</div><div class="lv-text">' + mentionLinks(esc(p.text).replace(/\n/g, '<br>')) + '</div></div>').join('') + '</div>'
       : '<p class="muted small">Nothing on the wall yet.</p>';
     if (more) h += '<p><button type="button" class="btn small" data-more>Show more</button></p>';
     if (opts.self) h += '<p class="small muted">Who can post here: <select data-who>' +

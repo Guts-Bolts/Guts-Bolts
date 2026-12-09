@@ -193,6 +193,7 @@ json GbServer::levelsOp(const std::string& name, User& me, const json& args) {
         wall.insert(wall.begin(), p);
         if (wall.size() > kWallKept) wall.erase(wall.begin() + kWallKept, wall.end());
         if (u->id != me.id) notify(u, "wall", (me.username.empty() ? me.name : me.username) + " wrote on your wall.", std::to_string(u->userId), false);
+        notifyMentions(me, text, "a wall post", "user/" + std::to_string(u->userId), {u->id}, nullptr, false);   // ServerMentions.cpp
         saveUsers();
         json r = okay(); r["post"] = wallPostJson(p, *u, me); return r;
     }

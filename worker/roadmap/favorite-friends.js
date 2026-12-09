@@ -1,4 +1,4 @@
 export default {
-  id: 'favorite-friends', title: 'Favorite friends and played together', status: 'planned', version: '', pr: 0, time: 1796733869,
-  text: 'Pin your best friends to the top, and see who you played with recently.',
+  id: 'favorite-friends', title: 'Favorite friends and played together', status: 'working', version: '', pr: 500, time: 1796733869,
+  text: 'Pin up to 10 friends to the top of your friends list, and see the people you were in a game server with lately (only you see that list).',
 };

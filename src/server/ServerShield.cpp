@@ -64,6 +64,7 @@ constexpr Rule kCostly[] = {
     {"stream.chat", 60, 180, 600},
     {"stream.snap", 120, 360, 3600},
     {"paste.make", 60, 180, 3600},   // ServerPaste.cpp (worker/paste.js PASTE_COSTLY)
+    {"feedback.send", 20, 60, 86400},   // ServerGameFeedback.cpp (worker/game-feedback.js FEEDBACK_COSTLY)
     {"image.upload", 30, 90, 3600},   // ServerImage.cpp (worker/image.js IMAGE_COSTLY)
     {"board.make", 30, 90, 3600},   // ServerBoards.cpp (worker/boards.js BOARDS_COSTLY)
     {"board.card", 600, 1800, 3600},

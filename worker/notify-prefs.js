@@ -23,6 +23,7 @@ export const NOTIFY_GROUPS = [
     ['friend', 'Someone accepted your friend request'],
     ['follow', 'New followers'],
     ['wall', 'Posts on your profile wall'],
+    ['mention', 'Someone @mentioned you'],
     ['party', 'Party invites'],
   ] },
   { id: 'creations', name: 'Your games and items', kinds: [
@@ -33,6 +34,7 @@ export const NOTIFY_GROUPS = [
     ['rating', 'Staff changed your game\'s content level'],
     ['testers', 'Early testers (picked to test, tester notes, game is out)'],
     ['launchpad', 'Launchpad updates'],
+    ['feedback', 'Player feedback for your games'],
   ] },
   { id: 'favourites', name: 'Favourites', kinds: [
     ['gameupdate', 'Updates to games you favourited'],
@@ -61,6 +63,7 @@ export const NOTIFY_GROUPS = [
     ['banlist', 'Ban lists you edit'],
     ['roadmap', 'Answers to your roadmap ideas'],
     ['level', 'Level ups'],
+    ['milestone', 'Playtime milestones'],
   ] },
 ];
 

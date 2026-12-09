@@ -19,12 +19,12 @@ struct NoteGroup { const char* id; const char* name; std::vector<NoteKind> kinds
 const std::vector<NoteGroup> kGroups = {
     {"people", "Friends and people", {
         {"friendRequest", "Friend requests"}, {"friend", "Someone accepted your friend request"}, {"follow", "New followers"},
-        {"wall", "Posts on your profile wall"}, {"party", "Party invites"}}},
+        {"wall", "Posts on your profile wall"}, {"mention", "Someone @mentioned you"}, {"party", "Party invites"}}},
     {"creations", "Your games and items", {
         {"comment", "Comments on your games and items"}, {"sale", "Someone bought something you made"},
         {"upload", "Staff checked your upload"}, {"featured", "Your game got featured"},
         {"rating", "Staff changed your game's content level"},
-        {"testers", "Early testers (picked to test, tester notes, game is out)"}, {"launchpad", "Launchpad updates"}}},
+        {"testers", "Early testers (picked to test, tester notes, game is out)"}, {"launchpad", "Launchpad updates"}, {"feedback", "Player feedback for your games"}}},
     {"favourites", "Favourites", {
         {"gameupdate", "Updates to games you favourited"}, {"wishlist", "Wishlist items on sale or cheaper"}}},
     {"shopping", "Shopping and trading", {
@@ -35,7 +35,7 @@ const std::vector<NoteGroup> kGroups = {
         {"academy", "Someone finished your Academy course"}, {"press", "Creator spotlights about you"}}},
     {"community", "Groups, forums and more", {
         {"group", "Group announcements"}, {"forum", "Forum replies"}, {"calendar", "Changes to events you're going to"}, {"jam", "Game jam results and entries"},
-        {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}}},
+        {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}, {"milestone", "Playtime milestones"}}},
 };
 const std::vector<NoteKind> kAlwaysOn = {
     {"security", "Account security (recovery keys, account recovered)"}, {"appeal", "Answers to your ban appeals"},

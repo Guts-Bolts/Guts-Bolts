@@ -206,6 +206,8 @@ json GbServer::socialOp(const std::string& name, User& me, const json& args) {
             if (a.comments.size() > kMaxComments) a.comments.erase(a.comments.begin() + kMaxComments, a.comments.end());
             saveAssets();
             if (owner && owner != &me) notify(owner, "comment", me.name + " commented on " + a.name + ": \"" + text.substr(0, 60) + "\"", a.id);
+            notifyMentions(me, text, "a comment on " + a.name, "game/" + a.id, owner ? std::vector<std::string>{owner->id} : std::vector<std::string>{},
+                           [&](const User& u) { return canSee(a, u); });   // ServerMentions.cpp
         }
         if (name == "comments.delete") {
             auto c = std::find_if(a.comments.begin(), a.comments.end(), [&](const json& x) { return x.value("id", std::string()) == str("id"); });

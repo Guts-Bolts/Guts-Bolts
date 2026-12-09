@@ -192,6 +192,7 @@ export function installLevels(Cls) {
       if (lv.wall.length > kWallKept) lv.wall.length = kWallKept;
       this.saveUser(me, u);
       if (u.id !== me.id) this.notify(u, 'wall', (me.username || me.name) + ' wrote on your wall.', String(u.userId));
+      this.notifyMentions(me, text, 'a wall post', 'user/' + u.userId, [u.id]);   // mentions.js
       return okay({ post: this.wallPostJson(p, u, me) });
     }
     if (name === 'wall.delete') {

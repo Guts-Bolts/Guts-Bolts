@@ -625,6 +625,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         }
         r["gameBadges"] = gameBadges;
         r["blurb"] = u->blurb;
+        r["playtime"] = playtimeJson(*u);   // ServerCloseFriends.cpp
         r["status"] = u->posts.is_array() && !u->posts.empty() ? u->posts[0] : json();
         r["playerBadges"] = playerBadgesOf(*u);
         r["allPlayerBadges"] = allPlayerBadges();
@@ -802,6 +803,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("art.", 0) == 0) return artOp(name, &me, args);   // ServerArt.cpp
     if (name.rfind("audio.", 0) == 0) return audioOp(name, &me, args);   // ServerAudio.cpp
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
+    if (name.rfind("feedback.", 0) == 0) return feedbackOp(name, me, args);   // ServerGameFeedback.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
@@ -2073,6 +2075,7 @@ void GbServer::saveUsers() {
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
+        if (u.social.is_object() && !u.social.empty()) all[id]["social"] = u.social;
         if (u.farm.is_object() && !u.farm.empty()) all[id]["farm"] = u.farm;
         all[id]["gear"] = u.gear;
         if (!u.emotes.empty()) all[id]["emotes"] = u.emotes;
@@ -2307,6 +2310,7 @@ void GbServer::load() {
                     for (const json& k : j["notifyMuted"]) if (k.is_string()) u.notifyMuted.push_back(k.get<std::string>());
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
+                if (j.contains("social") && j["social"].is_object()) u.social = j["social"];
                 if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];
                 u.ratingLimit = j.contains("ratingLimit") && j["ratingLimit"].is_string() ? j["ratingLimit"].get<std::string>() : std::string();
                 if (j.contains("outfits") && j["outfits"].is_array()) u.outfits = j["outfits"];
@@ -2456,6 +2460,7 @@ void GbServer::load() {
     loadExperiments();
     loadShareLinks();
     loadPastes();
+    loadFeedback();
     loadCalendar();
     loadDiscover();
     loadPress();
