@@ -663,7 +663,7 @@ void GameSession::update(float dt, float cameraYaw, bool acceptInput, float swim
         m_scene->particles().setWaterSink([scene](const glm::vec3& p, const glm::vec3& color, float amount) {
             WaterSystem& water = scene->water();
             if (!water.dye(p, color, amount, 0.9f + amount)) return false;
-            water.disturb(p, 0.004f, 0.5f);   // (a tiny ring where it went in)
+            water.drop(p, 8.0f);   // (a tiny ring where it went in)
             return true;
         });
     }
