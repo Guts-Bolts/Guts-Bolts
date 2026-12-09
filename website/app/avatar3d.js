@@ -858,6 +858,29 @@ export async function avatarPicture(avatar, items = [], size = 96) {
   return url;
 }
 
+// A square head-and-shoulders picture of an avatar (the round profile pictures in member
+// lists, feeds, chats and leaderboards): the same 3D character as avatarPicture, wearing
+// their clothes, framed on the face. A data: URL, or null (no WebGL: keep the flat one).
+export const HEADSHOT_CAMERA = { at: [0, 2.24, 0], dist: 3.4, noShadow: true };
+export async function avatarHeadshot(avatar, items = [], size = 48) {
+  if (!initGl()) return null;
+  let model;
+  try { model = await loadModel(); } catch { return null; }
+  const key = 'head:' + JSON.stringify([avatar, (items || []).map((i) => i.id), size]);
+  if (pictureCache.has(key)) return pictureCache.get(key);
+  await loadAccessories(items);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const buffer = build(pieces(model, avatar, items));
+  const face = faceOf(items), tee = teeOf(items), shirt = clothOf(items, 'shirt'), pants = clothOf(items, 'pants');
+  await faceTexture(face).ready;
+  for (const id of [tee, shirt, pants]) if (id) await teeTexture(id).ready;
+  const px = Math.round(Math.max(24, size) * dpr);
+  draw(buffer, buffer.length / STRIDE, px, px, -0.3, 0.08, face, tee, shirt, pants, HEADSHOT_CAMERA);
+  const url = glCanvas.toDataURL('image/png');
+  pictureCache.set(key, url);
+  return url;
+}
+
 // A catalog item's picture, drawn here from the item itself (never an uploaded picture):
 // worn by a plain grey mannequin and framed on where it's worn (the head for hats, hair
 // and faces), or, for gear, the tool on its own. A data: URL, or null.
