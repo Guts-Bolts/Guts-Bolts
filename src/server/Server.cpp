@@ -1837,6 +1837,10 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             return fail(std::string("This item is off sale: it was only for sale for a limited time.") +
                         (a.limited && resellableLimited ? " Buy one from a reseller on the item's page." : ""));
         if (a.limited && a.sales >= a.stock) return fail(resellableLimited ? "Sold out! Buy one from a reseller on the item's page." : "Sold out! This Limited cannot be resold.");
+        // price: the price the person saw (Fyxa's Allow card sends it). If it changed since, stop
+        // instead of spending more than they said yes to. (worker/server.js too.)
+        if (args.contains("price") && args["price"].is_number() && args["price"].get<double>() != static_cast<double>(a.price))
+            return fail("The price changed: it costs " + std::to_string(a.price) + " Bolts now. Look again before you buy.");
         if (a.price > 0) {
             if (balance(me) < a.price)
                 return fail("You need " + std::to_string(a.price - balance(me)) + " more Bolts for that.");

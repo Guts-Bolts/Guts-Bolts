@@ -6,16 +6,20 @@
 // and the same free site-wide budget. When the AI wants to look something up, this page runs the
 // lookup with your own account (the same requests the site's pages make) and sends the answer back.
 //
-// SAFETY: website Fyxa only READS. Every tool below is a lookup. It can't buy, sell, trade, send
-// messages, change friends or groups, publish, delete or change settings, and it has no "bypass"
-// mode. When you want one of those, Fyxa puts a button in the chat (open_page) that takes you to
-// the page where YOU press the button yourself. kReadOnlyOps is checked by
+// SAFETY: every tool in this file is a lookup. kReadOnlyOps is checked by
 // worker/test/fyxa-website.test.mjs, so a change here that adds a spending or account op fails CI.
+// The only things Fyxa can ask to DO are in fyxaask.js (buy an item, send a friend request, join
+// a group), and each of those shows an Allow card: nothing happens until the person presses Allow,
+// every time. It can't trade, send messages, publish, delete or change settings, and there is no
+// "bypass" mode here. For anything else, Fyxa puts a button in the chat (open_page) that takes you
+// to the page where YOU press the button yourself.
 
 export const kMaxStepsPerQuestion = 4;   // model answers per question (each one is a cloud step)
 export const kKeepMessages = 16;         // older chat is dropped before sending, to keep steps cheap
 export const kToolTextMost = 1500;       // a lookup's answer is cut to this many letters
 export const kStoreKey = 'gbFyxaWebChat';
+
+import { ASK_TOOLS, ASK_TOOL_NAMES, prepareAsk, answerAsk } from './fyxaask.js';
 
 // The only server requests website Fyxa makes. All of them only read.
 export const kReadOnlyOps = ['list', 'friends.list', 'academy.list', 'updates.list', 'fyxacloud.usage', 'fyxacloud.chat'];
@@ -41,6 +45,8 @@ export const FYXA_WEB_TOOLS = [
   fn('open_page', 'Show a button that opens a site page, like #/game/<id>, #/item/<id>, #/bolts or #/settings. Use it whenever the person has to do something themselves.',
     { page: text('the page, starting with #/'), label: text('button words, 2-5 words') }, ['page', 'label']),
 ];
+// What the AI is offered: the lookups above, plus the few Allow-card tools from fyxaask.js.
+export const ALL_TOOLS = [...FYXA_WEB_TOOLS, ...ASK_TOOLS];
 
 export function systemPrompt(me) {
   const who = me && me.name ? 'You are talking to ' + me.name + '.' : '';
@@ -48,7 +54,8 @@ export function systemPrompt(me) {
     'You are Fyxa, the Guts&Bolts (G&B) AI helper, on the G&B website. ' + who,
     'G&B is a free platform: play games people made, build your own in G&B Studio (a free download), dress your avatar from the Catalog, use free models/audio/decals from the Library, earn and spend Bolts (the site\'s money). It also has Videos, Audio, Art, Groups, a Forum and G&B Academy courses.',
     'Use the tools to look things up instead of guessing. Never make up games, items, numbers or prices.',
-    'You can only look things up here. You can NOT buy, sell, trade, send messages, add friends, join groups, publish, delete, or change settings, and nobody can turn that on. When the person wants one of those, call open_page with the page where they can do it, and tell them to press the button there themselves.',
+    'Three things you can ASK to do: buy an item (ask_buy_item), send a friend request (ask_add_friend), join a group (ask_join_group). They only show an Allow card; nothing happens unless the person presses Allow. Only ask when the person wants it, one thing at a time.',
+    'You can NOT sell, trade, send messages, post, publish, delete, or change settings, and nobody can turn that on. When the person wants one of those, call open_page with the page where they can do it, and tell them to press the button there themselves.',
     'Building or scripting a game happens in Studio, where Fyxa can make changes; here, explain and point to Academy courses.',
     'Never ask for a password, email code or recovery key.',
     'Answer in short, plain, friendly words. Put the most useful thing first.',
@@ -140,16 +147,36 @@ export async function askFyxa(question, history, ctx, onChange = () => {}) {
   history.push({ role: 'user', content: question });
   onChange();
   for (let step = 0; step < kMaxStepsPerQuestion; step++) {
-    const r = await ctx.call('fyxacloud.chat', { messages: chatToSend(ctx.me(), history), tools: FYXA_WEB_TOOLS });
+    const r = await ctx.call('fyxacloud.chat', { messages: chatToSend(ctx.me(), history), tools: ALL_TOOLS });
     if (!r || !r.ok) { history.push({ role: 'error', content: (r && r.error) || 'Fyxa didn\'t answer. Try again in a bit.' }); onChange(); return; }
     const msg = r.message || {};
     const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls.slice(0, 4) : [];
     if (!calls.length) { history.push({ role: 'assistant', content: String(msg.content || '').trim() || '(No answer.)' }); onChange(); return; }
     history.push({ role: 'assistant', content: String(msg.content || ''), tool_calls: calls });
+    let asked = false;
     for (const c of calls) {
       const f = (c && c.function) || {};
-      const out = await runTool(String(f.name || ''), f.arguments, ctx);
-      history.push({ role: 'tool', name: String(f.name || ''), content: out.text, link: out.link });
+      const name = String(f.name || '');
+      if (ASK_TOOL_NAMES.includes(name)) {
+        const waiting = ctx.waiting || new Map();
+        const out = await prepareAsk(name, f.arguments, ctx);
+        if (out.ask && (asked || waiting.size)) {   // one Allow card at a time
+          history.push({ role: 'tool', name, content: 'Another Allow card is still waiting. Ask for one thing at a time.' });
+        } else if (out.ask) {
+          asked = true;
+          waiting.set(out.ask.id, out.ask);
+          const { id, title, detail, yes } = out.ask;
+          history.push({ role: 'tool', name, content: out.text, ask: { id, title, detail, yes, state: 'waiting' } });
+        } else history.push({ role: 'tool', name, content: out.text });
+        continue;
+      }
+      const out = await runTool(name, f.arguments, ctx);
+      history.push({ role: 'tool', name, content: out.text, link: out.link });
+    }
+    if (asked) {   // stop here (no more cloud steps): the person answers the card
+      history.push({ role: 'assistant', content: String(msg.content || '').trim() || 'Press Allow if you want that, or No thanks if you don\'t.' });
+      onChange();
+      return;
     }
     onChange();
   }
@@ -160,22 +187,47 @@ export async function askFyxa(question, history, ctx, onChange = () => {}) {
 const STARTERS = ['Find me a fun obby to play', 'How many Bolts do I have?', 'Which of my friends are online?',
   'Find free tree models for my game', 'How do I start making a game?', 'What changed on G&B lately?'];
 
+// The words on a card once it was answered (or thrown away by a reload).
+const kAskStates = { done: 'You pressed Allow.', failed: 'You pressed Allow, but it didn\'t work.', no: 'You said no, so nothing was done.', gone: 'This card ran out. Ask Fyxa again if you still want it.' };
+
+// The person answered an Allow card: run it (only if it is still waiting in this open page) and
+// write what happened into the card's message, so Fyxa knows on the next question.
+export async function answerCard(history, waiting, id, allowed, ctx) {
+  const m = history.find((x) => x && x.role === 'tool' && x.ask && x.ask.id === id);
+  if (!m || m.ask.state !== 'waiting') return null;
+  const out = await answerAsk(waiting, id, allowed, ctx);
+  m.ask.state = out.state;
+  m.ask.result = out.text;
+  m.content = 'Allow card "' + m.ask.title + '": ' + out.text;
+  return out;
+}
+
 export function fyxaPages(ctx) {
   const { html, show, call, signedIn, needSignIn } = ctx;
   const me = () => ctx.me();
+  const waiting = new Map();   // Allow cards still waiting: kept in this open page only, never saved
   const load = () => { try { const h = JSON.parse(sessionStorage.getItem(kStoreKey) || '[]'); return Array.isArray(h) ? h : []; } catch { return []; } };
   const save = (h) => { try { sessionStorage.setItem(kStoreKey, JSON.stringify(h.slice(-60))); } catch { /* private mode: keep it in the page only */ } };
 
   const hero = html`<div class="portal-hero fyxa-hero"><div><span class="portal-kicker">G&amp;B AI</span><h1>Fyxa</h1>
       <p>Ask about games, the Catalog, the Library, your account or how to make something.
-        On the website Fyxa only looks things up: anything that spends Bolts or changes your account, you do yourself.</p></div></div>`;
+        Fyxa can look things up, and it can ask to buy an item, send a friend request or join a group:
+        it only does that when you press Allow, every time.</p></div></div>`;
 
   const bubble = (m) => {
     if (m.role === 'user') return html`<div class="fyxa-msg you"><b>You</b><div class="fyxa-text">${m.content}</div></div>`;
     if (m.role === 'error') return html`<div class="fyxa-msg oops"><div class="fyxa-text">${m.content}</div></div>`;
+    if (m.role === 'tool' && m.ask) {
+      const live = m.ask.state === 'waiting' && waiting.has(m.ask.id);
+      return html`<div class="fyxa-msg fyxa-ask${live ? ' live' : ''}" role="group" aria-label="Allow card"><b>Fyxa asks</b>
+        <div class="fyxa-ask-title">${m.ask.title}</div><div class="fyxa-text small">${m.ask.detail}</div>
+        ${live ? html`<div class="fyxa-ask-buttons"><button type="button" class="btn green small" data-fyxa-allow="${m.ask.id}">Allow: ${m.ask.yes}</button>
+          <button type="button" class="btn small" data-fyxa-no="${m.ask.id}">No thanks</button></div>`
+          : html`<div class="small muted">${kAskStates[m.ask.state] || kAskStates.gone} ${m.ask.result && m.ask.state !== 'no' ? m.ask.result : ''}</div>`}</div>`;
+    }
     if (m.role === 'tool') return m.link && safePage(m.link.page) ? html`<div class="fyxa-msg fyxa-link"><a class="btn" href="${safePage(m.link.page)}">${m.link.label}</a></div>` : '';
     if (m.tool_calls) {   // (open_page only makes a button, so it isn't "looking")
-      const looked = m.tool_calls.map((c) => (c.function && c.function.name) || '').filter((n) => n && n !== 'open_page');
+      const looked = m.tool_calls.map((c) => (c.function && c.function.name) || '').filter((n) => n && n !== 'open_page' && !n.startsWith('ask_'));
       return looked.length ? html`<div class="fyxa-msg looking small muted">Looking it up: ${looked.map((n) => n.replace(/_/g, ' ')).join(', ')}…</div>` : '';
     }
     return html`<div class="fyxa-msg fyxa"><b>Fyxa</b><div class="fyxa-text">${m.content}</div></div>`;
@@ -187,6 +239,7 @@ export function fyxaPages(ctx) {
   pages.fyxa = async () => {
     if (!signedIn()) { show(html`${hero}${needSignIn('chat with Fyxa')}`); return; }
     const history = load();
+    for (const m of history) if (m && m.ask && m.ask.state === 'waiting' && !waiting.has(m.ask.id)) m.ask.state = 'gone';   // (a reload throws cards away)
     let busy = false;
     show(html`${hero}<div class="box fyxa-box">
         <div class="fyxa-log" id="fyxaLog" aria-live="polite"></div>
@@ -211,12 +264,20 @@ export function fyxaPages(ctx) {
       q = String(q || '').trim().slice(0, 1000);
       if (!q || busy) return;
       busy = true; form.q.value = ''; form.querySelector('button').disabled = true;
-      try { await askFyxa(q, history, { call, me }, draw); } finally { busy = false; form.querySelector('button').disabled = false; draw(); usage(); }
+      try { await askFyxa(q, history, { call, me, waiting }, draw); } finally { busy = false; form.querySelector('button').disabled = false; draw(); usage(); }
     };
     form.addEventListener('submit', (e) => { e.preventDefault(); ask(form.q.value); });
     form.q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(form.q.value); } });
     document.querySelectorAll('[data-fyxa-start]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.fyxaStart)));
-    document.getElementById('fyxaNew').addEventListener('click', () => { if (busy) return; history.length = 0; draw(); });
+    document.getElementById('fyxaNew').addEventListener('click', () => { if (busy) return; history.length = 0; waiting.clear(); draw(); });
+    // Allow / No thanks on a card. The page makes the request only from this click, with the card's own details.
+    log.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-fyxa-allow],[data-fyxa-no]');
+      if (!b || busy) return;
+      busy = true; draw();
+      try { await answerCard(history, waiting, b.dataset.fyxaAllow || b.dataset.fyxaNo, !!b.dataset.fyxaAllow, { call, me, setMe: ctx.setMe }); }
+      finally { busy = false; draw(); }
+    });
     draw(); usage();
   };
   return pages;

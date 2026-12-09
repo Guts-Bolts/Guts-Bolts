@@ -1775,7 +1775,7 @@ void AssistantPanel::answerBuy(bool yes) {
         return;
     }
     m_libraryBusy = true;
-    Online::request("buy", {{"id", asset.value("id", std::string())}}, [this, call, asset](const json& r) {
+    Online::request("buy", {{"id", asset.value("id", std::string())}, {"price", asset.value("price", 0LL)}}, [this, call, asset](const json& r) {
         if (!r.value("ok", false)) { finishLibraryCall(call, true, "Buying didn't work: " + r.value("error", std::string("no answer"))); return; }
         m_lines.push_back({Line::Note, "Bought " + asset.value("name", std::string("it")) + "."});
         insertFromLibrary(call, asset);
