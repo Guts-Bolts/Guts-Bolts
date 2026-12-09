@@ -1,0 +1,49 @@
+/* The friends row (friendsrow.js): round avatar pictures with the game under each name, and the
+   little card that opens when you point at (or tap) a friend. */
+.friends-row .boxhead a { color: inherit; text-decoration: none; }
+.friends-row .boxhead a:hover { text-decoration: underline; }
+.fr-wrap { position: relative; }
+.fr-scroll { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+.fr-friend { flex: none; width: 84px; display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--text); text-decoration: none; border-radius: 8px; padding: 4px 0; }
+.fr-friend:hover, .fr-friend.open, .fr-friend:focus-visible { background: var(--panel2); text-decoration: none; }
+.fr-circle { position: relative; width: 68px; height: 68px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--line);
+  display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.fr-friend.playing .fr-circle { border-color: var(--green); }
+.fr-friend.online .fr-circle { border-color: #1e88e5; }
+.fr-pic { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  font: 900 26px/1 var(--gb-font); color: var(--muted); }
+.fr-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.fr-friend.offline .fr-pic { opacity: .6; }
+.fr-badge { position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--panel);
+  display: flex; align-items: center; justify-content: center; color: #fff; }
+.fr-badge.playing { background: var(--green); }
+.fr-badge.online { background: #1e88e5; }   /* (blue = online, like Roblox; the theme's --blue can be red) */
+.fr-add .fr-circle { background: var(--red); border-color: var(--red); color: #fff; }
+.fr-count { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #fff; color: var(--red);
+  border: 2px solid var(--red); font: 900 11px/16px var(--gb-font); }
+.fr-name { margin-top: 5px; max-width: 80px; font-family: var(--gb-font); font-weight: 900; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-add .fr-name { white-space: normal; line-height: 1.15; }
+.fr-game { max-width: 80px; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The card */
+.fr-card { position: absolute; z-index: 50; width: 240px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red);
+  border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.22); display: flex; flex-direction: column; gap: 6px; }
+.fr-card[hidden] { display: none; }
+.fr-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; min-width: 0; }
+.fr-card-thumb { flex: none; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--panel2); display: block; }
+.fr-card-thumb { background: linear-gradient(135deg, var(--red), #7a1010); }
+.fr-card-thumb img:not([src]) { visibility: hidden; }
+.fr-card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fr-card-text { min-width: 0; font-size: 12px; }
+.fr-card-text > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-card-game { display: block; font-family: var(--gb-font); font-weight: 900; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-btn { width: 100%; padding: 7px 10px; font-family: var(--gb-font); font-weight: 900; font-size: 13px; text-align: center; }
+.fr-profile { text-align: center; font-family: var(--gb-font); font-weight: 900; font-size: 13px; padding: 4px; color: var(--text); }
+@media (max-width: 480px) {
+  .fr-friend { width: 72px; }
+  .fr-circle { width: 58px; height: 58px; }
+  .fr-name, .fr-game { max-width: 68px; }
+}
+/* On Home it sits above the two columns, across the whole page (like Roblox's). */
+.friends-row { min-width: 0; max-width: 100%; margin: 0 0 14px; }
+.home-left, .home-right { min-width: 0; }

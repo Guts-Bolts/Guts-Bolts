@@ -5881,7 +5881,8 @@ export class GbServerObject extends DurableObject {
         const u = this.findUser(id);
         if (!u) continue;
         const pr = this.presence(me, u);
-        const f = Object.assign(person(u), { online: pr.online, dnd: pr.dnd || undefined });
+        // (their look too, so the friends row on Home can show them dressed: website/app/friendsrow.js)
+        const f = Object.assign(person(u), { online: pr.online, dnd: pr.dnd || undefined, avatar: u.avatar || null, wearing: this.wornItems(u) });
         if (pr.playing) f.playing = pr.playing;
         friends.push(f);
       }

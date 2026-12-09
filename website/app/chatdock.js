@@ -435,6 +435,26 @@ function updateDock() {
   if (tab) tab.innerHTML = 'Chat' + (n ? ' <span class="unread">' + (n > 99 ? '99+' : n) + '</span>' : '');
 }
 export function routeChanged() { updateDock(); }
+// Open a one-on-one chat with a friend (the friends row's Chat button, friendsrow.js): the one
+// you already have with them, or a new one. On a computer it opens in the docked panel; on a
+// phone (no dock) it goes to #/chat/<id>.
+export async function chatWith(friend) {
+  if (!api || !friend || !friend.id) return;
+  if (!inbox.chats.length) await refresh();
+  const name = friend.username || friend.name || '';
+  const mine = inbox.chats.find((c) => (c.members || []).length === 2 && c.members.some((m) => m.id === friend.id))
+    || inbox.chats.find((c) => (c.members || []).length === 1 && name && c.title === name);   // asked them, not answered yet
+  let id = mine && mine.id;
+  if (!id) {
+    const r = await api.call('party.create', { members: [friend.id] });
+    if (!r.ok) { api.toast(r.error); return; }
+    api.toast('Chat started. They join when they accept.');
+    await refresh();
+    id = r.chat.id;
+  }
+  if (dock && getComputedStyle(dock).display !== 'none') { setDockOpen(true); if (dockPanel) dockPanel.openChat(id); }
+  else location.hash = '#/chat/' + encodeURIComponent(id);
+}
 
 // --- The #/chat page (phones, or anyone who opens it) -----------------------------------
 let pagePanel = null;

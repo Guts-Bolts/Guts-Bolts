@@ -47,9 +47,9 @@ test('the limit leaves a "more" link', () => {
   assert.match(box, /href="#\/friends">1 more game/);
 });
 
-test('Home and the Friends page show the box, and its styles are loaded', () => {
+test('the Friends page shows the box (Home has the friends row instead), and its styles are loaded', () => {
   assert.match(app, /import \{ friendsPlayingBox \} from '\.\/friendsplaying\.js'/);
-  assert.match(app, /home-right">\$\{raw\(friendsPlayingBox\(friends/);
+  assert.match(app, /\$\{raw\(friendsRowBox\(friends/);   // (friendsrow.js: the row with a Join card per friend)
   assert.match(app, /\$\{raw\(friendsPlayingBox\(r\.friends\)\)\}/);
   assert.match(index, /href="friendsplaying\.css"/);
 });
