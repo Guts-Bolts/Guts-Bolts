@@ -145,6 +145,12 @@ void Gaze::aim(const glm::vec3& head, const glm::vec3& forward, const glm::vec3&
     wantPitch = std::clamp(pitch, -kMaxPitch, kMaxPitch);
 }
 
+glm::quat Gaze::turn() const {
+    // Turning about +Y swings the face (+Z) toward +X, the character's left; turning about
+    // +X tips it down, so looking up is the other way.
+    return glm::angleAxis(glm::radians(yaw), glm::vec3(0, 1, 0)) * glm::angleAxis(glm::radians(-pitch), glm::vec3(1, 0, 0));
+}
+
 void Gaze::step(float dt) {
     yaw = approach(yaw, wantYaw, 5.0f, dt);
     pitch = approach(pitch, wantPitch, 5.0f, dt);
