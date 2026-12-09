@@ -39,7 +39,7 @@ import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamn
 import { groupPages } from './groups.js';
 import { radioPages } from './radio.js';   // G&B Radio (#/radio): stations built from Audio, no server part
 import { wallpaperPages } from './wallpapers.js';   // G&B Wallpapers (#/wallpapers): Art pieces tagged "wallpaper"
-import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups only, no spending   // the Groups, group and People pages
+import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups, plus Allow cards (fyxaask.js)   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
@@ -969,7 +969,7 @@ Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
 pages.radio = radioPages({ html, show, pageCall, toast }).radio;   // G&B Radio (radio.js)
 pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
-pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me }).fyxa;   // Fyxa on the website (fyxaweb.js)
+pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me, setMe: (m) => { me = m; } }).fyxa;   // Fyxa on the website (fyxaweb.js)
 const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
 Object.assign(pages, discover.pages);
 // G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.

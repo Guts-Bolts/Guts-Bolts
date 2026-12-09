@@ -5031,6 +5031,10 @@ export class GbServerObject extends DurableObject {
       if (a.meta && a.meta.clubGift) return fail(this.clubItemNote(a, me));
       if (this.isOffsale(a)) return fail('This item is off sale: it was only for sale for a limited time.' + (a.limited && limitedTypeOf(a) === 'limited_u' ? ' Buy one from a reseller on the item\'s page.' : ''));
       if (a.limited && a.sales >= a.stock) return fail(limitedTypeOf(a) === 'limited_u' ? 'Sold out! Buy one from a reseller on the item\'s page.' : 'Sold out! This Limited cannot be resold.');
+      // price: the price the person saw (Fyxa's Allow card sends it). If it changed since, stop and
+      // show them the new one instead of spending more than they said yes to. (Server.cpp too.)
+      if (typeof args.price === 'number' && args.price !== (a.price || 0))
+        return fail('The price changed: it costs ' + (a.price || 0) + ' Bolts now. Look again before you buy.');
       if (a.price > 0) {
         if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
         this.add(me, -a.price, 'Bought ' + a.name, 'buy:' + a.id);

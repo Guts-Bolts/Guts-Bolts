@@ -21,3 +21,8 @@
   .fyxa-msg { max-width: 100%; }
   .fyxa-log { max-height: 55vh; }
 }
+/* Allow cards (fyxaask.js): Fyxa asks, the person presses Allow or No thanks. */
+.fyxa-msg.fyxa-ask { align-self: flex-start; border: 2px solid var(--line); }
+.fyxa-msg.fyxa-ask.live { border-color: var(--green, var(--blue)); }
+.fyxa-ask-title { font-weight: 700; margin-bottom: 2px; overflow-wrap: anywhere; }
+.fyxa-ask-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

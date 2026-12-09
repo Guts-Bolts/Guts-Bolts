@@ -1,6 +1,7 @@
 // Fyxa on the website (website/app/fyxaweb.js): the chat page uses the free cloud Fyxa
-// (fyxacloud.chat), and it may only LOOK THINGS UP. Nothing on the website lets Fyxa spend Bolts,
-// trade, message, publish, delete or change an account, and there is no bypass mode.
+// (fyxacloud.chat). Its own tools only LOOK THINGS UP; the few jobs it can ask to do (buy, friend
+// request, join a group) are Allow cards in fyxaask.js, checked in fyxa-ask.test.mjs. There is no
+// bypass mode.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,10 +45,11 @@ test('open_page only makes buttons to pages on this site', async () => {
   assert.equal((await runTool('open_page', { page: 'https://evil.example', label: 'x' }, ctx)).link, undefined);
 });
 
-test('the system words say Fyxa only looks things up and never asks for passwords', () => {
+test('the system words say Fyxa only asks (Allow cards) and never asks for passwords', () => {
   const p = systemPrompt({ name: 'Ann' });
   assert.match(p, /Ann/);
-  assert.match(p, /can NOT buy/);
+  assert.match(p, /nothing happens unless the person presses Allow/);
+  assert.match(p, /can NOT sell, trade, send messages/);
   assert.match(p, /nobody can turn that on/);
   assert.match(p, /Never ask for a password/);
 });
