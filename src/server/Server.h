@@ -131,7 +131,8 @@ private:
         nlohmann::json meta = nlohmann::json::object();
         nlohmann::json badges = nlohmann::json::array();   // games: badges its creator made
         nlohmann::json comments = nlohmann::json::array(); // games: comments under it, newest first (ServerSocial.cpp)
-        nlohmann::json days = nlohmann::json::object();    // creator stats: "YYYY-MM-DD" -> {plays, sales, bolts}, last 60 days
+        nlohmann::json days = nlohmann::json::object();    // creator stats: "YYYY-MM-DD" -> {plays, sales, bolts, fee}, last 60 days
+        nlohmann::json earned = nlohmann::json::object();  // lifetime {bolts, fee} from sales (ServerEarnings.cpp), creator only
         long long   icon = 0;                    // games: when its icon was last set (0 = none)
         long long   likes = 0, dislikes = 0;     // games and Library models: thumbs up / down
         nlohmann::json votes = nlohmann::json::object();   // games and models: account id -> 1 or -1
@@ -360,6 +361,11 @@ private:
     std::string videoReportName(const std::string& target) const;
     void saveVideos();
     void loadVideos();
+    nlohmann::json videoPlaylistOp(const std::string& name, User* me, const nlohmann::json& args);   // ServerVideoPlaylists.cpp
+    nlohmann::json videoStatsOp(const std::string& name, User* me, const nlohmann::json& args);
+    void videoTally(nlohmann::json& v, long long views, long long secs);
+    std::vector<const nlohmann::json*> playlistVideos(const nlohmann::json& p, const User* me) const;
+    nlohmann::json playlistJson(const nlohmann::json& p, const User* me, bool full) const;
     // ServerLevels.cpp: levels and XP, daily streaks, profile walls, showcases (worker/levels.js).
     nlohmann::json levelsOp(const std::string& name, User& me, const nlohmann::json& args);
     nlohmann::json levelsJson(const User& u) const;
@@ -480,6 +486,9 @@ private:
     // ServerPromoText.cpp: a short promotional line on a game's listing, like worker/promotext.js.
     nlohmann::json promoTextOp(User& me, const nlohmann::json& args);
     nlohmann::json promoJson(const Asset& a) const;   // {text, until} while it's running, else null
+    // ServerEarnings.cpp: Create > Earnings, Bolts earned and fees per thing you made (worker/earnings.js).
+    nlohmann::json earningsOp(User& me);
+    void recordEarning(Asset& a, long long share, long long fee);
     // ServerNotifyPrefs.cpp: Settings > Notifications, mute kinds of bell notes (worker/notify-prefs.js).
     nlohmann::json notifyPrefsOp(const std::string& name, User& me, const nlohmann::json& args);
     nlohmann::json notifyPrefsJson(const User& u) const;
@@ -560,7 +569,7 @@ private:
     long long groupFunds(const Group& g) const;
     void      groupAdd(Group& g, long long amount, const std::string& reason, const std::string& ref);
     Group*    groupFor(const Asset& a);   // the group a game (or its pass or product) belongs to
-    void      paySeller(Asset& a, User& buyer, long long share, const std::string& ref);   // to the group, or the creator
+    void      paySeller(Asset& a, User& buyer, long long price, const std::string& ref);   // the share to the group, or the creator
     nlohmann::json meJson(const User& u) const;
     // Someone's emote slots: kEmoteSlots item ids ("" = empty), only emotes they still own.
     nlohmann::json emoteSlots(const User& u) const;

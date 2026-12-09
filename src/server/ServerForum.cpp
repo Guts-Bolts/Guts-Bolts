@@ -80,9 +80,10 @@ json GbServer::forumOp(const std::string& name, User& me, const json& args) {
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
     auto num = [&](const char* k) { return args.contains(k) && args[k].is_number() ? (long long)std::floor(args[k].get<double>()) : 0LL; };
     const bool staff = isStaff(me);
+    // (avatar: for their round 2D avatar picture next to posts.)
     auto who = [&](const std::string& id) {
         const User* u = findUser(id);
-        return u ? json{{"id", u->id}, {"userId", u->userId}, {"name", u->name}, {"verified", isVerified(*u)}, {"club", clubOf(*u)}, {"staff", isStaff(*u)}, {"partner", isPartner(*u)}}
+        return u ? json{{"id", u->id}, {"userId", u->userId}, {"name", u->name}, {"verified", isVerified(*u)}, {"club", clubOf(*u)}, {"staff", isStaff(*u)}, {"partner", isPartner(*u)}, {"avatar", u->avatar}}
                  : json{{"id", id}, {"userId", 0}, {"name", "?"}};
     };
     auto hidden = [&](const std::string& id) { const User* u = findUser(id); return u && blocks(me, *u); };

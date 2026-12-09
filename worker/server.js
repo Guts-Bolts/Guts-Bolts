@@ -24,6 +24,7 @@ import { installBanLists } from './banlists.js';   // creators' ban lists, used 
 import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
 import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';   // Settings > Notifications: mute kinds of bell notes
+import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -59,11 +60,11 @@ import { Events, achievementsOf, achievementStats, gameLogView, gameLogPost, gam
 import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote } from './roadmap.js';
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
 import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
-import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow } from './active.js';   // weekly active people (Staff > Numbers)
+import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow, signupRow } from './active.js';   // weekly active people (Staff > Numbers)
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
-const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days']);
+const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days', 'gb_signup_days']);
 const SUPABASE_UPSERT = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 // The example games that come with Guts&Bolts: always on the server (as Guts's
 // games), so the website and the apps have something to play from day one.
@@ -596,7 +597,7 @@ Object.assign(COSTLY, ACADEMY_COSTLY);   // academy.js
 Object.assign(COSTLY, EXPERIMENTS_COSTLY);   // experiments.js
 Object.assign(COSTLY, JOURNEYS_COSTLY);   // journeys.js
 Object.assign(COSTLY, SHARE_COSTLY);   // sharelinks.js
-const LOOK_ONLY = new Set(['forum.boards', 'forum.list', 'forum.thread', 'forum.search', 'pass.list', 'pass.owned', 'list', 'asset.info', 'item.copies', 'profile', 'profile.inventory', 'people.list', 'users.search', 'groups.list', 'groups.get', 'servers.list', 'stats', 'thumb.get', 'icon.get', 'updates.list', 'comments.list', 'shots.get', 'roadmap.get', 'game.leaderboards', 'gamelog.list', 'events.list']);
+const LOOK_ONLY = new Set(['forum.boards', 'forum.list', 'forum.thread', 'forum.search', 'pass.list', 'pass.owned', 'list', 'asset.info', 'items.worn', 'item.copies', 'profile', 'profile.inventory', 'people.list', 'users.search', 'groups.list', 'groups.get', 'servers.list', 'stats', 'thumb.get', 'icon.get', 'updates.list', 'comments.list', 'shots.get', 'roadmap.get', 'game.leaderboards', 'gamelog.list', 'events.list']);
 const UPDATE_TAGS = ['Engine', 'Studio', 'Website', 'Player', 'Server', 'Fix'];
 // Email codes (adding an email, forgot password, two-step login).
 const kCodeMinutes = 15, kCodeTries = 5, kMailGap = 60, kMailsPerDay = 8;
@@ -1371,11 +1372,18 @@ export class GbServerObject extends DurableObject {
     this.activeSeen.add(key);
     this.queueSupabaseEvent('gb_active_days', activeRow(this.activeWho(u), day, kind));
   }
+  // A new account: its sign-up day, for the come-back numbers (same hash, same rules).
+  markSignup(u) {
+    if (!u || u.userId === 0 || u.banned || this.isOfficial(u)) return;
+    if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SECRET_KEY) return;
+    this.queueSupabaseEvent('gb_signup_days', signupRow(this.activeWho(u), utcDay(now())));
+  }
   // Their account is being deleted: drop what's waiting to be sent, and ask Supabase to drop
   // the rest (sent after the request, see fetch).
   forgetActive(u) {
     const who = this.activeWho(u);
     this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_active_days' AND id LIKE ?", '%:' + who);
+    this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_signup_days' AND id = ?", 'gb_signup_days:' + who);
     if (this.env.SUPABASE_URL && this.env.SUPABASE_SECRET_KEY) this.activeForget.push(who);
   }
   async sendActiveForgets() {
@@ -1524,6 +1532,10 @@ export class GbServerObject extends DurableObject {
       answer.active = null;
       try { answer.active = await supabaseRpc(this.env, 'gb_active_numbers', {}); }
       catch { answer.activeUnavailable = true; }   // (the rest of the numbers still show)
+      // Come-back numbers: of the people who signed up, how many did something 1, 7, 30 days later.
+      answer.retention = null;
+      try { answer.retention = await supabaseRpc(this.env, 'gb_retention_numbers', {}); }
+      catch { answer.retentionUnavailable = true; }
     }
     if (want.playtimes) {
       answer.playtimes = null;
@@ -2570,10 +2582,14 @@ export class GbServerObject extends DurableObject {
     const game = gameId ? this.assets.get(gameId) : null;
     return game && game.group ? this.groups.get(game.group) || null : null;
   }
-  // Pay the seller's share of a sale: to the group when it's a group's game, else to the creator.
-  paySeller(a, buyer, share, ref) {
+  // Pay the seller's share of a sale at this price: to the group when it's a group's game, else
+  // to the creator. The rest is the fee (earnings.js counts both).
+  paySeller(a, buyer, price, ref) {
     const seller = this.findUser(a.creator);
     if (!seller || seller === buyer) return;
+    const { share, fee } = splitSale(price);
+    this.recordEarning(a, share, fee);
+    this.tally(a, 'fee', fee);
     const g = this.groupFor(a);
     if (g) {
       if (share > 0) this.groupAdd(g, share, buyer.name + ' bought ' + a.name, ref);
@@ -2854,6 +2870,7 @@ export class GbServerObject extends DurableObject {
     } else if (op === 'art.post') { sourceType = 'art'; sourceId = String(answer.piece && answer.piece.id || ''); fields.push(['art title', args.title], ['art description', args.text], ['art tags', Array.isArray(args.tags) ? args.tags.join(' ') : args.tags]);
     } else if (op === 'video.start' || op === 'video.edit') { sourceType = 'video'; sourceId = String(answer.video && answer.video.id || ''); fields.push(['video title', args.title], ['video description', args.text], ['video tags', Array.isArray(args.tags) ? args.tags.join(' ') : args.tags]);
     } else if (op === 'video.comment') { sourceType = 'video_comment'; sourceId = String(args.id || ''); fields.push(['video comment', args.text]);
+    } else if (op === 'video.playlistMake' || op === 'video.playlistEdit') { sourceType = 'video_playlist'; sourceId = String(answer.playlist && answer.playlist.id || ''); fields.push(['playlist name', args.title], ['playlist description', args.text]);
     } else if (op === 'calendar.make' || op === 'calendar.edit') { sourceType = 'calendar_event'; sourceId = String(answer.event && answer.event.id || ''); fields.push(['event title', args.title], ['event description', args.text]);
     } else if (op === 'image.upload') { sourceType = 'image'; sourceId = String(answer.image && answer.image.id || ''); fields.push(['image title', args.title || 'Untitled picture']);
     } else if ((op === 'board.set' || op === 'board.card' || op === 'board.column') && answer.board && answer.board.visibility !== 'private') {
@@ -4293,7 +4310,7 @@ export class GbServerObject extends DurableObject {
       // A page of comments: "before" is the id of the last one you already have.
       const before = str(args, 'before'), from = before ? list.findIndex((c) => c.id === before) + 1 : 0;
       const shown = list.slice(from, from + kCommentsPage).filter((c) => !this.blocks(me, this.users.get(c.by)));
-      const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u) } : { id, userId: 0, name: '?' }; };
+      const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u), avatar: u.avatar || null } : { id, userId: 0, name: '?' }; };   // (avatar: their round picture by comments)
       return okay({ comments: shown.map((c) => ({ id: c.id, text: c.text, at: c.at, by: who(c.by), creator: c.by === a.creator,
         canDelete: me.userId !== 0 && (c.by === me.id || mod) })), more: from + kCommentsPage < list.length, off: !!a.commentsOff, count: list.length });
     }
@@ -4742,7 +4759,7 @@ export class GbServerObject extends DurableObject {
       const receipt = { id: 'r-' + randomHex(6), product: a.id, game: (a.meta || {}).game, price: a.price, at: t, granted: false };
       if (a.price > 0) {
         this.add(me, -a.price, 'Bought ' + a.name, 'product:' + receipt.id);
-        this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'productsale:' + receipt.id);
+        this.paySeller(a, me, a.price, 'productsale:' + receipt.id);
       }
       me.receipts = [receipt, ...(me.receipts || [])].slice(0, 200);
       a.sales++;
@@ -4955,6 +4972,12 @@ export class GbServerObject extends DurableObject {
     }
     // One asset's page (the Library's "asset ID" pages): what it is, without downloading it.
     // Takes the ID people paste into games too ("gb:decal-..."). (src/server has the same.)
+    // What people in a list are wearing (the ids in their avatar.wearing), so the website can draw
+    // their 2D avatar pictures in member lists, feeds and chats. (src/server has the same.)
+    if (name === 'items.worn') {
+      const ids = Array.isArray(args.ids) ? [...new Set(args.ids.filter((x) => typeof x === 'string'))].slice(0, 200) : [];
+      return okay({ items: this.wearableList(ids) });
+    }
     if (name === 'asset.info') {
       const a = this.assets.get(str(args, 'id').trim().replace(/^gb:/, ''));
       if (!a || !this.canPlay(a, me)) return fail('There\'s nothing with that ID (or it\'s private).');
@@ -5010,7 +5033,7 @@ export class GbServerObject extends DurableObject {
       if (a.price > 0) {
         if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
         this.add(me, -a.price, 'Bought ' + a.name, 'buy:' + a.id);
-        this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'sale:' + a.id + ':' + randomHex(4));
+        this.paySeller(a, me, a.price, 'sale:' + a.id + ':' + randomHex(4));
       }
       a.sales++;
       if (a.creator !== me.id) this.tally(a, 'sales');
@@ -5046,7 +5069,7 @@ export class GbServerObject extends DurableObject {
       if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
       const ref = a.id + ':' + to.id + ':' + randomHex(4);
       this.add(me, -a.price, 'Gift for ' + to.name + ': ' + a.name, 'giftfor:' + ref);
-      this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'sale:' + ref);
+      this.paySeller(a, me, a.price, 'sale:' + ref);
       this.add(to, 0, 'Gift from ' + me.name + ': ' + a.name, 'giftfrom:' + ref);   // (in their history, costs them nothing)
       a.sales++;
       if (a.creator !== to.id) this.tally(a, 'sales');
@@ -5390,6 +5413,7 @@ export class GbServerObject extends DurableObject {
       this.unsearch(a.id);
       return okay();
     }
+    if (name === 'creator.earnings') return this.earningsOp(name, me);   // earnings.js
     // Creator stats: everything you made, with totals and the last 30 days (plays, sales, Bolts earned).
     if (name === 'creator.stats') {
       if (me.userId === 0) return fail('Sign up first.');
@@ -5473,6 +5497,7 @@ export class GbServerObject extends DurableObject {
         this.takenNames.add(lower(username));
         me.name = username;
         this.gutsFollows(me);
+        this.markSignup(me);   // (for the come-back numbers on Staff > Numbers)
       }
       me.pwSalt = salt; me.pwHash = hashHex(auth); me.keyBlob = blob;
       if (recovery.key) { me.recoveryPublicKey = recovery.key; me.recoveryKeyAt = now(); }
@@ -6413,7 +6438,7 @@ export class GbServerObject extends DurableObject {
   forumOp(name, me, args) {
     const t = now();
     const staff = this.isStaff(me);
-    const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u) } : { id, userId: 0, name: '?' }; };
+    const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u), avatar: u.avatar || null } : { id, userId: 0, name: '?' }; };   // (avatar: their round picture by forum posts)
     const hidden = (id) => { const u = this.users.get(id); return !!u && this.blocks(me, u); };
     const boardOf = (id) => FORUM_BOARDS.find((b) => b.id === id);
     const threadsIn = (board) => [...this.forum.values()].filter((th) => th.board === board)
@@ -6983,7 +7008,7 @@ export class GbServerObject extends DurableObject {
       if (this.balance(me) < price) return fail('You need ' + (price - this.balance(me)) + ' more Bolts for that.');
       const ref = 'private:' + game + ':' + randomHex(4);
       this.add(me, -price, 'Private server: ' + asset.name, ref);
-      this.paySeller(asset, me, Math.floor(price * kCreatorSharePercent / 100), ref);   // to the group, or the creator
+      this.paySeller(asset, me, price, ref);   // to the group, or the creator
       me.privateServers = me.privateServers || {};
       me.privateServers[game] = Math.max(t, this.privateUntil(me, game)) + kPrivateDays * 86400;
       this.saveUser(me);
@@ -7608,6 +7633,7 @@ installGameWeb(GbServerObject);
 installChats(GbServerObject);
 installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
+installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);

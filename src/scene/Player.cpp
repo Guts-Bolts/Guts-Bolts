@@ -618,6 +618,19 @@ void Player::applyHat(Scene& scene, SceneNode* r, HatStyle style, glm::vec3 tint
     scene.markDirty();
 }
 
+namespace {
+// A model hung on the character that is worn (a Roblox-style Accessory): by its first part.
+bool wornModel(const SceneNode* r, const SceneNode* m) {
+    std::vector<const SceneNode*> stack{m};
+    while (!stack.empty()) {
+        const SceneNode* n = stack.back(); stack.pop_back();
+        if (n != m && n->isPart()) return !Anim::wornOn(n, r).empty();
+        for (const auto& k : n->children) stack.push_back(k.get());
+    }
+    return false;
+}
+} // namespace
+
 CharacterPose Player::capturePose(const SceneNode* r) {
     CharacterPose pose;
     pose.root = r->transform;
@@ -628,7 +641,8 @@ CharacterPose Player::capturePose(const SceneNode* r) {
         // however deep in the accessory they are ("Accessory (hat)/Feather/Quill"). Only the
         // top ones used to be sent: parts in a group inside an accessory stayed where they
         // were on everyone else's screen, floating in the air when the body fell over.
-        if (c->kind == NodeKind::Model && c->name.rfind("Accessory (", 0) == 0) {
+        // (Roblox-style Accessories too: any model worn on the head or body, Anim::wornOn.)
+        if (c->kind == NodeKind::Model && (c->name.rfind("Accessory (", 0) == 0 || wornModel(r, c.get()))) {
             std::function<void(const SceneNode*, const std::string&)> add = [&](const SceneNode* m, const std::string& path) {
                 for (auto& k : m->children) {
                     if (k->isPart()) pose.parts.push_back({path + "/" + k->name, k->transform});
@@ -2083,9 +2097,14 @@ void Player::realismStep(float dt) {
     m_gazeTimer -= dt;
     if (m_gazeTimer <= 0.0f) {
         m_gazeTimer = 0.4f;
-        glm::vec3 fwd = -glm::vec3(r->worldMatrix()[2]);
+        // The way the body faces: a character faces its +Z (facing = atan2(x, z)). This was
+        // -Z, its back: the head picked people behind it and turned away from the ones
+        // beside it.
+        glm::vec3 fwd = glm::vec3(r->worldMatrix()[2]);
+        fwd.y = 0.0f;
+        fwd = glm::length(fwd) > 1e-4f ? glm::normalize(fwd) : glm::vec3(0, 0, 1);
         glm::vec3 best(0.0f);
-        float bestD = 22.0f;
+        float bestD = Realism::Gaze::kRange;
         auto consider = [&](uint64_t id) {
             if (id == r->id) return;
             SceneNode* other = m_scene->findById(id);
@@ -2098,7 +2117,7 @@ void Player::realismStep(float dt) {
         };
         for (const RemoteCharacter& rc : m_scene->remotes()) consider(rc.rootId);
         for (const auto& npc : m_scene->npcs().all()) if (npc) consider(npc->rootId);
-        m_gaze.aim(head, fwd, best, bestD < 22.0f && !m_dead && !tripped());
+        m_gaze.aim(head, fwd, best, bestD < Realism::Gaze::kRange && m_scene->world().headLook && !m_dead && !tripped());
     }
     m_gaze.step(dt);
 }
@@ -2500,11 +2519,20 @@ void Player::animate(float dt, float groundSpeed, bool grounded) {
         limb->transform.position = pivot + drop;
         limb->transform.rotation = rest.rotation + glm::vec3(pose[i].pitch, 0.0f, pose[i].out * side);
     }
-    if (SceneNode* head = part("Head")) {   // (turned to look at whoever is near: Realism::Gaze)
+    SceneNode* r = root();
+    // The head and everything worn on it start where they rest; the glance at whoever is
+    // near (Realism::Gaze) turns them all together once the rest of the pose is on.
+    if (SceneNode* head = part("Head")) {
         auto it = m_rest.find(head->id);
-        if (it != m_rest.end()) head->transform.rotation = it->second.rotation + glm::vec3(m_gaze.pitch, m_gaze.yaw, 0.0f);
+        auto back = [](SceneNode* n, const Transform& rest) { n->transform.position = rest.position; n->transform.rotation = rest.rotation; };
+        if (it != m_rest.end()) back(head, it->second);
+        for (SceneNode* p : Anim::wornParts(r))
+            if (!(p->parent && p->parent->isPart()) && Anim::wornOn(p, r) == "head")
+                if (auto w = m_rest.find(p->id); w != m_rest.end()) back(p, w->second);
     }
     animationPack(m_emote.empty() ? state : "idle", dt, groundSpeed);
+    if (std::abs(m_gaze.yaw) + std::abs(m_gaze.pitch) > 0.01f)
+        Anim::turnHead(r, m_gaze.turn());
     applyVrBody();
 }
 

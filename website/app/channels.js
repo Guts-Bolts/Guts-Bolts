@@ -68,7 +68,7 @@ function body(text, meName) {
 }
 
 // Draws the channels page into `root`. opts: {call, toast, me(), group, ranks, myRank, base,
-// channel (id from the address), avatarHead(avatar) -> svg text, check (the Verified tick), onLive}
+// channel (id from the address), avatarHead(person, size) -> the round 2D avatar picture's markup, check (the Verified tick), onLive}
 export function mountChannels(root, opts) {
   const { call, toast, group: g } = opts;
   const ranks = (opts.ranks || []).slice().sort((a, b) => b.level - a.level);
@@ -131,7 +131,7 @@ export function mountChannels(root, opts) {
       (m.reply ? (m.reply.hidden ? '<div class="ch-replyline">' + 'Replying to someone you blocked' + '</div>'
         : '<div class="ch-replyline"><span class="ch-replyname">@' + esc(m.reply.name) + '</span> ' + esc(m.reply.text) + '</div>') : '') +
       (joined ? '<span class="ch-time-side">' + esc(new Date(m.at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + '</span>'
-        : '<a class="ch-avatar" href="#/user/' + esc(p.userId) + '">' + opts.avatarHead(p.avatar) + '</a>' +
+        : '<a class="ch-avatar" href="#/user/' + esc(p.userId) + '">' + opts.avatarHead(p, 40) + '</a>' +
           '<div class="ch-who"><a class="ch-author" href="#/user/' + esc(p.userId) + '"' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(p.name) + '</a>' +
           (p.verified ? opts.check : '') + (p.role && p.level > 1 ? '<span class="ch-role">' + esc(p.role) + '</span>' : '') +
           '<span class="ch-time">' + esc(stamp(m.at)) + '</span></div>') +
@@ -195,7 +195,7 @@ export function mountChannels(root, opts) {
     }
     membersBox.innerHTML = byRank.map((s) => '<div class="ch-cat"><span>' + esc(s.name) + ' — ' + s.list.length + '</span></div>' +
       s.list.sort((a, b) => (b.online - a.online)).map((p) => '<a class="ch-member' + (p.online ? '' : ' away') + '" href="#/user/' + esc(p.userId) + '">' +
-        '<span class="ch-mav">' + opts.avatarHead(p.avatar) + '<i class="ch-dot' + (p.online ? ' on' : '') + '"></i></span>' +
+        '<span class="ch-mav">' + opts.avatarHead(p, 32) + '<i class="ch-dot' + (p.online ? ' on' : '') + '"></i></span>' +
         '<span><b' + (rankColor(p.rankLevel, ranks) ? ' style="color:' + rankColor(p.rankLevel, ranks) + '"' : '') + '>' + esc(p.username || p.name) + '</b>' +
         (p.playing ? '<small>Playing ' + esc(p.playing) + '</small>' : '') + '</span></a>').join('')).join('');
   }

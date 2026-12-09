@@ -6,6 +6,7 @@ import * as RK from './recoverykey.js';   // recovery keys: the text format and 
 import { openMediaPicker, safeMediaUrl, REACTIONS } from './media-picker.js';
 import { renderInline, embedCards, fillEmbeds } from './embeds.js';
 import { mountAvatar, avatarPicture, itemPicture, itemCamera } from './avatar3d.js';
+import { headshot as headshotText, setupHeadshots } from './headshots.js';   // round 2D avatar pictures in lists
 import { startTranslating, languagePicker } from '../lang/i18n.js';
 import { startLive, listen, stopListening, onLive } from './live.js';
 import { mountGameWeb } from './gameweb.js';
@@ -33,8 +34,10 @@ import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos
 import { academyPages } from './academy.js';   // G&B Academy's pages
 import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
+import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
-import { groupPages } from './groups.js';   // the Groups, group and People pages
+import { groupPages } from './groups.js';
+import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups only, no spending   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
@@ -359,6 +362,10 @@ function avatarSvg(av, size = 160, items = [], head = false) {
     ${hats[hat] || ''}</svg>`;
   return raw(svg);
 }
+
+// A person's round profile picture for lists: their real 2D avatar render (head and
+// shoulders, in their clothes), drawn by headshots.js once the page is up.
+const headshot = (person, size = 40) => raw(headshotText(person, size));
 
 // How many people are in each game's servers right now (game id -> players), for the cards.
 let playingNow = {};
@@ -924,7 +931,6 @@ pages.home = async () => {
   const worn = mine.ok ? mine.wearing || [] : [];
   if ($('#homeAvatar')) mountAvatar($('#homeAvatar'), me.avatar || defaultAvatar(), worn, { width: 170 }).catch(() => {});
   mountFriendsRow(view.querySelector('.friends-row'), friends, friendsRowOptions);
-  feedPictures(feedR, view);
 };
 
 // #/soon/<product>: what's coming for a product that isn't open yet (Videos, Live), or
@@ -958,6 +964,7 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me }).fyxa;   // Fyxa on the website (fyxaweb.js)
 const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
 Object.assign(pages, discover.pages);
 // G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
@@ -965,7 +972,7 @@ Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, a
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
 Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
-Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, gameIcon, me: () => me }));
+Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, headshot, gameIcon, me: () => me }));
 // G&B Videos (#/videos, #/watch/<id>, #/videoupload): its pages live in videos.js.
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me });
@@ -986,20 +993,9 @@ function feedList(feedR) {
     return html`🛠️ made ${x.assetKind === 'game' ? 'a new game' : 'something new'}: ${thing}`;
   };
   return html`<div class="feed-list">${feedR.feed.map((p) => p.kind === 'gamelog' ? gameLogFeedItem(p) : html`<div class="feed-item">
-      <a href="#/user/${p.user.userId}" class="feed-pic" data-feed-avatar="${p.user.id}">${avatarSvg(p.user.avatar, 40)}</a>
+      <a href="#/user/${p.user.userId}" class="feed-pic">${headshot(p.user, 44)}</a>
       <div><a class="link" href="#/user/${p.user.userId}">${p.user.name}</a>${verified(p.user.verified)}${club(p.user)}
         <div>${p.activity ? did(p.activity) : html`"${p.text}"`}</div><div class="small muted">${ago(p.at)}</div></div></div>`)}</div>`;
-}
-// Each person's character next to what they said or did.
-function feedPictures(feedR, where) {
-  const seen = new Set();
-  for (const p of feedR.ok ? feedR.feed : []) {
-    if (seen.has(p.user.id)) continue;
-    seen.add(p.user.id);
-    avatarPicture(p.user.avatar, p.user.wearing || [], 40).then((url) => {
-      if (url) where.querySelectorAll(`[data-feed-avatar="${p.user.id}"]`).forEach((el) => { el.innerHTML = html`<img src="${url}" alt="${(p.user.name || 'Player') + '\'s avatar'}" width="40" height="50">`.s; });
-    }).catch(() => {});
-  }
 }
 // A live ping said a friend did something: redraw just the feed (not the whole home page).
 let feedRefreshBusy = false;
@@ -1009,7 +1005,7 @@ async function refreshFeed() {
   feedRefreshBusy = true;
   try {
     const r = await gb.call('feed.list', {});
-    if (r.ok && $('#myFeed') === box) { box.innerHTML = feedList(r).s; feedPictures(r, box); }
+    if (r.ok && $('#myFeed') === box) { box.innerHTML = feedList(r).s; }
   } finally { feedRefreshBusy = false; }
 }
 
@@ -1086,59 +1082,8 @@ const forumWho = (u) => html`<a class="fx-name" href="#/user/${u.userId || u.id}
 const FORUM_ICONS = { all: '🔥', news: '📣', help: '🛟', scripting: '📜', building: '🧱', games: '🎮', trading: '🔁', offtopic: '💬' };
 const forumIcon = (id, big = false) => html`<span class="fx-icon fx-icon-${id}${big ? ' big' : ''}" aria-hidden="true">${FORUM_ICONS[id] || '💬'}</span>`;
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-// Use the same rendered 2D PNG as the avatar page's 2D mode, with SVG as a fast fallback.
-const forumAvatarUsers = new Map();
-const forumAvatar = (u, size) => {
-  const id = String(u && (u.userId || u.id) || '');
-  if (id) forumAvatarUsers.set(id, u);
-  return html`<span data-forum-avatar="${id}" data-size="${size}">${avatarSvg(u && u.avatar, size, u && Array.isArray(u.wearing) ? u.wearing : [], false)}</span>`;
-};
-function loadForumAvatars(root = view) {
-  root.querySelectorAll('[data-forum-avatar]').forEach(async (el) => {
-    if (el.dataset.loading) return;
-    const key = el.dataset.forumAvatar;
-    const listedUser = forumAvatarUsers.get(key);
-    if (!listedUser) return;
-    el.dataset.loading = '1';
-    const size = Number(el.dataset.size) || 72;
-    try {
-      // Use the same profile lookup and worn-item resolution as the actual player page.
-      // This is a background avatar request, so it must not be cancelled by pageToken.
-      const ids = [...new Set([listedUser.userId, listedUser.id, key].filter((x) => x != null && String(x)))];
-      let profile = null;
-      let lastError = null;
-      for (const id of ids) {
-        try {
-          const r = await call('profile', { id: String(id) });
-          if (r.ok && r.user && r.user.avatar && typeof r.user.avatar === 'object') {
-            profile = r;
-            break;
-          }
-          lastError = new Error(r.error || 'Profile response did not include avatar data');
-        } catch (err) { lastError = err; }
-      }
-      if (!profile) throw lastError || new Error('Could not load player avatar profile');
-      const user = profile.user;
-      let worn = profile.wearing;
-      if (!worn) {
-        const idsToResolve = user.avatar && Array.isArray(user.avatar.wearing) ? user.avatar.wearing : [];
-        worn = idsToResolve.length
-          ? ((await call('list', { kind: 'clothing', limit: 100 })).assets || []).filter((item) => idsToResolve.includes(item.id))
-          : [];
-      }
-      const url = await avatarPicture(user.avatar, worn, size);
-      if (!el.isConnected) return;
-      if (url) {
-        el.innerHTML = html`<img src="${url}" alt="${user.username || user.name || listedUser.name || 'Player'}" width="${size}" height="${Math.round(size * 1.28)}" style="display:block;object-fit:contain">`.s;
-      } else {
-        el.innerHTML = avatarSvg(user.avatar, size, worn, false).s;
-      }
-    } catch (err) {
-      console.warn('Forum avatar render failed for player', key, err);
-      // Keep the initial avatar placeholder rather than incorrectly presenting a default noob as their real avatar.
-    }
-  });
-}
+// The round 2D avatar render next to forum posts, like every other list (headshots.js).
+const forumAvatar = (u, size) => headshot(u, size);
 
 function forumSearchForm(boards, selected = 'all', query = '') {
   return html`<form class="fx-search" data-form="forumSearch" role="search">
@@ -1286,7 +1231,6 @@ pages.forumsearch = async (query, board = 'all', page = '1') => {
       ${r.pages > 1 ? forumPager(base, r.page, r.pages) : ''}`
       : html`<div class="fx-empty"><b>Nothing found</b><p class="muted">Try fewer or different words, or search all boards.</p></div>`}
     </div>${forumSidebar(br.boards, board, null)}</div>`);
-  loadForumAvatars();
 };
 pages.forum = async (board, a, b) => {
   if (board === 't') { await forumThread(a, Math.max(0, (Number(b) || 1) - 1)); return; }
@@ -1314,7 +1258,6 @@ pages.forum = async (board, a, b) => {
       : html`<div class="fx-empty"><b>No posts yet</b><p class="muted">Be the first to post here!</p></div>`}
     ${forumPager(base, r.page, r.pages, query)}
   </div>${forumSidebar(br.boards, board, activity && activity.ok ? activity.events : (board === 'all' ? [] : null))}</div>`);
-  loadForumAvatars();
 };
 async function forumThread(id, page) {
   const [r, br] = await Promise.all([pageCall('forum.thread', { thread: id, page: page >= 9998 ? -1 : page }), pageCall('forum.boards', {})]);
@@ -1359,7 +1302,6 @@ async function forumThread(id, page) {
     <section class="fx-comments">${comments.length ? comments.map(comment) : html`<p class="muted fx-none">No comments yet. Say something!</p>`}</section>
     ${forumPager(base, r.page, r.pages)}
   </div>${br.ok ? forumSidebar(br.boards, t.board, null) : ''}</div>`);
-  loadForumAvatars();
   fillEmbeds(view, call);
 }
 
@@ -1869,7 +1811,7 @@ pages.game = async (id) => {
   const card = (sv) => {
     const people = sv.people || [], more = (sv.players || 1) - people.length;
     return html`<div class="server-card ${sv.id === shared ? 'shared' : ''}">
-      <div class="server-faces">${people.map((p) => html`<a class="face" href="#/user/${p.id}" title="${p.name}">${avatarSvg(p.avatar, 52, [], true)}</a>`)}
+      <div class="server-faces">${people.map((p) => html`<a class="face" href="#/user/${p.id}" title="${p.name}">${headshot(p, 52)}</a>`)}
         ${more > 0 ? html`<span class="face more">+${more}</span>` : ''}</div>
       <p class="server-count">${sv.players || 1} of ${sv.max || '?'} people max${sv.private ? html` <span class="badge-pill">Private</span>` : ''}</p>
       ${sv.friends ? html`<p class="small muted">${sv.friends} friend${sv.friends === 1 ? '' : 's'} here</p>` : ''}
@@ -1942,7 +1884,7 @@ pages.game = async (id) => {
 
 // Comments under a game, newest first, 20 at a time.
 const commentRow = (g, c) => html`<div class="comment" data-comment="${c.id}">
-    <a class="face" href="#/user/${c.by.userId || c.by.id}">${c.by.name.slice(0, 1).toUpperCase()}</a>
+    <a class="face" href="#/user/${c.by.userId || c.by.id}">${headshot(c.by, 36)}</a>
     <div class="grow"><p class="comment-head"><a href="#/user/${c.by.userId || c.by.id}"><b>${c.by.name}</b></a>${verified(c.by.verified)}${club(c.by)}${partner(c.by)}
         ${c.creator ? html` <span class="badge-pill" title="Made this game">Creator</span>` : ''}
         <span class="small muted">${ago(c.at)}</span></p>
@@ -2569,7 +2511,7 @@ async function fyxaAssetsPage(head) {
 
 pages.create = async (tab = 'games') => {
   const tabs = [['games', 'My Games'], ['model', 'Models'], ['decal', 'Decals'], ['audio', 'Audio'], ['hat', 'Hats'], ['accessory', 'Accessories'],
-    ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['gear', 'Gear'],  ...(signedIn() && me.official ? [['face', 'Faces']] : []), ...(signedIn() && me.staff ? [['bundle', 'Bundles']] : []), ['plugin', 'Plugins'], ['library', 'Library'], ['stats', 'Stats'], ['bans', 'Ban lists'], ['launchpad', 'Launchpad'], ['fyxa', 'Fyxa AI'], ['learn', 'Learn'], ['roadmap', 'Roadmap']];
+    ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['gear', 'Gear'],  ...(signedIn() && me.official ? [['face', 'Faces']] : []), ...(signedIn() && me.staff ? [['bundle', 'Bundles']] : []), ['plugin', 'Plugins'], ['library', 'Library'], ['stats', 'Stats'], ['earnings', 'Earnings'], ['bans', 'Ban lists'], ['launchpad', 'Launchpad'], ['fyxa', 'Fyxa AI'], ['learn', 'Learn'], ['roadmap', 'Roadmap']];
   const head = html`<h1>Create</h1><div class="tabs">${tabs.map(([k, l]) => html`<a class="btn ${tab === k ? 'blue' : ''}" href="#/create/${k}">${l}</a>`)}</div>`;
   if (tab === 'fyxa') { await fyxaAssetsPage(head); return; }
   if (tab === 'bans') {   // banlists.js
@@ -2585,6 +2527,7 @@ pages.create = async (tab = 'games') => {
   if (tab === 'learn') { await learnPage(head); return; }
   if (tab === 'library') { await libraryPage(head); return; }
   if (tab === 'stats') { await statsPage(head); return; }
+  if (tab === 'earnings') { await earningsPage({ html, show, pageCall, signedIn, needSignIn, bolts, statBars, KINDS })(head); return; }   // earnings.js
   if (tab === 'roadmap') { await roadmapPage(head); return; }
   if (tab === 'model') { await myModelsPage(head); return; }
   if (tab === 'accessory') { await myAccessoriesPage(head); return; }
@@ -3497,6 +3440,7 @@ function fyxaModerationBox(result) {
     else if (item.sourceType === 'forum_thread' || item.sourceType === 'forum_reply') href = '#/forum/t/' + item.sourceId;
     else if (item.sourceType === 'group' || item.sourceType === 'group_post') href = '#/group/' + item.sourceId;
     else if (item.sourceType === 'video' || item.sourceType === 'video_comment') href = '#/watch/' + item.sourceId;   // videos.js
+    else if (item.sourceType === 'video_playlist') href = '#/playlist/' + item.sourceId;   // videos.js
     return href ? html`<a href="${href}">${item.sourceName || item.sourceId}</a>` : (item.sourceName || item.sourceId || 'not recorded');
   };
   return html`<div class="box">
@@ -3725,6 +3669,7 @@ function staffNumbersBox(r) {
     <div class="staff-cards">${card(n.online, 'Online', 'signed-up people seen in the last few minutes')}${card(n.playing, 'In games')}
       ${card(n.accounts, 'Accounts')}${card(n.games, 'Games')}${card(n.items, 'Catalog items')}</div></div>
     ${staffActiveBox(r)}
+    ${staffRetentionBox(r)}
     <div class="box"><h2 class="boxhead">The last ${days.length || 60} days</h2>
     ${r.unavailable ? html`<p class="error">Supabase didn't answer, so the history can't be shown right now.</p>`
       : days.length ? html`<div class="staff-cards">${card(week, 'Sign-ups this week')}
@@ -3756,16 +3701,57 @@ function staffActiveBox(r) {
     <div class="staff-cards">${card(a.week || 0, 'Active this week', change === null ? 'did something in the last 7 days'
         : (change >= 0 ? 'up ' : 'down ') + Math.abs(change) + '% on the week before')}
       ${card(a.today || 0, 'Active today')}${card(a.month || 0, 'Active this month', 'last 30 days')}
-      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}</div>
-    <div class="staff-cards">${card(pct(a.cameBack), 'Came back', of(a.cameBack) + ' of last week\'s people')}
-      ${card(pct(a.d1), 'Back next day', of(a.d1))}${card(pct(a.d7), 'Back after a week', of(a.d7))}
-      ${card(pct(a.d30), 'Back after a month', of(a.d30))}</div>
+      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}
+      ${card(pct(a.cameBack), 'Came back this week', of(a.cameBack) + ' of last week\'s people')}</div>
     <table class="small"><tbody>${ACTIVE_KIND_NAMES.map(([k, label]) => html`<tr><td>${label}</td><td><b>${Number((a.kinds || {})[k] || 0).toLocaleString()}</b> this week</td></tr>`)}</tbody></table>
     ${weeks.length ? html`<div class="charts staff-charts"><div><span class="small muted">Active people a week</span>
       ${statBars(weeks.map((w) => w.active), weeks.map((w) => 'week to ' + w.end), 'active', 'the last ' + weeks.length + ' weeks')}</div></div>` : ''}
     <p class="small muted">Active means a signed-up person played someone else's game, made, posted, bought or traded,
       watched or listened, or joined something. Just visiting the website doesn't count. People are counted by a
       scrambled code, never their name or account, and days older than 400 are thrown away.</p></div>`;
+}
+// Staff > Numbers > Come-back numbers (retention): of the people who signed up, how many came
+// back and did something (the same "active" as above) 1, 7 and 30 days later. Worked out in
+// Supabase from hashed ids (gb_retention_numbers), so it's only ever counts, never people.
+// The numbers fill in over time: a day-30 number needs people who signed up 31+ days ago.
+const RETENTION_DAYS = [['d1', 1, 'Back the next day'], ['d7', 7, 'Back after a week'], ['d30', 30, 'Back after a month']];
+const RETENTION_FEW = 10;   // fewer people than this: the % can jump around a lot, so say so
+function retentionDate(day, plus) {
+  const t = Date.parse(day + 'T00:00:00Z');
+  return Number.isFinite(t) ? new Date(t + plus * 86400000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+}
+function staffRetentionBox(r) {
+  const k = r.retention;
+  const head = html`<h2 class="boxhead">Do new people come back?</h2>`;
+  if (!k) return r.days ? html`<div class="box">${head}<p class="muted">${r.unavailable || r.retentionUnavailable
+    ? 'Supabase didn\'t answer, so the come-back numbers can\'t be worked out right now.' : 'Not counted on this server.'}</p></div>` : '';
+  const pct = (x) => Math.round(100 * x.back / x.base) + '%';
+  // When a number shows up for the first time: the day after day N of the first sign-up.
+  const firstOn = (n) => k.since ? retentionDate(k.since, n + 1) : '';
+  const card = ([key, n, label]) => {
+    const x = k[key] || { base: 0, back: 0 };
+    if (!x.base) {
+      const when = firstOn(n), ready = k.since && Date.parse(k.since) + (n + 1) * 86400000 <= Date.parse(k.today);
+      return html`<div class="staff-card retention-wait"><b>Not yet</b><span>${label}</span><span class="small muted">${!k.since
+        ? 'Nobody has signed up since counting started.' : ready ? 'Nobody signed up in the 4 weeks this looks at.' : 'Not enough data yet: first number on ' + when + '.'}</span></div>`;
+    }
+    return html`<div class="staff-card"><b>${pct(x)}</b><span>${label}</span><span class="small muted">${x.back} of ${x.base} new people${x.base < RETENTION_FEW ? ' (a small group, so this jumps around)' : ''}</span></div>`;
+  };
+  const weeks = (k.weeks || []).filter((w) => w.joined > 0);
+  const cell = (x, n, w) => x && x.base ? html`<td><b>${pct(x)}</b> <span class="small muted">${x.back}/${x.base}</span></td>`
+    : html`<td class="muted small">from ${retentionDate(w.to, n + 1)}</td>`;
+  return html`<div class="box">${head}
+    <p class="small muted">Of the people who signed up, how many came back and did something (played, made, posted, traded,
+      watched or joined) 1, 7 and 30 days later. The big numbers look at everyone who signed up in the last 4 weeks.</p>
+    <div class="staff-cards">${RETENTION_DAYS.map(card)}</div>
+    ${weeks.length ? html`<table class="small retention-table"><thead><tr><th>Signed up in the week to</th><th>New people</th>
+        ${RETENTION_DAYS.map(([, n]) => html`<th>Day ${n}</th>`)}</tr></thead>
+      <tbody>${weeks.slice().reverse().map((w) => html`<tr><td>${retentionDate(w.to, 0)}</td><td>${w.joined}</td>
+        ${RETENTION_DAYS.map(([key, n]) => cell(w[key], n, w))}</tr>`)}</tbody></table>`
+      : html`<p class="muted">Not enough data yet. ${k.since ? 'Counting started on ' + retentionDate(k.since, 0) + '.' : 'Counting starts with the next person who signs up.'}
+        The day-1 number shows up after 2 days, day 7 after 8 days and day 30 after 31 days.</p>`}
+    <p class="small muted">Days are in UTC. A day only counts once it's over. People who signed up before counting started
+      aren't in it, and people are counted by a scrambled code, never their name or account.</p></div>`;
 }
 function fyxaReviewBox(r) {
   if (!r || !r.ok) return html`<div class="box"><h2 class="boxhead">Fyxa AI rights review</h2><p class="error">${r && r.error || 'The review queue is unavailable.'}</p></div>`;
@@ -6451,7 +6437,7 @@ function drawSectionBar(name, path) {
 }
 
 // Groups (#/groups, #/group/<id>/<tab>) and People (#/people): their pages live in groups.js.
-const groupPageSet = groupPages({ html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, lyretoCard,
+const groupPageSet = groupPages({ html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, headshot, lyretoCard,
   LYRETO_FIELD_NOTE, gameCard, pollBox, pollFields, reportLink, ago, bolts, addShareBox, render, view, me: () => me, onLive });
 pages.groups = groupPageSet.groups;
 pages.group = groupPageSet.group;
@@ -6526,4 +6512,5 @@ document.querySelector('.foot').append(languagePicker());
     if (event === 'feed' && page === 'home') refreshFeed();
   });
   startLive();
+  setupHeadshots({ call, flatHead: (av, size, items) => avatarSvg(av, size, items, true).s });
 })();
