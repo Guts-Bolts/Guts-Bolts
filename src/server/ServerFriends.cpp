@@ -100,6 +100,14 @@ json GbServer::friendOp(const std::string& name, User& me, const json& args) {
             json pr = presence(me, *u);
             f["online"] = pr["online"];
             if (pr.value("dnd", false)) f["dnd"] = true;
+            // Their look too, so the friends row on Home can show them dressed (website/app/friendsrow.js).
+            f["avatar"] = u->avatar;
+            json worn = json::array();
+            if (u->avatar.is_object() && u->avatar.contains("wearing") && u->avatar["wearing"].is_array())
+                for (const auto& w : u->avatar["wearing"])
+                    if (w.is_string())
+                        if (json item = wearableJson(w.get<std::string>()); !item.is_null()) worn.push_back(item);
+            f["wearing"] = worn;
             if (!pr["playing"].is_null()) f["playing"] = pr["playing"];   // (friends can join private servers too)
             friends.push_back(f);
         }

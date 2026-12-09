@@ -37,12 +37,13 @@ import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earn
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
 import { groupPages } from './groups.js';
 import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups only, no spending   // the Groups, group and People pages
-import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat } from './chatdock.js';
+import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
 import { placeAds } from './ads.js';
 import { loadFront, frontPage } from './frontpage.js';   // the busy front page's shelves
-import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Home, Friends)
+import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Friends page)
+import { friendsRowBox, mountFriendsRow } from './friendsrow.js';   // the round friend pictures with a Join/Chat card (Home, Friends)
 
 // --- small helpers ------------------------------------------------------------
 
@@ -901,12 +902,11 @@ pages.home = async () => {
     return;
   }
   const friends = fr.ok ? fr.friends || [] : [];
-  const onlineFriends = friends.filter((p) => p.online);
   const feedBox = html`<div class="box feed"><h2 class="boxhead">My Feed</h2>
       <form class="row" data-form="statusSet"><input type="text" name="status" maxlength="140" placeholder="Right now I'm..." style="flex:1">
         <button class="btn blue small">Share</button></form>
       <div id="myFeed">${feedList(feedR)}</div></div>`;
-  show(html`<div class="home">
+  show(html`${raw(friendsRowBox(friends, { requests: fr.ok ? (fr.incoming || []).length : 0 }))}<div class="home">
       <div class="home-left">
         <div class="box avatar-box"><h2 class="boxhead">Hi, ${me.username}!</h2>
           <div id="homeAvatar">${avatarSvg(me.avatar || defaultAvatar(), 150)}</div>
@@ -916,18 +916,13 @@ pages.home = async () => {
           ${me.canDaily ? html`<p class="small">Your daily Bolts are ready!</p>
               <button class="btn green" data-act="daily">Claim 25 Bolts</button>`
             : html`<p class="small muted">Come back tomorrow for 25 more.</p>`}</div>
-        <div class="box"><h2 class="boxhead">Friends online (${onlineFriends.length})</h2>
-          ${onlineFriends.length ? html`<div class="list">${onlineFriends.slice(0, 8).map((p) => html`<div>
-              <span class="dot on"></span><a class="grow" href="#/user/${p.userId || p.id}">${p.username || p.name}</a>
-              ${p.playing && p.playing.session ? html`<button class="btn green small" data-act="joinServer" data-id="${p.playing.game}"
-                  data-name="${p.playing.title}" data-server="${p.playing.session}" title="Join ${p.playing.title}"${p.playing.full ? raw(' disabled') : ''}>Join</button>` : ''}</div>`)}</div>`
-            : html`<p class="small muted">${friends.length ? 'None of your friends are on right now.' : html`No friends yet. <a href="#/people">Find some!</a>`}</p>`}</div>
       </div>
-      <div class="home-right">${raw(friendsPlayingBox(friends, { limit: 4, more: '#/friends' }))}${gamesShelf}${frontBox}${feedBox}${productsBox}${updateBox}</div>
+      <div class="home-right">${gamesShelf}${frontBox}${feedBox}${productsBox}${updateBox}</div>
     </div>`);
   // Dressed in what you're wearing (the server says which items those are).
   const worn = mine.ok ? mine.wearing || [] : [];
   if ($('#homeAvatar')) mountAvatar($('#homeAvatar'), me.avatar || defaultAvatar(), worn, { width: 170 }).catch(() => {});
+  mountFriendsRow(view.querySelector('.friends-row'), friends, friendsRowOptions);
   feedPictures(feedR, view);
 };
 
@@ -3172,6 +3167,9 @@ pages.user = async (id, tab, page, more) => {
   }
 };
 
+// What the friends row (friendsrow.js) needs from the page: dressed pictures, game thumbnails, chat.
+const friendsRowOptions = { picture: avatarPicture, thumbs: (root) => loadThumbs(root), chat: (p) => chatWith(p) };
+
 pages.friends = async () => {
   const r = signedIn() ? await pageCall('friends.list', {}) : { ok: true, friends: [], incoming: [], outgoing: [] };
   if (!r.ok) { show(html`<h1>Friends</h1><p class="error">${r.error}</p>`); return; }
@@ -3180,6 +3178,7 @@ pages.friends = async () => {
     ${r.incoming.length ? html`<h2>Friend requests</h2><div class="list">${r.incoming.map((p) => html`<div>${person(p)}
       <button class="btn green small" data-act="friend" data-op="friends.accept" data-user="${p.id}">Accept</button>
       <button class="btn small" data-act="friend" data-op="friends.decline" data-user="${p.id}">Decline</button></div>`)}</div>` : ''}
+    ${raw(friendsRowBox(r.friends))}
     ${raw(friendsPlayingBox(r.friends))}
     <h2>My friends (${r.friends.length})</h2>
     ${r.friends.length ? html`<div class="list">${r.friends.map((p) => html`<div><span class="dot ${p.online ? 'on' : ''}"></span>${person(p)}
@@ -3192,6 +3191,7 @@ pages.friends = async () => {
           Meanwhile, look around the <a href="#/people">People</a> page!</p>`}
     ${r.outgoing.length ? html`<h2>Waiting for them</h2><div class="list">${r.outgoing.map((p) => html`<div>${person(p)}
       <button class="btn small" data-act="friend" data-op="friends.cancel" data-user="${p.id}">Cancel</button></div>`)}</div>` : ''}`);
+  mountFriendsRow(view.querySelector('.friends-row'), r.friends, friendsRowOptions);
 };
 
 let avatarDraft = null;   // the avatar being edited (saved with the Save button)
