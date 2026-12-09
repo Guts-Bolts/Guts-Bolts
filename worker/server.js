@@ -43,6 +43,7 @@ import { installDiscover, DISCOVER_LOOK_ONLY, DISCOVER_COSTLY } from './discover
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
+import { installDiscordPress } from './discord-press.js';   // Discord channel posts -> Press posts (timer in index.js)
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
@@ -7657,6 +7658,7 @@ installDiscover(GbServerObject);   // discover.js
 installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);
+installDiscordPress(GbServerObject);
 installImage(GbServerObject);
 installBoards(GbServerObject);
 installLeaderboards(GbServerObject);

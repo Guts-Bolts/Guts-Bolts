@@ -63,6 +63,26 @@ export const PRODUCTS = [
     ],
   },
   {
+    id: 'radio', name: 'Radio', status: 'open', href: '#/radio',
+    blurb: 'Press play and listen: stations that shuffle music made by the G&B crowd, nonstop and free.',
+    pages: ['radio'],
+    links: [
+      ['Stations', '#/radio', 'radio'],
+      ['All audio', '#/audio', ''],
+      ['Upload music', '#/audioupload', ''],
+    ],
+  },
+  {
+    id: 'wallpapers', name: 'Wallpapers', status: 'open', href: '#/wallpapers',
+    blurb: 'Free backgrounds for your PC and phone, made by G&B artists. Save one in a click.',
+    pages: ['wallpapers'],
+    links: [
+      ['Newest', '#/wallpapers', 'wallpapers'],
+      ['Most faved', '#/wallpapers?sort=top', 'wallpapers-top'],
+      ['Share a wallpaper', '#/artpost?tag=wallpaper', ''],
+    ],
+  },
+  {
     id: 'art', name: 'Art', status: 'open', href: '#/art',
     blurb: 'Post drawings, pixel art, comics and renders. Fave the best.',
     pages: ['art', 'artpiece', 'artpost'],
@@ -175,12 +195,17 @@ export const PRODUCTS = [
 //   id, name, blurb  as above
 //   href      its product page
 //   platform  what it runs on, shown on its card
-//   stage     'out' (you can download it) or 'test' (early test version)
+//   stage     'out' (you can download it), 'test' (early test version) or 'dev' (being
+//             made: no download yet, its page only says so)
+//   logo      optional picture for its card (under /img/)
 export const APPS = [
   { id: 'sysfix', name: 'Sysfix', href: '/products/Sysfix', platform: 'Linux', stage: 'out',
     blurb: 'Checks your Linux PC, explains what is wrong, and never changes things without asking.' },
   { id: 'contentforge', name: 'ContentForge', href: '/products/ContentForge', platform: 'Windows', stage: 'test',
     blurb: 'Turns an idea into a short video, with AI that runs on your own PC.' },
+  { id: 'starstruckos', name: 'Starstruck OS', href: '/products/StarstruckOS', platform: 'Operating system', stage: 'dev',
+    logo: '/img/starstruck-os-small.png',
+    blurb: 'An operating system from Guts&Bolts. It is in development: more news when there is something to show.' },
 ];
 
 // The groups the Home page shows products in. Guts&Bolts is the parent brand: games are
@@ -188,8 +213,8 @@ export const APPS = [
 // way"), so adding a product to a group later means adding its id to `products`.
 export const GROUPS = [
   { id: 'games', name: 'Games', products: ['games'], later: [] },
-  { id: 'media', name: 'Media', products: ['videos', 'live', 'audio'], later: [] },
-  { id: 'creation', name: 'Creation', products: ['art', 'image'], later: ['Modeler', 'Capture'] },
+  { id: 'media', name: 'Media', products: ['videos', 'live', 'audio', 'radio'], later: [] },
+  { id: 'creation', name: 'Creation', products: ['art', 'image', 'wallpapers'], later: ['Modeler', 'Capture'] },
   { id: 'community', name: 'Community', products: ['communities', 'chat', 'press'], later: [] },
   { id: 'ai', name: 'AI', products: ['fyxa'], later: ['Fyxa Desktop', 'AI Lab'] },
   { id: 'learning', name: 'Learning', products: ['academy'], later: [] },
@@ -224,6 +249,7 @@ export function activeLink(page, hash) {
       : /[?&]cat=music/.test(h) ? 'audio-music' : /[?&]cat=sfx/.test(h) ? 'audio-sfx' : 'audio';
   }
   if (page === 'track') return 'audio';
+  if (page === 'wallpapers') return /[?&]sort=top/.test(String(hash || '')) ? 'wallpapers-top' : 'wallpapers';   // wallpapers.js
   if (page === 'videos') {   // (videos.js) like the art gallery's tabs
     const h = String(hash || '');
     return /[?&]sort=week/.test(h) ? 'videos-week' : /[?&]sort=top/.test(h) ? 'videos-top' : /[?&]by=me/.test(h) ? 'videos-mine' : 'videos';

@@ -208,7 +208,7 @@ export function artPages(ctx) {
         <p><label>Category<br><select name="cat">${Object.entries(ART_CAT_NAMES).map(([k, n]) =>
           html`<option value="${k}" ${old && old.cat === k ? 'selected' : ''}>${n}</option>`)}</select></label></p>
         <p><label>Tags <span class="small muted">(up to 8, split by spaces or commas)</span><br>
-          <input type="text" name="tags" maxlength="200" value="${old ? old.tags.join(' ') : ''}" placeholder="robot fanart sunset" style="width:100%"></label></p>
+          <input type="text" name="tags" maxlength="200" value="${old ? old.tags.join(' ') : params().get('tag') || ''}" placeholder="robot fanart sunset" style="width:100%"></label></p>
         <p><label>About it <span class="small muted">(optional)</span><br><textarea name="text" maxlength="1000" rows="4" style="width:100%">${old ? old.text : ''}</textarea></label></p>
         <p><button class="btn green">${old ? 'Save' : 'Post it'}</button> <span id="artMsg" class="small"></span></p>
       </form></div>`);

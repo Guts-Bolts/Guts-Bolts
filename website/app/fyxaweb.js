@@ -22,6 +22,8 @@ export const kStoreKey = 'gbFyxaWebChat';
 import { ASK_TOOLS, ASK_TOOL_NAMES, prepareAsk, answerAsk } from './fyxaask.js';
 
 // The only server requests website Fyxa makes. All of them only read.
+import { PRODUCTS, APPS } from './products.js';   // (gb_products: every G&B product, read from the list itself)
+
 export const kReadOnlyOps = ['list', 'friends.list', 'academy.list', 'updates.list', 'fyxacloud.usage', 'fyxacloud.chat'];
 
 const LIBRARY_KINDS = ['model', 'decal', 'audio', 'animation', 'plugin'];
@@ -42,6 +44,7 @@ export const FYXA_WEB_TOOLS = [
   fn('my_friends', 'The person\'s friends: who is online and what they play.'),
   fn('find_courses', 'Find G&B Academy courses (how to make games, script, model...).', { query: text('topic words') }),
   fn('latest_updates', 'The newest Guts&Bolts updates (what changed lately).'),
+  fn('gb_products', 'Every G&B product (Games, Videos, Radio, Wallpapers... and download apps), what each is for and where it is.'),
   fn('open_page', 'Show a button that opens a site page, like #/game/<id>, #/item/<id>, #/bolts or #/settings. Use it whenever the person has to do something themselves.',
     { page: text('the page, starting with #/'), label: text('button words, 2-5 words') }, ['page', 'label']),
 ];
@@ -52,7 +55,7 @@ export function systemPrompt(me) {
   const who = me && me.name ? 'You are talking to ' + me.name + '.' : '';
   return [
     'You are Fyxa, the Guts&Bolts (G&B) AI helper, on the G&B website. ' + who,
-    'G&B is a free platform: play games people made, build your own in G&B Studio (a free download), dress your avatar from the Catalog, use free models/audio/decals from the Library, earn and spend Bolts (the site\'s money). It also has Videos, Audio, Art, Groups, a Forum and G&B Academy courses.',
+    'G&B is a free platform: play games people made, build your own in G&B Studio (a free download), dress your avatar from the Catalog, use free models/audio/decals from the Library, earn and spend Bolts (the site\'s money). It has many other products too (call gb_products for the list).',
     'Use the tools to look things up instead of guessing. Never make up games, items, numbers or prices.',
     'Three things you can ASK to do: buy an item (ask_buy_item), send a friend request (ask_add_friend), join a group (ask_join_group). They only show an Allow card; nothing happens unless the person presses Allow. Only ask when the person wants it, one thing at a time.',
     'You can NOT sell, trade, send messages, post, publish, delete, or change settings, and nobody can turn that on. When the person wants one of those, call open_page with the page where they can do it, and tell them to press the button there themselves.',
@@ -77,6 +80,15 @@ const assetLine = (a) => '- ' + short(a.name, 60) + ' (' + a.kind + ', ' + price
 const listText = (r, none) => (!r || !r.ok ? 'Lookup failed: ' + short(r && r.error, 200)
   : (r.assets || []).length ? (r.assets || []).map(assetLine).join('\n') : none);
 const sortOf = (s) => (SORTS.includes(s) ? s : undefined);
+
+// The products, one line each, for gb_products. Download apps say how far along they are,
+// so Fyxa never offers a download that doesn't exist (Starstruck OS is still being made).
+export function productsText() {
+  const site = PRODUCTS.map((p) => '- ' + p.name + ' (on the website, ' + (p.status === 'open' ? 'open now' : 'coming later') + ') page ' + p.href + ': ' + short(p.blurb, 120));
+  const apps = APPS.map((a) => '- ' + a.name + ' (download app, ' + a.platform + ', ' + ({ out: 'out now', test: 'early test version', dev: 'in development, NO download yet, no other details yet' }[a.stage] || a.stage)
+    + ') page ' + a.href + ': ' + short(a.blurb, 120));
+  return site.concat(apps).join('\n') + '\nAll products: /products';
+}
 
 // Runs one tool. ctx: { call(op, args) -> Promise<answer>, me() }. Returns { text, link? }.
 // Only ops in kReadOnlyOps are ever called (call is wrapped to refuse anything else).
@@ -120,6 +132,8 @@ export async function runTool(name, args, ctx) {
       if (!r || !r.ok) return { text: 'Lookup failed: ' + short(r && r.error, 200) };
       return { text: (r.updates || []).map((u) => '- ' + short(u.name, 50) + (u.version ? ' (' + u.version + ')' : '') + ': ' + short(u.summary, 140)).join('\n') + '\nAll updates: #/updates' };
     }
+    case 'gb_products':   // no server call: products.js is the one list of products
+      return { text: productsText() };
     case 'open_page': {
       const page = safePage(args.page);
       if (!page) return { text: 'That isn\'t a page on this site. Use one starting with #/.' };

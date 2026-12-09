@@ -704,8 +704,8 @@ const TIDY = /^\/(|index\.html|app\/(index\.html)?|products(\/[a-z]+)?|privacy|c
 const canonicalOf = (path) => {
   if (path === '/' || path === '/index.html') return SITE + '/';
   if (/^\/app\//.test(path)) return SITE + '/app/';
-  const product = /^\/products\/(sysfix|contentforge)$/i.exec(path);
-  if (product) return SITE + '/products/' + (product[1].toLowerCase() === 'sysfix' ? 'Sysfix' : 'ContentForge');
+  const product = /^\/products\/(sysfix|contentforge|starstruckos)$/i.exec(path);
+  if (product) return SITE + '/products/' + { sysfix: 'Sysfix', contentforge: 'ContentForge', starstruckos: 'StarstruckOS' }[product[1].toLowerCase()];
   return SITE + path.replace(/\.html$/, '');
 };
 export const HOME_DATA = [

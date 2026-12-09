@@ -81,6 +81,11 @@ public:
     float surfaceOf(const SceneNode* water, float x, float z) const;
     // Push the surface down (amount > 0) or up around `p`: makes ripples.
     void disturb(const glm::vec3& p, float amount, float radius);
+    // A drop of liquid falling in at `speed` studs a second (rain, spray, a slide's
+    // stream). A drop is tiny: it makes a soft little ring a few grid points wide, not
+    // a sharp dent at one point. (Sharp dents from a steady stream of drops made the
+    // whole pool jitter, and jittering water is drawn as foam: a pool of white spikes.)
+    void drop(const glm::vec3& p, float speed);
     // Colour getting into the water at `p` (blood from a wound, a drop of oil): it hangs
     // there as a cloud that drifts, spreads and thins away. False if `p` isn't in a pool
     // (above the surface counts as not in it). amount 1 = enough to hide a square stud.
@@ -192,5 +197,6 @@ private:
     std::unordered_map<uint64_t, glm::vec3> m_charPrev;      // characters' last positions (for wakes)
     std::unordered_map<uint64_t, bool> m_charWet;
     float m_splashSound = 0.0f;
+    std::vector<float> m_scratch;   // (the wave step's copy of the speeds)
     float m_scanTime = 0.25f;
 };

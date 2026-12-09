@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { APPS } from '../../website/app/products.js';
 
 const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
-const pages = ['website/products.html', 'website/products/sysfix.html', 'website/products/contentforge.html'];
+const pages = ['website/products.html', 'website/products/sysfix.html', 'website/products/contentforge.html', 'website/products/starstruckos.html'];
 
 test('every product page uses the shared red and white look and the light/dark switch', () => {
   for (const p of pages) {
@@ -32,7 +32,7 @@ test('each download app has a page, a card on the Products page and a card on Ho
   for (const a of APPS) {
     assert.match(a.id, /^[a-z]+$/);
     assert.ok(a.name && a.blurb && a.platform, a.id);
-    assert.ok(['out', 'test'].includes(a.stage), a.id);
+    assert.ok(['out', 'test', 'dev'].includes(a.stage), a.id);
     assert.equal(a.href.toLowerCase(), '/products/' + a.id);
     assert.ok(existsSync(new URL('../../website/products/' + a.id + '.html', import.meta.url)), a.id + ' has a page');
     assert.match(list, new RegExp('id="' + a.id + '"'), a.id + ' is on the Products page');
@@ -56,7 +56,7 @@ test('the Worker serves /products and the product pages at short addresses', () 
   const m = index.match(/const productPage = (\/.*\/i)\.exec/);
   assert.ok(m, 'the route is there');
   const re = eval(m[1]);
-  for (const ok of ['/products', '/products/', '/products/Sysfix', '/products/sysfix/', '/products/ContentForge']) assert.ok(re.test(ok), ok);
+  for (const ok of ['/products', '/products/', '/products/Sysfix', '/products/sysfix/', '/products/ContentForge', '/products/StarstruckOS']) assert.ok(re.test(ok), ok);
   for (const no of ['/products/sysfix.css', '/products/product.js', '/products/other', '/productsx']) assert.ok(!re.test(no), no);
   // Ask for the short asset address: a ".html" one gets a redirect back to the short one, forever.
   assert.ok(!/productPage\[1\][^;]*\.html'/.test(index));

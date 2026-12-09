@@ -159,9 +159,21 @@ const bar = {
       b.innerHTML = mine ? '&#10074;&#10074;' : '&#9654;';
       b.setAttribute('aria-label', mine ? 'Pause' : 'Play');
     });
+    window.dispatchEvent(new CustomEvent('gb-audio-changed'));   // (radio.js shows what's on)
     const wave = document.querySelector('canvas[data-wave]');
     if (wave && wave.draw) wave.draw(this.track && this.track.id === wave.dataset.wave && this.audio.duration ? this.audio.currentTime / this.audio.duration : 0);
   },
+};
+
+// For other pages that play sounds through the same bar (radio.js): start a list, see
+// what's on and what's next.
+export const audioBar = {
+  start: (list, id) => { bar.queue = []; bar.start(list, id); },   // (always starts, never pauses)
+  track: () => bar.track,
+  next: () => bar.queue.slice(bar.at + 1),
+  playing: () => !!bar.audio && !!bar.track && !bar.audio.paused,
+  toggle: () => bar.toggle(),
+  skip: () => { if (bar.at < bar.queue.length - 1) bar.play(bar.at + 1); },
 };
 
 export function audioPages(ctx) {
