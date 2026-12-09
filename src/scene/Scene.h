@@ -152,6 +152,8 @@ struct WorldSettings {
     bool       injuries   = true;
     bool       stamina    = false;
     bool       fireSpread = false;
+    // Characters turn their heads (hats and all) to look at someone near them (Realism::Gaze).
+    bool       headLook   = true;
     // Sound that knows the room (Acoustics.h): muffled behind walls, echoes, Doppler.
     bool       acoustics  = true;
     // Things knocking into each other make the sound of what they're made of.

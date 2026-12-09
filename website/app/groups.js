@@ -33,7 +33,7 @@ function shade(n, f) {
 const decalUrl = (p) => '/decal/' + encodeURIComponent(p.id);
 
 export function groupPages(ctx) {
-  const { html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, lyretoCard,
+  const { html, show, call, pageCall, signedIn, toast, verified, club, partner, avatarSvg, avatarPicture, headshot, lyretoCard,
     LYRETO_FIELD_NOTE, gameCard, pollBox, pollFields, reportLink, ago, bolts, addShareBox, render, view } = ctx;
   const me = () => ctx.me();
 
@@ -179,7 +179,7 @@ export function groupPages(ctx) {
     wire();
     const chRoot = tab === 'channels' && view.querySelector('[data-gp-channels]');
     if (chRoot) mountChannels(chRoot, { call, toast, me, group: g, ranks: r.ranks, myRank: mine, base: base + '/channels', channel: rankArg || '',
-      avatarHead: (av) => avatarSvg(av, 40, [], true).s, check: verified(true).s, onLive: ctx.onLive });
+      avatarHead: (p, size) => headshot(p, size).s, check: verified(true).s, onLive: ctx.onLive });
     if (owner && tab === 'settings') addShareBox(view, 'group', g.id, call, toast);   // share links (sharelinks.js)
 
     function newsItem(n, full) {

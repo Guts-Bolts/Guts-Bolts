@@ -7,7 +7,7 @@ const num = (n) => Number(n || 0).toLocaleString();
 const artThumb = (id) => '/artpic/' + encodeURIComponent(id) + '/thumb';
 
 export function leaderboardPages(ctx) {
-  const { html, raw, show, pageCall, signedIn, verified, avatarSvg, gameIcon } = ctx;
+  const { html, raw, show, pageCall, signedIn, verified, headshot, gameIcon } = ctx;
   const me = () => ctx.me();
   const person = (p) => html`<a href="#/user/${p.userId || p.id}">${p.name}</a>${verified(p.verified)}`;
   // 1, 2, 3 get a gold, silver and bronze medal; the rest just their place.
@@ -17,7 +17,7 @@ export function leaderboardPages(ctx) {
   const creatorsBox = (list, week) => html`<div class="box lb-box"><h2 class="boxhead">Top creators</h2>
       <p class="small muted">Points: one for every visit to their games, one for every fave on their art${week ? ' (this week)' : ''}.</p>
       ${list.length ? html`<ol class="lb-list">${list.map((c, i) => html`<li class="lb-row${signedIn() && me() && me().id === c.id ? ' lb-me' : ''}">
-          ${place(i)}<span class="lb-pic">${avatarSvg(c.avatar, 40, [], true)}</span>
+          ${place(i)}<span class="lb-pic">${headshot(c, 40)}</span>
           <span class="lb-name">${person(c)}<span class="small muted">${num(c.visits)} visits &middot; ${num(c.faves)} faves</span></span>
           <span class="lb-score"><b>${num(c.points)}</b><span class="small muted">points</span></span></li>`)}</ol>`
         : empty(week ? 'Nobody has had visits or faves this week yet. Make a game or post some art!' : 'Nothing here yet.')}</div>`;
