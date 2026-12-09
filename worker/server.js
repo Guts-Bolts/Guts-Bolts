@@ -24,7 +24,6 @@ import { installBanLists } from './banlists.js';   // creators' ban lists, used 
 import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
 import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';   // Settings > Notifications: mute kinds of bell notes
-import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -39,6 +38,7 @@ import { installPaste, PASTE_LOOK_ONLY, PASTE_COSTLY } from './paste.js';   // G
 import { makePoll, pollJson, pollVote, pollWords } from './polls.js';   // polls on forum threads and group wall posts
 import { installCalendar, CALENDAR_LOOK_ONLY, CALENDAR_COSTLY } from './calendar.js';   // the events calendar
 import { installJams, JAM_LOOK_ONLY, JAM_COSTLY } from './jams.js';   // Game Jams (on the calendar)
+import { installDiscover, DISCOVER_LOOK_ONLY, DISCOVER_COSTLY } from './discover.js';   // Game of the Day, hidden gems, friends' games, game lists
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
@@ -59,11 +59,11 @@ import { Events, achievementsOf, achievementStats, gameLogView, gameLogPost, gam
 import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote } from './roadmap.js';
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
 import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
-import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow, signupRow } from './active.js';   // weekly active people (Staff > Numbers)
+import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow } from './active.js';   // weekly active people (Staff > Numbers)
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
-const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days', 'gb_signup_days']);
+const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_forum_activity', 'gb_leaderboard_scores', 'gb_play_events', 'gb_search_items', 'gb_friend_activity', 'gb_active_days']);
 const SUPABASE_UPSERT = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 // The example games that come with Guts&Bolts: always on the server (as Guts's
 // games), so the website and the apps have something to play from day one.
@@ -583,6 +583,7 @@ Object.assign(COSTLY, AUDIO_COSTLY);   // audio.js
 Object.assign(COSTLY, PASTE_COSTLY);   // paste.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
+Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
 Object.assign(COSTLY, GROUP_PAGE_COSTLY);   // group-pages.js
 Object.assign(COSTLY, CHANNEL_COSTLY);   // group-channels.js
 Object.assign(COSTLY, PRESS_COSTLY);   // press.js
@@ -642,6 +643,7 @@ for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY]) GUEST_OK.add(op);   
 for (const op of LEVELS_LOOK_ONLY) GUEST_OK.add(op);   // guests can read profile walls (levels.js)
 for (const op of [...ART_LOOK_ONLY, ...AUDIO_LOOK_ONLY, ...PASTE_LOOK_ONLY, ...LEADER_LOOK_ONLY, ...CALENDAR_LOOK_ONLY, ...GROUP_PAGE_LOOK_ONLY, ...PRESS_LOOK_ONLY, ...ACADEMY_LOOK_ONLY, ...VIDEO_LOOK_ONLY, ...STREAM_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at art (art.js)   // (product.*, msg.* and mem.*: guests can host games too; guests can't chat, but can read it)
 for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look at a jam)
+for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
 for (const op of SHARE_GUEST_OK) GUEST_OK.add(op);   // sharelinks.js (anyone can open a link)
 
@@ -1369,18 +1371,11 @@ export class GbServerObject extends DurableObject {
     this.activeSeen.add(key);
     this.queueSupabaseEvent('gb_active_days', activeRow(this.activeWho(u), day, kind));
   }
-  // A new account: its sign-up day, for the come-back numbers (same hash, same rules).
-  markSignup(u) {
-    if (!u || u.userId === 0 || u.banned || this.isOfficial(u)) return;
-    if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SECRET_KEY) return;
-    this.queueSupabaseEvent('gb_signup_days', signupRow(this.activeWho(u), utcDay(now())));
-  }
   // Their account is being deleted: drop what's waiting to be sent, and ask Supabase to drop
   // the rest (sent after the request, see fetch).
   forgetActive(u) {
     const who = this.activeWho(u);
     this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_active_days' AND id LIKE ?", '%:' + who);
-    this.sql.exec("DELETE FROM supabase_outbox WHERE table_name = 'gb_signup_days' AND id = ?", 'gb_signup_days:' + who);
     if (this.env.SUPABASE_URL && this.env.SUPABASE_SECRET_KEY) this.activeForget.push(who);
   }
   async sendActiveForgets() {
@@ -1529,10 +1524,6 @@ export class GbServerObject extends DurableObject {
       answer.active = null;
       try { answer.active = await supabaseRpc(this.env, 'gb_active_numbers', {}); }
       catch { answer.activeUnavailable = true; }   // (the rest of the numbers still show)
-      // Come-back numbers: of the people who signed up, how many did something 1, 7, 30 days later.
-      answer.retention = null;
-      try { answer.retention = await supabaseRpc(this.env, 'gb_retention_numbers', {}); }
-      catch { answer.retentionUnavailable = true; }
     }
     if (want.playtimes) {
       answer.playtimes = null;
@@ -2579,14 +2570,10 @@ export class GbServerObject extends DurableObject {
     const game = gameId ? this.assets.get(gameId) : null;
     return game && game.group ? this.groups.get(game.group) || null : null;
   }
-  // Pay the seller's share of a sale at this price: to the group when it's a group's game, else
-  // to the creator. The rest is the fee (earnings.js counts both).
-  paySeller(a, buyer, price, ref) {
+  // Pay the seller's share of a sale: to the group when it's a group's game, else to the creator.
+  paySeller(a, buyer, share, ref) {
     const seller = this.findUser(a.creator);
     if (!seller || seller === buyer) return;
-    const { share, fee } = splitSale(price);
-    this.recordEarning(a, share, fee);
-    this.tally(a, 'fee', fee);
     const g = this.groupFor(a);
     if (g) {
       if (share > 0) this.groupAdd(g, share, buyer.name + ' bought ' + a.name, ref);
@@ -2867,7 +2854,6 @@ export class GbServerObject extends DurableObject {
     } else if (op === 'art.post') { sourceType = 'art'; sourceId = String(answer.piece && answer.piece.id || ''); fields.push(['art title', args.title], ['art description', args.text], ['art tags', Array.isArray(args.tags) ? args.tags.join(' ') : args.tags]);
     } else if (op === 'video.start' || op === 'video.edit') { sourceType = 'video'; sourceId = String(answer.video && answer.video.id || ''); fields.push(['video title', args.title], ['video description', args.text], ['video tags', Array.isArray(args.tags) ? args.tags.join(' ') : args.tags]);
     } else if (op === 'video.comment') { sourceType = 'video_comment'; sourceId = String(args.id || ''); fields.push(['video comment', args.text]);
-    } else if (op === 'video.playlistMake' || op === 'video.playlistEdit') { sourceType = 'video_playlist'; sourceId = String(answer.playlist && answer.playlist.id || ''); fields.push(['playlist name', args.title], ['playlist description', args.text]);
     } else if (op === 'calendar.make' || op === 'calendar.edit') { sourceType = 'calendar_event'; sourceId = String(answer.event && answer.event.id || ''); fields.push(['event title', args.title], ['event description', args.text]);
     } else if (op === 'image.upload') { sourceType = 'image'; sourceId = String(answer.image && answer.image.id || ''); fields.push(['image title', args.title || 'Untitled picture']);
     } else if ((op === 'board.set' || op === 'board.card' || op === 'board.column') && answer.board && answer.board.visibility !== 'private') {
@@ -3718,6 +3704,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('paste.')) return this.pasteOp(name, me, args);   // paste.js
     if (name.startsWith('calendar.')) return this.calendarOp(name, me, args);   // calendar.js
     if (name.startsWith('jam.')) return this.jamOp(name, me, args);   // jams.js
+    if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
     if (name.startsWith('press.')) return this.pressOp(name, me, args);   // press.js
     if (name.startsWith('image.')) return this.imageOp(name, me, args);   // image.js
     if (name.startsWith('board.')) return this.boardOp(name, me, args);   // boards.js
@@ -4755,7 +4742,7 @@ export class GbServerObject extends DurableObject {
       const receipt = { id: 'r-' + randomHex(6), product: a.id, game: (a.meta || {}).game, price: a.price, at: t, granted: false };
       if (a.price > 0) {
         this.add(me, -a.price, 'Bought ' + a.name, 'product:' + receipt.id);
-        this.paySeller(a, me, a.price, 'productsale:' + receipt.id);
+        this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'productsale:' + receipt.id);
       }
       me.receipts = [receipt, ...(me.receipts || [])].slice(0, 200);
       a.sales++;
@@ -5023,7 +5010,7 @@ export class GbServerObject extends DurableObject {
       if (a.price > 0) {
         if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
         this.add(me, -a.price, 'Bought ' + a.name, 'buy:' + a.id);
-        this.paySeller(a, me, a.price, 'sale:' + a.id + ':' + randomHex(4));
+        this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'sale:' + a.id + ':' + randomHex(4));
       }
       a.sales++;
       if (a.creator !== me.id) this.tally(a, 'sales');
@@ -5059,7 +5046,7 @@ export class GbServerObject extends DurableObject {
       if (this.balance(me) < a.price) return fail('You need ' + (a.price - this.balance(me)) + ' more Bolts for that.');
       const ref = a.id + ':' + to.id + ':' + randomHex(4);
       this.add(me, -a.price, 'Gift for ' + to.name + ': ' + a.name, 'giftfor:' + ref);
-      this.paySeller(a, me, a.price, 'sale:' + ref);
+      this.paySeller(a, me, Math.floor(a.price * kCreatorSharePercent / 100), 'sale:' + ref);
       this.add(to, 0, 'Gift from ' + me.name + ': ' + a.name, 'giftfrom:' + ref);   // (in their history, costs them nothing)
       a.sales++;
       if (a.creator !== to.id) this.tally(a, 'sales');
@@ -5403,7 +5390,6 @@ export class GbServerObject extends DurableObject {
       this.unsearch(a.id);
       return okay();
     }
-    if (name === 'creator.earnings') return this.earningsOp(name, me);   // earnings.js
     // Creator stats: everything you made, with totals and the last 30 days (plays, sales, Bolts earned).
     if (name === 'creator.stats') {
       if (me.userId === 0) return fail('Sign up first.');
@@ -5487,7 +5473,6 @@ export class GbServerObject extends DurableObject {
         this.takenNames.add(lower(username));
         me.name = username;
         this.gutsFollows(me);
-        this.markSignup(me);   // (for the come-back numbers on Staff > Numbers)
       }
       me.pwSalt = salt; me.pwHash = hashHex(auth); me.keyBlob = blob;
       if (recovery.key) { me.recoveryPublicKey = recovery.key; me.recoveryKeyAt = now(); }
@@ -6998,7 +6983,7 @@ export class GbServerObject extends DurableObject {
       if (this.balance(me) < price) return fail('You need ' + (price - this.balance(me)) + ' more Bolts for that.');
       const ref = 'private:' + game + ':' + randomHex(4);
       this.add(me, -price, 'Private server: ' + asset.name, ref);
-      this.paySeller(asset, me, price, ref);   // to the group, or the creator
+      this.paySeller(asset, me, Math.floor(price * kCreatorSharePercent / 100), ref);   // to the group, or the creator
       me.privateServers = me.privateServers || {};
       me.privateServers[game] = Math.max(t, this.privateUntil(me, game)) + kPrivateDays * 86400;
       this.saveUser(me);
@@ -7623,7 +7608,6 @@ installGameWeb(GbServerObject);
 installChats(GbServerObject);
 installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
-installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);
@@ -7639,6 +7623,7 @@ installAudio(GbServerObject);
 installPaste(GbServerObject);
 installCalendar(GbServerObject);
 installJams(GbServerObject);   // jams.js (after the calendar: it wraps calendarJson/calendarOp)
+installDiscover(GbServerObject);   // discover.js
 installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);

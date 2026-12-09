@@ -186,11 +186,14 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Guests can also play: download games, find and join servers (they can't chat in games).
     static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
                                                     "servers.list", "stats", "thumb.get", "icon.get", "updates.list", "comments.list", "item.copies", "shots.get", "roadmap.get", "game.leaderboards", "gamelog.list", "events.list",
-                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
+                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
                                                     "experiments.forGame", "analytics.log", "share.open"};   // (guests can host games too, and read chat)
+    // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
+    static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
+    if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
     // (A game server machine's own account is never signed up, but staff are let in.)
     if (me.userId == 0 && opName != "hello" && opName != "ping" && opName.rfind("account.", 0) != 0 &&
         !kLookOnly.count(opName) && opName != "support.send" && opName != "support.mine" && !isStaff(me))
@@ -801,6 +804,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
+    if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
@@ -810,7 +814,6 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("stream.", 0) == 0) return streamOp(name, &me, args);   // ServerStream.cpp
     if (name.rfind("academy.", 0) == 0) return academyOp(name, &me, args);   // ServerAcademy.cpp
     if (name == "notes.prefs" || name == "notes.mute") return notifyPrefsOp(name, me, args);   // ServerNotifyPrefs.cpp
-    if (name == "creator.earnings") return earningsOp(me);   // ServerEarnings.cpp
     if (name == "game.testers" || name == "game.addTester" || name == "game.removeTester" || name == "game.testerNote" || name == "game.amTester")
         return testerOp(name, me, args);   // ServerTesters.cpp
     // Fyxa in the cloud (worker/fyxa-cloud.js) needs Cloudflare's AI, which this server doesn't have.
@@ -1423,7 +1426,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         const std::string rid = "r-" + Account::randomHex(6);
         if (a.price > 0) {
             add(me, -a.price, "Bought " + a.name, "product:" + rid);
-            paySeller(a, me, a.price, "productsale:" + rid);
+            paySeller(a, me, a.price * Online::kCreatorSharePercent / 100, "productsale:" + rid);
         }
         if (!me.receipts.is_array()) me.receipts = json::array();
         me.receipts.insert(me.receipts.begin(), json{{"id", rid}, {"product", a.id}, {"game", a.meta.value("game", std::string())},
@@ -1825,7 +1828,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             if (balance(me) < a.price)
                 return fail("You need " + std::to_string(a.price - balance(me)) + " more Bolts for that.");
             add(me, -a.price, "Bought " + a.name, "buy:" + a.id);
-            paySeller(a, me, a.price, "sale:" + a.id + ":" + Account::randomHex(4));
+            paySeller(a, me, a.price * Online::kCreatorSharePercent / 100, "sale:" + a.id + ":" + Account::randomHex(4));
         }
         a.sales++;
         if (a.creator != me.id) tally(&a, "sales");
@@ -1871,7 +1874,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (balance(me) < a.price) return fail("You need " + std::to_string(a.price - balance(me)) + " more Bolts for that.");
         const std::string ref = a.id + ":" + to->id + ":" + Account::randomHex(4);
         add(me, -a.price, "Gift for " + to->name + ": " + a.name, "giftfor:" + ref);
-        paySeller(a, me, a.price, "sale:" + ref);
+        paySeller(a, me, a.price * Online::kCreatorSharePercent / 100, "sale:" + ref);
         add(*to, 0, "Gift from " + me.name + ": " + a.name, "giftfrom:" + ref);   // (in their history, costs them nothing)
         a.sales++;
         if (a.creator != to->id) tally(&a, "sales");
@@ -1961,7 +1964,6 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         // Weekly active people are counted from hashed ids in Supabase (worker/active.js);
         // this server has no Supabase, so the Staff page shows "Not counted on this server".
         r["active"] = nullptr;
-        r["retention"] = nullptr;   // (come-back numbers come from Supabase too)
         return r;
     }
     if (name == "stats") {
@@ -2110,7 +2112,6 @@ void GbServer::saveAssets() {
         all[id] = {{"kind", a.kind}, {"name", a.name}, {"description", a.description}, {"creator", a.creator},
                    {"price", a.price}, {"created", a.created}, {"sales", a.sales}, {"plays", a.plays},
                    {"size", a.size}, {"meta", a.meta}, {"thumb", a.thumb}, {"badges", a.badges}, {"num", a.num}, {"days", a.days}, {"comments", a.comments}};
-        if (!a.earned.empty()) all[id]["earned"] = a.earned;
         if (a.icon) all[id]["icon"] = a.icon;
         if (hasVotes(a.kind)) { all[id]["likes"] = a.likes; all[id]["dislikes"] = a.dislikes; all[id]["votes"] = a.votes; }
         if (a.limited) { all[id]["limited"] = true; all[id]["stock"] = a.stock; all[id]["copies"] = a.copies; }
@@ -2386,7 +2387,6 @@ void GbServer::load() {
                 if (j.contains("meta")) a.meta = j["meta"];
                 if (j.contains("badges") && j["badges"].is_array()) a.badges = j["badges"];
                 if (j.contains("days") && j["days"].is_object()) a.days = j["days"];
-                if (j.contains("earned") && j["earned"].is_object()) a.earned = j["earned"];
                 if (j.contains("comments") && j["comments"].is_array()) a.comments = j["comments"];
                 a.thumb = j.value("thumb", 0LL);
                 a.num = j.value("num", 0LL);
@@ -2418,8 +2418,7 @@ void GbServer::load() {
                 if (j.contains("shots") && j["shots"].is_array())
                     for (const json& s : j["shots"])
                         if (s.is_object() && s.contains("id") && s["id"].is_string()) a.shots.push_back(s);
-                // (game passes and developer products too: they were dropped on every restart before)
-                if (Online::validKind(a.kind) || a.kind == "gamepass" || a.kind == "devproduct") m_assets[id] = a;
+                if (Online::validKind(a.kind)) m_assets[id] = a;
             }
     }
     loadGroups();
@@ -2437,6 +2436,7 @@ void GbServer::load() {
     loadShareLinks();
     loadPastes();
     loadCalendar();
+    loadDiscover();
     loadPress();
     loadImages();
     loadKanban();

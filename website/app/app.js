@@ -33,15 +33,14 @@ import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos
 import { academyPages } from './academy.js';   // G&B Academy's pages
 import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
-import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
-import { groupPages } from './groups.js';
-import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups only, no spending   // the Groups, group and People pages
+import { groupPages } from './groups.js';   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
 import { GROUPS, APPS, productOf, productById, activeLink } from './products.js';
 import { placeAds } from './ads.js';
 import { loadFront, frontPage } from './frontpage.js';   // the busy front page's shelves
+import { discoverPages } from './discover.js';   // Game of the Day, Surprise me, hidden gems, friends' games, game lists
 import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Friends page)
 import { friendsRowBox, mountFriendsRow } from './friendsrow.js';   // the round friend pictures with a Join/Chat card (Home, Friends)
 
@@ -771,6 +770,7 @@ async function fetchPublicActivity(path) {
 // before Guts&Bolts became more than games. The account column and feed live on Home now.
 const gamesHome = async () => {
   // Everything the page needs is asked for at once, so it waits for one round trip, not four.
+  const discWait = discover.shelves();   // Game of the Day, friends' games, hidden gems, game lists (discover.js)
   const [games, newest, updatedGames, playingGames, recommendPool, items, recent, favs, featured, , auctions, auctionEvents] = await Promise.all([
     pageCall('list', { kind: 'game', sort: 'popular', limit: 8 }),
     pageCall('list', { kind: 'game', sort: 'new', limit: 8 }),
@@ -785,6 +785,7 @@ const gamesHome = async () => {
     pageCall('list', { kind: 'clothing', auctions: true, sort: 'ending', limit: 12 }),
     fetchPublicActivity('/api/activity/auctions?limit=6'),
   ]);
+  const disc = await discWait;
   // "Continue playing" and your favourites (only when there's something in them).
   const mineBox = (title, r, more) => r.ok && r.assets.length ? html`<div class="box"><h2 class="boxhead">${title}
       <a href="${more}" style="float:right">See all &raquo;</a></h2><div class="grid">${r.assets.map(gameCard)}</div></div>` : '';
@@ -840,7 +841,7 @@ const gamesHome = async () => {
         <input type="hidden" name="sort" value="popular"><button class="btn blue">Search</button></form>
     </div>
     <div class="genre-chips">${GENRES.map((gn) => html`<a class="chip" href="#/games?genre=${encodeURIComponent(gn)}">${gn}</a>`)}</div>
-    ${auctionBroadcastBox}${auctionBox}${featuredBox}<div class="box" id="launchpadShelf" hidden></div>${continueBox}${favBox}${recommendedBox}${discoveryBox('New Releases', newest, 'new')}${discoveryBox('Recently Updated', updatedGames, 'updated')}${discoveryBox('Playing Now', playingGames, 'playing')}${gameBox('Best of Guts&Bolts', games, '#/games?sort=popular')}${shopBox}`);
+    ${disc.day}${auctionBroadcastBox}${auctionBox}${featuredBox}<div class="box" id="launchpadShelf" hidden></div>${continueBox}${favBox}${disc.rest}${recommendedBox}${discoveryBox('New Releases', newest, 'new')}${discoveryBox('Recently Updated', updatedGames, 'updated')}${discoveryBox('Playing Now', playingGames, 'playing')}${gameBox('Best of Guts&Bolts', games, '#/games?sort=popular')}${shopBox}`);
   tickCountdowns();
   mountLaunchpadShelf($('#launchpadShelf'), call, (g) => gameCard(g).s);   // games staff are helping build (launchpad.js)
 };
@@ -957,7 +958,8 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
-pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me }).fyxa;   // Fyxa on the website (fyxaweb.js)
+const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
+Object.assign(pages, discover.pages);
 // G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
 Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
@@ -1897,7 +1899,8 @@ pages.game = async (id) => {
           <div class="vote-bar"><div style="width:${(g.likes || 0) + (g.dislikes || 0) ? Math.round(100 * g.likes / (g.likes + g.dislikes)) : 50}%"></div></div>
           <button class="btn small ${g.myVote === -1 ? 'red' : ''}" data-act="vote" data-id="${g.id}" data-vote="${g.myVote === -1 ? 0 : -1}" title="Not for me">&#128078; ${g.dislikes || 0}</button>
           <button class="btn small fav ${g.myFavorite ? 'on' : ''}" data-act="favorite" data-id="${g.id}" data-on="${g.myFavorite ? '' : '1'}"
-            title="${g.myFavorite ? 'Take it out of your favourites' : 'Add to your favourites'}">${g.myFavorite ? raw('&#9733;') : raw('&#9734;')} ${g.favorites || 0}</button></div>
+            title="${g.myFavorite ? 'Take it out of your favourites' : 'Add to your favourites'}">${g.myFavorite ? raw('&#9733;') : raw('&#9734;')} ${g.favorites || 0}</button>
+          ${signedIn() ? discover.addToListButton(g) : ''}</div>
         <table class="stats game-stats">
           <tr><td>Playing</td><td>${g.playing || 0}</td><td>Visits</td><td>${g.plays || 0}</td></tr>
           <tr><td>Created</td><td>${new Date(g.created * 1000).toLocaleDateString()}</td><td>Updated</td><td>${ago(g.updated || g.created)}</td></tr>
@@ -2566,7 +2569,7 @@ async function fyxaAssetsPage(head) {
 
 pages.create = async (tab = 'games') => {
   const tabs = [['games', 'My Games'], ['model', 'Models'], ['decal', 'Decals'], ['audio', 'Audio'], ['hat', 'Hats'], ['accessory', 'Accessories'],
-    ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['gear', 'Gear'],  ...(signedIn() && me.official ? [['face', 'Faces']] : []), ...(signedIn() && me.staff ? [['bundle', 'Bundles']] : []), ['plugin', 'Plugins'], ['library', 'Library'], ['stats', 'Stats'], ['earnings', 'Earnings'], ['bans', 'Ban lists'], ['launchpad', 'Launchpad'], ['fyxa', 'Fyxa AI'], ['learn', 'Learn'], ['roadmap', 'Roadmap']];
+    ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['gear', 'Gear'],  ...(signedIn() && me.official ? [['face', 'Faces']] : []), ...(signedIn() && me.staff ? [['bundle', 'Bundles']] : []), ['plugin', 'Plugins'], ['library', 'Library'], ['stats', 'Stats'], ['bans', 'Ban lists'], ['launchpad', 'Launchpad'], ['fyxa', 'Fyxa AI'], ['learn', 'Learn'], ['roadmap', 'Roadmap']];
   const head = html`<h1>Create</h1><div class="tabs">${tabs.map(([k, l]) => html`<a class="btn ${tab === k ? 'blue' : ''}" href="#/create/${k}">${l}</a>`)}</div>`;
   if (tab === 'fyxa') { await fyxaAssetsPage(head); return; }
   if (tab === 'bans') {   // banlists.js
@@ -2582,7 +2585,6 @@ pages.create = async (tab = 'games') => {
   if (tab === 'learn') { await learnPage(head); return; }
   if (tab === 'library') { await libraryPage(head); return; }
   if (tab === 'stats') { await statsPage(head); return; }
-  if (tab === 'earnings') { await earningsPage({ html, show, pageCall, signedIn, needSignIn, bolts, statBars, KINDS })(head); return; }   // earnings.js
   if (tab === 'roadmap') { await roadmapPage(head); return; }
   if (tab === 'model') { await myModelsPage(head); return; }
   if (tab === 'accessory') { await myAccessoriesPage(head); return; }
@@ -3495,7 +3497,6 @@ function fyxaModerationBox(result) {
     else if (item.sourceType === 'forum_thread' || item.sourceType === 'forum_reply') href = '#/forum/t/' + item.sourceId;
     else if (item.sourceType === 'group' || item.sourceType === 'group_post') href = '#/group/' + item.sourceId;
     else if (item.sourceType === 'video' || item.sourceType === 'video_comment') href = '#/watch/' + item.sourceId;   // videos.js
-    else if (item.sourceType === 'video_playlist') href = '#/playlist/' + item.sourceId;   // videos.js
     return href ? html`<a href="${href}">${item.sourceName || item.sourceId}</a>` : (item.sourceName || item.sourceId || 'not recorded');
   };
   return html`<div class="box">
@@ -3724,7 +3725,6 @@ function staffNumbersBox(r) {
     <div class="staff-cards">${card(n.online, 'Online', 'signed-up people seen in the last few minutes')}${card(n.playing, 'In games')}
       ${card(n.accounts, 'Accounts')}${card(n.games, 'Games')}${card(n.items, 'Catalog items')}</div></div>
     ${staffActiveBox(r)}
-    ${staffRetentionBox(r)}
     <div class="box"><h2 class="boxhead">The last ${days.length || 60} days</h2>
     ${r.unavailable ? html`<p class="error">Supabase didn't answer, so the history can't be shown right now.</p>`
       : days.length ? html`<div class="staff-cards">${card(week, 'Sign-ups this week')}
@@ -3756,57 +3756,16 @@ function staffActiveBox(r) {
     <div class="staff-cards">${card(a.week || 0, 'Active this week', change === null ? 'did something in the last 7 days'
         : (change >= 0 ? 'up ' : 'down ') + Math.abs(change) + '% on the week before')}
       ${card(a.today || 0, 'Active today')}${card(a.month || 0, 'Active this month', 'last 30 days')}
-      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}
-      ${card(pct(a.cameBack), 'Came back this week', of(a.cameBack) + ' of last week\'s people')}</div>
+      ${card(a.newThisWeek || 0, 'New this week', 'first time active')}</div>
+    <div class="staff-cards">${card(pct(a.cameBack), 'Came back', of(a.cameBack) + ' of last week\'s people')}
+      ${card(pct(a.d1), 'Back next day', of(a.d1))}${card(pct(a.d7), 'Back after a week', of(a.d7))}
+      ${card(pct(a.d30), 'Back after a month', of(a.d30))}</div>
     <table class="small"><tbody>${ACTIVE_KIND_NAMES.map(([k, label]) => html`<tr><td>${label}</td><td><b>${Number((a.kinds || {})[k] || 0).toLocaleString()}</b> this week</td></tr>`)}</tbody></table>
     ${weeks.length ? html`<div class="charts staff-charts"><div><span class="small muted">Active people a week</span>
       ${statBars(weeks.map((w) => w.active), weeks.map((w) => 'week to ' + w.end), 'active', 'the last ' + weeks.length + ' weeks')}</div></div>` : ''}
     <p class="small muted">Active means a signed-up person played someone else's game, made, posted, bought or traded,
       watched or listened, or joined something. Just visiting the website doesn't count. People are counted by a
       scrambled code, never their name or account, and days older than 400 are thrown away.</p></div>`;
-}
-// Staff > Numbers > Come-back numbers (retention): of the people who signed up, how many came
-// back and did something (the same "active" as above) 1, 7 and 30 days later. Worked out in
-// Supabase from hashed ids (gb_retention_numbers), so it's only ever counts, never people.
-// The numbers fill in over time: a day-30 number needs people who signed up 31+ days ago.
-const RETENTION_DAYS = [['d1', 1, 'Back the next day'], ['d7', 7, 'Back after a week'], ['d30', 30, 'Back after a month']];
-const RETENTION_FEW = 10;   // fewer people than this: the % can jump around a lot, so say so
-function retentionDate(day, plus) {
-  const t = Date.parse(day + 'T00:00:00Z');
-  return Number.isFinite(t) ? new Date(t + plus * 86400000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
-}
-function staffRetentionBox(r) {
-  const k = r.retention;
-  const head = html`<h2 class="boxhead">Do new people come back?</h2>`;
-  if (!k) return r.days ? html`<div class="box">${head}<p class="muted">${r.unavailable || r.retentionUnavailable
-    ? 'Supabase didn\'t answer, so the come-back numbers can\'t be worked out right now.' : 'Not counted on this server.'}</p></div>` : '';
-  const pct = (x) => Math.round(100 * x.back / x.base) + '%';
-  // When a number shows up for the first time: the day after day N of the first sign-up.
-  const firstOn = (n) => k.since ? retentionDate(k.since, n + 1) : '';
-  const card = ([key, n, label]) => {
-    const x = k[key] || { base: 0, back: 0 };
-    if (!x.base) {
-      const when = firstOn(n), ready = k.since && Date.parse(k.since) + (n + 1) * 86400000 <= Date.parse(k.today);
-      return html`<div class="staff-card retention-wait"><b>Not yet</b><span>${label}</span><span class="small muted">${!k.since
-        ? 'Nobody has signed up since counting started.' : ready ? 'Nobody signed up in the 4 weeks this looks at.' : 'Not enough data yet: first number on ' + when + '.'}</span></div>`;
-    }
-    return html`<div class="staff-card"><b>${pct(x)}</b><span>${label}</span><span class="small muted">${x.back} of ${x.base} new people${x.base < RETENTION_FEW ? ' (a small group, so this jumps around)' : ''}</span></div>`;
-  };
-  const weeks = (k.weeks || []).filter((w) => w.joined > 0);
-  const cell = (x, n, w) => x && x.base ? html`<td><b>${pct(x)}</b> <span class="small muted">${x.back}/${x.base}</span></td>`
-    : html`<td class="muted small">from ${retentionDate(w.to, n + 1)}</td>`;
-  return html`<div class="box">${head}
-    <p class="small muted">Of the people who signed up, how many came back and did something (played, made, posted, traded,
-      watched or joined) 1, 7 and 30 days later. The big numbers look at everyone who signed up in the last 4 weeks.</p>
-    <div class="staff-cards">${RETENTION_DAYS.map(card)}</div>
-    ${weeks.length ? html`<table class="small retention-table"><thead><tr><th>Signed up in the week to</th><th>New people</th>
-        ${RETENTION_DAYS.map(([, n]) => html`<th>Day ${n}</th>`)}</tr></thead>
-      <tbody>${weeks.slice().reverse().map((w) => html`<tr><td>${retentionDate(w.to, 0)}</td><td>${w.joined}</td>
-        ${RETENTION_DAYS.map(([key, n]) => cell(w[key], n, w))}</tr>`)}</tbody></table>`
-      : html`<p class="muted">Not enough data yet. ${k.since ? 'Counting started on ' + retentionDate(k.since, 0) + '.' : 'Counting starts with the next person who signs up.'}
-        The day-1 number shows up after 2 days, day 7 after 8 days and day 30 after 31 days.</p>`}
-    <p class="small muted">Days are in UTC. A day only counts once it's over. People who signed up before counting started
-      aren't in it, and people are counted by a scrambled code, never their name or account.</p></div>`;
 }
 function fyxaReviewBox(r) {
   if (!r || !r.ok) return html`<div class="box"><h2 class="boxhead">Fyxa AI rights review</h2><p class="error">${r && r.error || 'The review queue is unavailable.'}</p></div>`;
