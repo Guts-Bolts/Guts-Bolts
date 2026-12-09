@@ -313,6 +313,7 @@ void GbServer::relayRequest(Client& c, const json& req) {
         c.mode = Client::Mode::HostControl;
         c.account = me->id;
         c.session = s.id;
+        if (!dedicated) c.playingSince = Online::unixNow();   // hosting from your own computer is playing too
         json r = okay();
         r["session"] = s.id;
         r["code"] = s.code;
@@ -397,6 +398,8 @@ void GbServer::relayAccept(Client& c, const std::string& ticket) {
     c.session = s.id;
     c.account = s.host;
     s.players.insert(joiner);
+    joiner->playingSince = Online::unixNow();
+    notePlayedTogether(s, joiner->account);   // ServerCloseFriends.cpp
     // Everything after this line is the game's own messages, passed straight through.
     joiner->conn->send(json{{"t", "relay"}, {"ok", true}, {"title", s.title}, {"session", s.id}, {"game", s.game}}.dump());
 }
@@ -459,6 +462,8 @@ void GbServer::dropClients(long long now) {
     for (auto& [id, s] : m_sessions)
         for (Client* c : dead) s.players.erase(c);
     for (Client* c : dead) m_pools.erase(c);
+    for (Client* c : dead)
+        if (c->playingSince && !c->account.empty()) addPlaytime(c->account, now - c->playingSince);   // ServerCloseFriends.cpp
     m_clients.erase(std::remove_if(m_clients.begin(), m_clients.end(),
                                    [&](const std::unique_ptr<Client>& c) { return dead.count(c.get()) > 0; }),
                     m_clients.end());

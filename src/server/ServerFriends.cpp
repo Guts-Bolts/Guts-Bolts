@@ -91,6 +91,7 @@ json GbServer::friendOp(const std::string& name, User& me, const json& args) {
         return json{{"id", u.id}, {"userId", u.userId}, {"username", u.username}, {"name", u.name}, {"verified", isVerified(u)}, {"club", clubOf(u)}};
     };
 
+    if (name == "friends.pin" || name == "friends.recent") return closeFriendsOp(name, me, args);   // ServerCloseFriends.cpp
     if (name == "friends.list") {
         json friends = json::array(), in = json::array(), out = json::array();
         for (const std::string& id : me.friends) {
@@ -114,6 +115,7 @@ json GbServer::friendOp(const std::string& name, User& me, const json& args) {
         for (const std::string& id : me.friendIn) if (const User* u = findUser(id)) in.push_back(person(*u));
         for (const std::string& id : me.friendOut) if (const User* u = findUser(id)) out.push_back(person(*u));
         json r = okay();
+        sortPinnedFriends(me, friends);   // pinned friends first (ServerCloseFriends.cpp)
         r["friends"] = friends;
         r["incoming"] = in;
         r["outgoing"] = out;
@@ -190,7 +192,7 @@ json GbServer::friendOp(const std::string& name, User& me, const json& args) {
     if (name == "friends.decline" || name == "friends.cancel" || name == "friends.remove") {
         me.friendIn.erase(them->id);   me.friendOut.erase(them->id);
         them->friendIn.erase(me.id);   them->friendOut.erase(me.id);
-        if (name == "friends.remove") { me.friends.erase(them->id); them->friends.erase(me.id); }
+        if (name == "friends.remove") { me.friends.erase(them->id); them->friends.erase(me.id); unpinFriend(me, them->id); unpinFriend(*them, me.id); }
         saveUsers();
         json r = okay();
         r["status"] = "none";

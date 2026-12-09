@@ -625,6 +625,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         }
         r["gameBadges"] = gameBadges;
         r["blurb"] = u->blurb;
+        r["playtime"] = playtimeJson(*u);   // ServerCloseFriends.cpp
         r["status"] = u->posts.is_array() && !u->posts.empty() ? u->posts[0] : json();
         r["playerBadges"] = playerBadgesOf(*u);
         r["allPlayerBadges"] = allPlayerBadges();
@@ -2069,6 +2070,7 @@ void GbServer::saveUsers() {
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
+        if (u.social.is_object() && !u.social.empty()) all[id]["social"] = u.social;
         if (u.farm.is_object() && !u.farm.empty()) all[id]["farm"] = u.farm;
         all[id]["gear"] = u.gear;
         if (!u.emotes.empty()) all[id]["emotes"] = u.emotes;
@@ -2303,6 +2305,7 @@ void GbServer::load() {
                     for (const json& k : j["notifyMuted"]) if (k.is_string()) u.notifyMuted.push_back(k.get<std::string>());
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
+                if (j.contains("social") && j["social"].is_object()) u.social = j["social"];
                 if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];
                 u.ratingLimit = j.contains("ratingLimit") && j["ratingLimit"].is_string() ? j["ratingLimit"].get<std::string>() : std::string();
                 if (j.contains("outfits") && j["outfits"].is_array()) u.outfits = j["outfits"];

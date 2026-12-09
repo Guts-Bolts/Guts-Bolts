@@ -46,6 +46,8 @@ public:
     // ServerMentions.cpp: the usernames @mentioned in some text (lower case, each once, at most 5).
     static constexpr size_t kMaxMentions = 5;
     static std::vector<std::string> mentionNames(const std::string& text);
+    // ServerCloseFriends.cpp: count seconds spent in a server for an account (milestones ring the bell). Public for the tests.
+    void addPlaytime(const std::string& accountId, long long seconds);
 private:
     struct Entry { long long amount = 0; std::string reason; long long time = 0; std::string ref; };
     struct User {
@@ -108,6 +110,7 @@ private:
         std::string ratingLimit;                             // the highest content level they want to see, '' = all (ServerRatings.cpp)
         std::string privacyInventory = "everyone";           // who can see what you own (and trade with you)
         std::string blurb;                                   // "About me"
+        nlohmann::json social = nlohmann::json::object();   // pinned friends, played with recently, playtime (ServerCloseFriends.cpp)
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)
         nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
@@ -183,6 +186,7 @@ private:
         std::unique_ptr<Net::Connection> conn;
         Mode        mode = Mode::Request;
         long long   lastActive = 0, since = 0;
+        long long   playingSince = 0;   // when they started playing in a server (ServerCloseFriends.cpp counts playtime)
         std::string account, session, ticket;
         Client*     peer = nullptr;      // the other end of a pipe
         bool        closing = false;     // drop once everything queued has been sent
@@ -498,6 +502,12 @@ private:
     nlohmann::json notifyPrefsJson(const User& u) const;
     bool notifyMuted(const User& u, const std::string& kind) const;
     // ServerMentions.cpp: @name in forum posts, game comments and wall posts rings that person.
+    // ServerCloseFriends.cpp: pinned friends, played with recently, playtime milestones.
+    nlohmann::json closeFriendsOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json playtimeJson(const User& u) const;
+    void sortPinnedFriends(User& me, nlohmann::json& friends);
+    void unpinFriend(User& u, const std::string& otherId);
+    void notePlayedTogether(const Session& s, const std::string& joinerId);
     int notifyMentions(User& me, const std::string& text, const std::string& place, const std::string& link,
                        const std::vector<std::string>& skip = {}, const std::function<bool(const User&)>& canSeeIt = nullptr, bool save = true);
     // ServerTesters.cpp: early testers play a game before it's public.

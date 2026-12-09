@@ -546,6 +546,9 @@ html.gutstober .status { color: #2a0f3a; }   /* light text was unreadable on the
 /* Classic profile bits: About me, status, player badges; and My Feed on the home page */
 .about .blurb { white-space: pre-wrap; overflow-wrap: anywhere; }
 .status-line { background: var(--panel2); border-left: 3px solid var(--blue); padding: 6px 8px; margin: 0 0 8px; }
+.playtime-badge { display: inline-block; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; margin: 0 0 8px; font-weight: 600; font-size: 13px; }
+.pin-star { background: none; border: 0; cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; color: var(--muted, #888); }
+.pin-star.on { color: #f2b705; }
 .edit-about summary { list-style: none; display: inline-block; }
 .edit-about summary::-webkit-details-marker { display: none; }
 .player-badge.locked svg { filter: grayscale(1); opacity: .35; }

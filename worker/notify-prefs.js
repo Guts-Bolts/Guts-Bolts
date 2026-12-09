@@ -62,6 +62,7 @@ export const NOTIFY_GROUPS = [
     ['banlist', 'Ban lists you edit'],
     ['roadmap', 'Answers to your roadmap ideas'],
     ['level', 'Level ups'],
+    ['milestone', 'Playtime milestones'],
   ] },
 ];
 

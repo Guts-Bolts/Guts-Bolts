@@ -3073,6 +3073,7 @@ pages.user = async (id, tab, page, more) => {
       </div>
       <div class="profile-right">
         <div class="box about"><h2 class="boxhead">About ${u.username || u.name}</h2>
+          ${r.playtime && r.playtime.milestone ? html`<p class="playtime-badge" title="Has played ${r.playtime.hours} hours on Guts&amp;Bolts"><span aria-hidden="true">⏱</span> ${r.playtime.milestone}+ hours played</p>` : ''}
           ${r.status ? html`<p class="status-line"><b>Right now:</b> <i>"${r.status.text}"</i> <span class="muted small">${ago(r.status.at)}</span></p>` : ''}
           ${r.blurb ? html`<p class="blurb">${r.blurb}</p>` : html`<p class="muted small">${f === 'self' ? 'Tell people about yourself below.' : 'Nothing here yet.'}</p>`}
           ${f === 'self' && r.blurb !== undefined ? html`<details class="edit-about"><summary class="btn small">Edit</summary>
@@ -3121,8 +3122,10 @@ pages.user = async (id, tab, page, more) => {
 const friendsRowOptions = { picture: avatarPicture, thumbs: (root) => loadThumbs(root), chat: (p) => chatWith(p) };
 
 pages.friends = async () => {
-  const r = signedIn() ? await pageCall('friends.list', {}) : { ok: true, friends: [], incoming: [], outgoing: [] };
+  const [r, recent] = signedIn() ? await Promise.all([pageCall('friends.list', {}), pageCall('friends.recent', {})])
+    : [{ ok: true, friends: [], incoming: [], outgoing: [] }, { ok: true, people: [] }];
   if (!r.ok) { show(html`<h1>Friends</h1><p class="error">${r.error}</p>`); return; }
+  const playedWith = recent.ok ? recent.people.slice(0, 12) : [];   // close-friends.js
   const person = (p) => html`<a class="grow" href="#/user/${p.id}"><b>${p.name}</b></a>${verified(p.verified)}`;
   show(html`<h1>Friends</h1>
     ${r.incoming.length ? html`<h2>Friend requests</h2><div class="list">${r.incoming.map((p) => html`<div>${person(p)}
@@ -3131,7 +3134,10 @@ pages.friends = async () => {
     ${raw(friendsRowBox(r.friends))}
     ${raw(friendsPlayingBox(r.friends))}
     <h2>My friends (${r.friends.length})</h2>
-    ${r.friends.length ? html`<div class="list">${r.friends.map((p) => html`<div><span class="dot ${p.online ? 'on' : ''}"></span>${person(p)}
+    ${r.friends.length ? html`<p class="small muted">Star up to 10 favourite friends to keep them at the top (here and on Home).</p>
+    <div class="list">${r.friends.map((p) => html`<div><button class="pin-star ${p.pinned ? 'on' : ''}" data-act="pinFriend" data-user="${p.id}" data-on="${p.pinned ? '0' : '1'}"
+        title="${p.pinned ? 'Unpin' : 'Pin to the top'}" aria-label="${p.pinned ? 'Unpin' : 'Pin to the top'}" aria-pressed="${p.pinned ? 'true' : 'false'}">${p.pinned ? '★' : '☆'}</button>
+      <span class="dot ${p.online ? 'on' : ''}"></span>${person(p)}
       <span class="muted small">${p.playing ? 'Playing ' + p.playing.title : p.online ? 'Online' : 'Offline'}</span>
       ${p.playing && p.playing.session ? html`<button class="btn green small" data-act="joinServer" data-id="${p.playing.game}"
           data-name="${p.playing.title}" data-server="${p.playing.session}"${p.playing.full ? raw(' disabled title="That server is full"') : ''}>Join</button>` : ''}
@@ -3139,6 +3145,10 @@ pages.friends = async () => {
       : signedIn() ? html`<p class="muted">No friends yet. Find people on the <a href="#/people">People</a> page!</p>`
         : html`<p class="muted">Your friends show up here once you <a href="#/login">log in</a>.
           Meanwhile, look around the <a href="#/people">People</a> page!</p>`}
+    ${playedWith.length ? html`<h2>Played with recently</h2><p class="small muted">People you were in a game server with. Only you can see this.</p>
+      <div class="list">${playedWith.map((p) => html`<div>${person(p)}
+        <span class="muted small">${p.game ? html`in <a href="#/game/${p.game.id}">${p.game.name}</a> · ` : ''}${ago(p.at)}</span>
+        ${p.friend ? html`<span class="muted small">Friend</span>` : html`<button class="btn green small" data-act="friend" data-op="friends.add" data-user="${p.id}">Add friend</button>`}</div>`)}</div>` : ''}
     ${r.outgoing.length ? html`<h2>Waiting for them</h2><div class="list">${r.outgoing.map((p) => html`<div>${person(p)}
       <button class="btn small" data-act="friend" data-op="friends.cancel" data-user="${p.id}">Cancel</button></div>`)}</div>` : ''}`);
   mountFriendsRow(view.querySelector('.friends-row'), r.friends, friendsRowOptions);
@@ -3939,7 +3949,7 @@ function staffLogBox(lg, logFor) {
 function noteLink(n) {
   if (n.kind === 'friendRequest') return '#/friends';
   if (n.kind === 'party') return '#/chat';
-  if (n.kind === 'friend' || n.kind === 'follow') return '#/user/' + n.about;
+  if (n.kind === 'friend' || n.kind === 'follow' || n.kind === 'milestone') return '#/user/' + n.about;
   if (n.kind === 'trade') return '#/trades';
   if (n.kind === 'banlist') return '#/create/bans?list=' + n.about;   // banlists.js
   if (n.kind === 'banappeal') return '#/game/' + n.about;
@@ -3972,7 +3982,7 @@ pages.notifications = async () => {
   if (!signedIn()) { show(html`<h1>Notifications</h1>${needSignIn('see your notifications')}`); return; }
   const r = await pageCall('notes.list', {});
   if (!r.ok) { show(html`<h1>Notifications</h1><p class="error">${r.error}</p>`); return; }
-  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@' };
+  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱' };
   show(html`<h1>Notifications</h1><p class="small muted">New notifications are archived securely, so your history can grow beyond the 50-entry account preview.</p>
     <div class="list notes">${r.notes.length ? r.notes.map((n) => {
       const link = noteLink(n);
@@ -5594,6 +5604,11 @@ const actions = {
     const r = await call('admin.warn', { to: d.id, reason, note });
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     toast(r && r.ok ? 'Warning sent. They\'ll see it next time they come.' : (r && r.error) || 'That didn\'t work.');
+  },
+  async pinFriend(d) {   // star a friend so they come first (worker/close-friends.js)
+    const r = await call('friends.pin', { user: d.user, on: d.on === '1' });
+    if (!r.ok) toast(r.error);
+    render();
   },
   async friend(d) {
     const r = await call(d.op, { user: d.user });

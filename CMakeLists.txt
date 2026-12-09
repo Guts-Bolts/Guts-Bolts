@@ -30,6 +30,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerTesters.cpp
     src/server/ServerNotifyPrefs.cpp
     src/server/ServerMentions.cpp
+    src/server/ServerCloseFriends.cpp
     src/server/ServerEarnings.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
@@ -1337,6 +1338,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerMentionsTests gb_version)
     target_link_libraries(ServerMentionsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerMentionsTests COMMAND ServerMentionsTests)
+    # Pinned friends, played with recently, playtime milestones (ServerCloseFriends.cpp).
+    add_executable(ServerCloseFriendsTests tests/ServerCloseFriendsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCloseFriendsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCloseFriendsTests gb_version)
+    target_link_libraries(ServerCloseFriendsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCloseFriendsTests COMMAND ServerCloseFriendsTests)
     # Creator earnings: Bolts earned and fees per thing you made (ServerEarnings.cpp).
     add_executable(ServerEarningsTests tests/ServerEarningsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerEarningsTests PRIVATE src/ ${GB_GENERATED})

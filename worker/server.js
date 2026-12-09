@@ -24,7 +24,8 @@ import { installBanLists } from './banlists.js';   // creators' ban lists, used 
 import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
 import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';
-import { installMentions } from './mentions.js';   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
+import { installMentions } from './mentions.js';
+import { installCloseFriends, playtimeJson } from './close-friends.js';   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
@@ -3654,6 +3655,7 @@ export class GbServerObject extends DurableObject {
         followerCount: (u.followers || []).length, followingCount: (u.following || []).length,
         isFollowing: (me.following || []).includes(u.id), blocked: (me.blocked || []).includes(u.id),
         online: this.presence(me, u).online, playing: this.presence(me, u).playing, placeVisits, gameBadges,
+        playtime: playtimeJson(u),   // close-friends.js
         blurb: u.blurb || '', status: (u.posts || [])[0] || null, playerBadges: this.playerBadgesOf(u), allPlayerBadges: PLAYER_BADGES,
         achievements: achievementsOf(achievementStats(u, [...this.assets.values()].filter((a) => a.creator === u.id), t, this.uploadCounts(u.id))) });   // (uploadCounts: leaderboards.js)
     }
@@ -5888,6 +5890,7 @@ export class GbServerObject extends DurableObject {
   }
   friendOp(name, me, args) {
     const person = (u) => ({ id: u.id, userId: u.userId, username: u.username, name: u.name, verified: this.isVerified(u), club: this.clubOf(u) });
+    if (name === 'friends.pin' || name === 'friends.recent') return this.closeFriendsOp(name, me, args);   // close-friends.js
     if (name === 'friends.list') {
       const friends = [];
       for (const id of me.friends) {
@@ -5899,7 +5902,7 @@ export class GbServerObject extends DurableObject {
         if (pr.playing) f.playing = pr.playing;
         friends.push(f);
       }
-      return okay({ friends, incoming: me.friendIn.map((id) => this.findUser(id)).filter(Boolean).map(person),
+      return okay({ friends: this.sortPinnedFriends(me, friends), incoming: me.friendIn.map((id) => this.findUser(id)).filter(Boolean).map(person),
         outgoing: me.friendOut.map((id) => this.findUser(id)).filter(Boolean).map(person) });
     }
     const them = this.findPerson(args.user);
@@ -5958,7 +5961,7 @@ export class GbServerObject extends DurableObject {
     }
     if (name === 'friends.decline' || name === 'friends.cancel' || name === 'friends.remove') {
       clearRequests();
-      if (name === 'friends.remove') { drop(me.friends, them.id); drop(them.friends, me.id); }
+      if (name === 'friends.remove') { drop(me.friends, them.id); drop(them.friends, me.id); this.unpinFriend(me, them.id); this.unpinFriend(them, me.id); }
       this.saveUser(me, them);
       return okay({ status: 'none' });
     }
@@ -7251,6 +7254,7 @@ export class GbServerObject extends DurableObject {
         do s.code = makeCode(); while ([...this.sessions.values()].some((x) => x.code === s.code));
       }
       c.mode = 'host'; c.account = me.id; c.session = s.id;
+      if (!dedicated) c.playingSince = now();   // hosting from your own computer is playing too (close-friends.js)
       this.sessions.set(s.id, s);
       reply(okay({ session: s.id, code: s.code, private: s.priv }));
       return;
@@ -7319,6 +7323,8 @@ export class GbServerObject extends DurableObject {
     joiner.peer = c.id; joiner.ticket = '';
     c.peer = joiner.id; c.session = s.id; c.account = s.host;
     s.players.add(joiner.id);
+    joiner.playingSince = now();
+    this.notePlayedTogether(s, joiner.account);   // close-friends.js
     this.sendTo(joiner, { t: 'relay', ok: true, title: s.title, session: s.id, game: s.game });
   }
 
@@ -7356,6 +7362,7 @@ export class GbServerObject extends DurableObject {
       this.pools.delete(d);
       const c = this.conns.get(d);
       if (!c) continue;
+      if (c.playingSince && c.account) this.addPlaytime(c.account, now() - c.playingSince);   // close-friends.js
       this.conns.delete(d);
       if (c.mode === 'mcp') this.mcpGone(c);
       try { c.ws.close(1000, 'bye'); } catch { /* already closed */ }
@@ -7639,6 +7646,7 @@ installChats(GbServerObject);
 installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
 installMentions(GbServerObject);
+installCloseFriends(GbServerObject);
 installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
