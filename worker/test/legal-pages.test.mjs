@@ -34,7 +34,7 @@ test('robots.txt, sitemap.xml, security.txt and gpc.json answer', async () => {
   assert.equal(robotsTxt('https://x.test'), robotsTxt('https://x.test'));
   const map = await get('/sitemap.xml').text();
   for (const p of LEGAL_PAGES) assert.ok(map.includes('<loc>https://gutsandbolts.net' + p + '</loc>'), p);
-  assert.equal(sitemapXml('https://a.test').split('<url>').length - 1, 9);
+  assert.equal(sitemapXml('https://a.test').split('<url>').length - 1, 10);   // (PUBLIC_PAGES: Starstruck OS made it 10)
   const sec = securityTxt('https://gutsandbolts.net', Date.UTC(2026, 10, 19));
   assert.match(sec, /^Contact: https:\/\/github\.com\/Guts-Bolts\/Guts-Bolts\/security\/advisories\/new$/m);
   assert.match(sec, /^Expires: 2027-11-19T00:00:00\.000Z$/m);

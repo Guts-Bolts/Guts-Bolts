@@ -365,10 +365,10 @@ async function route(request, env, ctx) {
       }
     }
     // Clean, shareable product URLs: /products is the Products page, and
-    // /products/Sysfix or /products/ContentForge is that product's own page (any
+    // /products/Sysfix, /products/ContentForge or /products/StarstruckOS is that product's own page (any
     // capitals). We ask for the page without ".html": Cloudflare answers a ".html"
     // address with a redirect to the short one, which would come back here forever.
-    const productPage = /^\/products(?:\/(sysfix|contentforge))?\/?$/i.exec(url.pathname);
+    const productPage = /^\/products(?:\/(sysfix|contentforge|starstruckos))?\/?$/i.exec(url.pathname);
     if (productPage) {
       const pageUrl = new URL(productPage[1] ? '/products/' + productPage[1].toLowerCase() : '/products', url.origin);
       pageUrl.search = url.search;
