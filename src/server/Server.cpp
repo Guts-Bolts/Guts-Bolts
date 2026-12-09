@@ -184,7 +184,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Everything else needs a signed-up account (hello just says who we are),
     // except looking around: visitors to the website can browse before signing up.
     // Guests can also play: download games, find and join servers (they can't chat in games).
-    static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
+    static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "items.worn", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
                                                     "servers.list", "stats", "thumb.get", "icon.get", "updates.list", "comments.list", "item.copies", "shots.get", "roadmap.get", "game.leaderboards", "gamelog.list", "events.list",
                                                     "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
@@ -1754,6 +1754,18 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     }
     // One asset's page (the Library's "asset ID" pages): what it is, without downloading it.
     // Takes the ID people paste into games too ("gb:decal-..."). (worker/server.js has the same.)
+    // What people in a list are wearing (the ids in their avatar.wearing), so the website can draw
+    // their 2D avatar pictures in member lists, feeds and chats. (worker/server.js has the same.)
+    if (name == "items.worn") {
+        json items = json::array();
+        std::set<std::string> seen;
+        if (args.contains("ids") && args["ids"].is_array())
+            for (const auto& v : args["ids"]) {
+                if (!v.is_string() || seen.size() >= 200 || !seen.insert(v.get<std::string>()).second) continue;
+                if (json w = wearableJson(v.get<std::string>()); !w.is_null()) items.push_back(w);
+            }
+        json r = okay(); r["items"] = items; return r;
+    }
     if (name == "asset.info") {
         std::string id = Online::cleanText(str("id"), 80);
         if (id.rfind("gb:", 0) == 0) id = id.substr(3);

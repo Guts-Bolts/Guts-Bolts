@@ -595,7 +595,7 @@ Object.assign(COSTLY, ACADEMY_COSTLY);   // academy.js
 Object.assign(COSTLY, EXPERIMENTS_COSTLY);   // experiments.js
 Object.assign(COSTLY, JOURNEYS_COSTLY);   // journeys.js
 Object.assign(COSTLY, SHARE_COSTLY);   // sharelinks.js
-const LOOK_ONLY = new Set(['forum.boards', 'forum.list', 'forum.thread', 'forum.search', 'pass.list', 'pass.owned', 'list', 'asset.info', 'item.copies', 'profile', 'profile.inventory', 'people.list', 'users.search', 'groups.list', 'groups.get', 'servers.list', 'stats', 'thumb.get', 'icon.get', 'updates.list', 'comments.list', 'shots.get', 'roadmap.get', 'game.leaderboards', 'gamelog.list', 'events.list']);
+const LOOK_ONLY = new Set(['forum.boards', 'forum.list', 'forum.thread', 'forum.search', 'pass.list', 'pass.owned', 'list', 'asset.info', 'items.worn', 'item.copies', 'profile', 'profile.inventory', 'people.list', 'users.search', 'groups.list', 'groups.get', 'servers.list', 'stats', 'thumb.get', 'icon.get', 'updates.list', 'comments.list', 'shots.get', 'roadmap.get', 'game.leaderboards', 'gamelog.list', 'events.list']);
 const UPDATE_TAGS = ['Engine', 'Studio', 'Website', 'Player', 'Server', 'Fix'];
 // Email codes (adding an email, forgot password, two-step login).
 const kCodeMinutes = 15, kCodeTries = 5, kMailGap = 60, kMailsPerDay = 8;
@@ -4306,7 +4306,7 @@ export class GbServerObject extends DurableObject {
       // A page of comments: "before" is the id of the last one you already have.
       const before = str(args, 'before'), from = before ? list.findIndex((c) => c.id === before) + 1 : 0;
       const shown = list.slice(from, from + kCommentsPage).filter((c) => !this.blocks(me, this.users.get(c.by)));
-      const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u) } : { id, userId: 0, name: '?' }; };
+      const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u), avatar: u.avatar || null } : { id, userId: 0, name: '?' }; };   // (avatar: their round picture by comments)
       return okay({ comments: shown.map((c) => ({ id: c.id, text: c.text, at: c.at, by: who(c.by), creator: c.by === a.creator,
         canDelete: me.userId !== 0 && (c.by === me.id || mod) })), more: from + kCommentsPage < list.length, off: !!a.commentsOff, count: list.length });
     }
@@ -4968,6 +4968,12 @@ export class GbServerObject extends DurableObject {
     }
     // One asset's page (the Library's "asset ID" pages): what it is, without downloading it.
     // Takes the ID people paste into games too ("gb:decal-..."). (src/server has the same.)
+    // What people in a list are wearing (the ids in their avatar.wearing), so the website can draw
+    // their 2D avatar pictures in member lists, feeds and chats. (src/server has the same.)
+    if (name === 'items.worn') {
+      const ids = Array.isArray(args.ids) ? [...new Set(args.ids.filter((x) => typeof x === 'string'))].slice(0, 200) : [];
+      return okay({ items: this.wearableList(ids) });
+    }
     if (name === 'asset.info') {
       const a = this.assets.get(str(args, 'id').trim().replace(/^gb:/, ''));
       if (!a || !this.canPlay(a, me)) return fail('There\'s nothing with that ID (or it\'s private).');
@@ -6428,7 +6434,7 @@ export class GbServerObject extends DurableObject {
   forumOp(name, me, args) {
     const t = now();
     const staff = this.isStaff(me);
-    const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u) } : { id, userId: 0, name: '?' }; };
+    const who = (id) => { const u = this.users.get(id); return u ? { id: u.id, userId: u.userId, name: u.name, verified: this.isVerified(u), club: this.clubOf(u), staff: this.isStaff(u), partner: this.isPartner(u), avatar: u.avatar || null } : { id, userId: 0, name: '?' }; };   // (avatar: their round picture by forum posts)
     const hidden = (id) => { const u = this.users.get(id); return !!u && this.blocks(me, u); };
     const boardOf = (id) => FORUM_BOARDS.find((b) => b.id === id);
     const threadsIn = (board) => [...this.forum.values()].filter((th) => th.board === board)
