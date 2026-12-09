@@ -682,7 +682,7 @@ void Liquid::soakIntoPools(Scene& scene) {
                 const float s = water.surface(b, p.x, p.z);
                 if (p.y > s - 0.15f) continue;
                 const float speed = glm::length(m_v[i]);
-                water.disturb(glm::vec3(p.x, s, p.z), std::min(0.02f, 0.0015f * speed), 0.7f);
+                water.drop(glm::vec3(p.x, s, p.z), speed);
                 // Coloured liquid (blood, oil, paint) clouds the pool it runs into.
                 if (m_kind[i] > 0 && m_kind[i] < m_fluids.size())
                     water.dye(glm::vec3(p.x, s - 0.05f, p.z), m_fluids[m_kind[i]].color, kDropDye);
@@ -842,7 +842,7 @@ void Liquid::updateGpu(float dt, Scene& scene) {
         // (w = the drop's speed + 1024 x which kind of liquid it was)
         const int kind = (int)std::floor(sp.w / 1024.0f);
         sp.w -= (float)kind * 1024.0f;
-        water.disturb(p, std::min(0.02f, 0.0015f * sp.w), 0.7f);
+        water.drop(p, sp.w);
         if (kind > 0 && kind < (int)m_fluids.size())
             water.dye(glm::vec3(p.x, p.y - 0.05f, p.z), m_fluids[kind].color, kDropDye);
         if (sp.w > 10.0f && sprays < 3 && rnd() < 0.3f) {

@@ -145,6 +145,11 @@ void Gaze::aim(const glm::vec3& head, const glm::vec3& forward, const glm::vec3&
     wantPitch = std::clamp(pitch, -kMaxPitch, kMaxPitch);
 }
 
+glm::vec3 bodyFacing(const glm::mat4& root) {
+    const glm::vec3 f(root[2].x, 0.0f, root[2].z);
+    return glm::length(f) > 1e-4f ? glm::normalize(f) : glm::vec3(0.0f, 0.0f, 1.0f);
+}
+
 void Gaze::step(float dt) {
     yaw = approach(yaw, wantYaw, 5.0f, dt);
     pitch = approach(pitch, wantPitch, 5.0f, dt);

@@ -69,8 +69,15 @@ struct Gaze {
     // hasTarget false = back to straight ahead.
     void  aim(const glm::vec3& head, const glm::vec3& forward, const glm::vec3& target, bool hasTarget);
     void  step(float dt);
+    // The turn to add to the head's rest rotation (Euler degrees, x then y) for a body
+    // that faces +Z (what Player and NPC characters do: facing = (sin yaw, 0, cos yaw)).
+    // A turn about x tips a +Z face down, so looking up is a minus pitch.
+    glm::vec3 headTurn() const { return glm::vec3(-pitch, yaw, 0.0f); }
     static constexpr float kMaxYaw = 70.0f, kMaxPitch = 35.0f;
 };
+// Which way a character's body faces, flat (from its root's world matrix). Characters
+// face +Z: the front of the torso and the face on the head are on the +Z side.
+glm::vec3 bodyFacing(const glm::mat4& root);
 
 // ---- Wet bodies ------------------------------------------------------------------------
 // Swimming soaks you; rain wets you a little at a time; you dry off over about 20 s.

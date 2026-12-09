@@ -15,6 +15,14 @@ constexpr float kWaveSpeed = 6.0f;    // how fast ripples spread (units / second
 constexpr float kCalm      = 0.55f;   // how quickly waves die down
 constexpr int   kMaxPoints = 96;      // grid points along the longest side
 constexpr float kMaxRipple = 2.0f;    // the highest (and lowest) a ripple goes, in studs
+// Short ripples die away much faster than long waves (in real water too: the tiny ones
+// are rubbed out by the water's own stickiness and surface tension). Without this the
+// little zigzags from one grid point to the next (made by drops landing) rang on for
+// seconds, and with a stream pouring in they never stopped: a pool of white spikes.
+// The zigzag one point wide fades in about a tenth of a second; a wave 4 studs long
+// hardly notices. (Viscosity: the speed is smoothed out towards its neighbours'.)
+constexpr float kShortDamp = 1.2f;    // x cell^2 = how strongly (1.2 keeps the step stable)
+constexpr float kDropDent  = 0.006f;  // how deep a falling drop pushes the surface, at most
 
 float rnd01() { static uint32_t s = 0x9e3779b9u; s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s & 0xffffff) / 16777216.0f; }
 
@@ -406,6 +414,12 @@ void WaterSystem::disturb(const glm::vec3& p, float amount, float radius) {
         }
 }
 
+void WaterSystem::drop(const glm::vec3& p, float speed) {
+    const Body* b = bodyAt(p, 0.0f);
+    if (!b) return;
+    disturb(p, std::min(kDropDent, 0.0005f * speed), std::max(1.0f, 2.5f * b->cell));
+}
+
 void WaterSystem::splash(Scene& scene, const glm::vec3& p, float speed, float size) {
     const Body* b = bodyAt(p, 0.5f);
     if (!b && !floodAt(p - glm::vec3(0.0f, 0.05f, 0.0f), nullptr, nullptr)) return;
@@ -504,6 +518,21 @@ void WaterSystem::update(float dt, Scene& scene) {
                     b.v[id] += c2 * (l + r + d + u - 4.0f * c) * hs;
                     b.v[id] *= std::max(0.0f, 1.0f - kCalm * hs);
                 }
+            // Short ripples fade fast (see kShortDamp). (Worked from a copy, so every
+            // point sees its neighbours' speeds from before this step.)
+            {
+                std::vector<float>& v0 = m_scratch;
+                v0.assign(b.v.begin(), b.v.end());
+                const float nu = std::min(0.12f, kShortDamp * hs);   // (x cell^2 / cell^2; at most 0.12 stays stable)
+                for (int k = 0; k < nz; ++k)
+                    for (int i = 0; i < nx; ++i) {
+                        const size_t id = (size_t)k * nx + i;
+                        const float c = v0[id];
+                        const float l = i > 0 ? v0[id - 1] : c, r = i < nx - 1 ? v0[id + 1] : c;
+                        const float d = k > 0 ? v0[id - nx] : c, u = k < nz - 1 ? v0[id + nx] : c;
+                        b.v[id] = c + nu * (l + r + d + u - 4.0f * c);
+                    }
+            }
             for (size_t id = 0; id < b.h.size(); ++id) {
                 const float h = b.h[id] + b.v[id] * hs;
                 // At its highest or lowest the water stops there (its speed too). Before,

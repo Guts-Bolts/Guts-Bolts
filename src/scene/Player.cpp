@@ -2010,10 +2010,7 @@ void Player::stepSound(const glm::vec3& at) {
     Audio::play(sound, 0.32f, pitch, false, &feet);
     // The print: left foot, right foot, under the hip on that side.
     if (!r || !under || dist >= 2.0f) return;
-    glm::vec3 fwd = -glm::vec3(r->worldMatrix()[2]);
-    fwd.y = 0.0f;
-    if (glm::length(fwd) < 1e-3f) return;
-    fwd = glm::normalize(fwd);
+    const glm::vec3 fwd = Realism::bodyFacing(r->worldMatrix());
     const glm::vec3 side = glm::cross(fwd, glm::vec3(0, 1, 0)) * ((m_stepCount & 1) ? 0.24f : -0.24f);
     const glm::vec3 ground = at + side + glm::vec3(0.0f, 0.6f - dist, 0.0f);
     if (soft)
@@ -2083,7 +2080,9 @@ void Player::realismStep(float dt) {
     m_gazeTimer -= dt;
     if (m_gazeTimer <= 0.0f) {
         m_gazeTimer = 0.4f;
-        glm::vec3 fwd = -glm::vec3(r->worldMatrix()[2]);
+        // (Characters face +Z. This used -Z, the back of the head, so everyone turned
+        // to look at whoever stood behind them and turned AWAY from people in front.)
+        const glm::vec3 fwd = Realism::bodyFacing(r->worldMatrix());
         glm::vec3 best(0.0f);
         float bestD = 22.0f;
         auto consider = [&](uint64_t id) {
@@ -2502,7 +2501,7 @@ void Player::animate(float dt, float groundSpeed, bool grounded) {
     }
     if (SceneNode* head = part("Head")) {   // (turned to look at whoever is near: Realism::Gaze)
         auto it = m_rest.find(head->id);
-        if (it != m_rest.end()) head->transform.rotation = it->second.rotation + glm::vec3(m_gaze.pitch, m_gaze.yaw, 0.0f);
+        if (it != m_rest.end()) head->transform.rotation = it->second.rotation + m_gaze.headTurn();
     }
     animationPack(m_emote.empty() ? state : "idle", dt, groundSpeed);
     applyVrBody();
