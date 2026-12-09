@@ -791,35 +791,45 @@ unsigned Editor::libraryPicture(const json& a) {
 }
 
 void Editor::useLibraryAsset(const json& a) {
+    if (a.value("kind", std::string()) == "model") m_libraryMsg = "Getting " + a.value("name", std::string()) + "...";
+    insertLibraryAsset(a, [this](bool, const std::string& message) { m_libraryMsg = message; });
+}
+
+// Put a Library model, decal or sound into the game (the Toolbox and Fyxa both use this).
+// Models are downloaded first, so `done` can come a moment later. Decals go on the selected part.
+void Editor::insertLibraryAsset(const json& a, std::function<void(bool ok, const std::string& message)> done) {
     std::string id = a.value("id", std::string()), name = a.value("name", std::string()), kind = a.value("kind", std::string());
+    if (!done) done = [](bool, const std::string&) {};
     if (kind == "model") {
-        m_libraryMsg = "Getting " + name + "...";
-        Online::download(id, [this, name](bool ok, const std::filesystem::path& f, const json& info) {
-            if (!ok) { m_libraryMsg = info.value("error", std::string("Download failed.")); return; }
+        Online::download(id, [this, name, done](bool ok, const std::filesystem::path& f, const json& info) {
+            if (!ok) { done(false, info.value("error", std::string("Download failed."))); return; }
             std::ifstream in(f, std::ios::binary);
             std::stringstream ss; ss << in.rdbuf();
             json model = json::parse(ss.str(), nullptr, false);
-            if (!model.is_object() || !model.contains("nodes")) { m_libraryMsg = "That model looks broken."; return; }
+            if (!model.is_object() || !model.contains("nodes")) { done(false, "That model looks broken."); return; }
             m_scene->deselect();
+            int added = 0;
             for (const json& nj : model["nodes"]) {
                 auto n = Serializer::nodeFromString(nj.dump(), true);
-                if (n) m_scene->addToSelection(m_scene->insert(std::move(n), m_scene->root()));
+                if (n) { m_scene->addToSelection(m_scene->insert(std::move(n), m_scene->root())); ++added; }
             }
-            m_libraryMsg = "Inserted " + name + ".";
             Online::fetchSounds(*m_scene);   // its decals and sounds
+            if (added == 0) { done(false, "That model is empty."); return; }
+            done(true, "Inserted " + name + ".");
         });
         return;
     }
-    Online::download(id);
+    if (kind != "decal" && kind != "audio") { done(false, "Only models, decals and sounds can be inserted."); return; }
     SceneNode* parent = m_scene->selected();
     if (parent && !parent->isPart()) parent = nullptr;
-    if (kind == "decal" && !parent) { m_libraryMsg = "Select a part first, then click the decal."; return; }
+    if (kind == "decal" && !parent) { done(false, "Select a part first, then add the decal."); return; }
+    Online::download(id);
     auto n = std::make_unique<SceneNode>(name.empty() ? (kind == "decal" ? "Decal" : "Sound") : name,
                                          kind == "decal" ? NodeKind::Decal : NodeKind::Sound);
     if (kind == "decal") n->texture = "gb:" + id;
     else n->soundId = "gb:" + id;
     m_scene->insert(std::move(n), parent);
-    m_libraryMsg = "Added " + name + ".";
+    done(true, "Added " + name + (parent ? " to " + parent->name : std::string()) + ".");
 }
 
 // ---------------------------------------------------------------------------

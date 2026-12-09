@@ -53,6 +53,21 @@ private:
     struct ExternalCompletion { ExternalCall call; std::string text, error, refreshedServerName, refreshedAccessToken, refreshedRefreshToken; };
     void startNextExternalCall();
     void finishExternalCalls();
+    // Library tools (FyxaLibrary.h): they wait on the server, so like MCP calls their results
+    // are held until they answer. Anything that costs Bolts waits for Buy, even in bypass mode.
+    struct LibraryCall { bool claude = false; std::string name, id; nlohmann::json args; };
+    struct BuyAsk { bool active = false; LibraryCall call; nlohmann::json asset; std::string question; };
+    std::deque<LibraryCall> m_libraryQueue;
+    bool        m_libraryBusy = false;
+    BuyAsk      m_buyAsk;
+    void startNextLibraryCall();
+    void finishLibraryCall(const LibraryCall& call, bool error, const std::string& text);
+    void insertFromLibrary(const LibraryCall& call, const nlohmann::json& asset);
+    void answerBuy(bool yes);
+    bool waitingOnTools() const;   // MCP or Library calls still out
+    // A Library tool in this batch: queued (true), or answered at once in `text` (false).
+    bool queueLibraryCall(bool claude, const std::string& name, const std::string& id, const nlohmann::json& args,
+                          bool planInBatch, std::string& text);
     std::string recordToolEvidence();
     void recordLearningSignal();
     void submitLearningFeedback(int rating, const std::string& reason);
