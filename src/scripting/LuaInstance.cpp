@@ -3078,6 +3078,7 @@ int inst_index(lua_State* L) {
         if (is(k, "Injuries"))    { lua_pushboolean(L, w.injuries); return 1; }
         if (is(k, "Stamina"))     { lua_pushboolean(L, w.stamina); return 1; }
         if (is(k, "FireSpread"))  { lua_pushboolean(L, w.fireSpread); return 1; }
+        if (is(k, "HeadLook"))    { lua_pushboolean(L, w.headLook); return 1; }
         if (is(k, "Acoustics"))   { lua_pushboolean(L, w.acoustics); return 1; }
         if (is(k, "ImpactSounds")) { lua_pushboolean(L, w.impactSounds); return 1; }
         if (is(k, "BloodAmount")) { lua_pushnumber(L, w.bloodAmount); return 1; }
@@ -3679,6 +3680,7 @@ int inst_set(lua_State* L) {
         if (is(k, "Injuries"))    { w.injuries = lua_toboolean(L, 3); return 0; }
         if (is(k, "Stamina"))     { w.stamina = lua_toboolean(L, 3); return 0; }
         if (is(k, "FireSpread"))  { w.fireSpread = lua_toboolean(L, 3); return 0; }
+        if (is(k, "HeadLook"))    { w.headLook = lua_toboolean(L, 3); return 0; }
         if (is(k, "Acoustics"))   { w.acoustics = lua_toboolean(L, 3); return 0; }
         if (is(k, "ImpactSounds")) { w.impactSounds = lua_toboolean(L, 3); return 0; }
         if (is(k, "MaxFluidParticles")) { w.maxFluidParticles = std::clamp((int)luaL_checkinteger(L, 3), 0, 1 << 20); return 0; }

@@ -223,6 +223,10 @@ void drawGameRules(WorldSettings& w) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Running, jumping and swimming tire you out: slower, lower jumps\n"
                           "and panting until you get your breath back. Scripts: Humanoid.Stamina.");
+    PG::Checkbox("Heads Look at People", &w.headLook);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Characters turn their heads (and their hats) to look at someone\n"
+                          "standing near them. Scripts: workspace.HeadLook = false.");
     PG::Checkbox("Fire Spreads", &w.fireSpread);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Fires set wood, cloth, grass and plastic touching them alight.\n"

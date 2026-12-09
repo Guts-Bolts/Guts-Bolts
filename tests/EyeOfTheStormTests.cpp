@@ -1,12 +1,10 @@
-// Eye of the Storm: two things Script saw on 2026-12-08.
-//  * Pools full of white spikes (Mega Water Slide's Splash Pool): see the water part.
-//  * Characters standing near each other turned their heads AWAY from each other.
+// Eye of the Storm: pools full of white spikes (Script, 2026-12-08, Mega Water Slide's
+// Splash Pool). (The other bug that day, heads turning away, is HeadLookTests.)
 //
 //   EyeOfTheStormTests <Mega Water Slide game file>
 #include "game/GameSession.h"
 #include "renderer/Mesh.h"
 #include "scene/Player.h"
-#include "scene/Realism.h"
 #include "scene/Scene.h"
 #include "scene/SceneNode.h"
 #include "scene/Serializer.h"
@@ -29,16 +27,6 @@ void frame(GameSession& session, float dt) {
     ImGui::NewFrame();
     session.update(dt, 0.0f, false);
     ImGui::EndFrame();
-}
-
-// Where a head's face points: a body turned `bodyYaw` (degrees, like Player sets
-// rotation.y), its head turned by the gaze, the face on the head's +Z side.
-glm::vec3 facePointing(float bodyYaw, const Realism::Gaze& g) {
-    Transform body, head;
-    body.rotation.y = bodyYaw;
-    head.rotation = g.headTurn();
-    const glm::mat4 m = body.matrix() * head.matrix();
-    return glm::normalize(glm::vec3(m[2]));
 }
 
 // How a pool's surface looks.
@@ -68,37 +56,6 @@ Look look(const WaterSystem::Body& b) {
 } // namespace
 
 int main(int argc, char** argv) {
-    // ---- Looking at each other -----------------------------------------------------
-    // Characters face +Z (Player: facing = (sin yaw, 0, cos yaw); the face is painted on
-    // the head's +Z side). The gaze took the body's forward as -Z, the back of the head.
-    {
-        Transform body;
-        body.rotation.y = 30.0f;
-        const glm::vec3 fwd = Realism::bodyFacing(body.matrix());
-        const float yaw = glm::radians(30.0f);
-        check(glm::dot(fwd, glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw))) > 0.999f, "a body faces the way it walks (+Z turned by its yaw)");
-        for (float bodyYaw : {0.0f, 90.0f, -135.0f}) {
-            Transform b;
-            b.rotation.y = bodyYaw;
-            const glm::mat4 m = b.matrix();
-            const glm::vec3 head(0.0f, 4.5f, 0.0f);
-            const glm::vec3 f = Realism::bodyFacing(m);
-            const glm::vec3 right = glm::cross(f, glm::vec3(0, 1, 0));
-            struct Case { glm::vec3 at; const char* what; };
-            for (const Case& c : {Case{head + f * 4.0f + right * 3.0f, "front-right"}, Case{head + f * 4.0f - right * 3.0f, "front-left"},
-                                  Case{head + f * 5.0f + glm::vec3(0, 2.5f, 0), "in front, taller"},
-                                  Case{head + f * 5.0f - glm::vec3(0, 2.0f, 0), "in front, shorter"}}) {
-                Realism::Gaze g;
-                g.aim(head, f, c.at, true);
-                for (int i = 0; i < 240; ++i) g.step(1.0f / 60.0f);
-                const glm::vec3 face = facePointing(bodyYaw, g);
-                const glm::vec3 want = glm::normalize(c.at - head);
-                check(glm::dot(face, want) > 0.95f, std::string("someone ") + c.what + " (body turned " + std::to_string((int)bodyYaw) +
-                                                         "): the face turns to them (" + std::to_string(glm::dot(face, want)) + ")");
-            }
-        }
-    }
-
     if (argc < 2) { std::cerr << "usage: EyeOfTheStormTests <game file>\n"; return 2; }
     Mesh::headless = true;
     ImGui::CreateContext();

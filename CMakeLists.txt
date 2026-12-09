@@ -1926,6 +1926,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RealismTests tests/RealismTests.cpp)
     target_link_libraries(RealismTests PRIVATE gb_engine)
     add_test(NAME RealismTests COMMAND RealismTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene")
+    # Heads look AT people near them, hats and Accessories turn with the head, HeadLook off.
+    add_executable(HeadLookTests tests/HeadLookTests.cpp)
+    target_link_libraries(HeadLookTests PRIVATE gb_engine)
+    add_test(NAME HeadLookTests COMMAND HeadLookTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene")
     # game.ServerLowMemoryWarning and Stats' memory numbers (src/scripting/ServerMemory.cpp).
     add_executable(ServerMemoryTests tests/ServerMemoryTests.cpp)
     target_link_libraries(ServerMemoryTests PRIVATE gb_engine)

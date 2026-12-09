@@ -100,6 +100,10 @@ glm::vec3 jointPivot(const SceneNode* part);
 std::vector<SceneNode*> rigParts(SceneNode* rig);
 // Hats and other accessories on a rig: they turn with the head (or body) it wears them on.
 std::vector<SceneNode*> wornParts(SceneNode* rig);
+// Turn the Head on its neck by `turn` (in the head's own axes), and everything worn on it
+// with it: hats, hair, face accessories, Roblox-style Accessories, anything welded to it.
+// On top of where it is now (call it after the rest of the frame's pose).
+void turnHead(SceneNode* rig, const glm::quat& turn);
 // What a worn part is worn on: "head", "body", "waist" ("" = not worn).
 std::string wornOn(const SceneNode* n, const SceneNode* rig);
 // The part a pose for `name` moves on this rig (null if none).
