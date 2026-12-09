@@ -4,7 +4,7 @@
 import * as gb from './gb.js';
 import * as RK from './recoverykey.js';   // recovery keys: the text format and the "I saved it" check
 import { openMediaPicker, safeMediaUrl, REACTIONS } from './media-picker.js';
-import { renderInline, embedCards, fillEmbeds } from './embeds.js';
+import { renderInline, embedCards, fillEmbeds, mentionLinks } from './embeds.js';
 import { mountAvatar, avatarPicture, itemPicture, itemCamera } from './avatar3d.js';
 import { headshot as headshotText, setupHeadshots } from './headshots.js';   // round 2D avatar pictures in lists
 import { startTranslating, languagePicker } from '../lang/i18n.js';
@@ -1893,7 +1893,7 @@ const commentRow = (g, c) => html`<div class="comment" data-comment="${c.id}">
     <div class="grow"><p class="comment-head"><a href="#/user/${c.by.userId || c.by.id}"><b>${c.by.name}</b></a>${verified(c.by.verified)}${club(c.by)}${partner(c.by)}
         ${c.creator ? html` <span class="badge-pill" title="Made this game">Creator</span>` : ''}
         <span class="small muted">${ago(c.at)}</span></p>
-      <p class="comment-text">${c.text}</p>
+      <p class="comment-text">${raw(mentionLinks(esc(c.text)))}</p>
       <p class="small">${c.canDelete ? html`<a href="#" class="small" data-act="deleteComment" data-game="${g.id}" data-id="${c.id}">Delete</a> ` : ''}
         ${signedIn() && c.by.id !== me.id ? reportLink('comment', g.id + ':' + c.id, c.by.name) : ''}</p></div></div>`;
 function commentsBlock(g, cr) {
@@ -3956,6 +3956,7 @@ function noteLink(n) {
   if (n.kind === 'group') return '#/group/' + n.about;
   if (n.kind === 'comment' || n.kind === 'featured' || n.kind === 'gameupdate') return '#/game/' + n.about;
   if (n.kind === 'forum') return '#/forum/t/' + n.about;
+  if (n.kind === 'mention') return /^(forum\/t|game|user)\/[A-Za-z0-9_-]{1,40}$/.test(n.about || '') ? '#/' + n.about : '';   // mentions.js
   if (n.kind === 'calendar') return '#/calevent/' + n.about;   // calendar.js
   if (n.kind === 'jam') return '#/jam/' + n.about;   // jams.js
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
@@ -3971,7 +3972,7 @@ pages.notifications = async () => {
   if (!signedIn()) { show(html`<h1>Notifications</h1>${needSignIn('see your notifications')}`); return; }
   const r = await pageCall('notes.list', {});
   if (!r.ok) { show(html`<h1>Notifications</h1><p class="error">${r.error}</p>`); return; }
-  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕' };
+  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@' };
   show(html`<h1>Notifications</h1><p class="small muted">New notifications are archived securely, so your history can grow beyond the 50-entry account preview.</p>
     <div class="list notes">${r.notes.length ? r.notes.map((n) => {
       const link = noteLink(n);

@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -42,6 +43,9 @@ public:
 
     // ServerDiscover.cpp: the Game of the Day's hash (FNV-1a, the same as worker/discover.js dayHash).
     static uint32_t discoverHash(const std::string& text);
+    // ServerMentions.cpp: the usernames @mentioned in some text (lower case, each once, at most 5).
+    static constexpr size_t kMaxMentions = 5;
+    static std::vector<std::string> mentionNames(const std::string& text);
 private:
     struct Entry { long long amount = 0; std::string reason; long long time = 0; std::string ref; };
     struct User {
@@ -493,6 +497,9 @@ private:
     nlohmann::json notifyPrefsOp(const std::string& name, User& me, const nlohmann::json& args);
     nlohmann::json notifyPrefsJson(const User& u) const;
     bool notifyMuted(const User& u, const std::string& kind) const;
+    // ServerMentions.cpp: @name in forum posts, game comments and wall posts rings that person.
+    int notifyMentions(User& me, const std::string& text, const std::string& place, const std::string& link,
+                       const std::vector<std::string>& skip = {}, const std::function<bool(const User&)>& canSeeIt = nullptr, bool save = true);
     // ServerTesters.cpp: early testers play a game before it's public.
     nlohmann::json testerOp(const std::string& name, User& me, const nlohmann::json& args);
     bool isTester(const Asset& a, const User& me) const;

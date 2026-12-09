@@ -23,6 +23,7 @@ export const NOTIFY_GROUPS = [
     ['friend', 'Someone accepted your friend request'],
     ['follow', 'New followers'],
     ['wall', 'Posts on your profile wall'],
+    ['mention', 'Someone @mentioned you'],
     ['party', 'Party invites'],
   ] },
   { id: 'creations', name: 'Your games and items', kinds: [

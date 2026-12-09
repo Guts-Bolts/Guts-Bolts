@@ -279,6 +279,7 @@ json GbServer::forumOp(const std::string& name, User& me, const json& args) {
             if (!th->value("pinned", false) && ++kept > kMaxBoardThreads) drop.push_back(sv(*th, "id"));
         for (const std::string& d : drop) m_forum.erase(d);
         saveForum();
+        notifyMentions(me, text, "a forum post", "forum/t/" + id);   // ServerMentions.cpp
         return threadPage(m_forum[id], 0);
     }
     const std::string tid = str("thread");
@@ -350,6 +351,7 @@ json GbServer::forumOp(const std::string& name, User& me, const json& args) {
         saveForum();
         if (starter && starter != &me)
             notify(starter, "forum", me.name + " replied to \"" + sv(th, "title").substr(0, 60) + "\"", tid);
+        notifyMentions(me, text, "a forum reply", "forum/t/" + tid, starter ? std::vector<std::string>{starter->id} : std::vector<std::string>{});
         return threadPage(th, -1);
     }
     if (name == "forum.delete") {

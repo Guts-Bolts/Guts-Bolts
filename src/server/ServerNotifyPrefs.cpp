@@ -19,7 +19,7 @@ struct NoteGroup { const char* id; const char* name; std::vector<NoteKind> kinds
 const std::vector<NoteGroup> kGroups = {
     {"people", "Friends and people", {
         {"friendRequest", "Friend requests"}, {"friend", "Someone accepted your friend request"}, {"follow", "New followers"},
-        {"wall", "Posts on your profile wall"}, {"party", "Party invites"}}},
+        {"wall", "Posts on your profile wall"}, {"mention", "Someone @mentioned you"}, {"party", "Party invites"}}},
     {"creations", "Your games and items", {
         {"comment", "Comments on your games and items"}, {"sale", "Someone bought something you made"},
         {"upload", "Staff checked your upload"}, {"featured", "Your game got featured"},

@@ -23,7 +23,8 @@ import { installGameWeb } from './game-web.js';
 import { installBanLists } from './banlists.js';   // creators' ban lists, used across their games
 import { installRecoveryChallengeStore } from './recovery-challenges.js';   // one-use "recover my account" challenges
 import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './recovery-key.js';   // recovery keys (signup, add/replace, recover)
-import { installNotifyPrefs, isMuted } from './notify-prefs.js';   // Settings > Notifications: mute kinds of bell notes
+import { installNotifyPrefs, isMuted } from './notify-prefs.js';
+import { installMentions } from './mentions.js';   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
@@ -4298,6 +4299,7 @@ export class GbServerObject extends DurableObject {
         if (list.length > kMaxComments) list.length = kMaxComments;
         this.saveAsset(a);
         if (owner && owner.id !== me.id) this.notify(owner, 'comment', me.name + ' commented on ' + a.name + ': "' + text.slice(0, 60) + '"', a.id);
+        this.notifyMentions(me, text, 'a comment on ' + a.name, 'game/' + a.id, owner ? [owner.id] : [], (u) => this.canPlay(a, u));   // mentions.js
       }
       if (name === 'comments.delete') {
         const i = list.findIndex((c) => c.id === str(args, 'id'));
@@ -6533,6 +6535,7 @@ export class GbServerObject extends DurableObject {
       // A full board: the threads quiet the longest go (pinned ones stay).
       const all = threadsIn(b.id).filter((x) => !x.pinned);
       for (const old of all.slice(kMaxBoardThreads)) { this.forum.delete(old.id); this.dirty.forum.add(old.id); }
+      this.notifyMentions(me, text, 'a forum post', 'forum/t/' + th.id);   // mentions.js
       return threadPage(th, 0);
     }
     const th = this.forum.get(str(args, 'thread'));
@@ -6589,6 +6592,7 @@ export class GbServerObject extends DurableObject {
       this.dirty.forum.add(th.id);
       this.recordForumActivity(th, (FORUM_BOARDS.find((board) => board.id === th.board) || {}).name, 'thread_reply', me.name);
       if (starter && starter.id !== me.id) this.notify(starter, 'forum', me.name + ' replied to "' + th.title.slice(0, 60) + '"', th.id);
+      this.notifyMentions(me, text, 'a forum reply', 'forum/t/' + th.id, starter ? [starter.id] : []);   // mentions.js
       return threadPage(th, -1);
     }
     if (name === 'forum.delete') {
@@ -7634,6 +7638,7 @@ installGameWeb(GbServerObject);
 installChats(GbServerObject);
 installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
+installMentions(GbServerObject);
 installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);

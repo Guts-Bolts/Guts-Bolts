@@ -21,11 +21,18 @@ function siteHref(link) {
   return path.startsWith('/') ? path : '/' + path;
 }
 
+// "@bob" in escaped text -> a link to bob's profile (worker/mentions.js rings bob).
+// Not stuck to a word before it, so an email address stays plain.
+const MENTION = /(^|[^A-Za-z0-9_@.])@([A-Za-z0-9_]{3,20})(?![A-Za-z0-9_])/g;
+export function mentionLinks(escaped) {
+  return String(escaped).replace(MENTION, (all, before, name) => before + '<a class="gb-mention" href="#/user/@' + name + '">@' + name + '</a>');
+}
+
 // Plain text (no code blocks) -> HTML. opts.media is the picture's class name.
 // cards (an array) collects the links worth a card, for embedCards() under the message.
 export function renderInline(text, opts = {}, cards = null) {
   const source = String(text ?? '');
-  const lines = (s) => esc(s).replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
+  const lines = (s) => mentionLinks(esc(s).replace(/\r\n?/g, '\n').replace(/\n/g, '<br>'));
   const links = (s) => {
     let out = '', at = 0, m;
     SITE_LINK.lastIndex = 0;

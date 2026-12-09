@@ -186,6 +186,8 @@ h1.fx-title.big { font-size: 24px; margin: 2px 0 4px; }
 
 /* --- Link cards inside chats and posts (embeds.js) ------------------------------------- */
 .gb-link { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.gb-mention { font-weight: 600; text-decoration: none; }
+.gb-mention:hover { text-decoration: underline; }
 .gb-embeds { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; white-space: normal; }
 .gb-embed { display: flex; align-items: center; gap: 10px; max-width: 420px; padding: 8px; border: 1px solid var(--line); border-left: 4px solid var(--blue);
   border-radius: 10px; background: var(--panel2); color: var(--text) !important; text-decoration: none !important; }
