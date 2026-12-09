@@ -15,6 +15,7 @@
 // Normally the Guts&Bolts server itself runs here too (server.js, a Durable
 // Object), so it's online even when your computer is off. If GB_SERVER is set
 // (host:port), /api is passed on to that server instead, over TCP.
+import { checkDiscordPress, kDiscordCron } from './discord-press.js';   // Discord -> Press (the 5-minute timer)
 import { connect } from 'cloudflare:sockets';
 import { GbServerObject } from './server.js';
 import { RemoteControlObject } from './remote-control.js';
@@ -244,6 +245,12 @@ export default {
   async scheduled(controller, env, ctx) {
     const id = env.GB_SERVER_OBJECT.idFromName('main');
     const stub = env.GB_SERVER_OBJECT.get(id);
+    // Every 5 minutes: copy new posts from the Discord dev log / announcement channels to Press
+    // (discord-press.js; off until DISCORD_BOT_TOKEN and DISCORD_PRESS_CHANNELS are set).
+    if (controller.cron === kDiscordCron) {
+      if (!env.GB_SERVER) ctx.waitUntil(checkDiscordPress(env, stub).then((r) => { if (r.report && r.report.some((x) => x.error || x.made)) console.log('Discord -> Press:', JSON.stringify(r.report)); }));
+      return;
+    }
     ctx.waitUntil(stub.backupToR2().catch((error) => {
       console.error('Scheduled database backup failed:', error && error.message || error);
       throw error;
