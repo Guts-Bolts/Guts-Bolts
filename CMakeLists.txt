@@ -987,6 +987,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaKnowledge.cpp
     src/editor/FyxaMemoryStore.cpp
     src/editor/FyxaMemorySync.cpp
+    src/editor/FyxaLibrary.cpp
     src/editor/FyxaProviderCapabilities.cpp
     src/editor/FyxaPromptBudget.cpp
     src/editor/FyxaEyes.cpp
@@ -1504,6 +1505,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(FyxaMemorySyncTests PRIVATE src/)
     target_link_libraries(FyxaMemorySyncTests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
     add_test(NAME FyxaMemorySyncTests COMMAND FyxaMemorySyncTests)
+    # Fyxa and the Library: free things go in, anything costing Bolts always asks.
+    add_executable(FyxaLibraryTests tests/FyxaLibraryTests.cpp src/editor/FyxaLibrary.cpp)
+    target_include_directories(FyxaLibraryTests PRIVATE src/)
+    target_link_libraries(FyxaLibraryTests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME FyxaLibraryTests COMMAND FyxaLibraryTests)
 endif()
 
 # Fyxa's shared HTTP client must interrupt stalled requests when cancellation is signalled.
