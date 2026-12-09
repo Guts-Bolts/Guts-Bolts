@@ -37,6 +37,8 @@ import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
 import { groupPages } from './groups.js';
+import { radioPages } from './radio.js';   // G&B Radio (#/radio): stations built from Audio, no server part
+import { wallpaperPages } from './wallpapers.js';   // G&B Wallpapers (#/wallpapers): Art pieces tagged "wallpaper"
 import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups only, no spending   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
 import { getAuctionBidSummary } from '../auction-data.mjs';
@@ -879,8 +881,9 @@ pages.home = async () => {
       <p class="small muted">One account for all of it: your friends, Bolts and Boltworks Club work everywhere.</p>
       <div class="product-grid">${built.map((g) => g.products.map(productById).filter(Boolean).map(productCard))}
       ${APPS.map((a) => html`<a class="product-card product-${a.id} is-app" href="${a.href}">
-        <span class="product-icon" aria-hidden="true">${a.name.slice(0, 1)}</span>
-        <span class="product-text"><b>${a.name}</b> <span class="soon-tag">${a.platform}</span>${a.stage === 'test' ? html` <span class="soon-tag">Test</span>` : ''}
+        <span class="product-icon${a.logo ? ' has-logo' : ''}" aria-hidden="true">${a.logo ? html`<img src="${a.logo}" alt="">` : a.name.slice(0, 1)}</span>
+        <span class="product-text"><b>${a.name}</b> <span class="soon-tag">${a.platform}</span>${a.stage === 'test' ? html` <span class="soon-tag">Test</span>`
+          : a.stage === 'dev' ? html` <span class="soon-tag">In development</span>` : ''}
           <span>${a.blurb}</span></span></a>`)}</div>
       ${coming.length || built.some((g) => g.later.length) ? html`<p class="small muted product-later-line">On the way: ${[...built, ...coming].flatMap((g) => g.later).join(', ')}.
         <a href="/products">All products &raquo;</a></p>` : ''}</div>`;
@@ -964,6 +967,8 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+pages.radio = radioPages({ html, show, pageCall, toast }).radio;   // G&B Radio (radio.js)
+pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
 pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me }).fyxa;   // Fyxa on the website (fyxaweb.js)
 const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
 Object.assign(pages, discover.pages);

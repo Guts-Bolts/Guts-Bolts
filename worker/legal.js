@@ -7,7 +7,7 @@
 // The legal pages themselves are plain files in website/: privacy, cookies, copyright, contact.
 
 export const LEGAL_PAGES = ['/privacy', '/cookies', '/copyright', '/contact'];
-export const PUBLIC_PAGES = ['/', '/app/', '/products', '/products/sysfix', '/products/contentforge', ...LEGAL_PAGES];
+export const PUBLIC_PAGES = ['/', '/app/', '/products', '/products/sysfix', '/products/contentforge', '/products/starstruckos', ...LEGAL_PAGES];
 // When the legal pages last changed (the date at the top of privacy.html).
 export const LEGAL_UPDATED = '2026-11-19';
 

@@ -35,7 +35,7 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-09-01",
   "keep_vars": true,
-  "triggers": { "crons": ["0 3 * * *"] },
+  "triggers": { "crons": ["0 3 * * *", "*/5 * * * *"] },   // nightly backup; every 5 minutes: Discord -> Press (worker/discord-press.js)
   // Persist sampled request logs and detect recurring production failures.
   // Query strings are redacted so tokens and other URL parameters are not stored.
   // Traces remain disabled until their volume and cost can be evaluated.
