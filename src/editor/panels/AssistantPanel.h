@@ -8,6 +8,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "../FyxaEyes.h"
+#include "../FyxaGameMaker.h"
 #include "../FyxaPlan.h"
 #include "../FyxaProviderCapabilities.h"
 #include "../StudioMcp.h"
@@ -36,6 +37,10 @@ private:
     void handleOllamaReply(int status, const std::string& body, const std::string& error);
     bool retryPseudoToolOutput(const std::string& response);
     bool askToLookFirst();   // FyxaEyes: "look at your build before you finish"
+    bool askGameMakerNext(); // FyxaGameMaker: "play it / read errors / check it before you finish"
+    void finishRequest();    // the request ended: game-maker summary, learning signal
+    int maxRounds() const;   // steps per request (more in game-maker mode)
+    std::string systemGuide() const;
     // FyxaPlan: the plan card. runPlanTool handles fyxa_plan_show / fyxa_plan_done (false for other
     // tools); pause = the batch must wait for the person's Go. planRefusal is "" if a tool may run.
     bool runPlanTool(const std::string& name, const nlohmann::json& args, std::string& text, bool& error, bool& pause);
@@ -145,6 +150,8 @@ private:
     bool m_externalApprovalGranted = false;
     int         m_pseudoToolRetries = 0;
     FyxaEyes::LookCheck m_look;   // did Fyxa look at what it built this request?
+    bool m_gameMaker = false;     // game-maker mode (FyxaGameMaker.h), saved in assistant.json
+    FyxaGameMaker::GameLoop m_gameLoop;   // did Fyxa play, read errors and check this request's game?
     FyxaPlan::Settings m_planSettings;   // saved in assistant.json
     FyxaPlan::Gate m_planGate;           // this request's plan state
     FyxaPlan::Plan m_shownPlan;          // the plan on the card

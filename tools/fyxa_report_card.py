@@ -94,6 +94,8 @@ MOCK_TOOLS: dict[str, tuple[str, dict]] = {
     "screenshot": ("Take a picture of the game to check how it looks.", _schema({"ui": {"type": "boolean"}, "camera": OBJ}, [])),
     "playtest": ("Start, simulate or stop a playtest.", _schema({"action": {"type": "string", "enum": ["start", "simulate", "stop"]}}, ["action"])),
     "get_errors": ("Read the errors (and warnings) from the Output.", _schema({"run": S}, [])),
+    "validate_scene": ("Studio's Check my game: finds a missing spawn, nothing to stand on, script errors and other problems.",
+                       _schema({"auto_fix": {"type": "boolean"}}, [])),
     "ai_activity": ("See everything the AI changed; undo_all puts the game back.", _schema({"action": S}, [])),
     "manage_game": ("Look after the published game on Guts&Bolts (info, stats, post_update, make_pass...). Changes go live, so the person must press Allow.",
                     _schema({"action": S, "fields": OBJ}, ["action"])),
@@ -135,6 +137,7 @@ class MockStudio:
         self.systems: list[str] = []
         self.screenshots = 0
         self.playtests = 0
+        self.checked = 0      # validate_scene runs (game-maker jobs)
         self.memory: list[dict] = list(case.get("memory", []))
         self.errors: list[str] = list(case.get("errors", []))
         self.scripts: dict[str, str] = {}
@@ -257,6 +260,10 @@ class MockStudio:
             return ok(action=args.get("action"))
         if name == "get_errors":
             return ok(errors=self.errors)
+        if name == "validate_scene":
+            self.checked += 1
+            spawn = any(o["kind"] == "SpawnLocation" for o in self.objects)
+            return ok(problems=([] if spawn else ["Nowhere to spawn: add a SpawnLocation."]) + list(self.errors))
         if name == "ai_activity":
             return ok(action=args.get("action", "report"), added=len(self.objects))
         if name == "manage_game":
@@ -506,6 +513,8 @@ def grade(case: dict, studio: MockStudio, called: list[str], worked: list[str], 
         check("looked_at_result", studio.screenshots > 0 or "get_game_tree" in called[1:], "never checked the result")
     if c.get("playtested"):
         check("playtested", studio.playtests > 0, "never playtested")
+    if c.get("checked_game"):
+        check("checked_game", studio.checked > 0, "never ran validate_scene (Check my game)")
     if "max_steps" in c:
         check("max_steps", steps <= c["max_steps"], f"{steps} steps, wanted {c['max_steps']} or fewer")
     return out
