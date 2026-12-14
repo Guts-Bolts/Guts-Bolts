@@ -9,24 +9,30 @@
 //     you reached but didn't collect, then starts over
 //   - each reward has its own ledger ref (line:<run>:<n>, clubline:<run>:<n>), so it is paid once;
 //     line: Bolts are free Bolts that Farm Guard can hold (ServerFarm.cpp)
-//   line.get {}   line.collect {lane?, station?}
+//   - staff can change this month's and next month's rewards: a station's Bolts (0 to
+//     kRewardBoltsMax) and a free catalog item (never a Limited one), given once when collected;
+//     plaques and the club tier a station needs never change (data/linerewards.json)
+//   line.get {}   line.collect {lane?, station?}   admin.lineRewards {}   admin.lineRewardSave {run, lane, station, bolts, item, reset?}
 // Kept with the account (users.json "line"): {run, xp, main, club, plaques: [{run, kind}]}.
 #include "Server.h"
 #include "ServerUtil.h"
 #include "../online/Protocol.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <vector>
 
 using json = nlohmann::json;
 using namespace ServerUtil;
 
 namespace {
 constexpr long long kStations = 30, kStationXp = 120;
-constexpr size_t kPlaquesKept = 60, kPlaquesShown = 12;
+constexpr size_t kPlaquesKept = 60, kPlaquesShown = 12, kRewardRunsKept = 6;
+constexpr long long kRewardBoltsMax = 1000;
 const char* const kMonths[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 
-struct Reward { long long bolts; std::string plaque; std::string need; };
+struct Reward { long long bolts; std::string plaque; std::string need; std::string item; bool changed = false; };
 
 std::string runOf(long long t) { return Online::utcDay(t).substr(0, 7); }
 bool runOk(const std::string& run) {
@@ -72,7 +78,47 @@ json rewardJson(const Reward& r) {
     if (!r.plaque.empty()) j["plaque"] = r.plaque;
     return j;
 }
+std::string runAfter(const std::string& run) { return runOf(runEnds(run)); }
+// A station's reward with a staff change on top (change: {bolts?, item?} or null).
+Reward withChange(Reward r, const json& x) {
+    if (!x.is_object()) return r;
+    if (x.contains("bolts") && x["bolts"].is_number_integer() && x["bolts"].get<long long>() >= 0)
+        r.bolts = std::min(kRewardBoltsMax, x["bolts"].get<long long>());
+    if (x.contains("item") && x["item"].is_string()) r.item = x["item"].get<std::string>();
+    r.changed = true;
+    return r;
+}
 } // namespace
+
+void GbServer::loadLineRewards() {
+    std::string text;
+    if (readFile(m_opts.data / "linerewards.json", text)) {
+        json all = json::parse(text, nullptr, false);
+        if (all.is_object() && all.contains("runs") && all["runs"].is_object()) m_lineRewards = all;
+    }
+}
+void GbServer::saveLineRewards() {
+    json& runs = m_lineRewards["runs"];
+    std::vector<std::string> keys;
+    for (auto it = runs.begin(); it != runs.end(); ++it) keys.push_back(it.key());
+    std::sort(keys.rbegin(), keys.rend());   // newest first; only the newest few runs are kept
+    for (size_t i = kRewardRunsKept; i < keys.size(); ++i) runs.erase(keys[i]);
+    writeFile(m_opts.data / "linerewards.json", m_lineRewards.dump(1));
+}
+// Staff's change to one station ({bolts, item?}), or null.
+json GbServer::lineRewardChange(const std::string& run, const std::string& lane, long long n) const {
+    const json& runs = m_lineRewards["runs"];
+    if (!runs.contains(run) || !runs[run].is_object() || !runs[run].contains(lane) || !runs[run][lane].is_object()) return nullptr;
+    const std::string key = std::to_string(n);
+    return runs[run][lane].contains(key) ? runs[run][lane][key] : json(nullptr);
+}
+// A catalog item that can be a reward: {id, name, kind}, or null.
+json GbServer::lineItem(const std::string& id) const {
+    if (id.empty()) return nullptr;
+    auto it = findAsset(id);
+    if (it == m_assets.end() || it->second.limited || !Online::isCatalogItem(it->second.kind)) return nullptr;
+    return {{"id", it->second.id}, {"name", it->second.name}, {"kind", it->second.kind}};
+}
 
 json& GbServer::lineOf(User& u, long long t) {
     if (!u.line.is_object()) u.line = json::object();
@@ -104,13 +150,26 @@ void GbServer::lineSettle(User& u) {
 // Returns {bolts, plaque}.
 json GbServer::lineGive(User& u, const std::string& run, const std::string& lane, long long n) {
     const bool main = lane == "main";
-    const Reward r = main ? mainReward(n) : clubReward(n);
+    const Reward r = withChange(main ? mainReward(n) : clubReward(n), lineRewardChange(run, lane, n));
     const std::string ref = (main ? "line:" : "clubline:") + run + ":" + std::to_string(n);
     long long bolts = 0;
     std::string plaque;
-    if (!hasRef(u, ref)) {
+    json item = nullptr;
+    if (r.bolts > 0 && !hasRef(u, ref)) {
         add(u, r.bolts, std::string(main ? "Assembly Line" : "Boltworks Line") + ", " + runName(run) + ", station " + std::to_string(n), ref);
         bolts = r.bolts;
+    }
+    // A staff-picked item: given once (never a Limited one, never twice).
+    if (!r.item.empty() && !lineItem(r.item).is_null()) {
+        Asset& a = findAsset(r.item)->second;
+        if (!u.owned.count(a.id)) {
+            u.owned.insert(a.id);
+            giveBundle(u, a);
+            ++a.sales;
+            saveAssets();
+            item = {{"id", a.id}, {"name", a.name}};
+            notify(&u, "gift", "You got " + a.name + " from the Assembly Line (" + runName(run) + ", station " + std::to_string(n) + ")!", a.id);
+        }
     }
     json& ln = u.line;
     if (!ln.contains("plaques") || !ln["plaques"].is_array()) ln["plaques"] = json::array();
@@ -131,7 +190,7 @@ json GbServer::lineGive(User& u, const std::string& run, const std::string& lane
         if (!has(list, n)) list.push_back(n);
     }
     saveUsers();
-    return {{"bolts", bolts}, {"plaque", plaque}};
+    return {{"bolts", bolts}, {"plaque", plaque}, {"item", item}};
 }
 
 // Line XP: whatever XP giveXp gives (after its own caps). Playtime only in a live game.
@@ -160,12 +219,14 @@ json GbServer::lineJson(User* me) {
     json list = json::array();
     long long ready = 0;
     for (long long n = 1; n <= kStations; ++n) {
-        const Reward m = mainReward(n), c = clubReward(n);
+        const Reward m = withChange(mainReward(n), lineRewardChange(run, "main", n)), c = withChange(clubReward(n), lineRewardChange(run, "club", n));
         const bool here = signedIn && n <= reached;
         json mj = rewardJson(m);
+        if (json it = lineItem(m.item); !it.is_null()) mj["item"] = it;
         mj["got"] = has(ln["main"], n);
         mj["ready"] = here && !has(ln["main"], n) && !banned;
         json cj = rewardJson(c);
+        if (json it = lineItem(c.item); !it.is_null()) cj["item"] = it;
         cj["need"] = c.need; cj["needName"] = clubName(c.need); cj["member"] = clubAtLeast(tier, c.need);
         cj["got"] = has(ln["club"], n);
         cj["ready"] = here && !has(ln["club"], n) && !banned && clubAtLeast(tier, c.need);
@@ -193,7 +254,7 @@ json GbServer::linePlaques(const User& u) const {
 }
 
 json GbServer::lineOp(const std::string& name, User& me, const json& args) {
-    if (name == "line.get") { json r = okay(); r["line"] = lineJson(&me); return r; }
+    if (name == "line.get") { json r = okay(); r["line"] = lineJson(&me); r["canEdit"] = me.userId > 0 && isStaff(me); return r; }
     if (name != "line.collect") return fail("Unknown request.");
     if (me.userId == 0) return fail("Sign up first.");
     if (me.banned) return fail("Banned accounts can't collect rewards.");
@@ -215,7 +276,7 @@ json GbServer::lineOp(const std::string& name, User& me, const json& args) {
     if (one && has(ln[lane], one)) return fail("You already collected that.");
     const std::string run = ln["run"].get<std::string>();
     long long bolts = 0;
-    json plaques = json::array();
+    json plaques = json::array(), items = json::array();
     const std::vector<std::string> lanes = lane.empty() ? std::vector<std::string>{"main", "club"} : std::vector<std::string>{lane};
     for (const std::string& l : lanes) {
         for (long long n = one ? one : 1; n <= (one ? one : reached); ++n) {
@@ -224,11 +285,77 @@ json GbServer::lineOp(const std::string& name, User& me, const json& args) {
             const json g = lineGive(me, run, l, n);
             bolts += g["bolts"].get<long long>();
             if (!g["plaque"].get<std::string>().empty()) plaques.push_back(g["plaque"]);
+            if (!g["item"].is_null()) items.push_back(g["item"]);
         }
     }
-    if (!bolts && plaques.empty() && !one)
+    if (!bolts && plaques.empty() && items.empty() && !one)
         return fail(reached ? "Nothing new to collect right now." : "Reach station 1 first: earn " + std::to_string(kStationXp) + " XP by playing and making things.");
     json r = okay();
-    r["line"] = lineJson(&me); r["got"] = bolts; r["plaques"] = plaques; r["me"] = meJson(me);
+    r["line"] = lineJson(&me); r["got"] = bolts; r["plaques"] = plaques; r["items"] = items; r["me"] = meJson(me);
     return r;
+}
+
+// Staff: see and change this month's and next month's rewards (worker/assembly-line.js lineAdmin).
+json GbServer::lineAdmin(const std::string& name, const User& me, const json& args) {
+    if (!isStaff(me)) return fail("Only staff can do that.");
+    const std::string thisRun = runOf(Online::unixNow()), nextRun = runAfter(thisRun);
+    auto view = [&](const std::string& run) {
+        json list = json::array();
+        for (long long n = 1; n <= kStations; ++n) {
+            json st = {{"n", n}};
+            for (const std::string lane : {"main", "club"}) {
+                const Reward base = lane == "main" ? mainReward(n) : clubReward(n);
+                const Reward r = withChange(base, lineRewardChange(run, lane, n));
+                json x = {{"bolts", r.bolts}, {"normal", base.bolts}, {"changed", r.changed}};
+                if (!r.plaque.empty()) x["plaque"] = r.plaque;
+                if (!r.need.empty()) { x["need"] = r.need; x["needName"] = clubName(r.need); }
+                if (!r.item.empty()) {
+                    json it = lineItem(r.item);
+                    x["item"] = it.is_null() ? json{{"id", r.item}, {"name", "An item that can't be given any more"}, {"gone", true}} : it;
+                }
+                st[lane] = x;
+            }
+            list.push_back(st);
+        }
+        return json{{"run", run}, {"name", runName(run)}, {"now", run == thisRun}, {"list", list}};
+    };
+    auto both = [&]() { json r = okay(); r["runs"] = json::array({view(thisRun), view(nextRun)}); r["boltsMax"] = kRewardBoltsMax; return r; };
+    if (name == "admin.lineRewards") return both();
+    if (name != "admin.lineRewardSave") return fail("Unknown request.");
+    const std::string run = args.contains("run") && args["run"].is_string() ? args["run"].get<std::string>() : std::string();
+    if (run != thisRun && run != nextRun) return fail("You can only change this month's run or next month's.");
+    const std::string lane = args.contains("lane") && args["lane"].is_string() ? args["lane"].get<std::string>() : std::string();
+    if (lane != "main" && lane != "club") return fail("Pick the main line or the Boltworks Line.");
+    const long long n = args.contains("station") && args["station"].is_number_integer() ? args["station"].get<long long>() : 0;
+    if (n < 1 || n > kStations) return fail("There are " + std::to_string(kStations) + " stations.");
+    json& runs = m_lineRewards["runs"];
+    const std::string key = std::to_string(n);
+    const std::string where = "station " + key + " on the " + (lane == "main" ? "Main Line" : "Boltworks Line") + " (" + runName(run) + ")";
+    if (args.contains("reset") && args["reset"].is_boolean() && args["reset"].get<bool>()) {
+        if (runs.contains(run) && runs[run].is_object() && runs[run].contains(lane) && runs[run][lane].is_object()) runs[run][lane].erase(key);
+        staffDid(me, "line", "Put back the normal reward for " + where);
+    } else {
+        if (!args.contains("bolts") || !args["bolts"].is_number_integer() || args["bolts"].get<long long>() < 0 || args["bolts"].get<long long>() > kRewardBoltsMax)
+            return fail("Bolts must be a whole number from 0 to " + std::to_string(kRewardBoltsMax) + ".");
+        const long long bolts = args["bolts"].get<long long>();
+        std::string id = args.contains("item") && args["item"].is_string() ? args["item"].get<std::string>() : std::string();
+        while (!id.empty() && std::isspace((unsigned char)id.front())) id.erase(id.begin());
+        while (!id.empty() && std::isspace((unsigned char)id.back())) id.pop_back();
+        if (id.size() > 80) id.resize(80);
+        const json item = lineItem(id);
+        if (!id.empty() && item.is_null()) {
+            auto it = findAsset(id);
+            return fail(it != m_assets.end() && it->second.limited ? "Limited items can't be rewards (they're numbered copies people trade)."
+                                                                    : "The item must be in the catalog (a hat, shirt, gear and so on). Leave it empty for none.");
+        }
+        if (!bolts && item.is_null()) return fail("Give the station some Bolts or an item.");
+        if (!runs.contains(run) || !runs[run].is_object()) runs[run] = json::object();
+        if (!runs[run].contains(lane) || !runs[run][lane].is_object()) runs[run][lane] = json::object();
+        json change = {{"bolts", bolts}};
+        if (!item.is_null()) change["item"] = item["id"];
+        runs[run][lane][key] = change;
+        staffDid(me, "line", "Set " + where + " to " + std::to_string(bolts) + " Bolts" + (item.is_null() ? std::string() : " and \"" + item["name"].get<std::string>() + "\""));
+    }
+    saveLineRewards();
+    return both();
 }

@@ -52,6 +52,15 @@ json askAs(GbServer& s, Other& who, const std::string& op, const json& args = js
     return s.handle(req);
 }
 std::string error(const json& r) { return r.value("error", std::string()); }
+// The official account (staff): the one opts.official names.
+json staffAsk(GbServer& s, const std::string& op, const json& args = json::object()) {
+    const long long t = Online::unixNow();
+    const std::string nonce = Account::randomHex(8);
+    json req = {{"op", op}, {"account", Account::id()}, {"time", t}, {"nonce", nonce}, {"args", args},
+                {"sig", Account::sign(Online::requestText(op, Account::id(), t, nonce, args))}};
+    return s.handle(req);
+}
+const char* kHat = "item-verified-hat";   // a built-in catalog item every server has
 json signUp(GbServer& s, Other& who, const std::string& name) {
     return askAs(s, who, "account.signup", {{"username", name}, {"salt", Account::randomHex(16)}, {"auth", Account::randomHex(32)},
                                             {"key", Account::backupKey(Account::randomHex(32))}});
@@ -102,12 +111,45 @@ int main() {
         check(error(askAs(s, bob, "line.collect", {{"lane", "main"}, {"station", 3}})).find("haven't reached station 3") != std::string::npos, "can't collect a station ahead");
         check(error(askAs(s, bob, "line.collect", {{"lane", "gold"}})) == "Pick the main line or the Boltworks Line.", "a made-up lane is refused");
         check(error(askAs(s, bob, "line.collect", {{"lane", "main"}, {"station", 31}})) == "There are 30 stations.", "a made-up station is refused");
+
+        // Staff change the rewards (#/line/edit).
+        const std::string run = r["line"]["run"].get<std::string>();
+        check(!askAs(s, bob, "admin.lineRewards").value("ok", true), "only staff can see the reward editor");
+        check(!askAs(s, bob, "admin.lineRewardSave", {{"run", run}, {"lane", "main"}, {"station", 1}, {"bolts", 999}}).value("ok", true), "...or change a reward");
+        check(askAs(s, bob, "line.get")["canEdit"] == false && staffAsk(s, "line.get")["canEdit"] == true, "the page knows who can edit");
+        r = staffAsk(s, "admin.lineRewards");
+        check(r.value("ok", false) && r["runs"].size() == 2 && r["runs"][0]["run"] == run && r["runs"][0]["list"].size() == 30, "staff see this month's and next month's rewards");
+        check(r["runs"][0]["list"][0]["main"]["bolts"] == 10 && r["runs"][0]["list"][0]["main"]["changed"] == false, "unchanged stations show the normal reward");
+        r = staffAsk(s, "admin.lineRewardSave", {{"run", run}, {"lane", "main"}, {"station", 1}, {"bolts", 40}, {"item", kHat}});
+        check(r.value("ok", false) && r["runs"][0]["list"][0]["main"]["bolts"] == 40 && r["runs"][0]["list"][0]["main"]["normal"] == 10, "staff set station 1's Bolts");
+        r = askAs(s, bob, "line.get");
+        check(r["line"]["list"][0]["main"]["bolts"] == 40 && r["line"]["list"][0]["main"]["item"]["id"] == kHat, "everyone sees the new reward and its item");
+        check(!r["line"]["list"][0]["main"].contains("changed"), "players don't see what staff changed");
+        auto save = [&](json args) {
+            json a = {{"run", run}, {"lane", "main"}, {"station", 2}, {"bolts", 10}};
+            for (auto it = args.begin(); it != args.end(); ++it) a[it.key()] = it.value();
+            return staffAsk(s, "admin.lineRewardSave", a);
+        };
+        check(!save({{"item", "nope"}}).value("ok", true), "the item must be a catalog item");
+        check(!save({{"bolts", -1}}).value("ok", true) && !save({{"bolts", 1001}}).value("ok", true) && !save({{"bolts", 2.5}}).value("ok", true), "Bolts from 0 to 1000");
+        check(!save({{"bolts", 0}}).value("ok", true), "a station needs Bolts or an item");
+        check(!save({{"run", "2020-01"}}).value("ok", true), "a run that's over can't be changed");
+        check(!save({{"lane", "vip"}}).value("ok", true) && !save({{"station", 31}}).value("ok", true), "a made-up lane or station is refused");
+        const json nextRun = staffAsk(s, "admin.lineRewards")["runs"][1]["run"];
+        r = save({{"run", nextRun}, {"bolts", 77}});
+        check(r.value("ok", false) && r["runs"][1]["list"][1]["main"]["bolts"] == 77 && r["runs"][0]["list"][1]["main"]["bolts"] == 10, "next month's run can be changed too");
+        check(staffAsk(s, "admin.lineRewardSave", {{"run", run}, {"lane", "club"}, {"station", 5}, {"bolts", 0}, {"item", kHat}}).value("ok", false), "a station can be just an item");
+        r = askAs(s, bob, "line.get");
+        check(r["line"]["list"][4]["club"]["bolts"] == 0 && r["line"]["list"][4]["club"]["need"] == "tbc", "the Boltworks Line keeps the tier a station needs");
+        r = staffAsk(s, "admin.lineRewardSave", {{"run", run}, {"lane", "club"}, {"station", 5}, {"reset", true}});
+        check(r.value("ok", false) && r["runs"][0]["list"][4]["club"]["bolts"] == 60 && r["runs"][0]["list"][4]["club"]["changed"] == false, "reset puts the normal reward back");
     }
     {
         auto server = startServer();
         if (!server) { std::cout << "FAIL  couldn't restart: " << err << "\n"; return 1; }
         json r = askAs(*server, bob, "line.get");
         check(r["line"]["xp"] == 20, "the line is kept with the account after a restart");
+        check(r["line"]["list"][0]["main"]["bolts"] == 40 && r["line"]["list"][0]["main"]["item"]["id"] == kHat, "staff changes are kept after a restart");
     }
     std::error_code ec;
     fs::remove_all(dir, ec);
