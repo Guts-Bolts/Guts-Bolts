@@ -112,6 +112,7 @@ private:
         std::string blurb;                                   // "About me"
         nlohmann::json social = nlohmann::json::object();   // pinned friends, played with recently, playtime (ServerCloseFriends.cpp)
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)
+        nlohmann::json line = nlohmann::json::object();     // this month's Assembly Line and plaques (ServerAssemblyLine.cpp)
         nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
         std::string statusDay; int statusesToday = 0;
@@ -382,7 +383,15 @@ private:
     nlohmann::json wallPostJson(const nlohmann::json& p, const User& owner, const User& me) const;
     bool wallCanPost(const User& me, const User& owner) const;
     void levelsEarn(const std::string& name, User& me);   // XP after a request worked
-    long long giveXp(User& u, long long amount);
+    long long giveXp(User& u, long long amount, const std::string& why = "");   // also moves the Assembly Line
+    // ServerAssemblyLine.cpp: the monthly rewards track (worker/assembly-line.js).
+    nlohmann::json lineOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json lineJson(User* me);
+    nlohmann::json linePlaques(const User& u) const;
+    nlohmann::json& lineOf(User& u, long long t);
+    void lineSettle(User& u);
+    nlohmann::json lineGive(User& u, const std::string& run, const std::string& lane, long long n);
+    long long lineEarn(User& u, long long amount, const std::string& why);
     // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
     void farmRecord(User& u, const From& from, bool signingUp);
     std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"

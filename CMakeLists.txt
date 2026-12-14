@@ -51,6 +51,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
     src/server/ServerLevels.cpp
+    src/server/ServerAssemblyLine.cpp
     src/server/ServerFarm.cpp
     src/server/ServerLeaderboards.cpp
     src/server/ServerVideo.cpp
@@ -1261,6 +1262,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerLevelsTests gb_version)
     target_link_libraries(ServerLevelsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerLevelsTests COMMAND ServerLevelsTests)
+    # The Assembly Line, the monthly rewards track (ServerAssemblyLine.cpp).
+    add_executable(ServerAssemblyLineTests tests/ServerAssemblyLineTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerAssemblyLineTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerAssemblyLineTests gb_version)
+    target_link_libraries(ServerAssemblyLineTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerAssemblyLineTests COMMAND ServerAssemblyLineTests)
 
     # Game Jams: entries, votes (one counted per device), results (ServerJams.cpp).
     add_executable(ServerJamsTests tests/ServerJamsTests.cpp ${GB_SERVER_TEST_SOURCES})

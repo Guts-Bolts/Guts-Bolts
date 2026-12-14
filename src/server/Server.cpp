@@ -186,7 +186,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Guests can also play: download games, find and join servers (they can't chat in games).
     static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "items.worn", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
                                                     "servers.list", "stats", "thumb.get", "icon.get", "updates.list", "comments.list", "item.copies", "shots.get", "roadmap.get", "game.leaderboards", "gamelog.list", "events.list",
-                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
+                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
@@ -638,6 +638,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             r["inventory"] = {{"hidden", !canSee}, {"total", owns.size()}, {"items", first}};
         }
         r["levels"] = levelsProfile(*u, me);   // level, showcase, wall settings (ServerLevels.cpp)
+        if (json plaques = linePlaques(*u); !plaques.is_null()) r["plaques"] = plaques;   // Assembly Line plaques (ServerAssemblyLine.cpp)
         return r;
     }
     if (name == "profile.inventory") {   // everything someone owns (catalog items, games, audio...), a page at a time (worker/server.js)
@@ -811,6 +812,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
     if (name.rfind("wall.", 0) == 0 || name == "levels.me" || name == "showcase.set") return levelsOp(name, me, args);   // ServerLevels.cpp
+    if (name == "line.get" || name == "line.collect") return lineOp(name, me, args);   // ServerAssemblyLine.cpp
     if (name.rfind("leaders.", 0) == 0) return leadersOp(name, args);   // ServerLeaderboards.cpp
     if (name.rfind("video.", 0) == 0) return videoOp(name, &me, args);   // ServerVideo.cpp
     if (name.rfind("stream.", 0) == 0) return streamOp(name, &me, args);   // ServerStream.cpp
@@ -2075,6 +2077,7 @@ void GbServer::saveUsers() {
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
+        if (u.line.is_object() && !u.line.empty()) all[id]["line"] = u.line;
         if (u.social.is_object() && !u.social.empty()) all[id]["social"] = u.social;
         if (u.farm.is_object() && !u.farm.empty()) all[id]["farm"] = u.farm;
         all[id]["gear"] = u.gear;
@@ -2310,6 +2313,7 @@ void GbServer::load() {
                     for (const json& k : j["notifyMuted"]) if (k.is_string()) u.notifyMuted.push_back(k.get<std::string>());
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
+                if (j.contains("line") && j["line"].is_object()) u.line = j["line"];
                 if (j.contains("social") && j["social"].is_object()) u.social = j["social"];
                 if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];
                 u.ratingLimit = j.contains("ratingLimit") && j["ratingLimit"].is_string() ? j["ratingLimit"].get<std::string>() : std::string();
