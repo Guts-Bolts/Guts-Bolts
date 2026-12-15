@@ -42,6 +42,12 @@ import { installPaste, PASTE_LOOK_ONLY, PASTE_COSTLY } from './paste.js';   // G
 import { makePoll, pollJson, pollVote, pollWords } from './polls.js';   // polls on forum threads and group wall posts
 import { installCalendar, CALENDAR_LOOK_ONLY, CALENDAR_COSTLY } from './calendar.js';   // the events calendar
 import { installJams, JAM_LOOK_ONLY, JAM_COSTLY } from './jams.js';   // Game Jams (on the calendar)
+// The community roadmap batch: missions, tournaments, watch parties, personal spaces, conventions.
+import { installMissions, MISSIONS_COSTLY } from './missions.js';   // daily and weekly missions
+import { installTournaments, TOURNEY_LOOK_ONLY, TOURNEY_COSTLY } from './tournaments.js';   // tournaments and ranked seasons
+import { installWatchParties, WATCH_COSTLY } from './watch-parties.js';   // watch videos together
+import { installSpaces, SPACE_LOOK_ONLY, SPACE_COSTLY } from './personal-spaces.js';   // personal spaces
+import { installConvention, CON_LOOK_ONLY, CON_COSTLY } from './convention.js';   // G&B Convention (on the calendar)
 import { installDiscover, DISCOVER_LOOK_ONLY, DISCOVER_COSTLY } from './discover.js';   // Game of the Day, hidden gems, friends' games, game lists
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
@@ -589,6 +595,7 @@ Object.assign(COSTLY, PASTE_COSTLY);   // paste.js
 Object.assign(COSTLY, FEEDBACK_COSTLY);   // game-feedback.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
+for (const c of [MISSIONS_COSTLY, TOURNEY_COSTLY, WATCH_COSTLY, SPACE_COSTLY, CON_COSTLY]) Object.assign(COSTLY, c);   // missions.js, tournaments.js, watch-parties.js, personal-spaces.js, convention.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
 Object.assign(COSTLY, GROUP_PAGE_COSTLY);   // group-pages.js
 Object.assign(COSTLY, CHANNEL_COSTLY);   // group-channels.js
@@ -649,6 +656,7 @@ for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY]) GUEST_OK.add(op);   
 for (const op of LEVELS_LOOK_ONLY) GUEST_OK.add(op);   // guests can read profile walls (levels.js)
 for (const op of [...ART_LOOK_ONLY, ...AUDIO_LOOK_ONLY, ...PASTE_LOOK_ONLY, ...LEADER_LOOK_ONLY, ...CALENDAR_LOOK_ONLY, ...GROUP_PAGE_LOOK_ONLY, ...PRESS_LOOK_ONLY, ...ACADEMY_LOOK_ONLY, ...VIDEO_LOOK_ONLY, ...STREAM_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at art (art.js)   // (product.*, msg.* and mem.*: guests can host games too; guests can't chat, but can read it)
 for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look at a jam)
+for (const op of [...TOURNEY_LOOK_ONLY, ...SPACE_LOOK_ONLY, ...CON_LOOK_ONLY]) GUEST_OK.add(op);   // tournaments.js, personal-spaces.js, convention.js
 for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
 for (const op of SHARE_GUEST_OK) GUEST_OK.add(op);   // sharelinks.js (anyone can open a link)
@@ -3728,6 +3736,11 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('feedback.')) return this.feedbackOp(name, me, args);   // game-feedback.js
     if (name.startsWith('calendar.')) return this.calendarOp(name, me, args);   // calendar.js
     if (name.startsWith('jam.')) return this.jamOp(name, me, args);   // jams.js
+    if (name.startsWith('missions.')) return this.missionsOp(name, me, args);   // missions.js
+    if (name.startsWith('tourney.')) return this.tourneyOp(name, me, args);   // tournaments.js
+    if (name.startsWith('watch.')) return this.watchOp(name, me, args);   // watch-parties.js
+    if (name.startsWith('space.')) return this.spaceOp(name, me, args);   // personal-spaces.js
+    if (name.startsWith('con.')) return this.conOp(name, me, args);   // convention.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
     if (name.startsWith('press.')) return this.pressOp(name, me, args);   // press.js
     if (name.startsWith('image.')) return this.imageOp(name, me, args);   // image.js
@@ -7671,6 +7684,10 @@ installAudio(GbServerObject);
 installPaste(GbServerObject);
 installCalendar(GbServerObject);
 installJams(GbServerObject);   // jams.js (after the calendar: it wraps calendarJson/calendarOp)
+installConvention(GbServerObject);   // convention.js (after the calendar too)
+installTournaments(GbServerObject);   // tournaments.js
+installWatchParties(GbServerObject);   // watch-parties.js
+installSpaces(GbServerObject);   // personal-spaces.js
 installDiscover(GbServerObject);   // discover.js
 installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
@@ -7683,5 +7700,6 @@ installSeo(GbServerObject);
 installVideos(GbServerObject);
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
+installMissions(GbServerObject);   // missions.js (wraps op() to count missions)
 installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last)
 installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

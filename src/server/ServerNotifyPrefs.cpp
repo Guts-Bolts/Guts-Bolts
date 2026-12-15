@@ -33,6 +33,9 @@ const std::vector<NoteGroup> kGroups = {
         {"video", "Videos (new ones from people you follow, comments, staff checks)"}, {"stream", "Someone you follow went live"},
         {"art", "Art (comments, staff checks)"}, {"image", "Image staff checks"}, {"audio", "Comments on your sounds"},
         {"academy", "Someone finished your Academy course"}, {"press", "Creator spotlights about you"}}},
+    {"together", "Playing and watching together", {
+        {"tournament", "Tournaments you joined (started, results)"}, {"watchparty", "Watch party invites"},
+        {"space", "Invites to a friend's space"}, {"convention", "Your convention booth"}}},
     {"community", "Groups, forums and more", {
         {"group", "Group announcements"}, {"forum", "Forum replies"}, {"calendar", "Changes to events you're going to"}, {"jam", "Game jam results and entries"},
         {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}, {"milestone", "Playtime milestones"}}},

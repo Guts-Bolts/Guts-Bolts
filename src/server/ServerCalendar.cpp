@@ -22,7 +22,7 @@ using namespace ServerUtil;
 
 namespace {
 const std::pair<const char*, const char*> kKinds[] = {{"jam", "Game jam"}, {"art", "Art contest"}, {"live", "Live show"},
-                                                      {"meetup", "Meetup"}, {"launch", "Launch"}, {"other", "Other"}};
+                                                      {"meetup", "Meetup"}, {"launch", "Launch"}, {"con", "Convention"}, {"other", "Other"}};
 constexpr size_t kTitle = 80, kText = 3000, kMostInList = 300, kMostUpcoming = 20, kMostGoing = 5000;
 constexpr long long kShortest = 15 * 60, kLongest = 31 * 86400, kAhead = 366 * 86400, kLate = 3600, kKeepOver = 365 * 86400;
 constexpr long long kPerDay = 5, kPerDayVerified = 20;
@@ -83,6 +83,7 @@ json GbServer::calendarJson(const json& e, const User* me, long long t, bool ful
                 {"state", t < start ? "soon" : t < end ? "now" : "over"}, {"at", iv(e, "at")}, {"by", who},
                 {"group", g == m_groups.end() || sv(e, "group").empty() ? json(nullptr) : json{{"id", g->second.id}, {"name", g->second.name}}}};
     if (e.contains("jam") && e["jam"].is_object()) out["jam"] = true;   // a Game Jam (ServerJams.cpp)
+    if (e.contains("con") && e["con"].is_object()) out["con"] = true;   // a G&B Convention (ServerConvention.cpp)
     if (full) {
         out["text"] = sv(e, "text");
         out["edited"] = iv(e, "edited");
@@ -172,6 +173,7 @@ json GbServer::calendarOp(const std::string& name, User* me, const json& args) {
         return "";
     };
     if (name == "calendar.make") {
+        if (sv(args, "kind") == "con" && !m_conMaking) return fail("Conventions are put on by staff, on the Convention page.");   // ServerConvention.cpp
         json f;
         if (std::string bad = fields(nullptr, f); !bad.empty()) return fail(bad);
         json& made = m_calendar["made"][me->id];
@@ -211,6 +213,7 @@ json GbServer::calendarOp(const std::string& name, User* me, const json& args) {
     if (sv(e, "by") != me->id && !staff) return fail("Only the person who made it, or staff, can change it.");
     if (name == "calendar.edit") {
         if (e.contains("jam") && !m_jamEditing) return fail("Change a game jam on its own page.");
+        if (e.contains("con") && !m_conEditing) return fail("Change a convention on its own page.");   // ServerConvention.cpp
         json f;
         if (std::string bad = fields(&e, f); !bad.empty()) return fail(bad);
         const bool moved = iv(f, "start") != iv(e, "start") || iv(f, "end") != iv(e, "end");

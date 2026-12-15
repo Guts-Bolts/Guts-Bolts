@@ -46,6 +46,11 @@ set(GB_SERVER_SOURCES
     src/server/ServerPaste.cpp
     src/server/ServerCalendar.cpp
     src/server/ServerJams.cpp
+    src/server/ServerMissions.cpp
+    src/server/ServerTournaments.cpp
+    src/server/ServerWatchParties.cpp
+    src/server/ServerSpaces.cpp
+    src/server/ServerConvention.cpp
     src/server/ServerDiscover.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
@@ -1269,6 +1274,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerJamsTests gb_version)
     target_link_libraries(ServerJamsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerJamsTests COMMAND ServerJamsTests)
+
+    # The community batch: missions, tournaments, watch parties, personal spaces, conventions.
+    add_executable(ServerCommunityTests tests/ServerCommunityTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCommunityTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCommunityTests gb_version)
+    target_link_libraries(ServerCommunityTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCommunityTests COMMAND ServerCommunityTests)
 
     # Finding games: Game of the Day, hidden gems, friends' games, game lists (ServerDiscover.cpp).
     add_executable(ServerDiscoverTests tests/ServerDiscoverTests.cpp ${GB_SERVER_TEST_SOURCES})
