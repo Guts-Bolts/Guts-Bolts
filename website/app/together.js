@@ -332,7 +332,7 @@ export function togetherPages(ctx) {
           ${s.motto ? html`<p class="space-motto">"${s.motto}"</p>` : ''}
           <p class="small">${s.themeName} &middot; level ${s.level} &middot; ${s.visits} ${s.visits === 1 ? 'visit' : 'visits'} &middot; ${s.likes} ${s.likes === 1 ? 'like' : 'likes'}</p>
           <p class="press-tools">${s.mine ? html`<a class="btn green" href="#/myspace">Decorate</a> <button class="btn small" data-space="invite">Invite friends over</button>`
-            : signedIn() ? html`<button class="btn ${s.liked ? '' : 'green'}" data-space="like">${s.liked ? '&#9829; Liked' : '&#9825; Like'}</button>` : ''}
+            : signedIn() ? html`<button class="btn ${s.liked ? '' : 'green'}" data-space="like">${s.liked ? '\u2665 Liked' : '\u2661 Like'}</button>` : ''}
             <a class="btn small" href="#/user/${s.owner.userId}">Profile</a></p></div></div>
         <div class="space-room">
           <h2>Shelf</h2>${s.items.length ? html`<div class="grid space-shelf">${s.items.map((a) => html`<div class="inv-item">${itemCard(a)}${a.serials.length ? html`<div class="small serials">${a.serials.map((n) => '#' + n).join(', ')}</div>` : ''}</div>`)}</div>`
