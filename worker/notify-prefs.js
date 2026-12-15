@@ -35,6 +35,7 @@ export const NOTIFY_GROUPS = [
     ['testers', 'Early testers (picked to test, tester notes, game is out)'],
     ['launchpad', 'Launchpad updates'],
     ['feedback', 'Player feedback for your games'],
+    ['supporter', 'Supporters (someone started supporting you, or your support ended)'],
   ] },
   { id: 'favourites', name: 'Favourites', kinds: [
     ['gameupdate', 'Updates to games you favourited'],
@@ -64,6 +65,7 @@ export const NOTIFY_GROUPS = [
     ['roadmap', 'Answers to your roadmap ideas'],
     ['level', 'Level ups'],
     ['milestone', 'Playtime milestones'],
+    ['job', 'Answers to your hiring board posts'],
   ] },
 ];
 

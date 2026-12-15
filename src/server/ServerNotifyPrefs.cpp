@@ -24,7 +24,8 @@ const std::vector<NoteGroup> kGroups = {
         {"comment", "Comments on your games and items"}, {"sale", "Someone bought something you made"},
         {"upload", "Staff checked your upload"}, {"featured", "Your game got featured"},
         {"rating", "Staff changed your game's content level"},
-        {"testers", "Early testers (picked to test, tester notes, game is out)"}, {"launchpad", "Launchpad updates"}, {"feedback", "Player feedback for your games"}}},
+        {"testers", "Early testers (picked to test, tester notes, game is out)"}, {"launchpad", "Launchpad updates"}, {"feedback", "Player feedback for your games"},
+        {"supporter", "Supporters (someone started supporting you, or your support ended)"}}},
     {"favourites", "Favourites", {
         {"gameupdate", "Updates to games you favourited"}, {"wishlist", "Wishlist items on sale or cheaper"}}},
     {"shopping", "Shopping and trading", {
@@ -35,7 +36,8 @@ const std::vector<NoteGroup> kGroups = {
         {"academy", "Someone finished your Academy course"}, {"press", "Creator spotlights about you"}}},
     {"community", "Groups, forums and more", {
         {"group", "Group announcements"}, {"forum", "Forum replies"}, {"calendar", "Changes to events you're going to"}, {"jam", "Game jam results and entries"},
-        {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}, {"milestone", "Playtime milestones"}}},
+        {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}, {"milestone", "Playtime milestones"},
+        {"job", "Answers to your hiring board posts"}}},
 };
 const std::vector<NoteKind> kAlwaysOn = {
     {"security", "Account security (recovery keys, account recovered)"}, {"appeal", "Answers to your ban appeals"},

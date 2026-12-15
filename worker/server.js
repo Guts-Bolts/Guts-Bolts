@@ -27,6 +27,8 @@ import { installNotifyPrefs, isMuted } from './notify-prefs.js';
 import { installMentions } from './mentions.js';
 import { installCloseFriends, playtimeJson } from './close-friends.js';
 import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
+import { installCreatorSubs, SUB_COSTLY, SUB_LOOK_ONLY } from './creator-subs.js';   // Supporters: back a creator with Bolts every month
+import { installJobs, JOB_COSTLY, JOB_LOOK_ONLY } from './jobs.js';   // the hiring board (Communities > Jobs)
 import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
@@ -587,6 +589,8 @@ Object.assign(COSTLY, ART_COSTLY);   // art.js
 Object.assign(COSTLY, AUDIO_COSTLY);   // audio.js
 Object.assign(COSTLY, PASTE_COSTLY);   // paste.js
 Object.assign(COSTLY, FEEDBACK_COSTLY);   // game-feedback.js
+Object.assign(COSTLY, SUB_COSTLY);   // creator-subs.js
+Object.assign(COSTLY, JOB_COSTLY);   // jobs.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
@@ -649,6 +653,7 @@ for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY]) GUEST_OK.add(op);   
 for (const op of LEVELS_LOOK_ONLY) GUEST_OK.add(op);   // guests can read profile walls (levels.js)
 for (const op of [...ART_LOOK_ONLY, ...AUDIO_LOOK_ONLY, ...PASTE_LOOK_ONLY, ...LEADER_LOOK_ONLY, ...CALENDAR_LOOK_ONLY, ...GROUP_PAGE_LOOK_ONLY, ...PRESS_LOOK_ONLY, ...ACADEMY_LOOK_ONLY, ...VIDEO_LOOK_ONLY, ...STREAM_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at art (art.js)   // (product.*, msg.* and mem.*: guests can host games too; guests can't chat, but can read it)
 for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look at a jam)
+for (const op of [...SUB_LOOK_ONLY, ...JOB_LOOK_ONLY]) GUEST_OK.add(op);   // creator-subs.js, jobs.js (anyone can look)
 for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
 for (const op of SHARE_GUEST_OK) GUEST_OK.add(op);   // sharelinks.js (anyone can open a link)
@@ -3590,6 +3595,7 @@ export class GbServerObject extends DurableObject {
   // --- the requests (GbServer::op) ---
   op(name, me, args) {
     const t = now(), today = utcDay(t);
+    if (me && me.userId > 0) this.subsTick(me);   // creator-subs.js: renew supporter months that ran out
     // Staff numbers: right now from here, and the last 60 days from Supabase (supabaseFollowUp).
     if (name === 'admin.numbers') {
       if (!this.isStaff(me)) return fail('Only staff can see this.');
@@ -3726,6 +3732,8 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('audio.')) return this.audioOp(name, me, args);   // audio.js
     if (name.startsWith('paste.')) return this.pasteOp(name, me, args);   // paste.js
     if (name.startsWith('feedback.')) return this.feedbackOp(name, me, args);   // game-feedback.js
+    if (name.startsWith('sub.')) return this.subOp(name, me, args);   // creator-subs.js
+    if (name.startsWith('job.')) return this.jobOp(name, me, args);   // jobs.js
     if (name.startsWith('calendar.')) return this.calendarOp(name, me, args);   // calendar.js
     if (name.startsWith('jam.')) return this.jamOp(name, me, args);   // jams.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
@@ -7655,6 +7663,8 @@ installNotifyPrefs(GbServerObject);
 installMentions(GbServerObject);
 installCloseFriends(GbServerObject);
 installGameFeedback(GbServerObject, say);
+installCreatorSubs(GbServerObject, say);
+installJobs(GbServerObject, say);
 installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);

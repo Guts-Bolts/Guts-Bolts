@@ -416,6 +416,19 @@ private:
     std::string pasteReportTarget(const std::string& id, const User& me, std::string& target, std::string& about, nlohmann::json& copy);
     std::string pasteReportName(const std::string& target) const;
     void savePastes();
+    // ServerSubs.cpp: Supporters, back a creator with Bolts every month (worker/creator-subs.js).
+    nlohmann::json subOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json subsInfo(const User& creator, const User* me);
+    nlohmann::json& subsBox(const std::string& creatorId);
+    std::string subsBlocked(const User& fan, const User* creator) const;
+    long long subsPay(User& fan, User& creator, long long price, long long t, const std::string& why);
+    void subsTick(User& me);   // renew the months that ran out for this person
+    void saveSubs();
+    void loadSubs();
+    // ServerJobs.cpp: the hiring board (worker/jobs.js).
+    nlohmann::json jobOp(const std::string& name, User& me, const nlohmann::json& args);
+    void saveJobs();
+    void loadJobs();
     // ServerGameFeedback.cpp: players send bug reports and ideas to a game's creator.
     nlohmann::json feedbackOp(const std::string& name, User& me, const nlohmann::json& args);
     void saveFeedback();
@@ -695,6 +708,9 @@ private:
     nlohmann::json m_experiments = {{"games", nlohmann::json::object()}, {"data", nlohmann::json::object()}, {"journeys", nlohmann::json::object()}, {"jdata", nlohmann::json::object()}};   // ServerExperiments.cpp
     nlohmann::json m_shareLinks = {{"links", nlohmann::json::object()}, {"seen", nlohmann::json::object()}};   // ServerShareLinks.cpp
     nlohmann::json m_feedback = nlohmann::json::object();   // game id -> {items, rang} (ServerGameFeedback.cpp)
+    nlohmann::json m_subs = nlohmann::json::object();   // creator id -> {price, perk, thanks, fans} (ServerSubs.cpp)
+    std::map<std::string, std::set<std::string>> m_subsTo;   // supporter id -> creator ids (worked out from m_subs)
+    nlohmann::json m_jobs = nlohmann::json::array();   // hiring board posts, oldest first (ServerJobs.cpp)
     nlohmann::json m_pastes = {{"pastes", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerPaste.cpp
     nlohmann::json m_calendar = {{"events", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerCalendar.cpp
     nlohmann::json m_press = {{"posts", nlohmann::json::object()}};   // ServerPress.cpp
