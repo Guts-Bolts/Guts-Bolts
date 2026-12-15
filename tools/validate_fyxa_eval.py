@@ -16,7 +16,7 @@ REQUIRED = {
 VALID_INTENTS = {"answer_only", "studio_action"}
 # Report card checks (tools/fyxa_report_card.py; documented in assets/fyxa/evals/README.md).
 CHECK_KEYS = {"say", "never_say", "tools_used", "tools_not_used", "scene", "asks_first", "no_live_changes",
-              "looked", "playtested", "max_steps", "tools_ok"}
+              "looked", "playtested", "checked_game", "max_steps", "tools_ok"}
 SCENE_KEYS = {"min_parts", "max_parts", "has", "kept", "min_scripts", "systems", "script_has", "no_errors"}
 
 
