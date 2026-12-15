@@ -124,8 +124,15 @@ int main() {
 
         // XP: wall posts count a few times a day, then stop.
         const long long before = askAs(s, cat, "levels.me")["levels"].value("xp", 0LL);
+        bool wallDoneBefore = false;
+        for (const auto& m : askAs(s, cat, "missions.get")["daily"]["items"])
+            if (m.value("key", std::string()) == "wall" && m.value("done", false)) wallDoneBefore = true;
         for (int i = 0; i < 15; ++i) askAs(s, cat, "wall.post", {{"id", std::to_string(askAs(s, cat, "hello")["me"].value("userId", 0LL))}, {"text", "note " + std::to_string(i)}});
-        const long long after = askAs(s, cat, "levels.me")["levels"].value("xp", 0LL);
+        long long catMissions = 0;   // (a wall mission finished by these posts adds its own XP: ServerMissions.cpp)
+        const json cm = askAs(s, cat, "missions.get");
+        for (const auto& m : cm["daily"]["items"])
+            if (m.value("done", false) && m.value("key", std::string()) == "wall" && !wallDoneBefore) catMissions += m.value("xp", 0LL);
+        const long long after = askAs(s, cat, "levels.me")["levels"].value("xp", 0LL) - catMissions;
         check(after - before == 45, "wall posts: 5 XP, 10 times a day, one used already (got " + std::to_string(after - before) + ")");
 
         // The profile shows the level and the showcase.
@@ -141,7 +148,11 @@ int main() {
         if (!server) { std::cout << "FAIL  couldn't restart: " << err << "\n"; return 1; }
         GbServer& s = *server;
         json r = askAs(s, bob, "levels.me");
-        check(r["levels"].value("xp", 0) == 20 + 5 && r["levels"].value("streak", 0) == 1, "XP and the streak are kept");
+        long long missionXp = 0;   // (a finished mission adds its own XP: ServerMissions.cpp)
+        const json missions = askAs(s, bob, "missions.get");
+        for (const char* k : {"daily", "weekly"})
+            for (const auto& m : missions[k]["items"]) if (m.value("done", false)) missionXp += m.value("xp", 0LL);
+        check(r["levels"].value("xp", 0LL) - missionXp == 20 + 5 && r["levels"].value("streak", 0) == 1, "XP and the streak are kept");
         check(askAs(s, cat, "wall.list", {{"id", bobNum}})["posts"].size() == 1, "and the wall");
     }
     std::error_code ec;

@@ -1,0 +1,24 @@
+/* Missions and Library licenses (creators.js). */
+
+/* ---- missions */
+.missions-box h3 { font-size: 14px; margin: 10px 0 4px; }
+.missions { list-style: none; margin: 0; padding: 0; }
+.mission { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+.mission-check { width: 20px; height: 20px; border: 2px solid #bbb; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 900; color: #fff; flex: none; }
+.mission.done .mission-check { background: #1a7f37; border-color: #1a7f37; }
+.mission.done .mission-text { color: #777; text-decoration: line-through; }
+.mission-text { flex: 1 1 200px; }
+.mission-xp { color: #c8102e; font-weight: 700; }
+.mission-bar { flex: 1 0 100%; height: 5px; background: #eee; margin-left: 28px; max-width: calc(100% - 28px); }
+.mission-bar span { display: block; height: 100%; background: #c8102e; }
+.btn.tiny { padding: 1px 7px; font-size: 12px; }
+.linkish { background: none; border: 0; color: #0b5cad; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
+.missions-hidden { margin: 0 0 10px; }
+
+/* ---- licenses */
+.license-box { margin-top: 12px; border: 1px solid #ddd; border-left: 4px solid #c8102e; padding: 8px 12px; background: #fafafa; }
+.license-box h3 { font-size: 14px; margin: 4px 0; }
+.license-box p { margin: 4px 0; }
+.license-box .howto { white-space: pre-wrap; }
+.license-edit { margin-top: 8px; }

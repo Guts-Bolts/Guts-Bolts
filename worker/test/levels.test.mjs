@@ -57,6 +57,7 @@ test('daily Bolts: claim once a day, the streak grows on days in a row and start
 test('XP for doing things, with a daily cap for each, and Bolts for each new level', () => {
   const { s, ann, bob } = setup();
   befriend(s, ann, bob);
+  s.missionsOf(ann).dayKeys = ['reply', 'comment', 'rate'];   // (no wall mission today: missions.js would add its own XP)
   const xp0 = s.call(ann, 'levels.me').levels.xp;
   assert.ok(s.call(ann, 'wall.post', { id: String(bob.userId), text: 'hi bob!' }).ok);
   assert.equal(s.call(ann, 'levels.me').levels.xp, xp0 + XP_FOR['wall.post'][0], 'a wall post gives XP');
