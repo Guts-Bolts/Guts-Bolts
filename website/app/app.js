@@ -30,6 +30,8 @@ import { imagePages } from './image.js';   // G&B Image's pages (and its picture
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
 import { videoPages } from './videos.js';   // G&B Videos' pages
+import { shortsPages } from './shorts.js';   // G&B Videos' Shorts feed (#/shorts)
+import { licensePicker, licenseArgs, licenseBox, mountLicenseBox } from './licenses.js';   // licenses + how-to notes on Library uploads
 import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos)
 import { academyPages } from './academy.js';   // G&B Academy's pages
 import { pressPages } from './press.js';   // Press: news and creator spotlights
@@ -983,6 +985,7 @@ Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, ver
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me });
 Object.assign(pages, liveParts.pages);
 Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, liveRow: liveParts.liveRow }));
+Object.assign(pages, shortsPages({ html, show, call, pageCall, signedIn, toast, verified }));   // (shorts.js)
 // G&B Academy (#/academy, #/course/<id>, #/lesson/<course>/<lesson>, #/coursewrite): its pages live in academy.js.
 Object.assign(pages, academyPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, richText, me: () => me }));
 
@@ -1603,8 +1606,10 @@ pages.library = async (id = '') => {
           ${canDelete ? html`<p><button class="btn small red" data-act="deleteAsset" data-id="${a.id}" data-name="${a.name}">Delete</button></p>` : ''}
         </div>
       </div>
+      ${licenseBox({ html, mine: canDelete }, a)}
       ${signedIn() && a.creator === me.id ? html`<div class="box" id="assetVersions"></div>` : ''}
     </div>`);
+  mountLicenseBox({ call, toast }, a, () => pages.library(id));   // (licenses.js)
   loadThumbs();
   mountAssetVersions($('#assetVersions'), a, call, toast, (f) => gb.fileBase64(f));   // versions.js
   $('.asset-id').addEventListener('focus', (e) => e.target.select());
@@ -2593,6 +2598,7 @@ pages.create = async (tab = 'games') => {
       ${['decal', 'audio'].includes(kind) ? html`<label style="font-weight:normal"><input type="checkbox" name="public"> Public: show it in the Library so anyone can find and use it</label>
         <p class="small muted">Left unticked, it's private: only you see it in the Library, and your own games can still use it. You can change this later. ${kind === 'decal' ? 'Decals' : 'Sounds'} are always free.</p>`
         : (me.verified || face || bundle) && kind !== 'game' ? html`<label>Price (Bolts)</label><input type="number" name="price" min="0" value="0">` : ''}
+      ${licensePicker(html, kind)}
       ${kind === 'decal' || face || tee ? html`<img class="thumb" id="preview" alt="Preview" hidden style="width:120px;height:120px;margin-top:10px">` : ''}
       <p><button class="btn green">${FEES[kind] && !me.verified ? 'Upload for ' + FEES[kind] + ' Bolts' : 'Upload (free)'}</button>
         <span id="uploadMsg"></span></p></form>`;
@@ -6136,6 +6142,7 @@ const forms = {
       if (kind === 'audio' || kind === 'decal') args.access = f.public && f.public.checked ? 'public' : 'private';   // private unless ticked
       if (kind === 'plugin' && f.version) args.version = f.version.value;
     }
+    Object.assign(args, licenseArgs(f));   // license + how-to note (licenses.js)
     msg.className = 'muted'; msg.textContent = ' Uploading...';
     f.querySelector('button').disabled = true;
     const r = await call('upload', args);

@@ -10,7 +10,9 @@
 //   - "Play this game": the uploader can link a public game (`game`: its link or number); it's shown
 //     under the video while the game stays public (gone private, waiting for a check or deleted: hidden)
 //   - kPerDay uploads a day (Verified: kPerDayVerified); all videos together fit in GB_VIDEO_STORAGE_GB (default kStorageGb)
-//   video.list {sort, cat, tag, by, q, page}  video.get {id, quiet}  video.start {..., game}  video.edit {..., game}  video.delete {id}
+//   - Shorts: a video taller than wide and at most kShortSecs long also shows in the Shorts feed
+//     (video.list shape "short"; "long" leaves them out). Same file, nothing extra stored.
+//   video.list {sort, cat, tag, by, q, page, shape}  video.get {id, quiet}  video.start {..., game}  video.edit {..., game}  video.delete {id}
 //   video.like {id, on}  video.comment {id, text}  video.uncomment {id, comment}  video.pending {}  video.review {id, ok, note}
 //   Playlists and creator stats (video.playlist*, video.stats, video.watched): ServerVideoPlaylists.cpp.
 //   No account (worker/index.js asks): video.chunk {id, t, at, data, last}  video.bytes {id, k, from, size}  video.thumb {id, k}
@@ -37,6 +39,7 @@ constexpr long long kMostBytes = 95LL * 1024 * 1024, kThumbBytes = 200 * 1024, k
 constexpr size_t kPageSize = 24, kTellFollowers = 500;
 constexpr long long kPerDay = 3, kPerDayVerified = 15, kUploadWait = 3600;
 constexpr double kStorageGb = 5;
+constexpr long long kShortSecs = 60;   // (worker/videos.js kShortSecs)
 
 std::string sv(const json& j, const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); }
 double nv(const json& j, const char* k) { return j.contains(k) && j[k].is_number() ? j[k].get<double>() : 0; }
@@ -105,6 +108,11 @@ std::string videoGameRef(const json& in, bool& ok) {
 bool gameOk(const std::string& kind, const json& meta) {
     return kind == "game" && meta.is_object() && meta.value("review", std::string()).empty() && meta.value("access", std::string("public")) == "public";
 }
+// A Short: taller than wide, and at most kShortSecs long (worker/videos.js isShort).
+bool isShort(const json& v) {
+    const long long w = v.value("w", 0LL), h = v.value("h", 0LL), secs = v.value("secs", 0LL);
+    return w > 0 && h > w && secs > 0 && secs <= kShortSecs;
+}
 bool isPublic(const json& v) { return sv(v, "state") == "ready" && sv(v, "review").empty(); }
 long long storageRoom() {
     const char* e = std::getenv("GB_VIDEO_STORAGE_GB");
@@ -156,6 +164,7 @@ json GbServer::videoJson(const json& v, const User* me, bool full) const {
                 {"views", v.value("views", 0LL)}, {"comments", v["comments"].size()}, {"state", sv(v, "state")},
                 {"src", ready ? "/vid/" + id + k : ""}, {"poster", ready && v.value("thumb", false) ? "/vidthumb/" + id + k : ""}};
     if (!sv(v, "review").empty()) out["review"] = sv(v, "review");
+    if (isShort(v)) out["short"] = true;
     if (!full) return out;
     const bool mine = me && sv(v, "by") == me->id, staff = me && isStaff(*me);
     out["text"] = sv(v, "text");
@@ -238,6 +247,7 @@ json GbServer::videoOp(const std::string& name, User* me, const json& args) {
         const json tags = videoTags(json::array({sv(args, "tag")}));
         const std::string tag = tags.empty() ? "" : tags[0].get<std::string>();
         const std::string q = lower(sv(args, "q")).substr(0, 60);
+        const std::string shape = sv(args, "shape") == "short" || sv(args, "shape") == "long" ? sv(args, "shape") : "";
         const User* by = nullptr;
         if (args.contains("by") && !(args["by"].is_string() && args["by"].get<std::string>().empty())) {
             by = findPerson(args["by"].is_number() ? std::to_string(args["by"].get<long long>()) : sv(args, "by"));
@@ -251,6 +261,7 @@ json GbServer::videoOp(const std::string& name, User* me, const json& args) {
             if (mine ? sv(v, "by") != me->id : by ? !(sv(v, "by") == by->id && isPublic(v)) : !isPublic(v)) continue;
             if (!cat.empty() && sv(v, "cat") != cat) continue;
             if (!tag.empty() && !hasId(v["tags"], tag)) continue;
+            if (!shape.empty() && isShort(v) != (shape == "short")) continue;
             if (!q.empty()) {
                 bool hit = lower(sv(v, "title")).find(q) != std::string::npos;
                 for (const json& x : v["tags"]) if (x.get<std::string>().find(q) != std::string::npos) hit = true;

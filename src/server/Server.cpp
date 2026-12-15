@@ -194,6 +194,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
     static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
     if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
+    if (me.userId == 0 && opName == "asset.licenses") { out = &me; return nullptr; }   // the license choices (ServerLicenses.cpp)
     // (A game server machine's own account is never signed up, but staff are let in.)
     if (me.userId == 0 && opName != "hello" && opName != "ping" && opName.rfind("account.", 0) != 0 &&
         !kLookOnly.count(opName) && opName != "support.send" && opName != "support.mine" && !isStaff(me))
@@ -486,6 +487,7 @@ json GbServer::publicAsset(const Asset& a, const User* me) const {
         j["review"] = review;
         j["reviewNote"] = a.meta.value("reviewNote", std::string());
     }
+    licenseJson(a, j);   // license + how-to note (ServerLicenses.cpp)
     return j;
 }
 
@@ -800,6 +802,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name == "game.promo") return promoTextOp(me, args);   // ServerPromoText.cpp
     if (name.rfind("share.", 0) == 0) return shareOp(name, me, args);   // ServerShareLinks.cpp
     if (name == "game.rating" || name == "game.rate" || name == "rating.limit") return ratingOp(name, me, args);   // ServerRatings.cpp
+    if (name == "asset.license" || name == "asset.licenses") return licenseOp(name, me, args);   // ServerLicenses.cpp
     if (name.rfind("art.", 0) == 0) return artOp(name, &me, args);   // ServerArt.cpp
     if (name.rfind("audio.", 0) == 0) return audioOp(name, &me, args);   // ServerAudio.cpp
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
@@ -1315,6 +1318,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (kind == "plugin" && data.empty()) return fail("That plugin is empty.");
         const bool drawing = kind == "decal" && meta.value("drawing", false) == true;
         const long long fee = verified || drawing ? 0 : Online::uploadFee(kind);
+        meta.erase("license"); meta.erase("howto");   // (only from the license and howto boxes, checked here: ServerLicenses.cpp)
+        if (std::string why = licenseSet(kind, meta, args); !why.empty()) return fail(why);
         if (fee > 0 && balance(me) < fee)
             return fail("Uploading costs " + std::to_string(fee) + " Bolts, and you have " + std::to_string(balance(me)) +
                         ". (It's free for Verified creators.)");

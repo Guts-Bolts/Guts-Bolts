@@ -38,6 +38,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerPromoText.cpp
     src/server/ServerShareLinks.cpp
     src/server/ServerRatings.cpp
+    src/server/ServerLicenses.cpp
     src/server/ServerBackgrounds.cpp
     src/server/ServerGroupPages.cpp
     src/server/ServerGroupChannels.cpp
@@ -1388,6 +1389,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerRatingsTests gb_version)
     target_link_libraries(ServerRatingsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerRatingsTests COMMAND ServerRatingsTests)
+    # Licenses + how-to notes on Library uploads (ServerLicenses.cpp) and Shorts (ServerVideo.cpp).
+    add_executable(ServerLicensesShortsTests tests/ServerLicensesShortsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerLicensesShortsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerLicensesShortsTests gb_version)
+    target_link_libraries(ServerLicensesShortsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerLicensesShortsTests COMMAND ServerLicensesShortsTests)
     # Profile backgrounds: a passed decal behind your avatar (ServerBackgrounds.cpp).
     add_executable(ServerBackgroundsTests tests/ServerBackgroundsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerBackgroundsTests PRIVATE src/ ${GB_GENERATED})

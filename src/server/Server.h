@@ -341,6 +341,10 @@ private:
     // ServerRatings.cpp: content levels from a few questions (worker/ratings.js).
     nlohmann::json ratingOp(const std::string& name, User& me, const nlohmann::json& args);
     bool ratingAllowed(const Asset& a, const User& me) const;
+    // ServerLicenses.cpp: licenses + "how to use this" notes on Library uploads (worker/licenses.js).
+    nlohmann::json licenseOp(const std::string& name, User& me, const nlohmann::json& args);
+    std::string licenseSet(const std::string& kind, nlohmann::json& meta, const nlohmann::json& args) const;   // "" or why not
+    void licenseJson(const Asset& a, nlohmann::json& out) const;   // adds "license" and "howto" (Library kinds only)
     // ServerArt.cpp: the Art portal (art.json + files/art-<id>), same rules as worker/art.js.
     nlohmann::json artOp(const std::string& name, User* me, const nlohmann::json& args);
     bool artCanSee(const nlohmann::json& p, const User* me) const;
