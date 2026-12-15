@@ -671,6 +671,7 @@ add_library(gb_engine STATIC
     src/game/Hud.cpp
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
+    src/game/GuiDesign.cpp
     src/game/RichText.cpp
     src/game/Prompts.cpp
     src/game/ClickDetectors.cpp
@@ -1051,6 +1052,7 @@ set(EDITOR_SOURCES
     src/editor/EditorGameCheck.cpp
     src/editor/EditorNetSim.cpp
     src/editor/EditorPathTrace.cpp
+    src/editor/EditorUiDesigner.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
     src/editor/Plugins.cpp
@@ -1817,6 +1819,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's UI Designer: snapping, resize handles, scale vs pixels.
+    add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
+    target_link_libraries(UiDesignerTests PRIVATE gb_engine)
+    add_test(NAME UiDesignerTests COMMAND UiDesignerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Exact mesh collision: mesh parts bump, roll and get hit with their real (hull) shape.
     add_executable(MeshCollisionTests tests/MeshCollisionTests.cpp)
     target_link_libraries(MeshCollisionTests PRIVATE gb_engine)

@@ -35,6 +35,29 @@ vec3 skyGradient(vec3 dir, vec3 zenith, vec3 horizon, vec3 ground) {
     if (t > 0.0) return mix(horizon, zenith, pow(clamp(t, 0.0, 1.0), 0.45));
     return mix(horizon, ground, pow(clamp(-t, 0.0, 1.0), 0.5));
 }
+// Rain hitting still water and puddles: little rings spreading out from where each drop
+// lands. Three layers of cells; each cell gets one drop at a random spot and time, and its
+// ring stays inside the cell, so it's 3 looks per pixel (cheap enough for phones).
+// Returns how much to tip the surface (x, z). `rain` 0..1 is how hard it's raining.
+vec2 rainRings(vec2 p, float t, float rain) {
+    vec2 g = vec2(0.0);
+    for (int k = 0; k < 3; ++k) {
+        vec2 q = p * 1.6 + vec2(float(k) * 0.37, float(k) * 0.71);
+        vec2 cell = floor(q);
+        float h1 = hash12(cell + float(k) * 17.3), h2 = hash12(cell + 41.7 + float(k) * 5.1);
+        float h3 = hash12(cell * 1.7 + 93.1 + float(k));
+        if (h3 > 0.35 + rain * 0.65) continue;               // light rain: fewer drops
+        vec2 centre = cell + 0.3 + 0.4 * vec2(h1, h2);
+        float phase = fract(t * (0.9 + 0.5 * h3) + h1 * 7.0);
+        float r = phase * 0.3;
+        vec2 d = q - centre;
+        float dist = length(d);
+        float band = 1.0 - smoothstep(0.0, 0.05, abs(dist - r));
+        float wave = sin((dist - r) * 60.0) * band * (1.0 - phase) * (1.0 - phase);
+        g += (d / max(dist, 1e-3)) * wave;
+    }
+    return g;
+}
 )";
 
 // ---------------------------------------------------------------------------
@@ -165,6 +188,7 @@ uniform vec4  uWetSpots[16];
 uniform float uWetAmt[16];
 uniform float uWetPart;
 uniform float uRainWet;       // rain (Lighting.Weather): how wet everything facing up is, 0..1
+uniform float uRaining;       // how hard it is raining right now, 0..1 (rings on water and puddles)
 uniform float uSnow;          // snow: how much has settled on tops, 0..1
 uniform vec3  uGibSkin;       // a gib (uMaterial 31) cut from a body part: that part's colour on its outer side
 uniform bool  uGibSkinOn;
@@ -878,6 +902,11 @@ void main() {
             vec2 slope = vec2(sin(p.x * 3.1 + t * 1.9) + sin(p.x * 1.3 + p.y * 2.3 + t * 1.3) + 0.5 * sin(p.x * 7.0 - p.y * 5.0 + t * 3.1),
                               cos(p.y * 2.7 - t * 1.6) + cos(p.x * 2.1 - p.y * 1.4 + t * 1.1) + 0.5 * cos(p.y * 6.3 + p.x * 4.1 - t * 2.7));
             N = normalize(N + vec3(slope.x, 0.0, slope.y) * 0.035 * (0.3 + 0.7 * detail));
+            if (uRaining > 0.01) {   // rain drops making rings
+                float closeBy = 1.0 - smoothstep(25.0, 50.0, length(vWorldPos - uViewPos));
+                vec2 rg = rainRings(p, t, uRaining) * 0.12 * uRaining * closeBy;
+                N = normalize(N + vec3(rg.x, 0.0, rg.y));
+            }
         }
     }
 
@@ -908,6 +937,12 @@ void main() {
             albedo *= mix(1.0, porous, wet);
             float puddle = wet * smoothstep(0.75, 0.95, N.y);
             rough = mix(rough, 0.05, max(wet * 0.75, puddle));
+            // Rain still falling: rings on the puddles too.
+            if (uRaining > 0.01 && puddle > 0.2) {
+                float closeBy = 1.0 - smoothstep(20.0, 40.0, length(vWorldPos - uViewPos));
+                vec2 rg = rainRings(vWorldPos.xz, uTime, uRaining) * 0.1 * uRaining * puddle * closeBy;
+                N = normalize(N + vec3(rg.x, 0.0, rg.y));
+            }
         }
         // Snow settling on whatever faces up: patchy at first, then a white layer.
         if (uSnow > 0.0) {
@@ -2841,6 +2876,7 @@ uniform vec2  uTexel;
 uniform vec3  uViewPos;
 uniform vec3  uColor;            // the water's colour
 uniform float uClarity;          // 1 crystal clear .. 0 murky
+uniform float uRaining;          // how hard it is raining right now, 0..1 (rings where drops land)
 uniform float uTime;
 uniform vec3  uSunDir;
 uniform vec3  uSunColor;
@@ -3063,6 +3099,11 @@ void main() {
     // needed without it, or to show a current.)
     if (N.y > 0.3 && (!swell || uOcBands < 3 || dot(flow, flow) >= 0.01))
         N = normalize(N + (detailNormal(wp.xz, flow) - vec3(0.0, 1.0, 0.0)) * clamp(1.0 - eyeDist / 70.0, 0.0, 1.0));
+    // Rain: rings where the drops land (close up; far away they'd only sparkle).
+    if (uRaining > 0.01 && N.y > 0.3) {
+        vec2 rg = rainRings(wp.xz, uTime, uRaining) * 0.12 * uRaining * (1.0 - smoothstep(25.0, 50.0, eyeDist));
+        N = normalize(N + vec3(rg.x, 0.0, rg.y));
+    }
     vec3 V = toEye / eyeDist;
     bool below = dot(N, V) < 0.0;          // looking up at the surface from underwater
     if (below) N = -N;

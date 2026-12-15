@@ -15,6 +15,7 @@
 #include "../net/NetSim.h"
 #include "SceneDiff.h"
 #include "../scene/SceneNode.h"
+#include "../game/GuiDesign.h"
 #include "../scene/LinkedModels.h"
 #include "../scene/MaterialGraph.h"
 #include <imgui.h>
@@ -494,6 +495,17 @@ private:
     int  m_pathTarget = 256;      // stops by itself after this many samples
     size_t m_pathSceneKey = 0;    // what the scene was when it was copied (changes = start again)
     std::string m_pathSaved;
+    // UI Designer (EditorUiDesigner.cpp): drag-and-drop game UI on a phone / tablet /
+    // computer sized screen, with snapping and resize handles (game/GuiDesign.h).
+    void renderUiDesigner();
+    bool m_showUiDesigner = false;
+    int  m_uiDevice = 0;
+    bool m_uiSnap = true;
+    int  m_uiDrag = 0, m_uiHandle = -1;   // 1 moving, 2 resizing with a handle
+    uint64_t m_uiDragId = 0;
+    float m_uiDragFrom[2] = {0, 0};
+    GuiDesign::Box m_uiDragBox;
+    UDim2 m_uiDragPos, m_uiDragSize;
     // Stress test (EditorStressTest.cpp): memory on a weaker device, a pile of crates for the physics
     bool m_showStressTest = false;
     int  m_stressDevice = 0, m_stressBackground = 1, m_stressCrates = 500;

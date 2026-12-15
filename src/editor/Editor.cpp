@@ -471,6 +471,7 @@ void Editor::render(float dt) {
     renderPhoneTest();
     renderStressTest();
     renderPathTracer();
+    renderUiDesigner();
     renderNetSim();
     renderLuaDebugger();
     renderSceneValidator();
@@ -4046,6 +4047,7 @@ void Editor::renderMenuBar() {
         if (ImGui::MenuItem("Test like a phone...", nullptr, &m_showPhoneTest)) {}
         if (ImGui::MenuItem("Stress test...", nullptr, &m_showStressTest)) {}
         if (ImGui::MenuItem("Path Traced picture...", nullptr, &m_showPathTracer)) {}
+        if (ImGui::MenuItem("UI Designer...", nullptr, &m_showUiDesigner)) {}
         if (ImGui::MenuItem("Network simulator...", nullptr, &m_showNetSim)) {}
         if (ImGui::MenuItem("Lua Debugger", nullptr, &m_showLuaDebugger)) {}
         if (ImGui::MenuItem("Check my game", nullptr, &m_showGameCheck)) {}

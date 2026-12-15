@@ -936,6 +936,7 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
         if (n) { m_lit->setVec4Array("uWetSpots", spots, n); m_lit->setFloatArray("uWetAmt", amt, n); }
         m_lit->setFloat("uWetPart", 0.0f);
         m_lit->setFloat("uRainWet", m_weather.wetness());
+        m_lit->setFloat("uRaining", m_weather.raining());
         m_lit->setFloat("uSnow", m_weather.snowCover());
     }
     m_lit->setFloat("uTime", time);
@@ -1536,6 +1537,7 @@ void SceneRenderer::drawWater(Scene& scene, const Camera& camera, const std::vec
     w.setVec3("uViewPos", camera.position());
     const float t = waves.active() ? waves.time() : (float)(now() - m_startTime);
     w.setFloat("uTime", t);
+    w.setFloat("uRaining", m_weather.raining());
     w.setVec3("uSunDir", env.sunDirection());
     w.setVec3("uSunColor", linearColor(env.sunColor));   // (linear, like the lit shader's lin())
     w.setFloat("uSunIntensity", std::max(0.0f, env.sunIntensity));
