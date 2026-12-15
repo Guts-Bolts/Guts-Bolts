@@ -48,8 +48,6 @@ public:
     static std::vector<std::string> mentionNames(const std::string& text);
     // ServerMissions.cpp: the missions for a seed ("5:2026-12-15"). Public for the tests.
     static nlohmann::json pickMissions(bool weekly, const std::string& seed, size_t count, const nlohmann::json& skip = nlohmann::json::array());
-    // ServerLicenses.cpp: one of the license keys (use, credit, asis, look)?
-    static bool isLicense(const std::string& key);
     // ServerCloseFriends.cpp: count seconds spent in a server for an account (milestones ring the bell). Public for the tests.
     void addPlaytime(const std::string& accountId, long long seconds);
 private:
@@ -429,9 +427,6 @@ private:
     nlohmann::json& missionsOf(User& u, long long t);
     nlohmann::json missionsJson(User& u);
     nlohmann::json missionsCount(const std::string& name, User& me);   // after a request worked: the missions it finished
-    // ServerLicenses.cpp: licenses and how-to notes for Library creations (worker/licenses.js).
-    nlohmann::json licenseOp(const std::string& name, User& me, const nlohmann::json& args);
-    static void cleanLicenseMeta(const std::string& kind, nlohmann::json& meta);
     void loadPastes();
     // ServerCalendar.cpp: the events calendar (calendar.json), same rules as worker/calendar.js.
     nlohmann::json calendarOp(const std::string& name, User* me, const nlohmann::json& args);

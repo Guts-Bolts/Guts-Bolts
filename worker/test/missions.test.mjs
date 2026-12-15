@@ -1,11 +1,9 @@
-// Daily/weekly missions, and Library licenses + how-to notes
-// (worker/missions.js, licenses.js; src/server has the same rules).
+// Daily and weekly missions (worker/missions.js; src/server/ServerMissions.cpp has the same rules).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from './helpers.mjs';
 import { DAILY_MISSIONS, WEEKLY_MISSIONS, kDailyCount, kWeeklyCount, pickMissions, fnv, weekOf, weekEnds } from '../missions.js';
 
-const b64 = (s) => Buffer.from(s).toString('base64');
 const guest = (s) => s.user('c'.repeat(64));
 
 // ------------------------------------------------------------------ missions
@@ -76,30 +74,4 @@ test('one swap a day, not for finished missions; hiding the box', () => {
   assert.match(s.call(guest(s), 'missions.get', {}).error, /./);
   // Every mission's request is real and has text.
   for (const d of [...DAILY_MISSIONS, ...WEEKLY_MISSIONS]) assert.ok(d[1] && d[2] > 0 && d[3] && d[4] > 0, d[0]);
-});
-
-// ------------------------------------------------------------------ licenses
-test('pick a license and write a how-to note at upload; change them later', () => {
-  const s = makeServer();
-  const ann = s.signUp('ann'), bob = s.signUp('bob');
-  let r = s.call(ann, 'upload', { kind: 'model', name: 'Tree', data: b64('{"nodes":[]}'), meta: { license: 'credit', howto: 'Drop it in and scale it.' } });
-  assert.ok(r.ok, r.error);
-  assert.equal(r.asset.meta.license, 'credit');
-  assert.equal(r.asset.meta.howto, 'Drop it in and scale it.');
-  const id = r.asset.id;
-  r = s.call(ann, 'upload', { kind: 'model', name: 'Rock', data: b64('{"nodes":[]}'), meta: { license: 'steal-it' } });
-  assert.equal(r.asset.meta.license, undefined, 'unknown licenses are dropped');
-  r = s.call(ann, 'upload', { kind: 'shirt', name: 'Tee', data: b64('x'), meta: { license: 'use', howto: 'hi' } });
-  if (r.ok) assert.equal(r.asset.meta.license, undefined, 'clothes have no license');
-  assert.match(s.call(bob, 'asset.license', { id, license: 'use' }).error, /Only its creator/);
-  r = s.call(ann, 'asset.license', { id, license: 'look', howto: '' });
-  assert.ok(r.ok, r.error);
-  assert.equal(r.asset.meta.license, 'look');
-  assert.equal(r.asset.meta.howto, undefined);
-  assert.match(s.call(ann, 'asset.license', { id, license: 'bogus' }).error, /Pick one/);
-  assert.match(s.call(ann, 'asset.license', { id, howto: 'x'.repeat(1001) }).error, /under 1000/);
-  assert.equal(s.call(ann, 'asset.license', { id, howto: 'Use the handle.' }).asset.meta.license, 'look', 'leaving one out keeps it');
-  const g = s.addGame(ann, 'Ann Land');
-  assert.match(s.call(ann, 'asset.license', { id: g.id, license: 'use' }).error, /Only models/);
-  assert.ok(s.call(s.staff, 'asset.license', { id, license: 'use' }).ok, 'staff can fix one');
 });

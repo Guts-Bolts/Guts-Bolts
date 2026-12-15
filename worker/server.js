@@ -26,9 +26,8 @@ import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './rec
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';
 import { installMentions } from './mentions.js';
 import { installCloseFriends, playtimeJson } from './close-friends.js';
-import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';
+import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installMissions, MISSIONS_COSTLY } from './missions.js';   // optional daily and weekly missions (XP, no streaks)
-import { installLicenses, LICENSE_COSTLY, cleanLicenseMeta } from './licenses.js';   // licenses and how-to notes for Library creations   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
@@ -589,7 +588,7 @@ Object.assign(COSTLY, ART_COSTLY);   // art.js
 Object.assign(COSTLY, AUDIO_COSTLY);   // audio.js
 Object.assign(COSTLY, PASTE_COSTLY);   // paste.js
 Object.assign(COSTLY, FEEDBACK_COSTLY);   // game-feedback.js
-Object.assign(COSTLY, MISSIONS_COSTLY, LICENSE_COSTLY);   // missions.js, licenses.js
+Object.assign(COSTLY, MISSIONS_COSTLY);   // missions.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
@@ -3730,7 +3729,6 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('paste.')) return this.pasteOp(name, me, args);   // paste.js
     if (name.startsWith('feedback.')) return this.feedbackOp(name, me, args);   // game-feedback.js
     if (name.startsWith('missions.')) return this.missionsOp(name, me, args);   // missions.js
-    if (name === 'asset.license') return this.licenseOp(name, me, args);   // licenses.js
     if (name.startsWith('calendar.')) return this.calendarOp(name, me, args);   // calendar.js
     if (name.startsWith('jam.')) return this.jamOp(name, me, args);   // jams.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
@@ -4574,7 +4572,6 @@ export class GbServerObject extends DurableObject {
       if (data.length > maxSize(kind)) return fail('That\'s too big (the most is ' + sizeText(maxSize(kind)) + ').');
       const meta = args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta) ? args.meta : {};
       if (JSON.stringify(meta).length > 4096) return fail('Too much extra information.');
-      cleanLicenseMeta(kind, meta, say);   // a license and a how-to note (licenses.js)
       if (kind === 'audio') {
         const ext = lower(typeof meta.ext === 'string' ? meta.ext : '');
         if (!['mp3', 'wav', 'ogg', 'flac'].includes(ext)) return fail('Audio must be .mp3, .wav, .ogg or .flac.');
@@ -7661,7 +7658,6 @@ installNotifyPrefs(GbServerObject);
 installMentions(GbServerObject);
 installCloseFriends(GbServerObject);
 installGameFeedback(GbServerObject, say);
-installLicenses(GbServerObject, say);
 installEarnings(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);

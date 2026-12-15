@@ -49,7 +49,7 @@ import { loadFront, frontPage } from './frontpage.js';   // the busy front page'
 import { discoverPages } from './discover.js';   // Game of the Day, Surprise me, hidden gems, friends' games, game lists
 import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Friends page)
 import { friendsRowBox, mountFriendsRow } from './friendsrow.js';
-import { mountMissions, missionToast, mountLicense, licenseFields, licenseMeta } from './creators.js';   // missions, Library licenses   // the round friend pictures with a Join/Chat card (Home, Friends)
+import { mountMissions, missionToast } from './creators.js';   // daily and weekly missions   // the round friend pictures with a Join/Chat card (Home, Friends)
 
 // --- small helpers ------------------------------------------------------------
 
@@ -1596,7 +1596,6 @@ pages.library = async (id = '') => {
           <hr>
           <p class="small muted">Type: ${KINDS[a.kind] || a.kind}${a.size ? ' · ' + Math.max(1, Math.round(a.size / 1024)) + ' KB' : ''}</p>
           ${useIt ? html`<p class="small">${useIt}</p>` : ''}
-          <div id="assetLicense"></div>
         </div>
         <div class="item-side">
           <div class="item-buybox asset-idbox">
@@ -1612,7 +1611,6 @@ pages.library = async (id = '') => {
     </div>`);
   loadThumbs();
   mountAssetVersions($('#assetVersions'), a, call, toast, (f) => gb.fileBase64(f));   // versions.js
-  mountLicense($('#assetLicense'), a, { html, canEdit: canDelete, call, toast });   // license + how-to note (creators.js)
   $('.asset-id').addEventListener('focus', (e) => e.target.select());
   if (a.kind === 'decal') {
     assetUrl(a.id).then((f) => {
@@ -2596,7 +2594,6 @@ pages.create = async (tab = 'games') => {
         <p class="small muted">${{ decal: 'A .png or .jpg picture (up to 4 MB).', audio: 'An .mp3, .wav, .ogg or .flac file (up to 6 MB).',
           plugin: 'A Lua plugin for Studio. (It\'s easier from Studio: PLUGINS > Publish, which can also update it later for free.)', game: 'A .gbscene file saved from Studio (or use File > Publish in Studio).', gear: 'A .gbmodel file exported from Studio containing one Tool with a Handle. Gear is equipped from the catalog and appears in games that allow gear.' }[kind]}</p>`}
       ${kind === 'plugin' ? html`<label>Version <span class="muted small">(optional, like 1.0)</span></label><input type="text" name="version" maxlength="20" value="1.0">` : ''}
-      ${licenseFields(html, kind)}
       ${['decal', 'audio'].includes(kind) ? html`<label style="font-weight:normal"><input type="checkbox" name="public"> Public: show it in the Library so anyone can find and use it</label>
         <p class="small muted">Left unticked, it's private: only you see it in the Library, and your own games can still use it. You can change this later. ${kind === 'decal' ? 'Decals' : 'Sounds'} are always free.</p>`
         : (me.verified || face || bundle) && kind !== 'game' ? html`<label>Price (Bolts)</label><input type="number" name="price" min="0" value="0">` : ''}
@@ -6151,7 +6148,6 @@ const forms = {
       if (kind === 'audio') args.meta = { ext: (file.name.split('.').pop() || '').toLowerCase() };
       if (kind === 'audio' || kind === 'decal') args.access = f.public && f.public.checked ? 'public' : 'private';   // private unless ticked
       if (kind === 'plugin' && f.version) args.version = f.version.value;
-      args.meta = licenseMeta(f, args.meta);   // a license and a how-to note (creators.js)
     }
     msg.className = 'muted'; msg.textContent = ' Uploading...';
     f.querySelector('button').disabled = true;

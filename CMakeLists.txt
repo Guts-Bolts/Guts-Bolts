@@ -33,7 +33,6 @@ set(GB_SERVER_SOURCES
     src/server/ServerCloseFriends.cpp
     src/server/ServerGameFeedback.cpp
     src/server/ServerMissions.cpp
-    src/server/ServerLicenses.cpp
     src/server/ServerEarnings.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
@@ -1354,7 +1353,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerGameFeedbackTests gb_version)
     target_link_libraries(ServerGameFeedbackTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerGameFeedbackTests COMMAND ServerGameFeedbackTests)
-    # Missions and Library licenses (ServerMissions.cpp, ServerLicenses.cpp).
+    # Daily and weekly missions (ServerMissions.cpp).
     add_executable(ServerMissionsTests tests/ServerMissionsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerMissionsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerMissionsTests gb_version)

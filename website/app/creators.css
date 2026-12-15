@@ -1,4 +1,4 @@
-/* Missions and Library licenses (creators.js). */
+/* Daily and weekly missions (creators.js). */
 
 /* ---- missions */
 .missions-box h3 { font-size: 14px; margin: 10px 0 4px; }
@@ -15,10 +15,3 @@
 .btn.tiny { padding: 1px 7px; font-size: 12px; }
 .linkish { background: none; border: 0; color: #0b5cad; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 .missions-hidden { margin: 0 0 10px; }
-
-/* ---- licenses */
-.license-box { margin-top: 12px; border: 1px solid #ddd; border-left: 4px solid #c8102e; padding: 8px 12px; background: #fafafa; }
-.license-box h3 { font-size: 14px; margin: 4px 0; }
-.license-box p { margin: 4px 0; }
-.license-box .howto { white-space: pre-wrap; }
-.license-edit { margin-top: 8px; }

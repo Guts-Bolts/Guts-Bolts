@@ -1,5 +1,4 @@
-// The C++ server's missions and Library licenses
-// (worker/test/missions-licenses.test.mjs checks the website's).
+// The C++ server's daily and weekly missions (worker/test/missions.test.mjs checks the website's).
 #include "core/Account.h"
 #include "online/Protocol.h"
 #include "server/Server.h"
@@ -64,7 +63,6 @@ json signUp(GbServer& s, Other& who, const std::string& name) {
     return askAs(s, who, "account.signup", {{"username", name}, {"salt", Account::randomHex(16)}, {"auth", Account::randomHex(32)},
                                             {"key", Account::backupKey(Account::randomHex(32))}});
 }
-std::string b64(const std::string& s) { return Online::base64Encode(s); }
 } // namespace
 
 int main() {
@@ -92,10 +90,8 @@ int main() {
     check(a.size() == 3 && a == GbServer::pickMissions(false, "5:2026-12-15", 3), "the same picks for the same day");
     const json other = GbServer::pickMissions(false, "5:2026-12-15", 1, a);
     check(other.size() == 1 && std::find(a.begin(), a.end(), other[0]) == a.end(), "skip leaves those out");
-    check(GbServer::isLicense("credit") && !GbServer::isLicense("steal"), "license keys");
 
     Other bob, cat;
-    std::string modelId;
     {
         auto server = startServer();
         if (!server) { std::cout << "FAIL  couldn't start: " << err << std::endl; return 1; }
@@ -104,24 +100,8 @@ int main() {
         check(signUp(s, bob, "bob").value("ok", false), "bob signs up");
         check(signUp(s, cat, "cat").value("ok", false), "cat signs up");
 
-        // ---- licenses
-        json r = askAs(s, bob, "upload", {{"kind", "model"}, {"name", "Tree"}, {"data", b64("{\"nodes\":[]}")},
-                                          {"meta", {{"license", "credit"}, {"howto", "Drop it in and scale it."}}}});
-        check(r.value("ok", false), "bob uploads a model with a license: " + error(r));
-        modelId = r["asset"].value("id", std::string());
-        check(r["asset"]["meta"].value("license", std::string()) == "credit" && r["asset"]["meta"].value("howto", std::string()) == "Drop it in and scale it.",
-              "the license and note are kept");
-        r = askAs(s, bob, "upload", {{"kind", "model"}, {"name", "Rock"}, {"data", b64("{\"nodes\":[]}")}, {"meta", {{"license", "steal-it"}}}});
-        check(r.value("ok", false) && !r["asset"]["meta"].contains("license"), "unknown licenses are dropped");
-        check(has(error(askAs(s, cat, "asset.license", {{"id", modelId}, {"license", "use"}})), "Only its creator"), "only the creator");
-        r = askAs(s, bob, "asset.license", {{"id", modelId}, {"license", "look"}, {"howto", ""}});
-        check(r.value("ok", false) && r["asset"]["meta"].value("license", std::string()) == "look" && !r["asset"]["meta"].contains("howto"), "changed later");
-        check(has(error(askAs(s, bob, "asset.license", {{"id", modelId}, {"license", "bogus"}})), "Pick one"), "known licenses only");
-        check(has(error(askAs(s, bob, "asset.license", {{"id", modelId}, {"howto", std::string(1001, 'x')}})), "under 1000"), "note length");
-        check(ask(s, "asset.license", {{"id", modelId}, {"license", "use"}}).value("ok", false), "staff can fix one");
-
         // ---- missions
-        r = askAs(s, cat, "missions.get");
+        json r = askAs(s, cat, "missions.get");
         check(r.value("ok", false) && r["daily"]["items"].size() == 3 && r["weekly"]["items"].size() == 2 && r["daily"].value("swaps", 0) == 1,
               "cat gets 3 daily and 2 weekly missions: " + error(r));
         const std::string first = r["daily"]["items"][0].value("key", std::string()), second = r["daily"]["items"][1].value("key", std::string());
@@ -131,13 +111,6 @@ int main() {
         check(has(error(askAs(s, cat, "missions.swap", {{"key", first}})), "already swapped"), "only one a day");
         check(has(error(askAs(s, cat, "missions.swap", {{"key", "nope"}})), "isn't one of your missions"), "only your own");
         check(askAs(s, cat, "missions.set", {{"hidden", true}}).value("hidden", false), "the box can be hidden");
-        // Upload counts toward bob's weekly "upload" mission if he has it: check the reply says so.
-        r = askAs(s, bob, "missions.get");
-        bool hasUpload = false;
-        for (const auto& m : r["weekly"]["items"]) if (m.value("key", std::string()) == "upload") hasUpload = m.value("done", false);
-        bool weeklyUpload = false;
-        for (const auto& m : r["weekly"]["items"]) if (m.value("key", std::string()) == "upload") weeklyUpload = true;
-        check(!weeklyUpload || hasUpload, "an upload this week finished the upload mission");
     }
     {
         auto server = startServer();
@@ -149,6 +122,6 @@ int main() {
     }
     std::error_code ec;
     fs::remove_all(dir, ec);
-    std::cout << (failures ? "\nFAILED: " + std::to_string(failures) + "\n" : "\nAll mission and license checks passed.\n");
+    std::cout << (failures ? "\nFAILED: " + std::to_string(failures) + "\n" : "\nAll mission checks passed.\n");
     return failures ? 1 : 0;
 }
