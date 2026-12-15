@@ -23,17 +23,18 @@ import { backgroundStyle, mountBackgroundPicker } from './backgrounds.js';   // 
 import { levelPill, levelBox, streakLine, mountShowcase, mountWall } from './levels.js';   // levels, streaks, walls, showcases
 import { mountLinkedAccounts } from './farmguard.js';   // Staff > Linked accounts (no farming free Bolts)
 import { mountAssetVersions } from './versions.js';
-import { artPages } from './art.js';   // the Art portal's pages
+import { artPages, ART_CAT_NAMES } from './art.js';   // the Art portal's pages
 import { audioPages } from './audio.js';   // the Audio portal's pages (and its player bar)
 import { pastePages } from './paste.js';   // G&B Paste's pages
 import { imagePages } from './image.js';   // G&B Image's pages (and its picture editor)
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
-import { videoPages } from './videos.js';   // G&B Videos' pages
+import { videoPages, videoTime } from './videos.js';   // G&B Videos' pages
 import { shortsPages } from './shorts.js';   // G&B Videos' Shorts feed (#/shorts)
 import { licensePicker, licenseArgs, licenseBox, mountLicenseBox } from './licenses.js';   // licenses + how-to notes on Library uploads
 import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos)
-import { academyPages } from './academy.js';   // G&B Academy's pages
+import { academyPages, TOPIC_NAMES } from './academy.js';   // G&B Academy's pages
+import { portfolioPage } from './portfolio.js';   // creator portfolios (#/user/<number>/portfolio)
 import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
@@ -3017,9 +3018,18 @@ async function inventoryPage(id, cat, page) {
         : signedIn() && r.counts.limited ? html`<p><a class="btn small" href="#/trade/${u.id}">Trade with ${u.username}</a></p>` : ''}`}`);
 }
 
+// Someone's portfolio: #/user/5/portfolio (portfolio.js). Made on first use, when everything it needs is set up.
+let portfolioView = null;
+function showPortfolio(id) {
+  if (!portfolioView) portfolioView = portfolioPage({ html, show, pageCall, call, verified, gameCard, inventoryCard, ago, videoTime,
+    kinds: KINDS, topicNames: TOPIC_NAMES, artCats: ART_CAT_NAMES });
+  return portfolioView(id);
+}
+
 pages.user = async (id, tab, page, more) => {
   if (tab === 'friends' || tab === 'following' || tab === 'followers') { await peoplePage(id, tab, page); return; }
   if (tab === 'inventory') { await inventoryPage(id, page, more); return; }
+  if (tab === 'portfolio') { await showPortfolio(id); return; }
   const r = await pageCall('profile', { id });
   if (!r.ok) {
     if (r.code === 'USER_DELETED' || /USER_DELETED/.test(r.error || '')) {
@@ -3057,7 +3067,7 @@ pages.user = async (id, tab, page, more) => {
       ${r.playing ? html`<span class="small playing-now">Playing <a href="#/game/${r.playing.game}">${r.playing.title}</a></span>
         ${r.playing.session && f !== 'self' ? html` <button class="btn green small" data-act="joinServer" data-id="${r.playing.game}"
             data-name="${r.playing.title}" data-server="${r.playing.session}"${r.playing.full ? raw(' disabled title="That server is full"') : ''}>Join</button>` : ''}` : ''}
-      <span class="grow"></span>${r.blocked ? '' : html`${friendBtn}${followBtn}${messageBtn}`}${f === 'self' ? html` <a class="btn small" href="#/avatar">Edit avatar</a>`
+      <span class="grow"></span>${r.blocked ? '' : html`${friendBtn}${followBtn}${messageBtn}`} <a class="btn small" href="#/user/${u.userId}/portfolio">Portfolio</a>${f === 'self' ? html` <a class="btn small" href="#/avatar">Edit avatar</a>`
         : signedIn() && !r.blocked ? html` <a class="btn small" href="#/trade/${u.id}">Trade</a>` : ''}
       ${f === 'self' || r.blocked === undefined ? '' : html` <button class="btn small" data-act="block" data-user="${u.id}" data-name="${u.username || u.name}"
           data-on="${r.blocked ? '' : '1'}">${r.blocked ? 'Unblock' : 'Block'}</button> ${reportLink('user', u.id, u.username || u.name)}`}</div>

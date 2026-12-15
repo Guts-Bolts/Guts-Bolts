@@ -1,0 +1,7 @@
+/* Creator portfolios (portfolio.js, #/user/<number>/portfolio). */
+.pf-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.pf-count { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.pf-count b { font-size: 18px; }
+.pf-skills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 14px; }
+.pf-part { margin-bottom: 14px; }
+.pf-more { float: right; font-weight: 400; }
