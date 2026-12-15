@@ -1116,6 +1116,7 @@ void AssistantPanel::load() {
     m_ollamaPort = j.value("ollamaPort", m_ollamaPort);
     m_ollamaModel = j.value("ollamaModel", m_ollamaModel);
     m_memorySync = j.value("memorySync", true);
+    m_gameMaker = j.value("gameMaker", false);
     m_planSettings.waitForGo = j.value("planWaitForGo", m_planSettings.waitForGo);
     m_planSettings.bypassAutoGo = j.value("planBypassAutoGo", m_planSettings.bypassAutoGo);
     if (j.contains("mcpServers") && j["mcpServers"].is_array()) {
@@ -1166,7 +1167,7 @@ void AssistantPanel::save() const {
     std::ofstream f(Paths::file("assistant.json"));
     f << json{{"provider", m_provider}, {"apiKeyCredential", m_apiKey.empty() ? std::string() : "anthropic-api-key"}, {"model", m_model},
               {"ollamaHost", m_ollamaHost}, {"ollamaPort", m_ollamaPort}, {"ollamaModel", m_ollamaModel},
-              {"mcp", m_mcpWanted}, {"mcpPort", m_mcpPort}, {"connectedApps", m_appsWanted}, {"memorySync", m_memorySync},
+              {"mcp", m_mcpWanted}, {"mcpPort", m_mcpPort}, {"connectedApps", m_appsWanted}, {"memorySync", m_memorySync}, {"gameMaker", m_gameMaker},
               {"planWaitForGo", m_planSettings.waitForGo}, {"planBypassAutoGo", m_planSettings.bypassAutoGo},
               {"mcpServers", [&]() { json a = json::array(); for (const auto& s : m_externalMcp)
                   a.push_back({{"name", s.name}, {"url", s.url}, {"credentialKey", s.credentialKey}, {"enabled", s.enabled},
@@ -1675,7 +1676,7 @@ void AssistantPanel::finishExternalCalls() {
         m_deferredExternalOllama = false;
     }
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
-    if (++m_rounds >= kMaxRounds) { m_lines.push_back({Line::Note, "That's a lot of steps; paused here. Say \"continue\" to keep going."}); return; }
+    if (++m_rounds >= maxRounds()) { m_lines.push_back({Line::Note, "That's a lot of steps; paused here. Say \"continue\" to keep going."}); return; }
     requestNext();
 }
 
@@ -1978,6 +1979,7 @@ void AssistantPanel::send(const std::string& text) {
     m_rounds = 0;
     m_pseudoToolRetries = 0;
     m_look.reset();
+    m_gameLoop.reset();
     m_stopAsked = false;
     m_agentCancel = std::make_shared<std::atomic_bool>(false);
     requestNext();
@@ -2059,6 +2061,41 @@ bool AssistantPanel::askToLookFirst() {
     m_messages.push_back({{"role", "user"}, {"content", FyxaEyes::lookReminder()}});
     requestNext();
     return true;
+}
+
+// A tool call's "action" argument (playtest start / stop...), or "".
+static std::string toolAction(const json& args) {
+    return args.is_object() && args.contains("action") && args["action"].is_string() ? args["action"].get<std::string>() : std::string();
+}
+
+// Game-maker mode: before Fyxa says the game is done, make sure it played it, read the errors,
+// tried its last fix and ran Check my game (FyxaGameMaker.h). One reminder at a time, a few a request.
+bool AssistantPanel::askGameMakerNext() {
+    if (!m_gameMaker || m_stopAsked) return false;
+    const FyxaGameMaker::Next next = m_gameLoop.next();
+    if (next == FyxaGameMaker::Next::Done) return false;
+    ++m_gameLoop.reminders;
+    for (const char* tool : {"playtest", "playtest_input", "get_errors", "get_output", "validate_scene"})
+        if (std::find(m_discoveredToolNames.begin(), m_discoveredToolNames.end(), tool) == m_discoveredToolNames.end())
+            m_discoveredToolNames.push_back(tool);   // make sure it has the tools to test with
+    m_lines.push_back({Line::Note, "Game-maker mode: Fyxa isn't done yet, asking it to test first..."});
+    m_messages.push_back({{"role", "user"}, {"content", FyxaGameMaker::reminder(next)}});
+    requestNext();
+    return true;
+}
+
+void AssistantPanel::finishRequest() {
+    if (m_gameMaker) {
+        const std::string line = FyxaGameMaker::summary(m_gameLoop);
+        if (!line.empty()) m_lines.push_back({Line::Note, line});
+    }
+    recordLearningSignal();
+}
+
+int AssistantPanel::maxRounds() const { return m_gameMaker ? FyxaGameMaker::kRounds : kMaxRounds; }
+
+std::string AssistantPanel::systemGuide() const {
+    return m_gameMaker ? FyxaGameMaker::guide() + fyxaSystemGuide() : fyxaSystemGuide();
 }
 
 // Does a Studio tool only look (or not build anything)? From AiTools' MCP annotations.
@@ -2189,7 +2226,7 @@ void AssistantPanel::requestNext() {
         // cut down (FyxaPromptBudget.h). Claude (the person's own key) keeps everything, cached.
         const json compactTools = FyxaPromptBudget::compactOllamaTools(ollamaTools(nativeTools, localTools, externalTools));
         if (cloud || home) {
-            json messages = json::array({{{"role", "system"}, {"content", fyxaSystemGuide()}}});
+            json messages = json::array({{{"role", "system"}, {"content", systemGuide()}}});
             const size_t firstMessage = home && m_messages.size() > 79 ? m_messages.size() - 79 : 0;
             const json history = FyxaPromptBudget::compactHistory(m_messages);
             for (size_t i = firstMessage; i < history.size(); ++i) messages.push_back(history[i]);
@@ -2198,7 +2235,7 @@ void AssistantPanel::requestNext() {
             return Online::signedRequest(home ? "fyxacloud.homeChat" : "fyxacloud.chat", args).dump();
         }
         if (m_provider == "ollama") {
-            json messages = json::array({{{"role", "system"}, {"content", fyxaSystemGuide()}}});
+            json messages = json::array({{{"role", "system"}, {"content", systemGuide()}}});
             for (const auto& message : FyxaPromptBudget::compactHistory(m_messages)) messages.push_back(message);
             // Ollama only reads num_ctx tokens and silently drops the start (Fyxa's rules) of anything
             // longer, so ask for a window that fits this request.
@@ -2222,7 +2259,7 @@ void AssistantPanel::requestNext() {
         json body = {
             {"model", m_model},
             {"max_tokens", 16000},
-            {"system", json::array({{{"type", "text"}, {"text", fyxaSystemGuide()}, {"cache_control", {{"type", "ephemeral"}}}}})},
+            {"system", json::array({{{"type", "text"}, {"text", systemGuide()}, {"cache_control", {{"type", "ephemeral"}}}}})},
             {"tools", tools},
             {"messages", m_messages},
         };
@@ -2282,7 +2319,8 @@ void AssistantPanel::handleClaudeReply(int status, const std::string& body, cons
     if (stop != "tool_use") {
         if (retryPseudoToolOutput(j["content"].dump())) return;
         if (askToLookFirst()) return;
-        recordLearningSignal(); return;
+        if (askGameMakerNext()) return;
+        finishRequest(); return;
     }
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
 
@@ -2353,6 +2391,7 @@ void AssistantPanel::handleClaudeReply(int status, const std::string& body, cons
         AiToolResult r = runFyxaStudioTool(m_editor, name,
             b.contains("input") && b["input"].is_object() ? b["input"] : json::object());
         m_look.sawTool(name, !r.error, !r.png.empty());
+        m_gameLoop.sawTool(name, toolAction(b.contains("input") ? b["input"] : json()), !r.error);
         if (!r.error) { const std::string evidence = recordToolEvidence(); if (!evidence.empty()) r.text = "Evidence ID: " + evidence + "\n" + r.text; }
         std::string shown = name;
         if (b.contains("input") && b["input"].contains("object") && b["input"]["object"].is_string())
@@ -2381,7 +2420,7 @@ void AssistantPanel::handleClaudeReply(int status, const std::string& body, cons
     }
     m_messages.push_back({{"role", "user"}, {"content", results}});
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
-    if (++m_rounds >= kMaxRounds) { m_lines.push_back({Line::Note, "That's a lot of steps; paused here. Say \"continue\" to keep going."}); return; }
+    if (++m_rounds >= maxRounds()) { m_lines.push_back({Line::Note, "That's a lot of steps; paused here. Say \"continue\" to keep going."}); return; }
     requestNext();
 }
 
@@ -2410,7 +2449,8 @@ void AssistantPanel::handleOllamaReply(int status, const std::string& body, cons
     if (!calls.is_array() || calls.empty()) {
         if (retryPseudoToolOutput(answer)) return;
         if (askToLookFirst()) return;
-        recordLearningSignal(); return;
+        if (askGameMakerNext()) return;
+        finishRequest(); return;
     }
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
 
@@ -2472,6 +2512,7 @@ void AssistantPanel::handleOllamaReply(int status, const std::string& body, cons
         }
         AiToolResult result = runFyxaStudioTool(m_editor, name, args);
         m_look.sawTool(name, !result.error, !result.png.empty());
+        m_gameLoop.sawTool(name, toolAction(args), !result.error);
         if (!result.error) { const std::string evidence = recordToolEvidence(); if (!evidence.empty()) result.text = "Evidence ID: " + evidence + "\n" + result.text; }
         std::string shown = name;
         if (args.contains("object") && args["object"].is_string()) shown += " " + args["object"].get<std::string>();
@@ -2498,9 +2539,10 @@ void AssistantPanel::handleOllamaReply(int status, const std::string& body, cons
         startNextLibraryCall();
         return;
     }
-    for (auto& toolMessage : m_deferredOllamaMessages) m_messages.push_back(std::move(toolMessage));    m_deferredOllamaMessages = json::array();
+    for (auto& toolMessage : m_deferredOllamaMessages) m_messages.push_back(std::move(toolMessage));
+    m_deferredOllamaMessages = json::array();
     if (m_stopAsked) { m_lines.push_back({Line::Note, "Stopped."}); return; }
-    if (++m_rounds >= kMaxRounds) { m_lines.push_back({Line::Note, "That's a lot of steps; paused here. Say \"continue\" to keep going."}); return; }
+    if (++m_rounds >= maxRounds()) { m_lines.push_back({Line::Note, "That's a lot of steps; paused here. Say \"continue\" to keep going."}); return; }
     requestNext();
 }
 
@@ -2700,6 +2742,15 @@ void AssistantPanel::render(bool* open) {
     ImGui::SameLine();
     if (ImGui::Button(m_editor.aiHasChanges() ? "Review its changes" : "AI Activity")) m_editor.showAiActivity();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everything Fyxa did and changed. Undo all of it in one click.");
+    ImGui::SameLine();
+    // Game-maker mode (FyxaGameMaker.h): Fyxa builds, plays, fixes and checks a whole game. It never publishes by itself.
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Checkbox("Game-maker mode", &m_gameMaker)) save();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Ask for a whole game (\"make me a coin-collecting obby\") and Fyxa builds it in rounds:\n"
+                          "build a part, playtest it, read the errors, fix them, play again, then Check my game.\n"
+                          "It takes more steps than normal. It never publishes by itself: that always waits for your Allow.");
     if (!configured) ImGui::TextDisabled(m_provider == "cloud" ? "Sign in to a Guts&Bolts server to use Fyxa's cloud." :
                                          m_provider == "ollama" ? "Configure the Ollama server and model in Assistant settings." :
                                                                   "Add your Anthropic API key in Assistant settings.");

@@ -992,6 +992,7 @@ set(EDITOR_SOURCES
     src/editor/FyxaMemoryStore.cpp
     src/editor/FyxaMemorySync.cpp
     src/editor/FyxaLibrary.cpp
+    src/editor/FyxaGameMaker.cpp
     src/editor/FyxaProviderCapabilities.cpp
     src/editor/FyxaPromptBudget.cpp
     src/editor/FyxaEyes.cpp
@@ -1539,6 +1540,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(FyxaLibraryTests PRIVATE src/)
     target_link_libraries(FyxaLibraryTests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME FyxaLibraryTests COMMAND FyxaLibraryTests)
+    add_executable(FyxaGameMakerTests tests/FyxaGameMakerTests.cpp src/editor/FyxaGameMaker.cpp)
+    target_include_directories(FyxaGameMakerTests PRIVATE src/)
+    add_test(NAME FyxaGameMakerTests COMMAND FyxaGameMakerTests)
 endif()
 
 # Fyxa's shared HTTP client must interrupt stalled requests when cancellation is signalled.
