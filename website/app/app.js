@@ -29,6 +29,7 @@ import { pastePages } from './paste.js';   // G&B Paste's pages
 import { imagePages } from './image.js';   // G&B Image's pages (and its picture editor)
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
+import { linePages, plaquesBox } from './line.js';   // the Assembly Line page (#/line): monthly rewards track
 import { videoPages, videoTime } from './videos.js';   // G&B Videos' pages
 import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos)
 import { academyPages, TOPIC_NAMES } from './academy.js';   // G&B Academy's pages
@@ -979,6 +980,8 @@ Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, a
 Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
 Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, headshot, gameIcon, me: () => me }));
+// The Assembly Line (#/line): its page lives in line.js.
+Object.assign(pages, linePages({ html, raw, show, call, pageCall, signedIn, toast, clubSvg }));
 // G&B Videos (#/videos, #/watch/<id>, #/videoupload): its pages live in videos.js.
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me });
@@ -3078,6 +3081,7 @@ pages.user = async (id, tab, page, more) => {
               <div class="pic">${itemIcon(it)}</div><div class="name small">${it.name}</div></a>`)}</div>`
             : html`<p class="muted small">Nothing from the catalog${u.avatar && u.avatar.hat ? ' (just a hat)' : ''}.</p>`}</div>
         ${raw(levelBox(r.levels, f === 'self'))}
+        ${raw(plaquesBox(r.plaques))}
         <div class="box"><h2 class="boxhead">Statistics</h2>
           <table class="stats"><tr><td>Joined</td><td>${new Date(u.created * 1000).toLocaleDateString()} (${ago(u.created)})</td></tr>
             <tr><td>User number</td><td>#${u.userId}</td></tr>
@@ -3984,6 +3988,7 @@ function noteLink(n) {
   if (n.kind === 'party') return '#/chat';
   if (n.kind === 'friend' || n.kind === 'follow' || n.kind === 'milestone') return '#/user/' + n.about;
   if (n.kind === 'trade') return '#/trades';
+  if (n.kind === 'line') return '#/line';   // the Assembly Line (line.js)
   if (n.kind === 'banlist') return '#/create/bans?list=' + n.about;   // banlists.js
   if (n.kind === 'banappeal') return '#/game/' + n.about;
   if (n.kind === 'launchpad') return '#/create/launchpad';   // launchpad.js
@@ -4135,6 +4140,7 @@ pages.bolts = async () => {
           <div><span aria-hidden="true">⚡</span><b>Show up daily</b><small>25 Bolts a day, up to 60 on a streak</small></div>
           <div><span aria-hidden="true">🎮</span><b>Play games</b><small>5 Bolts every 5 minutes, up to 50 a day</small></div>
           <div><span aria-hidden="true">🛠️</span><b>Make stuff</b><small>Earn when people buy your creations</small></div>
+          <div><span aria-hidden="true">🏭</span><b><a href="#/line">Assembly Line</a></b><small>Extra Bolts every month for everything you do</small></div>
         </div></div>
       <div class="bolts-balance"><span class="bw-label">YOUR BALANCE</span><strong class="bw-balance">${boltIcon}${Number(signedIn() ? me.bolts : 0).toLocaleString()}</strong>
         ${!signedIn() || me.canDaily ? html`<button class="btn green bw-claim" data-act="daily">Claim today's ${daily} Bolts</button>` : html`<span class="bw-claimed">✓ Daily reward claimed. Come back tomorrow!</span>`}
