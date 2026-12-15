@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developers: API and docs - Guts&amp;Bolts</title>
+<meta name="description" content="Build things with Guts&amp;Bolts: the free public API, Log in with Guts&amp;Bolts, Studio's AI tools over MCP, and HttpService for games.">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="fonts/font.css">
+<link rel="stylesheet" href="legal.css">
+<link rel="stylesheet" href="app/ads.css">
+<script src="seasons.js"></script>
+<style>
+  pre { overflow-x: auto; padding: 10px 12px; border: 1px solid var(--line, #ccc); border-radius: 6px; background: rgba(127, 127, 127, .08); font-size: 13px; }
+  .toc { columns: 2; }
+  @media (max-width: 600px) { .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="app/"><img src="img/logo.png" alt="Guts &amp; Bolts" width="720" height="242"></a><a class="back" href="app/">Back to the site</a></div></header>
+<main>
+<h1>Developers</h1>
+<p class="muted">Last updated December 15, 2026. Everything here is free. If something is missing or wrong, tell us on the
+  <a href="app/#/support">Support page</a>.</p>
+
+<p>There are four ways to build things with Guts&amp;Bolts. Pick the one that fits:</p>
+<ul class="toc">
+  <li><a href="#public-api">Read public data</a> (no key needed)</li>
+  <li><a href="#login">Log in with Guts&amp;Bolts</a> (for your app's users)</li>
+  <li><a href="#mcp">Studio's AI tools over MCP</a></li>
+  <li><a href="#http">Games talking to the web</a> (HttpService)</li>
+  <li><a href="#pictures">Pictures, videos and embeds</a></li>
+  <li><a href="#rules">The rules</a></li>
+</ul>
+
+<h2 id="public-api">1. Read public data: the public API</h2>
+<p>Anything a visitor can see on the website without signing in, your app, bot or website can read as JSON. No key and no
+  account. Send a plain <code>GET</code>:</p>
+<pre><code>GET https://gutsandbolts.net/api/public/&lt;request&gt;?&lt;arguments&gt;</code></pre>
+<p>For example, the 10 most popular games, or the most liked Shorts:</p>
+<pre><code>curl "https://gutsandbolts.net/api/public/list?kind=game&amp;sort=popular&amp;limit=10"
+curl "https://gutsandbolts.net/api/public/video.list?shape=short&amp;sort=top"</code></pre>
+<p>Every answer is JSON with <code>"ok": true</code> and the data, or <code>"ok": false</code> and an
+  <code>"error"</code> in plain words. Answers can be up to a minute old (they're kept in a cache), and they have
+  <code>Access-Control-Allow-Origin: *</code>, so web pages on your own site can call them too. Looking at a video or a
+  paste this way never counts as a view.</p>
+
+<h3>The requests</h3>
+<div class="table-scroll"><table>
+  <tr><th>Request</th><th>Arguments</th><th>What you get</th></tr>
+  <tr data-op="list"><td><code>list</code></td><td><code>kind</code> (game, model, audio, decal, plugin, animation, hat...), <code>sort</code>, <code>q</code>, <code>creator</code>, <code>limit</code>, <code>offset</code></td><td>Public games, Library uploads and catalog items</td></tr>
+  <tr data-op="asset.info"><td><code>asset.info</code></td><td><code>id</code> (its number, like 12)</td><td>One game, item or Library upload, with its license and how-to note</td></tr>
+  <tr data-op="asset.licenses"><td><code>asset.licenses</code></td><td></td><td>The licenses creators can pick for Library uploads</td></tr>
+  <tr data-op="profile"><td><code>profile</code></td><td><code>id</code> (a user number)</td><td>Someone's public profile</td></tr>
+  <tr data-op="groups.list"><td><code>groups.list</code>, <code>groups.get</code></td><td><code>q</code> / <code>id</code></td><td>Groups</td></tr>
+  <tr data-op="video.list"><td><code>video.list</code>, <code>video.get</code></td><td><code>sort</code> (new, week, top, views), <code>cat</code>, <code>tag</code>, <code>q</code>, <code>by</code>, <code>page</code>, <code>shape</code> (short or long) / <code>id</code></td><td>Videos (a video with <code>"short": true</code> is a Short)</td></tr>
+  <tr data-op="audio.list"><td><code>audio.list</code>, <code>audio.get</code></td><td><code>sort</code>, <code>q</code>, <code>page</code> / <code>id</code></td><td>Music and sounds</td></tr>
+  <tr data-op="art.list"><td><code>art.list</code>, <code>art.get</code></td><td><code>sort</code>, <code>page</code> / <code>id</code></td><td>Art</td></tr>
+  <tr data-op="paste.list"><td><code>paste.list</code>, <code>paste.get</code></td><td><code>page</code> / <code>id</code></td><td>Public pastes</td></tr>
+  <tr data-op="academy.list"><td><code>academy.list</code>, <code>academy.get</code></td><td><code>page</code> / <code>id</code></td><td>Academy courses</td></tr>
+  <tr data-op="press.list"><td><code>press.list</code>, <code>press.get</code></td><td><code>page</code> / <code>id</code></td><td>News and creator spotlights</td></tr>
+  <tr data-op="calendar.list"><td><code>calendar.list</code>, <code>calendar.get</code></td><td>/ <code>id</code></td><td>Events on the calendar</td></tr>
+  <tr data-op="jam.list"><td><code>jam.list</code>, <code>jam.get</code></td><td>/ <code>id</code></td><td>Game Jams and their entries</td></tr>
+  <tr data-op="stats"><td><code>stats</code></td><td></td><td>How many people and things there are</td></tr>
+</table></div>
+<p>Need something that isn't here? Ask on the <a href="app/#/support">Support page</a>. Anything that changes things (buying,
+  posting, uploading) needs a signed-in person, so it isn't in the public API: use <a href="#login">Log in with
+  Guts&amp;Bolts</a> for that.</p>
+
+<h2 id="login">2. Log in with Guts&amp;Bolts</h2>
+<p>Let people sign in to your app or website with their Guts&amp;Bolts account (OAuth 2.0, the "authorization code" way).
+  Your app gets their username, user number and avatar picture, and nothing else unless you ask for more and they say
+  yes. Their password never reaches you.</p>
+<p><b>First, ask us to add your app.</b> Open a ticket on the <a href="app/#/support">Support page</a> with your app's name,
+  website and the address people come back to after signing in (your <code>redirect_uri</code>). Staff give you a
+  <code>client_id</code> and a <code>client_secret</code>. Keep the secret on your server, never in a web page or app.</p>
+<p>The addresses are also listed at <code>/.well-known/oauth-authorization-server</code>.</p>
+<ol>
+  <li>Send the person to:
+    <pre><code>https://gutsandbolts.net/api/oauth/authorize?client_id=YOUR_ID&amp;redirect_uri=YOUR_RETURN_ADDRESS&amp;scope=identify&amp;state=RANDOM</code></pre>
+    They see what your app asks for and press Allow (signing in first if they need to).</li>
+  <li>They come back to your <code>redirect_uri</code> with <code>?code=...&amp;state=...</code>. Check that
+    <code>state</code> is the one you sent. The code works once, for 5 minutes.</li>
+  <li>From your server, swap the code for an access token:
+    <pre><code>curl -X POST https://gutsandbolts.net/api/oauth/token \
+  -d grant_type=authorization_code -d code=THE_CODE -d redirect_uri=YOUR_RETURN_ADDRESS \
+  -d client_id=YOUR_ID -d client_secret=YOUR_SECRET</code></pre>
+    You get <code>{"access_token": "gbt_...", "token_type": "Bearer", "expires_in": 31536000, "scope": "identify"}</code>.
+    A token lasts a year, or until the person disconnects your app in Settings.</li>
+  <li>Ask who it is:
+    <pre><code>curl https://gutsandbolts.net/api/oauth/userinfo -H "Authorization: Bearer gbt_..."</code></pre>
+    You get <code>{"id": "123", "username": "bob", "avatar": "https://gutsandbolts.net/avatar/123.png?v=..."}</code>.</li>
+  <li>When you don't need it any more, hand it back: <code>POST /api/oauth/revoke</code> with <code>token</code>,
+    <code>client_id</code> and <code>client_secret</code>.</li>
+</ol>
+<h3>Permissions (scope)</h3>
+<div class="table-scroll"><table>
+  <tr><th>Scope</th><th>What it lets your app do</th></tr>
+  <tr><td><code>identify</code></td><td>See their username, user number and a picture of their avatar (every token has this)</td></tr>
+  <tr><td><code>studio.read</code></td><td>Look at the game open in their Studio: its objects, scripts, output, errors and screenshots</td></tr>
+  <tr><td><code>studio.write</code></td><td>Change the game open in their Studio: add, change and delete things, write scripts, run playtests, undo</td></tr>
+</table></div>
+<p>Put several scopes in one <code>scope</code>, split by spaces. Your app can only ask for the scopes staff allowed it.</p>
+
+<h2 id="mcp">3. Studio's AI tools over MCP</h2>
+<p>With a token that has <code>studio.read</code> or <code>studio.write</code>, your app can use the person's Studio
+  through the Model Context Protocol (MCP), the same tools Studio's own AI uses.</p>
+<pre><code>POST https://gutsandbolts.net/mcp
+Authorization: Bearer gbt_...
+Content-Type: application/json
+
+{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}</code></pre>
+<ul>
+  <li>It only works while their Studio is open and they've ticked <b>Allow connected apps to use AI tools</b> (Studio's
+    Assistant tab). <code>GET /mcp/status</code> says whether it's online.</li>
+  <li>Call it from your app's server. Requests from web pages are refused.</li>
+  <li>Publishing a game is never allowed over MCP. People publish themselves.</li>
+  <li>Errors you can act on: <code>-32010</code> Studio is offline, <code>-32011</code> Studio didn't answer in time,
+    <code>-32012</code> Studio is busy, <code>-32003</code> that tool isn't allowed with this token's scopes.</li>
+</ul>
+
+<h2 id="http">4. Games talking to the web (HttpService)</h2>
+<p>Server Scripts in a game can call web services with <code>HttpService:GetAsync</code>, <code>PostAsync</code> and
+  <code>RequestAsync</code>. The request goes through the Guts&amp;Bolts server, never straight from the computer hosting
+  the game.</p>
+<pre><code>local HttpService = game:GetService("HttpService")
+local r = HttpService:RequestAsync({
+    Url = "https://lyreto.com/api/...", Method = "POST",
+    Headers = { ["Content-Type"] = "application/json",
+                Authorization = HttpService:GetSecret("LyretoKey"):AddPrefix("Bearer ") },
+    Body = HttpService:JSONEncode({ text = "hi" }) })
+print(r.Success, r.StatusCode, r.Body)</code></pre>
+<ul>
+  <li>Turn on <b>Allow web requests</b> on your game's page on the website first (Configure, Web requests and secrets).</li>
+  <li>Only <code>https://</code> addresses on Guts&amp;Bolts' list of sites work (for now: <code>lyreto.com</code>).
+    Want your site added? Ask on the <a href="app/#/support">Support page</a>: we add a site after talking to its owners.</li>
+  <li><b>Secrets</b> (API keys): save them on the game's page. A script only names one with
+    <code>HttpService:GetSecret("Name")</code>; the server puts the real value in the header, so whoever hosts the game
+    never sees it. Each secret only goes to the site it was saved for.</li>
+  <li>Every request says where it came from, in headers scripts can't fake: <code>X-GutsAndBolts-Game</code> (the game's
+    number), <code>X-GutsAndBolts-Server</code> (<code>dedicated</code>, <code>player</code> or <code>studio</code>) and
+    <code>X-GutsAndBolts-Host</code> (the user number running it).</li>
+  <li>Limits: 120 requests a minute per server, 500 a minute per game, 64 KB sent, 1 MB back, 25 seconds to answer.</li>
+</ul>
+
+<h2 id="pictures">5. Pictures, videos and embeds</h2>
+<div class="table-scroll"><table>
+  <tr><th>Address</th><th>What it is</th></tr>
+  <tr><td><code>/thumb/&lt;id&gt;</code>, <code>/icon/&lt;id&gt;</code></td><td>A game's or item's picture, and a game's icon</td></tr>
+  <tr><td><code>/avatar/&lt;user number&gt;.png</code></td><td>Someone's avatar picture (only for people who connected an app)</td></tr>
+  <tr><td><code>/vid/&lt;id&gt;</code>, <code>/vidthumb/&lt;id&gt;</code></td><td>A public video file and its picture</td></tr>
+  <tr><td><code>/embed/&lt;id&gt;</code></td><td>Just the video player, to put in an <code>&lt;iframe&gt;</code> on your site</td></tr>
+  <tr><td><code>/pasteraw/&lt;id&gt;</code></td><td>A paste's plain text</td></tr>
+  <tr><td><code>/games/&lt;id&gt;</code>, <code>/videos/&lt;id&gt;</code>, <code>/users/&lt;number&gt;</code>...</td><td>Plain pages with share cards, for linking</td></tr>
+</table></div>
+<p>Using someone's Library upload in your own work? Check its license first: it's on its page, and in
+  <code>asset.info</code> as <code>license</code> and <code>howto</code>.</p>
+
+<h2 id="rules">6. The rules</h2>
+<ul>
+  <li>Be gentle: cache what you can, and don't send more than you need. Floods are slowed down or blocked.</li>
+  <li>Don't scrape private things, pretend to be Guts&amp;Bolts, or use the API to spam or harass anyone. The
+    <a href="app/#/terms">Terms of Service</a> apply to apps too.</li>
+  <li>Respect creators' licenses, and don't use Guts&amp;Bolts' name or logo in a way that makes your app look official.</li>
+  <li>Found a security problem? Please tell us privately: see <a href="/.well-known/security.txt">security.txt</a>.</li>
+</ul>
+</main>
+<footer><a href="/developers">Developers</a> | <a href="/privacy">Privacy</a> | <a href="/cookies">Cookies</a> | <a href="/app/#/terms">Terms</a> | <a href="/copyright">Copyright</a> | <a href="/contact">Contact</a> | <a href="#" data-privacy-choices>Privacy choices</a><br>
+Guts&amp;Bolts is an independent, free hobby game platform for adults (18+). Not affiliated with, endorsed by, or connected to Roblox Corporation.</footer>
+<script type="module" src="/legal.js"></script>
+</body>
+</html>

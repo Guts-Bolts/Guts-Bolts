@@ -1579,6 +1579,7 @@
 "Develop"
 "Developer Console (F9)"
 "Developer products"
+"Developers"
 "Device numbers are careful guesses. Try a real phone before a big launch."
 "Device: %s"
 "Diagnosis: %d critical indicator(s), %d warning(s)"

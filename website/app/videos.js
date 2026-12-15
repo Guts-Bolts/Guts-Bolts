@@ -9,6 +9,7 @@
 // app.js hands over its helpers with videoPages(ctx), and adds the pages it returns.
 
 import { gbPlayer } from './videoplayer.js';   // the YouTube-style player
+import { shortsRow } from './shorts.js';   // the row of Shorts on the home feed (#/shorts)
 
 export const VIDEO_CAT_NAMES = { gaming: 'Gaming', music: 'Music', funny: 'Funny', howto: 'How-to', animation: 'Animation',
   vlog: 'Vlogs', sports: 'Sports', science: 'Science & tech', news: 'News', other: 'Other' };
@@ -92,7 +93,7 @@ export function videoPages(ctx) {
 
   const hero = html`<div class="portal-hero video-hero"><div><span class="portal-kicker">G&amp;B VIDEOS</span><h1>Videos</h1>
       <p>Watch videos about anything: games, music, how-tos, funny stuff. Upload your own for free, and follow people to hear about their new ones.</p>
-      <p><a class="btn green" href="#/videoupload">Upload a video</a> <a class="btn red" href="#/golive">&#9679; Go live</a> <a class="btn" href="#/live">Watch live</a></p></div></div>`;
+      <p><a class="btn green" href="#/videoupload">Upload a video</a> <a class="btn red" href="#/golive">&#9679; Go live</a> <a class="btn" href="#/live">Watch live</a> <a class="btn" href="#/shorts">&#9889; Shorts</a></p></div></div>`;
 
   const flag = (v) => v.state === 'uploading' ? 'Upload didn\'t finish' : v.review === 'pending' ? 'Waiting for a check' : v.review ? 'Didn\'t pass' : '';
   const card = (v) => html`<a class="video-card" href="#/watch/${v.id}">
@@ -210,7 +211,7 @@ export function videoPages(ctx) {
       html`<a class="${args.cat === k ? 'on' : ''}" href="${feedLink(q, { cat: k })}">${n}</a>`)}</div>`;
     const channel = by && r.videos[0] ? r.videos[0].by : null;
     const title = q.get('by') === 'me' ? 'My videos' : channel ? channel.name + '\'s videos' : args.tag ? 'Tagged #' + args.tag : args.q ? 'Search: ' + args.q : 'Home';
-    show(html`${hero}<div id="videoLiveRow"></div><div class="box"><h2 class="boxhead">${title} <span class="small muted">(${r.total})</span></h2>
+    show(html`${hero}<div id="videoLiveRow"></div><div id="videoShortsRow"></div><div class="box"><h2 class="boxhead">${title} <span class="small muted">(${r.total})</span></h2>
       ${channel && q.get('by') !== 'me' ? html`<p class="small">${videoCount(channel.followers)} follower${channel.followers === 1 ? '' : 's'} &middot; <a href="#/user/${channel.userId}">Profile</a>
         &middot; <a href="#/playlists?by=${channel.userId}">Playlists</a></p>` : ''}
       ${q.get('by') === 'me' ? html`<p class="small"><a href="#/playlists?by=me">My playlists</a> &middot; <a href="#/videostats">My stats</a></p>` : ''}
@@ -223,6 +224,7 @@ export function videoPages(ctx) {
       <p class="video-pages">${r.page > 1 ? html`<a class="btn small" href="${feedLink(q, { page: r.page - 1 })}">&laquo; Back</a> ` : ''}
         ${r.more ? html`<a class="btn small" href="${feedLink(q, { page: r.page + 1 })}">More &raquo;</a>` : ''}</p></div>`);
     if (ctx.liveRow && !by && !args.q && !args.tag && args.page === 1) ctx.liveRow(document.getElementById('videoLiveRow'));   // (streams.js)
+    if (!by && !args.q && !args.tag && !args.cat && args.page === 1) shortsRow(ctx, document.getElementById('videoShortsRow')).catch(() => {});   // (shorts.js)
     document.querySelector('[data-video-search]').addEventListener('submit', (e) => {
       e.preventDefault();
       location.hash = feedLink(q, { q: e.currentTarget.q.value.trim() });
@@ -506,6 +508,7 @@ export function videoPages(ctx) {
     show(html`<div class="box video-upload"><h2 class="boxhead">${old ? 'Edit your video' : 'Upload a video'}</h2>
       ${old ? '' : html`<p class="small muted">MP4, MOV or WebM, up to ${kMostBytes >> 20} MB. It's free.
         Only upload videos you made yourself (or have the right to share), and follow the <a href="#/terms">rules</a>.
+        Tall videos (filmed with the phone upright) of a minute or less also show up in <a href="#/shorts">Shorts</a>.
         ${waits ? 'Staff check new videos from people who aren\'t Verified before everyone can watch them.' : ''}</p>`}
       <form class="form" data-video-upload>
         ${old ? (old.poster ? html`<p><img class="video-preview" src="${old.poster}" alt="${old.title || 'Video picture'}"></p>` : '')
