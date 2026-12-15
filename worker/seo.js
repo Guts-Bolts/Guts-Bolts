@@ -607,6 +607,8 @@ export async function sitemap(ask) {
 // The read-only ops the pages may use (all of them are open to guests in the app too).
 export const SEO_OPS = new Set(['list', 'asset.info', 'profile', 'groups.list', 'groups.get', 'video.list', 'video.get',
   'audio.list', 'audio.get', 'art.list', 'art.get', 'paste.list', 'paste.get', 'academy.list', 'academy.get', 'press.list', 'press.get', 'calendar.list', 'calendar.get']);
+// More read-only ops the public API (public-api.js, req.open) may use too; pages never need them.
+export const PUBLIC_EXTRA_OPS = new Set(['asset.licenses', 'stats', 'jam.list', 'jam.get']);
 // A visitor who isn't signed in, like a first-time guest on the website, but never saved.
 function visitor() {
   return { id: '0'.repeat(64), name: 'Player', created: 0, lastSeen: 0, ledger: [], grants: {}, owned: [], banned: false,
@@ -617,7 +619,7 @@ function visitor() {
 export function installSeo(Cls) {
   Cls.prototype.seoAsk = function (req) {
     const op = req && typeof req.op === 'string' ? req.op : '';
-    if (!SEO_OPS.has(op)) return { ok: false, error: 'Not a page op.' };
+    if (!SEO_OPS.has(op) && !(req.open === true && PUBLIC_EXTRA_OPS.has(op))) return { ok: false, error: 'Not a page op.' };
     const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? Object.assign({}, req.args) : {};
     if (op.endsWith('.get')) args.quiet = true;   // reading a page isn't a view
     try {
@@ -700,7 +702,7 @@ export async function handleSeo(request, env, url, ask, ctx) {
 
 // ---------- the fixed pages (home, the app, products, legal) ----------
 const NOINDEX = /^\/(checkout|server)(\/|\.html|$)/;
-const TIDY = /^\/(|index\.html|app\/(index\.html)?|products(\/[a-z]+)?|privacy|cookies|copyright|contact)$/i;
+const TIDY = /^\/(|index\.html|app\/(index\.html)?|products(\/[a-z]+)?|privacy|cookies|copyright|contact|developers)$/i;
 const canonicalOf = (path) => {
   if (path === '/' || path === '/index.html') return SITE + '/';
   if (/^\/app\//.test(path)) return SITE + '/app/';

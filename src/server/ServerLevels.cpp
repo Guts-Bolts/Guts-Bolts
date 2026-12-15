@@ -68,7 +68,7 @@ json GbServer::levelsJson(const User& u) const {
             {"max", level >= kMaxLevel}, {"streak", streak}, {"best", nv(lv, "best")}, {"nextDaily", dailyBolts(streak + 1)}};
 }
 
-long long GbServer::giveXp(User& u, long long amount) {
+long long GbServer::giveXp(User& u, long long amount, const std::string& why) {
     if (u.userId == 0 || u.banned || amount <= 0) return 0;
     if (!u.levels.is_object()) u.levels = json::object();
     const long long before = levelOf(nv(u.levels, "xp"));
@@ -79,6 +79,7 @@ long long GbServer::giveXp(User& u, long long amount) {
     if (after > before)
         notify(&u, "level", "You reached level " + std::to_string(after) + "! Here are " + std::to_string(levelReward(after)) + " Bolts.", std::to_string(u.userId), false);
     saveUsers();
+    lineEarn(u, amount, why);   // the same XP moves you along the Assembly Line (ServerAssemblyLine.cpp)
     return amount;
 }
 
@@ -92,7 +93,7 @@ void GbServer::levelsEarn(const std::string& name, User& me) {
     const long long n = got.contains(name) && got[name].is_number() ? got[name].get<long long>() : 0;
     if (n >= rule->perDay) return;
     got[name] = n + 1;
-    giveXp(me, rule->xp);
+    giveXp(me, rule->xp, name);
 }
 
 json GbServer::dailyClaim(User& me, const std::string& today) {
@@ -104,7 +105,7 @@ json GbServer::dailyClaim(User& me, const std::string& today) {
     me.levels["best"] = std::max(nv(me.levels, "best"), streak);
     const long long got = dailyBolts(streak);
     add(me, got, streak > 1 ? "Daily reward (" + std::to_string(streak) + " days in a row)" : std::string("Daily reward"), "daily:" + today);
-    giveXp(me, kDailyXp);
+    giveXp(me, kDailyXp, "daily");
     json r = okay(); r["me"] = meJson(me); r["got"] = got; r["streak"] = streak;
     return r;
 }
