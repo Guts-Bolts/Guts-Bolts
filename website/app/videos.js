@@ -259,7 +259,8 @@ export function videoPages(ctx) {
             <span class="video-channel">${person(v.by)} <span class="small muted">${videoCount(v.by.followers)} follower${v.by.followers === 1 ? '' : 's'}</span> ${followBtn}</span>
             <span class="video-actions"><button class="btn small ${v.liked ? 'red' : ''}" data-video="like" ${open ? '' : 'disabled'}>&#128077; ${v.liked ? 'Liked' : 'Like'} (${videoCount(v.likes)})</button>
               <button class="btn small" data-video="save" ${open || v.mine ? '' : 'disabled'}>&#10010; Save</button>
-              <button class="btn small" data-video="share" ${open ? '' : 'disabled'}>Share</button></span>
+              <button class="btn small" data-video="share" ${open ? '' : 'disabled'}>Share</button>
+              ${v.src && signedIn() ? html`<button class="btn small" data-video="together" title="Watch it at the same time as your friends">&#127871; Watch together</button>` : ''}</span>
           </div>
           <div class="video-save box" id="videoSave" hidden></div>
           ${v.game ? html`<div class="video-game box">
@@ -327,6 +328,8 @@ export function videoPages(ctx) {
         if (!box.hidden) { box.hidden = true; return; }
         box.hidden = false;
         saveBox(box, v);
+      } else if (what === 'together') {
+        if (ctx.watchTogether) ctx.watchTogether('video', id);   // together.js: start a watch party
       } else if (what === 'share') {
         // The /videos/<id> address (worker/seo.js), not #/watch/: chat apps and search engines never
         // see what's after "#", so only this one shows the video right in Discord, Telegram, X...

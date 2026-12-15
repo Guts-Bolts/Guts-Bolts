@@ -147,12 +147,18 @@ export const PRODUCTS = [
   {
     id: 'communities', name: 'Communities', status: 'open', href: '#/forum',
     blurb: 'Forums, groups and people to meet.',
-    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew'],
+    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew',
+      'missions', 'tournaments', 'tournament', 'tourneynew', 'ranks', 'watchparties', 'watchparty', 'space', 'myspace', 'cons', 'con', 'connew'],
     links: [
       ['Forum', '#/forum', 'forum'],
       ['Groups', '#/groups', 'groups'],
       ['Calendar', '#/calendar', 'calendar'],
       ['Game Jams', '#/jams', 'jams'],
+      ['Tournaments', '#/tournaments', 'tournaments'],
+      ['Convention', '#/cons', 'cons'],
+      ['Missions', '#/missions', 'missions'],
+      ['Watch parties', '#/watchparties', 'watchparties'],
+      ['My space', '#/myspace', 'myspace'],
       ['People', '#/people', 'people'],
       ['Leaderboards', '#/leaderboards', 'leaderboards'],
     ],
@@ -270,6 +276,10 @@ export function activeLink(page, hash) {
   if (page === 'forumsearch') return 'forum';
   if (page === 'calevent' || page === 'calnew') return 'calendar';
   if (page === 'jam' || page === 'jamnew') return 'jams';
+  if (page === 'tournament' || page === 'tourneynew' || page === 'ranks') return 'tournaments';   // together.js
+  if (page === 'con' || page === 'connew') return 'cons';
+  if (page === 'watchparty') return 'watchparties';
+  if (page === 'space') return 'myspace';
   if (page === 'press') { const m = /[?&]kind=(news|spotlight|devlog)/.exec(String(hash || '')); return m ? 'press-' + m[1] : 'press'; }
   if (page === 'pressview') return 'press';
   if (page === 'group') return 'groups';

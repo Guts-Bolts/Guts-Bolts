@@ -36,6 +36,7 @@ import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
+import { togetherPages } from './together.js';   // missions, tournaments, watch parties, spaces, G&B Convention
 import { groupPages } from './groups.js';
 import { radioPages } from './radio.js';   // G&B Radio (#/radio): stations built from Audio, no server part
 import { wallpaperPages } from './wallpapers.js';   // G&B Wallpapers (#/wallpapers): Art pieces tagged "wallpaper"
@@ -967,6 +968,8 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+const together = togetherPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, itemCard, headshot, popup, me: () => me });   // together.js
+Object.assign(pages, together.pages);
 pages.radio = radioPages({ html, show, pageCall, toast }).radio;   // G&B Radio (radio.js)
 pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
 pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me, setMe: (m) => { me = m; } }).fyxa;   // Fyxa on the website (fyxaweb.js)
@@ -980,9 +983,9 @@ Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, a
 Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, headshot, gameIcon, me: () => me }));
 // G&B Videos (#/videos, #/watch/<id>, #/videoupload): its pages live in videos.js.
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
-const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me });
+const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, watchTogether: together.startParty });
 Object.assign(pages, liveParts.pages);
-Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, liveRow: liveParts.liveRow }));
+Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, liveRow: liveParts.liveRow, watchTogether: together.startParty }));
 // G&B Academy (#/academy, #/course/<id>, #/lesson/<course>/<lesson>, #/coursewrite): its pages live in academy.js.
 Object.assign(pages, academyPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, richText, me: () => me }));
 
@@ -3095,7 +3098,7 @@ pages.user = async (id, tab, page, more) => {
             : html`<p class="muted small">No badges from games yet.</p>`}</div>
       </div>
       <div class="profile-right">
-        <div class="box about"><h2 class="boxhead">About ${u.username || u.name}</h2>
+        <div class="box about"><h2 class="boxhead">About ${u.username || u.name} <a class="small" href="#/space/${u.userId}" style="float:right">${f === 'self' ? 'My space' : 'Visit their space'}</a></h2>
           ${r.playtime && r.playtime.milestone ? html`<p class="playtime-badge" title="Has played ${r.playtime.hours} hours on Guts&amp;Bolts"><span aria-hidden="true">⏱</span> ${r.playtime.milestone}+ hours played</p>` : ''}
           ${r.status ? html`<p class="status-line"><b>Right now:</b> <i>"${r.status.text}"</i> <span class="muted small">${ago(r.status.at)}</span></p>` : ''}
           ${r.blurb ? html`<p class="blurb">${r.blurb}</p>` : html`<p class="muted small">${f === 'self' ? 'Tell people about yourself below.' : 'Nothing here yet.'}</p>`}
@@ -3993,6 +3996,10 @@ function noteLink(n) {
   if (n.kind === 'mention') return /^(forum\/t|game|user)\/[A-Za-z0-9_-]{1,40}$/.test(n.about || '') ? '#/' + n.about : '';   // mentions.js
   if (n.kind === 'calendar') return '#/calevent/' + n.about;   // calendar.js
   if (n.kind === 'jam') return '#/jam/' + n.about;   // jams.js
+  if (n.kind === 'tournament') return '#/tournament/' + n.about;   // together.js
+  if (n.kind === 'watchparty') return '#/watchparty/' + n.about;
+  if (n.kind === 'space') return '#/space/' + n.about;
+  if (n.kind === 'convention') return '#/con/' + n.about;
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
   if (n.kind === 'sale' || n.kind === 'upload') return '#/library/' + n.about;
   if (n.kind === 'gift' || n.kind === 'auction' || n.kind === 'wishlist') return '#/item/' + n.about;
