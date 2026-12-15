@@ -27,6 +27,7 @@ import { installNotifyPrefs, isMuted } from './notify-prefs.js';
 import { installMentions } from './mentions.js';
 import { installCloseFriends, playtimeJson } from './close-friends.js';
 import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
+import { installMissions, MISSIONS_COSTLY } from './missions.js';   // optional daily and weekly missions (XP, no streaks)
 import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
@@ -589,6 +590,7 @@ Object.assign(COSTLY, ART_COSTLY);   // art.js
 Object.assign(COSTLY, AUDIO_COSTLY);   // audio.js
 Object.assign(COSTLY, PASTE_COSTLY);   // paste.js
 Object.assign(COSTLY, FEEDBACK_COSTLY);   // game-feedback.js
+Object.assign(COSTLY, MISSIONS_COSTLY);   // missions.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
@@ -3731,6 +3733,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('audio.')) return this.audioOp(name, me, args);   // audio.js
     if (name.startsWith('paste.')) return this.pasteOp(name, me, args);   // paste.js
     if (name.startsWith('feedback.')) return this.feedbackOp(name, me, args);   // game-feedback.js
+    if (name.startsWith('missions.')) return this.missionsOp(name, me, args);   // missions.js
     if (name.startsWith('calendar.')) return this.calendarOp(name, me, args);   // calendar.js
     if (name.startsWith('jam.')) return this.jamOp(name, me, args);   // jams.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
@@ -7693,6 +7696,7 @@ installSeo(GbServerObject);
 installVideos(GbServerObject);
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
+installMissions(GbServerObject);   // missions.js (wraps op(): counts missions after a request worked)
 installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last, apart from the Assembly Line)
 installAssemblyLine(GbServerObject);   // assembly-line.js (wraps giveXp() from levels.js, so it comes right after)
 installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

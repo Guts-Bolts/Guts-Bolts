@@ -51,7 +51,8 @@ import { placeAds } from './ads.js';
 import { loadFront, frontPage } from './frontpage.js';   // the busy front page's shelves
 import { discoverPages } from './discover.js';   // Game of the Day, Surprise me, hidden gems, friends' games, game lists
 import { friendsPlayingBox } from './friendsplaying.js';   // "Friends playing" with Join buttons (Friends page)
-import { friendsRowBox, mountFriendsRow } from './friendsrow.js';   // the round friend pictures with a Join/Chat card (Home, Friends)
+import { friendsRowBox, mountFriendsRow } from './friendsrow.js';
+import { mountMissions, missionToast } from './creators.js';   // daily and weekly missions   // the round friend pictures with a Join/Chat card (Home, Friends)
 
 // --- small helpers ------------------------------------------------------------
 
@@ -587,6 +588,7 @@ function needSignIn(what) {
 async function call(op, args) {
   const r = await gb.call(op, args);
   if (r.me) setMe(r.me);
+  missionToast(r, toast);   // "Mission done: ..." (creators.js)
   return r;
 }
 
@@ -932,12 +934,13 @@ pages.home = async () => {
               <button class="btn green" data-act="daily">Claim 25 Bolts</button>`
             : html`<p class="small muted">Come back tomorrow for 25 more.</p>`}</div>
       </div>
-      <div class="home-right">${gamesShelf}${frontBox}${feedBox}${productsBox}${updateBox}</div>
+      <div class="home-right"><div id="homeMissions"></div>${gamesShelf}${frontBox}${feedBox}${productsBox}${updateBox}</div>
     </div>`);
   // Dressed in what you're wearing (the server says which items those are).
   const worn = mine.ok ? mine.wearing || [] : [];
   if ($('#homeAvatar')) mountAvatar($('#homeAvatar'), me.avatar || defaultAvatar(), worn, { width: 170 }).catch(() => {});
   mountFriendsRow(view.querySelector('.friends-row'), friends, friendsRowOptions);
+  mountMissions($('#homeMissions'), { html, call, toast }).catch(() => {});   // optional daily/weekly missions (creators.js)
 };
 
 // #/soon/<product>: what's coming for a product that isn't open yet (Videos, Live), or

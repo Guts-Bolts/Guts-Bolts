@@ -132,7 +132,10 @@ json GbServer::handle(const json& req, const From& from) {
         m_farmHeldNow = 0;
         json reply = op(name, *me, args);
         if (signingUp && me->userId == 0 && me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
-        if (reply.value("ok", false)) levelsEarn(name, *me);   // XP for doing things (ServerLevels.cpp)
+        if (reply.value("ok", false)) {
+            if (json done = missionsCount(name, *me); !done.empty()) reply["missionDone"] = done;   // ServerMissions.cpp
+            levelsEarn(name, *me);   // XP for doing things (ServerLevels.cpp)
+        }
         if (m_farmHeldNow > 0 && reply.value("ok", false)) {
             reply["held"] = m_farmHeldNow;
             reply["heldNote"] = "Your " + std::to_string(m_farmHeldNow) + " free Bolts are waiting for a quick check, because lots of accounts were made on this device or network. "
@@ -808,6 +811,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("audio.", 0) == 0) return audioOp(name, &me, args);   // ServerAudio.cpp
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
     if (name.rfind("feedback.", 0) == 0) return feedbackOp(name, me, args);   // ServerGameFeedback.cpp
+    if (name.rfind("missions.", 0) == 0) return missionsOp(name, me, args);   // ServerMissions.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
