@@ -588,6 +588,7 @@ add_library(gb_engine STATIC
     src/scene/PlayerVrBody.cpp
     src/scene/Emotes.cpp
     src/scene/Physics.cpp
+    src/scene/ConvexShapes.cpp
     src/scene/LegacyJoints.cpp
     src/scene/JointRagdoll.cpp
     src/scene/NavMesh.cpp
@@ -1810,6 +1811,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # workspace:Spherecast / Blockcast / Shapecast with margins, size gradients and overrides.
+    # Exact mesh collision: mesh parts bump, roll and get hit with their real (hull) shape.
+    add_executable(MeshCollisionTests tests/MeshCollisionTests.cpp)
+    target_link_libraries(MeshCollisionTests PRIVATE gb_engine)
+    add_test(NAME MeshCollisionTests COMMAND MeshCollisionTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(ShapecastTests tests/ShapecastTests.cpp)
     target_link_libraries(ShapecastTests PRIVATE gb_engine)
     add_test(NAME ShapecastTests COMMAND ShapecastTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"

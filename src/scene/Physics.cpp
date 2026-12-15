@@ -1,4 +1,5 @@
 #include "Physics.h"
+#include "ConvexShapes.h"
 #include "../core/Scratch.h"
 #include "Scene.h"
 #include "SceneNode.h"
@@ -177,7 +178,10 @@ SceneNode* Physics::raycastIf(Scene& scene, const glm::vec3& ro, const glm::vec3
         localBounds(node->primitiveType, bmin, bmax);
 
         float tLocal;
-        if (rayAABB(lro, lrd, bmin, bmax, tLocal) && (!isRound(node) || rayRound(node->primitiveType, lro, lrd, tLocal))) {
+        bool hitIt = rayAABB(lro, lrd, bmin, bmax, tLocal) && (!isRound(node) || rayRound(node->primitiveType, lro, lrd, tLocal));
+        if (hitIt && node->primitiveType == PrimitiveType::Mesh)   // a mesh: its real shape (ConvexShapes.h)
+            if (auto hull = Hulls::of(node)) hitIt = hull->ray(lro, lrd, tLocal);
+        if (hitIt) {
             // Compare in world space so objects of different scales are fair.
             glm::vec3 hit = glm::vec3(world * glm::vec4(lro + lrd * tLocal, 1.0f));
             float d = glm::dot(hit - ro, rd);
@@ -342,9 +346,12 @@ void Physics::gather(Scene& scene) {
         {
             glm::mat4 m = n->worldMatrix();
             bool rot = isRotated(m);
+            std::shared_ptr<const Hull> hull = n->primitiveType == PrimitiveType::Mesh ? Hulls::of(n) : nullptr;
+            if (hull) rot = true;   // (so everything goes through the exact test)
             m_colliders.push_back({n, worldBounds(n), n->canCollide,
                                    !n->anchored && !hasDynamicAncestor(n), rot,
-                                   rot || isRound(n) ? worldOBB(n) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0});
+                                   rot || isRound(n) ? worldOBB(n) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0,
+                                   std::move(hull)});
             const Collider& c = m_colliders.back();
             if (c.solid && !c.dynamic) {   // the navmesh only cares about these
                 auto mix = [&](float f) { uint32_t u; std::memcpy(&u, &f, 4); hash = (hash ^ u) * 1099511628211ull; };
@@ -371,6 +378,24 @@ void Physics::gather(Scene& scene) {
         if (rc.alive) addBody(scene.findById(rc.rootId));
 }
 
+namespace {
+Convex boxConvex(const OBB& o) {
+    Convex c;
+    c.center = o.center;
+    c.axes = glm::mat3(o.axis[0], o.axis[1], o.axis[2]);
+    c.half = o.half;
+    return c;
+}
+} // namespace
+
+bool Physics::overlaps(const OBB& box, const Collider& c, glm::vec3& normal, float& depth) {
+    if (!c.hull) return obbOverlap(box, c.rotated ? c.obb : OBB::fromAABB(c.box), normal, depth);
+    Convex h = boxConvex(c.obb);
+    h.kind = Convex::HullShape;
+    h.hull = c.hull.get();
+    return ConvexMath::penetrate(boxConvex(box), h, normal, depth) && depth > 1e-5f;
+}
+
 bool Physics::blocked(const AABB& box) const {
     float ground;
     if (m_terrain && m_terrain->highestUnder(box.min.x, box.min.z, box.max.x, box.max.z, ground) && ground > box.min.y + 0.01f)
@@ -380,7 +405,7 @@ bool Physics::blocked(const AABB& box) const {
         if (!c.solid || !box.overlaps(c.box)) continue;
         if (!c.rotated) return true;
         glm::vec3 n; float d;
-        if (obbOverlap(ob, c.obb, n, d)) return true;
+        if (overlaps(ob, c, n, d)) return true;
     }
     return false;
 }
@@ -398,7 +423,7 @@ float Physics::pushUp(const AABB& box) const {
         if (!c.solid || !box.overlaps(c.box)) continue;
         if (c.rotated) {
             glm::vec3 n; float d;
-            if (obbOverlap(ob, c.obb, n, d) && n.y > 0.4f) push = std::max(push, std::min(d / n.y, h + 0.05f));
+            if (overlaps(ob, c, n, d) && n.y > 0.4f) push = std::max(push, std::min(d / n.y, h + 0.05f));
             continue;
         }
         float d = c.box.max.y - box.min.y;
@@ -421,6 +446,13 @@ bool Physics::solidAt(const glm::vec3& p) const {
             continue;
         }
         if (!c.rotated) return true;
+        if (c.hull) {   // a mesh: its real shape
+            Convex h = boxConvex(c.obb);
+            h.kind = Convex::HullShape;
+            h.hull = c.hull.get();
+            if (h.contains(p, 0.0f)) return true;
+            continue;
+        }
         glm::vec3 d = p - c.obb.center;
         bool inside = true;
         for (int i = 0; i < 3; ++i)
@@ -458,6 +490,24 @@ bool Physics::resolveSphere(glm::vec3& c, float r, glm::vec3* normal, const Scen
             if (!pushOutRound(col.node->primitiveType, o.half, local, r, nl)) continue;
             c = o.center + o.axis[0] * local.x + o.axis[1] * local.y + o.axis[2] * local.z;
             if (normal) *normal = o.axis[0] * nl.x + o.axis[1] * nl.y + o.axis[2] * nl.z;
+            hit = true;
+            continue;
+        }
+        if (col.hull) {   // a mesh: its real shape
+            if (c.x < col.box.min.x - r || c.x > col.box.max.x + r || c.y < col.box.min.y - r ||
+                c.y > col.box.max.y + r || c.z < col.box.min.z - r || c.z > col.box.max.z + r)
+                continue;
+            Convex ball;
+            ball.kind = Convex::Ball;
+            ball.center = c;
+            ball.radius = r;
+            Convex h = boxConvex(col.obb);
+            h.kind = Convex::HullShape;
+            h.hull = col.hull.get();
+            glm::vec3 n; float d;
+            if (!ConvexMath::penetrate(ball, h, n, d)) continue;
+            c += n * d;
+            if (normal) *normal = n;
             hit = true;
             continue;
         }
@@ -530,7 +580,6 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     for (const auto& c : m_colliders) if (c.solid && m_groups.collides(group, c.group)) solids.push_back(&c);
     for (const auto& c : m_bodies) if (c.node->id != self && m_groups.collides(group, c.group)) solids.push_back(&c);
     const bool useTerrain = m_terrain && m_groups.collides(group, 0);
-    auto boxOf = [](const Collider& c) { return c.rotated ? c.obb : OBB::fromAABB(c.box); };
     auto fits = [&](const glm::vec3& p) {
         OBB me = charOBB(p, yaw);
         AABB mine = bounds(me);
@@ -538,7 +587,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
             const Collider& c = *cp;
             if (!mine.overlaps(c.box)) continue;
             glm::vec3 n; float d;
-            if (obbOverlap(me, boxOf(c), n, d)) return false;
+            if (overlaps(me, c, n, d)) return false;
         }
         return true;
     };
@@ -552,7 +601,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
             const Collider& c = *cp;
             if (!mine.overlaps(c.box)) continue;
             glm::vec3 n; float d;
-            if (obbOverlap(me, boxOf(c), n, d) && n.y > minY) return true;
+            if (overlaps(me, c, n, d) && n.y > minY) return true;
         }
         return false;
     };
@@ -588,7 +637,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
                 OBB me = charOBB(pos, yaw);
                 if (!bounds(me).overlaps(c.box)) continue;
                 glm::vec3 n; float d;
-                if (!obbOverlap(me, boxOf(c), n, d)) continue;
+                if (!overlaps(me, c, n, d)) continue;
                 any = true;
                 if (stepUp && n.y <= minY && n.y >= -minY) {   // a wall... or just a step?
                     float to;
@@ -679,7 +728,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
         for (const Collider* cp : solids) {
             const Collider& c = *cp;
             glm::vec3 n; float d;
-            if (!bounds(me).overlaps(c.box) || !obbOverlap(me, boxOf(c), n, d) || n.y <= minY) continue;
+            if (!bounds(me).overlaps(c.box) || !overlaps(me, c, n, d) || n.y <= minY) continue;
             float y = probe.y + d / n.y;
             if (y <= pos.y + 0.01f && y > bestY) { bestY = y; bestId = c.node->id; }
         }

@@ -24,6 +24,7 @@
 #include "ScriptEngine.h"
 #include "../core/Log.h"
 #include "../scene/CollisionGroups.h"
+#include "../scene/ConvexShapes.h"
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
 #include "../scene/Terrain.h"
@@ -68,7 +69,18 @@ Shape partShape(const SceneNode* n) {
         s.ball = true;
         s.radius = std::min({s.box.half.x, s.box.half.y, s.box.half.z});
     }
+    if (n->primitiveType == PrimitiveType::Mesh) s.hull = Hulls::of(n);   // a mesh: its real shape
     return s;
+}
+
+Convex convexOf(const Shape& s) {
+    Convex c;
+    c.center = s.box.center;
+    c.axes = glm::mat3(s.box.axis[0], s.box.axis[1], s.box.axis[2]);
+    c.half = s.box.half;
+    if (s.ball) { c.kind = Convex::Ball; c.radius = s.radius; }
+    else if (s.hull) { c.kind = Convex::HullShape; c.hull = s.hull.get(); }
+    return c;
 }
 
 AABB boundsOf(const Shape& s) {
@@ -90,6 +102,16 @@ bool boxesMeet(const AABB& a, const AABB& b) {
 
 // The gap between two shapes (no margins), and the nearest points. Below 0: overlapping.
 float rawGap(const Shape& a, const Shape& b, glm::vec3& pa, glm::vec3& pb) {
+    if (a.hull || b.hull) {   // a mesh's real shape: GJK / EPA (ConvexShapes.h)
+        const Convex ca = convexOf(a), cb = convexOf(b);
+        const float g = ConvexMath::gap(ca, cb, pa, pb);
+        if (g > 0.0f) return g;
+        glm::vec3 n; float depth;
+        if (!ConvexMath::penetrate(ca, cb, n, depth)) return std::max(g, kTouch * 0.5f);
+        pa = ca.support(-n);
+        pb = pa + n * depth;
+        return -std::max(depth, kTouch);
+    }
     if (a.ball && b.ball) {
         const glm::vec3 d = b.box.center - a.box.center;
         const float len = glm::length(d);

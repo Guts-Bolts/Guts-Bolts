@@ -7,6 +7,7 @@
 
 #include <glm/glm.hpp>
 #include <functional>
+#include <memory>
 #include <vector>
 
 struct lua_State;
@@ -23,6 +24,7 @@ struct Shape {
     float radius = 0.0f;     // (balls)
     float margin = 0.0f;
     float grow = 0.0f;
+    std::shared_ptr<const Hull> hull;   // a mesh part's real shape, stretched to `box` (null = the box)
 };
 
 struct Hit {
