@@ -121,7 +121,9 @@ Hull Hulls::build(const std::vector<glm::vec3>& points, bool* boxy) {
             const float size = std::max(1e-4f, std::max(hi.x - lo.x, std::max(hi.y - lo.y, hi.z - lo.z)));
             if (!h.contains(c, size * 0.02f)) all = false;
         }
-        *boxy = all;
+        // ...or nearly fills it (a box with rounded edges, like the default body's parts):
+        // the box stacks and lies just as well, and costs less.
+        *boxy = all || h.fill >= 0.88f;
     }
     return h;
 }
