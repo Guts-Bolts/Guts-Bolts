@@ -483,6 +483,17 @@ private:
 public:
     nlohmann::json phoneCheck(int profile) const;      // the budget table (also the phone_check AI tool)
 private:
+    // Path Traced view (EditorPathTrace.cpp): a clean, real-light picture of what the 3D view
+    // sees, for key art and trailers (renderer/PathTracer.h). Saved as a PNG.
+    void renderPathTracer();
+    bool m_showPathTracer = false;
+    std::shared_ptr<class PathTracer> m_pathTracer;
+    unsigned m_pathTex = 0;
+    int  m_pathSize = 1;          // 0 small (480), 1 medium (960), 2 large (1920 wide)
+    bool m_pathPaused = false;
+    int  m_pathTarget = 256;      // stops by itself after this many samples
+    size_t m_pathSceneKey = 0;    // what the scene was when it was copied (changes = start again)
+    std::string m_pathSaved;
     // Stress test (EditorStressTest.cpp): memory on a weaker device, a pile of crates for the physics
     bool m_showStressTest = false;
     int  m_stressDevice = 0, m_stressBackground = 1, m_stressCrates = 500;

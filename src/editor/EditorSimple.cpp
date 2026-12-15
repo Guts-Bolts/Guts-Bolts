@@ -226,6 +226,7 @@ void Editor::renderSearch() {
     window("Performance Doctor", &m_showPerformanceDoctor);
     window("Test like a phone", &m_showPhoneTest);
     window("Stress test (memory and physics)", &m_showStressTest);
+    window("Path Traced picture (key art, trailers)", &m_showPathTracer);
     window("Network simulator (lag, 3G, 4G, Wi-Fi)", &m_showNetSim);
     window("Lua Debugger", &m_showLuaDebugger);
     window("Check my game (find problems, fix them)", &m_showGameCheck);
