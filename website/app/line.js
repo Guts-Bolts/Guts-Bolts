@@ -1,6 +1,8 @@
 // The Assembly Line page (#/line): this month's rewards track. worker/assembly-line.js does the
 // work (XP, stations, rewards, the Boltworks Club checks); this page only shows it and asks the
 // server to collect. app.js hands over its helpers with linePages(ctx), and adds the pages it returns.
+//   #/line        the track
+//   #/line/edit   staff: change this month's and next month's rewards (Bolts and a free catalog item)
 //   plaquesBox(plaques)   the plaques row on a profile
 
 const num = (n) => Number(n || 0).toLocaleString();
@@ -27,7 +29,8 @@ export function linePages(ctx) {
   const { html, raw, show, call, pageCall, signedIn, toast, clubSvg } = ctx;
   const pages = {};
 
-  const reward = (r) => html`<span class="al-bolts">+${num(r.bolts)} Bolts</span>${r.plaque ? html`<span class="al-pq">${PLAQUES[r.plaque][0]} ${PLAQUES[r.plaque][1]}</span>` : ''}`;
+  const reward = (r) => html`${r.bolts || !r.item ? html`<span class="al-bolts">+${num(r.bolts)} Bolts</span>` : ''}${r.plaque ? html`<span class="al-pq">${PLAQUES[r.plaque][0]} ${PLAQUES[r.plaque][1]}</span>` : ''}${
+    r.item ? html`<a class="al-item" href="#/item/${r.item.id}" title="A free item for this station">🎁 ${r.item.name}</a>` : ''}`;
   const state = (lane, s, r) => {
     if (r.got) return html`<span class="al-got">✓ Collected</span>`;
     if (r.ready) return html`<button class="btn green small" data-collect="${lane}" data-station="${s.n}">Collect</button>`;
@@ -40,7 +43,8 @@ export function linePages(ctx) {
       <div class="al-lane al-club al-need-${s.club.need}"><span class="al-lane-name">${raw(clubSvg(s.club.need, 14))} Boltworks Line</span>${reward(s.club)}${state('club', s, s.club)}</div>
     </li>`;
 
-  pages.line = async () => {
+  pages.line = async (sub) => {
+    if (sub === 'edit') return editPage();
     const r = await pageCall('line.get', {});
     if (!r.ok) { show(html`<h1>Assembly Line</h1><p class="error">${r.error}</p>`); return; }
     const ln = r.line;
@@ -51,6 +55,7 @@ export function linePages(ctx) {
       <section class="portal-hero al-hero"><div>
         <span class="portal-kicker">${ln.name.toUpperCase()} &middot; ${left(ln.ends)}</span>
         <h1>Assembly Line</h1>
+        ${r.canEdit ? html`<p><a class="btn small" href="#/line/edit">Edit rewards (staff)</a></p>` : ''}
         <p>Everything you do on Guts&amp;Bolts moves you down the line: playing, posting, making things and claiming your daily Bolts.
           Every ${num(ln.stationXp)} XP is a new station with Bolts to collect. A new run starts every month.</p>
         ${ln.signedIn ? html`<div class="al-progress">
@@ -85,6 +90,7 @@ export function linePages(ctx) {
       const bits = [];
       if (c.got) bits.push(num(c.got) + ' Bolts');
       for (const p of c.plaques || []) bits.push('the ' + PLAQUES[p][1]);
+      for (const it of c.items || []) bits.push(it.name);
       toast(c.heldNote || (bits.length ? 'You got ' + bits.join(' and ') + '!' : 'Collected.'));
       pages.line();
     };
@@ -94,6 +100,52 @@ export function linePages(ctx) {
       b.addEventListener('click', () => collect({ lane: b.dataset.collect, station: Number(b.dataset.station) }, b));
     const next = document.querySelector('.al-next') || document.querySelector('.al-station:not(.al-reached)');
     if (next && next.scrollIntoView && ln.station > 2) next.scrollIntoView({ block: 'nearest', inline: 'center' });
+  };
+
+  // Staff: change a run's rewards. The server checks everything (staff only, catalog items that
+  // aren't Limited, Bolts from 0 to its limit, only this month's and next month's run).
+  let editRun = 0;
+  const laneForm = (run, s, lane, x) => html`<form class="al-edit-lane${x.changed ? ' al-changed' : ''}" data-run="${run}" data-lane="${lane}" data-n="${s.n}">
+      <span class="al-lane-name">${lane === 'main' ? 'Main Line' : html`${raw(clubSvg(x.need, 14))} Boltworks Line`}${x.plaque ? html` <span class="al-pq">${PLAQUES[x.plaque][0]}</span>` : ''}</span>
+      <label>Bolts <input type="number" name="bolts" min="0" step="1" value="${x.bolts}" required></label>
+      <label>Free item ID <input name="item" value="${x.item ? x.item.id : ''}" placeholder="none" maxlength="80"></label>
+      ${x.item ? html`<a class="al-item${x.item.gone ? ' error' : ''}" href="#/item/${x.item.id}">🎁 ${x.item.name}</a>` : ''}
+      <span class="al-edit-buttons"><button class="btn green small">Save</button>
+        ${x.changed ? html`<button type="button" class="btn small" data-reset>Put back (${num(x.normal)} Bolts)</button>` : ''}</span>
+    </form>`;
+  const editPage = async () => {
+    const r = await pageCall('admin.lineRewards', {});
+    if (!r.ok) { show(html`<h1>Edit Assembly Line rewards</h1><p class="error">${r.error}</p>`); return; }
+    draw(r);
+  };
+  const draw = (r) => {
+    const run = r.runs[editRun] || r.runs[0];
+    show(html`<div class="al al-editor">
+      <p><a href="#/line">&larr; Assembly Line</a></p>
+      <h1>Edit Assembly Line rewards</h1>
+      <p class="muted">Change any station's Bolts (0 to ${num(r.boltsMax)}) and add a free item from the catalog, like a hat or a shirt. Paste the item's ID
+        (the number in its page's address). People get the item once, when they collect the station; anyone who already owns it just gets the Bolts.
+        Limited items can't be used. Plaques and the club tier a station needs stay the same.</p>
+      <div class="tabs">${r.runs.map((x, i) => html`<button class="btn small${i === editRun ? ' blue' : ''}" data-run-tab="${i}">${x.name}${x.now ? ' (now)' : ''}</button>`)}</div>
+      <ol class="al-edit-list">${run.list.map((s) => html`<li><div class="al-num">${s.n}</div>${laneForm(run.run, s, 'main', s.main)}${laneForm(run.run, s, 'club', s.club)}</li>`)}</ol>
+    </div>`);
+    for (const b of document.querySelectorAll('[data-run-tab]')) b.addEventListener('click', () => { editRun = Number(b.dataset.runTab); draw(r); });
+    for (const f of document.querySelectorAll('.al-edit-lane')) {
+      const send = async (extra, btn) => {
+        btn.disabled = true;
+        const args = Object.assign({ run: f.dataset.run, lane: f.dataset.lane, station: Number(f.dataset.n) }, extra);
+        const c = await call('admin.lineRewardSave', args);
+        if (!c.ok) { toast(c.error); btn.disabled = false; return; }
+        toast(extra.reset ? 'Put back the normal reward.' : 'Saved.');
+        draw(c);
+      };
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        send({ bolts: Math.floor(Number(f.elements.bolts.value)), item: f.elements.item.value.trim() }, f.querySelector('button'));
+      });
+      const reset = f.querySelector('[data-reset]');
+      if (reset) reset.addEventListener('click', () => send({ reset: true }, reset));
+    }
   };
   return pages;
 }

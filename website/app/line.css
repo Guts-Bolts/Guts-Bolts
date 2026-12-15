@@ -33,3 +33,14 @@
 .al-plaque-overclocked { border-color: #d9161c; }
 .al-plaque-gold { border-color: var(--gold); }
 @media (max-width: 600px) { .al-track { grid-auto-columns: 148px; } }
+/* A station's free item, and the staff editor (#/line/edit). */
+.al-item { font-size: 13px; font-weight: 700; }
+.al-editor .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.al-edit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.al-edit-list > li { display: grid; grid-template-columns: 40px 1fr 1fr; gap: 8px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.al-edit-lane { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 6px; background: var(--panel2); }
+.al-edit-lane.al-changed { outline: 2px solid var(--green); }
+.al-edit-lane label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.al-edit-lane input { width: 100%; max-width: 160px; }
+.al-edit-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 640px) { .al-edit-list > li { grid-template-columns: 1fr; } }

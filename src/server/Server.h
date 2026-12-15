@@ -392,6 +392,12 @@ private:
     void lineSettle(User& u);
     nlohmann::json lineGive(User& u, const std::string& run, const std::string& lane, long long n);
     long long lineEarn(User& u, long long amount, const std::string& why);
+    // Staff changes to the rewards (#/line/edit): data/linerewards.json, {runs: {run: {main|club: {n: {bolts, item?}}}}}.
+    nlohmann::json lineAdmin(const std::string& name, const User& me, const nlohmann::json& args);
+    nlohmann::json lineRewardChange(const std::string& run, const std::string& lane, long long n) const;
+    nlohmann::json lineItem(const std::string& id) const;
+    void loadLineRewards();
+    void saveLineRewards();
     // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
     void farmRecord(User& u, const From& from, bool signingUp);
     std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"
@@ -694,6 +700,7 @@ private:
     // The public roadmap (ServerRoadmap.cpp): {items: [{id, title, text, status, version, at}], ideas: [{id, title, text, by, at, votes, status, note}]}.
     nlohmann::json m_roadmap = {{"items", nlohmann::json::array()}, {"ideas", nlohmann::json::array()}};
     nlohmann::json m_events = nlohmann::json::array();   // ServerExtras.cpp
+    nlohmann::json m_lineRewards = {{"runs", nlohmann::json::object()}};   // ServerAssemblyLine.cpp
     nlohmann::json m_banLists = nlohmann::json::object();   // ServerBanLists.cpp: list id -> list
     nlohmann::json m_art = {{"pieces", nlohmann::json::object()}, {"posts", nlohmann::json::object()}};   // ServerArt.cpp
     nlohmann::json m_audio = {{"tracks", nlohmann::json::object()}, {"heard", nlohmann::json::object()}};   // ServerAudio.cpp

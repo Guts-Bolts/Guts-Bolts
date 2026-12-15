@@ -1090,6 +1090,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (name == "admin.roadmapSave" || name == "admin.roadmapRemove" || name == "admin.ideaAnswer" || name == "admin.ideaRemove")
             return roadmapAdmin(name, me, args);
         if (name == "admin.eventSave" || name == "admin.eventRemove") return eventsAdmin(name, me, args);
+        if (name == "admin.lineRewards" || name == "admin.lineRewardSave") return lineAdmin(name, me, args);   // ServerAssemblyLine.cpp
         if (!to) return fail("There's no account with that ID on this server.");
         if (name == "admin.grant") {
             // The signed badge comes from the app (made with the staff member's own key).
@@ -2458,6 +2459,7 @@ void GbServer::load() {
     loadPromos();
     loadRoadmap();
     loadEvents();
+    loadLineRewards();
     loadBanLists();
     loadArt();
     loadAudio();
