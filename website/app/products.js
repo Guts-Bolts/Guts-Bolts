@@ -147,7 +147,7 @@ export const PRODUCTS = [
   {
     id: 'communities', name: 'Communities', status: 'open', href: '#/forum',
     blurb: 'Forums, groups and people to meet.',
-    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew',
+    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'line', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew',
       'missions', 'tournaments', 'tournament', 'tourneynew', 'ranks', 'watchparties', 'watchparty', 'space', 'myspace', 'cons', 'con', 'connew'],
     links: [
       ['Forum', '#/forum', 'forum'],
@@ -161,6 +161,7 @@ export const PRODUCTS = [
       ['My space', '#/myspace', 'myspace'],
       ['People', '#/people', 'people'],
       ['Leaderboards', '#/leaderboards', 'leaderboards'],
+      ['Assembly Line', '#/line', 'line'],
     ],
   },
   {

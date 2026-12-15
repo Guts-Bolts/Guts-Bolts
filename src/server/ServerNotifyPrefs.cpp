@@ -38,7 +38,7 @@ const std::vector<NoteGroup> kGroups = {
         {"space", "Invites to a friend's space"}, {"convention", "Your convention booth"}}},
     {"community", "Groups, forums and more", {
         {"group", "Group announcements"}, {"forum", "Forum replies"}, {"calendar", "Changes to events you're going to"}, {"jam", "Game jam results and entries"},
-        {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}, {"milestone", "Playtime milestones"}}},
+        {"board", "Boards"}, {"banlist", "Ban lists you edit"}, {"roadmap", "Answers to your roadmap ideas"}, {"level", "Level ups"}, {"line", "Assembly Line stations reached"}, {"milestone", "Playtime milestones"}}},
 };
 const std::vector<NoteKind> kAlwaysOn = {
     {"security", "Account security (recovery keys, account recovered)"}, {"appeal", "Answers to your ban appeals"},

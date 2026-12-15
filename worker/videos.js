@@ -26,7 +26,8 @@
 //     Not-Verified people can upload kPerDay videos a day (Verified: kPerDayVerified).
 //
 // Requests:
-//   video.list   {sort, cat, tag, by, q, page}   -> {videos, more, page, total}   (guests too)
+//   video.list   {sort, cat, tag, by, q, page, shape} -> {videos, more, page, total}   (guests too)
+//                shape 'short' = only Shorts (tall videos up to kShortSecs long, website/app/shorts.js), 'long' = none
 //   video.get    {id}                            -> {video}                       (guests too; counts a view)
 //   video.start  {title, text, tags, cat, size, secs, w, h, thumb, game} -> {video, upload}
 //   video.edit   {id, title, text, tags, cat, thumb, game} -> {video}                 (the uploader)
@@ -48,6 +49,10 @@ export const kTitle = 100, kText = 3000, kTag = 20, kMostTags = 10, kCommentText
 // Cloudflare takes at most 100 MB in one request (on the free plan), so one video is a bit less.
 export const kMostBytes = 95 * 1024 * 1024, kThumbBytes = 200 * 1024, kPageSize = 24, kChunk = 1024 * 1024;
 export const kMostSecs = 60 * 60;   // an hour (only what the browser says: it's for the label)
+// Shorts: a video taller than it is wide, and at most this long, also shows in the Shorts feed
+// (website/app/shorts.js). Nothing extra is kept or stored: it's the same file, only shown another way.
+export const kShortSecs = 60;
+export function isShort(v) { return !!v && v.w > 0 && v.h > v.w && v.secs > 0 && v.secs <= kShortSecs; }
 export const kPerDay = 3, kPerDayVerified = 15, kUploadWait = 3600, kStorageGb = 5, kTellFollowers = 500;
 // Requests guests can make, and how often people can do things (server.js adds these to its lists).
 export const VIDEO_LOOK_ONLY = ['video.list', 'video.get', 'video.playlists', 'video.playlist', 'video.watched'];
@@ -180,7 +185,8 @@ export function installVideos(Cls) {
   // A video as the website sees it (full: with comments and whether you liked it).
   P.videoJson = function (v, me, full = false) {
     const out = Object.assign({ id: v.id, title: v.title, cat: v.cat, tags: v.tags, secs: v.secs || 0, at: v.at, by: this.videoPerson(v.by),
-      likes: v.likes.length, views: v.views || 0, comments: v.comments.length, state: v.state, review: v.review || undefined },
+      likes: v.likes.length, views: v.views || 0, comments: v.comments.length, state: v.state, review: v.review || undefined,
+      short: isShort(v) || undefined },
     v.state === 'ready' ? this.videoLinks(v) : { src: '', poster: '' });
     if (!full) return out;
     const mine = !!me && v.by === me.id, staff = !!me && this.isStaff(me);
@@ -300,6 +306,7 @@ export function installVideos(Cls) {
       const cat = VIDEO_CATS.includes(str(args, 'cat')) ? str(args, 'cat') : '';
       const tag = videoTags([str(args, 'tag')])[0] || '';
       const q = str(args, 'q').trim().toLowerCase().slice(0, 60);
+      const shape = ['short', 'long'].includes(str(args, 'shape')) ? str(args, 'shape') : '';
       let by = null;
       if (args.by !== undefined && args.by !== '') {
         by = this.findPerson(args.by);
@@ -309,7 +316,7 @@ export function installVideos(Cls) {
       const mine = !!me && !!by && by.id === me.id;
       let list = [...this.videos.values()].filter((v) =>
         (mine ? v.by === me.id : by ? v.by === by.id && this.videoPublic(v) : this.videoPublic(v)) &&
-        (!cat || v.cat === cat) && (!tag || v.tags.includes(tag)) &&
+        (!cat || v.cat === cat) && (!tag || v.tags.includes(tag)) && (!shape || isShort(v) === (shape === 'short')) &&
         (!q || v.title.toLowerCase().includes(q) || v.tags.some((x) => x.includes(q))));
       if (sort === 'week') list = list.filter((v) => v.at > t - 7 * 86400);
       const score = sort === 'views' ? (v) => v.views || 0 : (v) => v.likes.length * 10 + (v.views || 0);   // (a like counts as ten views)

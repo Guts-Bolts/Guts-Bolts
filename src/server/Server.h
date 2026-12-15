@@ -114,6 +114,7 @@ private:
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)
         nlohmann::json missions = nlohmann::json::object(); // today's and this week's missions (ServerMissions.cpp)
         nlohmann::json space = nlohmann::json::object();    // their personal space (ServerSpaces.cpp)
+        nlohmann::json line = nlohmann::json::object();     // this month's Assembly Line and plaques (ServerAssemblyLine.cpp)
         nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
         std::string statusDay; int statusesToday = 0;
@@ -343,6 +344,10 @@ private:
     // ServerRatings.cpp: content levels from a few questions (worker/ratings.js).
     nlohmann::json ratingOp(const std::string& name, User& me, const nlohmann::json& args);
     bool ratingAllowed(const Asset& a, const User& me) const;
+    // ServerLicenses.cpp: licenses + "how to use this" notes on Library uploads (worker/licenses.js).
+    nlohmann::json licenseOp(const std::string& name, User& me, const nlohmann::json& args);
+    std::string licenseSet(const std::string& kind, nlohmann::json& meta, const nlohmann::json& args) const;   // "" or why not
+    void licenseJson(const Asset& a, nlohmann::json& out) const;   // adds "license" and "howto" (Library kinds only)
     // ServerArt.cpp: the Art portal (art.json + files/art-<id>), same rules as worker/art.js.
     nlohmann::json artOp(const std::string& name, User* me, const nlohmann::json& args);
     bool artCanSee(const nlohmann::json& p, const User* me) const;
@@ -384,7 +389,21 @@ private:
     nlohmann::json wallPostJson(const nlohmann::json& p, const User& owner, const User& me) const;
     bool wallCanPost(const User& me, const User& owner) const;
     void levelsEarn(const std::string& name, User& me);   // XP after a request worked
-    long long giveXp(User& u, long long amount);
+    long long giveXp(User& u, long long amount, const std::string& why = "");   // also moves the Assembly Line
+    // ServerAssemblyLine.cpp: the monthly rewards track (worker/assembly-line.js).
+    nlohmann::json lineOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json lineJson(User* me);
+    nlohmann::json linePlaques(const User& u) const;
+    nlohmann::json& lineOf(User& u, long long t);
+    void lineSettle(User& u);
+    nlohmann::json lineGive(User& u, const std::string& run, const std::string& lane, long long n);
+    long long lineEarn(User& u, long long amount, const std::string& why);
+    // Staff changes to the rewards (#/line/edit): data/linerewards.json, {runs: {run: {main|club: {n: {bolts, item?}}}}}.
+    nlohmann::json lineAdmin(const std::string& name, const User& me, const nlohmann::json& args);
+    nlohmann::json lineRewardChange(const std::string& run, const std::string& lane, long long n) const;
+    nlohmann::json lineItem(const std::string& id) const;
+    void loadLineRewards();
+    void saveLineRewards();
     // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
     void farmRecord(User& u, const From& from, bool signingUp);
     std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"
@@ -711,6 +730,7 @@ private:
     // The public roadmap (ServerRoadmap.cpp): {items: [{id, title, text, status, version, at}], ideas: [{id, title, text, by, at, votes, status, note}]}.
     nlohmann::json m_roadmap = {{"items", nlohmann::json::array()}, {"ideas", nlohmann::json::array()}};
     nlohmann::json m_events = nlohmann::json::array();   // ServerExtras.cpp
+    nlohmann::json m_lineRewards = {{"runs", nlohmann::json::object()}};   // ServerAssemblyLine.cpp
     nlohmann::json m_banLists = nlohmann::json::object();   // ServerBanLists.cpp: list id -> list
     nlohmann::json m_art = {{"pieces", nlohmann::json::object()}, {"posts", nlohmann::json::object()}};   // ServerArt.cpp
     nlohmann::json m_audio = {{"tracks", nlohmann::json::object()}, {"heard", nlohmann::json::object()}};   // ServerAudio.cpp

@@ -27,7 +27,7 @@ constexpr size_t    kKeep        = 8;
 constexpr size_t    kHeldMax     = 200;
 
 bool isFreeRef(const std::string& r) {
-    return r == "welcome" || r.rfind("daily:", 0) == 0 || r.rfind("play:", 0) == 0 || r.rfind("level:", 0) == 0 || r.rfind("promo:", 0) == 0 || r.rfind("mission:", 0) == 0;   // mission: ServerMissions.cpp rewards
+    return r == "welcome" || r.rfind("daily:", 0) == 0 || r.rfind("play:", 0) == 0 || r.rfind("level:", 0) == 0 || r.rfind("promo:", 0) == 0 || r.rfind("line:", 0) == 0 || r.rfind("mission:", 0) == 0;   // line: Assembly Line; mission: ServerMissions.cpp rewards
 }
 // The network part of an IP: a whole IPv4 address, or the first half (/64) of an IPv6 one.
 std::string networkOf(std::string ip) {
