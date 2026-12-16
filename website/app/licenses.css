@@ -1,0 +1,6 @@
+/* Licenses and how-to notes on Library pages (licenses.js). */
+.license-box { margin-top: 14px; }
+.license-how { font-size: 14px; margin: 10px 0 4px; }
+.license-howto { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.license-edit { margin-top: 10px; }
+.license-edit summary { cursor: pointer; }

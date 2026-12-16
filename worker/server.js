@@ -50,10 +50,12 @@ import { installDiscordPress } from './discord-press.js';   // Discord channel p
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
+import { installAssemblyLine, LINE_LOOK_ONLY, LINE_COSTLY } from './assembly-line.js';   // the Assembly Line: monthly rewards track, with a Boltworks Club lane
 import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
 import { installVideos, VIDEO_LOOK_ONLY, VIDEO_COSTLY } from './videos.js';   // G&B Videos: upload and watch videos
+import { installLicenses, LICENSE_LOOK_ONLY } from './licenses.js';   // licenses + "how to use this" notes on Library uploads
 import { installStreams, STREAM_LOOK_ONLY, STREAM_COSTLY } from './streams.js';   // G&B Live: live streams in Videos
 import { installAcademy, ACADEMY_LOOK_ONLY, ACADEMY_COSTLY } from './academy.js';   // G&B Academy: courses anyone can write
 import { installFyxaCloud } from './fyxa-cloud.js';
@@ -596,6 +598,7 @@ Object.assign(COSTLY, PRESS_COSTLY);   // press.js
 Object.assign(COSTLY, IMAGE_COSTLY);   // image.js
 Object.assign(COSTLY, BOARDS_COSTLY);   // boards.js
 Object.assign(COSTLY, LEVELS_COSTLY);   // levels.js
+Object.assign(COSTLY, LINE_COSTLY);   // assembly-line.js
 Object.assign(COSTLY, VIDEO_COSTLY);   // videos.js
 Object.assign(COSTLY, STREAM_COSTLY);   // streams.js
 Object.assign(COSTLY, ACADEMY_COSTLY);   // academy.js
@@ -645,8 +648,9 @@ const kAuctionExtend = 300;   // seconds: a late bid makes sure at least this mu
 export const GUEST_OK = new Set([...LOOK_ONLY, 'get', 'support.send', 'support.mine', 'servers.play', 'servers.private', 'relay.host', 'relay.join', 'product.pending', 'product.grant',
   'msg.publish', 'msg.poll', 'chat.translate', 'http.request',
   'mem.get', 'mem.set', 'mem.remove', 'mem.range', 'mem.qadd', 'mem.qread', 'mem.qremove']);
-for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at public pictures and boards (image.js, boards.js)
+for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY, ...LICENSE_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at public pictures and boards (image.js, boards.js)
 for (const op of LEVELS_LOOK_ONLY) GUEST_OK.add(op);   // guests can read profile walls (levels.js)
+for (const op of LINE_LOOK_ONLY) GUEST_OK.add(op);   // guests can look at the Assembly Line (assembly-line.js)
 for (const op of [...ART_LOOK_ONLY, ...AUDIO_LOOK_ONLY, ...PASTE_LOOK_ONLY, ...LEADER_LOOK_ONLY, ...CALENDAR_LOOK_ONLY, ...GROUP_PAGE_LOOK_ONLY, ...PRESS_LOOK_ONLY, ...ACADEMY_LOOK_ONLY, ...VIDEO_LOOK_ONLY, ...STREAM_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at art (art.js)   // (product.*, msg.* and mem.*: guests can host games too; guests can't chat, but can read it)
 for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look at a jam)
 for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
@@ -2494,7 +2498,7 @@ export class GbServerObject extends DurableObject {
       privatePrice: a.kind === 'game' ? (a.privatePrice || 0) : undefined,
       lyreto: a.kind === 'game' ? this.lyretoJson(a) : undefined,
       shots: a.kind === 'game' ? (a.shots || []).map((x) => x.id) : undefined,
-      group: a.kind === 'game' ? this.groupJson(a.group) : undefined };
+      group: a.kind === 'game' ? this.groupJson(a.group) : undefined, ...this.licenseJson(a) };   // (license, howto: licenses.js)
   }
   giftJson(a) { const g = this.assets.get(a.giftItem); return { id: a.giftItem, num: g ? g.num || 0 : 0, name: g ? g.name : '?' }; }
   groupJson(id) { const g = id ? this.groups.get(id) : null; return g ? { id: g.id, name: g.name, color: g.color } : undefined; }
@@ -3720,6 +3724,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('share.')) return this.shareOp(name, me, args);   // sharelinks.js
     if (name.startsWith('launchpad.')) return this.launchpadOp(name, me, args);   // launchpad.js
     if (name === 'game.rating' || name === 'game.rate' || name === 'rating.limit') return this.ratingOp(name, me, args);   // ratings.js
+    if (name === 'asset.license' || name === 'asset.licenses') return this.licenseOp(name, me, args);   // licenses.js
     if (name === 'notes.prefs' || name === 'notes.mute') return this.notifyPrefsOp(name, me, args);   // notify-prefs.js
     if (['game.testers', 'game.addTester', 'game.removeTester', 'game.testerNote', 'game.amTester'].includes(name)) return this.testerOp(name, me, args);   // testers.js
     if (name.startsWith('art.')) return this.artOp(name, me, args);   // art.js
@@ -3733,6 +3738,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('image.')) return this.imageOp(name, me, args);   // image.js
     if (name.startsWith('board.')) return this.boardOp(name, me, args);   // boards.js
     if (name.startsWith('wall.') || name === 'levels.me' || name === 'showcase.set') return this.levelsOp(name, me, args);   // levels.js
+    if (name === 'line.get' || name === 'line.collect') return this.lineOp(name, me, args);   // assembly-line.js
     if (name.startsWith('leaders.')) return this.leadersOp(name, me, args);   // leaderboards.js
     if (name.startsWith('video.')) return this.videoOp(name, me, args);   // videos.js
     if (name.startsWith('stream.')) return this.streamOp(name, me, args);   // streams.js
@@ -4672,6 +4678,8 @@ export class GbServerObject extends DurableObject {
         meta.ext = 'png';
       }
       const fee = verified || (kind === 'decal' && meta.drawing === true) ? 0 : FEE[kind];
+      const licenseWhy = this.licenseSet({ kind }, args);   // a license that isn't on the list (licenses.js), before anything is spent
+      if (licenseWhy) return fail(licenseWhy);
       if (fee > 0 && this.balance(me) < fee)
         return fail('Uploading costs ' + fee + ' Bolts, and you have ' + this.balance(me) + '. (It\'s free for Verified creators.)');
       const assetNo = this.nextAssetNum++;
@@ -4680,6 +4688,7 @@ export class GbServerObject extends DurableObject {
         sales: 0, plays: 0, size: data.length, meta };
       if (access) { a.access = access; if (access === 'public' && kind === 'model') this.countPublicModel(me); }
       if (REVIEWED_KINDS.includes(kind) && !verified && !this.isStaff(me)) a.review = 'pending';
+      this.licenseSet(a, args);   // license + how-to note (licenses.js; checked above)
       this.writeFile(a.id, data);
       if (kind === 'game') this.addVersion(a, data, me.id, null);   // version 1 of its history
       if ((kind === 'face' || kind === 'tshirt') && data.length <= 400 * 1024) { this.writeFile('thumb:' + a.id, data); a.thumb = t; }   // its own picture
@@ -7660,6 +7669,7 @@ installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);
 installRatings(GbServerObject);
+installLicenses(GbServerObject);
 installLaunchpad(GbServerObject);
 installBackgrounds(GbServerObject);
 installExperiments(GbServerObject);
@@ -7683,5 +7693,6 @@ installSeo(GbServerObject);
 installVideos(GbServerObject);
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
-installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last)
+installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last, apart from the Assembly Line)
+installAssemblyLine(GbServerObject);   // assembly-line.js (wraps giveXp() from levels.js, so it comes right after)
 installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

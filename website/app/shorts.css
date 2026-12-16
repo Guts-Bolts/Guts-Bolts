@@ -1,0 +1,44 @@
+/* G&B Videos' Shorts (shorts.js): a tall feed that snaps one video at a time, and the row on Videos' home.
+   Only uses app.css's colour tokens (and black behind the videos), so dark mode and themes keep working. */
+.shorts-title { margin-bottom: 6px; }
+.shorts-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; }
+.shorts-feed { height: calc(100vh - 190px); min-height: 420px; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+  scrollbar-width: none; outline: none; }
+.shorts-feed::-webkit-scrollbar { display: none; }
+.short { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; justify-content: center; align-items: center; gap: 12px; padding: 6px 0; box-sizing: border-box; }
+.short-stage { position: relative; height: 100%; aspect-ratio: 9 / 16; max-width: calc(100% - 70px); background: #000; border-radius: 12px; overflow: hidden;
+  border: 2px solid var(--line); }
+.short.on .short-stage { border-color: var(--gb-red, #d4202a); }
+.short-video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; cursor: pointer; }
+.short-paused { display: none; position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 50%; border: 0; pointer-events: none;
+  background: rgba(0, 0, 0, .55); color: #fff; font-size: 30px; }
+.short.paused .short-paused { display: block; }
+.short-words { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 12px 12px; display: flex; flex-direction: column; gap: 2px;
+  color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); pointer-events: none; overflow-wrap: anywhere; }
+.short-words a { color: #fff; font-weight: bold; pointer-events: auto; }
+.short-name { font-size: 15px; line-height: 1.3; }
+.short-side { display: flex; flex-direction: column; gap: 14px; align-self: flex-end; padding-bottom: 12px; }
+.short-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 54px; padding: 0; border: 0; background: none; color: var(--text);
+  cursor: pointer; text-decoration: none; font: inherit; }
+.short-btn span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--line); font-size: 20px; }
+.short-btn:hover span, .short-btn:focus-visible span { border-color: var(--gb-red, #d4202a); }
+.short-btn[aria-pressed="true"] span { background: var(--gb-red, #d4202a); border-color: var(--gb-red, #d4202a); color: #fff; }
+.short-btn small { font-size: 11px; font-weight: bold; }
+.shorts-help { text-align: center; margin: 6px 0 0; }
+/* The row on Videos' home */
+.shorts-row .boxhead a { float: right; font-weight: normal; }
+.shorts-row-list { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.short-card { display: flex; flex-direction: column; gap: 2px; color: var(--text); text-decoration: none; min-width: 0; }
+.short-card:hover { text-decoration: none; }
+.short-card-pic { display: block; aspect-ratio: 9 / 16; background: #11161e; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; }
+.short-card:hover .short-card-pic { border-color: var(--gb-red, #d4202a); }
+.short-card-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.short-card b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; font-size: 13px; }
+@media (max-width: 560px) {
+  .shorts-feed { height: calc(100vh - 150px); }
+  .short { position: relative; gap: 0; }
+  .short-stage { max-width: 100%; border-radius: 0; border-width: 0; }
+  .short-side { position: absolute; right: 8px; bottom: 70px; }
+  .short-btn { color: #fff; }
+  .short-btn span { background: rgba(0, 0, 0, .45); border-color: transparent; }
+}

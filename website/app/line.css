@@ -1,0 +1,46 @@
+/* The Assembly Line page (line.js): a row of stations, like parts going down a conveyor. */
+.al-progress { margin-top: 10px; max-width: 560px; }
+.al-progress-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.al-bar { height: 12px; margin: 6px 0 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.al-bar i { display: block; height: 100%; background: repeating-linear-gradient(135deg, var(--red) 0 10px, #e2453f 10px 20px); }
+.al-join { display: flex; gap: 10px; align-items: center; }
+.al-join .club-icon { flex: none; }
+.al-track { list-style: none; margin: 12px 0; padding: 6px 2px 12px; display: grid; grid-auto-flow: column; grid-auto-columns: 168px; gap: 10px;
+  overflow-x: auto; scroll-snap-type: x proximity; border-bottom: 6px dashed var(--line); }
+.al-station { scroll-snap-align: center; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--panel); opacity: .75; }
+.al-station.al-reached { opacity: 1; border-color: var(--green); }
+.al-station.al-next { opacity: 1; border: 2px solid var(--red); }
+.al-station.al-big { background: linear-gradient(var(--panel), var(--panel2)); }
+.al-num { font-size: 22px; font-weight: 900; color: var(--red); text-align: center; }
+.al-lane { display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 6px; background: var(--panel2); min-height: 92px; }
+.al-lane-name { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.al-bolts { font-weight: 800; }
+.al-pq { font-size: 13px; }
+.al-got { color: var(--green); font-weight: 700; font-size: 13px; }
+.al-lock { color: var(--muted); font-size: 12px; }
+.al-lane .btn { align-self: flex-start; }
+.al-need-tbc { box-shadow: inset 3px 0 0 #f5a300; }
+.al-need-obc { box-shadow: inset 3px 0 0 #d9161c; }
+.al-need-bwc { box-shadow: inset 3px 0 0 #2478e6; }
+.al-how ul { margin: 4px 0; padding-left: 18px; }
+.al-how li { margin: 3px 0; }
+.al-plaques { display: flex; flex-wrap: wrap; gap: 8px; }
+.al-plaque { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel2); }
+.al-plaque b { font-size: 20px; }
+.al-plaque span { display: flex; flex-direction: column; font-size: 13px; font-weight: 700; }
+.al-plaque small { font-weight: 400; color: var(--muted); }
+.al-plaque-overclocked { border-color: #d9161c; }
+.al-plaque-gold { border-color: var(--gold); }
+@media (max-width: 600px) { .al-track { grid-auto-columns: 148px; } }
+/* A station's free item, and the staff editor (#/line/edit). */
+.al-item { font-size: 13px; font-weight: 700; }
+.al-editor .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.al-edit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.al-edit-list > li { display: grid; grid-template-columns: 40px 1fr 1fr; gap: 8px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.al-edit-lane { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 6px; background: var(--panel2); }
+.al-edit-lane.al-changed { outline: 2px solid var(--green); }
+.al-edit-lane label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.al-edit-lane input { width: 100%; max-width: 160px; }
+.al-edit-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 640px) { .al-edit-list > li { grid-template-columns: 1fr; } }

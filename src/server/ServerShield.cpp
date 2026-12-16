@@ -71,6 +71,7 @@ constexpr Rule kCostly[] = {
     {"board.column", 200, 600, 3600},
     {"board.member", 60, 180, 3600},
     {"wall.post", 20, 60, 600},   // ServerLevels.cpp (worker/levels.js LEVELS_COSTLY)
+    {"line.collect", 30, 90, 600},   // ServerAssemblyLine.cpp (worker/assembly-line.js LINE_COSTLY)
     {"academy.save", 60, 180, 3600},   // ServerAcademy.cpp (worker/academy.js ACADEMY_COSTLY)
     {"academy.like", 240, 720, 600},
     {"experiments.create", 20, 60, 3600},   // ServerExperiments.cpp (worker/experiments.js EXPERIMENTS_COSTLY)
