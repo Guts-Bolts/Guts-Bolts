@@ -1,4 +1,5 @@
 #include "ConvexShapes.h"
+#include "Npc.h"
 #include "EditMesh.h"
 #include "SceneNode.h"
 
@@ -136,6 +137,9 @@ bool Hulls::wantsBox(const SceneNode* n) {
 std::shared_ptr<const Hull> Hulls::of(const SceneNode* n) {
     if (!n || n->primitiveType != PrimitiveType::Mesh || !n->editMesh || n->editMesh->verts.size() < 4 || wantsBox(n))
         return nullptr;
+    // Body parts of a character (or a dummy built like one) keep their box: ragdolls and
+    // walking are tuned for it, and a rounded limb wedged between walls only jitters.
+    if (n->parent && NpcSystem::builtLikeRig(n->parent)) return nullptr;
     const EditMesh* m = n->editMesh.get();
     // Remembered by mesh (copies of one mesh share it). The points' storage and count tell
     // whether the mesh was changed since (Modeling mode always reallocates or resizes...
