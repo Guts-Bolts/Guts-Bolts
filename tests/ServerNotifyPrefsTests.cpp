@@ -96,7 +96,7 @@ int main() {
         check(signUp(s, bob, "bob").value("ok", false), "bob signs up");
         check(signUp(s, cat, "cat").value("ok", false), "cat signs up");
         json r = askAs(s, bob, "notes.prefs");
-        check(r.value("ok", false) && r["groups"].size() == 6 && r["muted"].empty() && r["always"].size() >= 5, "bob sees the settings: " + error(r));
+        check(r.value("ok", false) && r["groups"].size() == 7 && r["muted"].empty() && r["always"].size() >= 5, "bob sees the settings: " + error(r));
         r = askAs(s, bob, "notes.mute", {{"kind", "testers"}, {"muted", true}});
         check(r.value("ok", false) && r["muted"] == json::array({"testers"}), "bob mutes tester notes: " + error(r));
         r = askAs(s, bob, "notes.mute", {{"kind", "security"}, {"muted", true}});

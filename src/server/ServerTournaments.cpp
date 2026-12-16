@@ -35,8 +35,7 @@ bool has(const json& arr, const std::string& id) { return arr.is_array() && std:
 
 std::string seasonOf(long long t) {
     std::time_t tt = (std::time_t)t;
-    std::tm g{};
-    gmtime_r(&tt, &g);
+    const std::tm g = *std::gmtime(&tt);   // (copied at once: gmtime_r is missing on Windows)
     return std::to_string(g.tm_year + 1900) + "-Q" + std::to_string(g.tm_mon / 3 + 1);
 }
 bool seasonOk(const std::string& s) {
