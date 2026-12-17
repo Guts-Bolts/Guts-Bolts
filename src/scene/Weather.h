@@ -38,6 +38,11 @@ public:
     const std::vector<Streak>& streaks() const { return m_streaks; }
     int   kind() const { return m_kind; }        // what's falling now (Weather), 0 = nothing
     float wetness() const { return m_wet; }      // 0 dry .. 1 soaked (rain)
+    // How hard rain is falling right now, 0..1 (Rain, Storm, Supercell; drops ring on water).
+    float raining() const {
+        float r = m_mix[(int)Weather::Rain] + m_mix[(int)Weather::Storm] + m_mix[(int)Weather::Supercell];
+        return r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
+    }
     float snowCover() const { return m_snow; }   // 0 none .. 1 white tops (snow)
 
     // Where drops just hit something (rain): a small ring of water that spreads and fades.

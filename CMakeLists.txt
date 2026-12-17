@@ -575,6 +575,7 @@ add_library(gb_engine STATIC
     src/renderer/Framebuffer.cpp
     src/renderer/ShadowMap.cpp
     src/renderer/SceneRenderer.cpp
+    src/renderer/PathTracer.cpp
     src/renderer/SceneRendererTemporal.cpp
     src/renderer/SceneRendererFog.cpp
     src/renderer/Benchmark.cpp
@@ -590,6 +591,7 @@ add_library(gb_engine STATIC
     src/scene/PlayerVrBody.cpp
     src/scene/Emotes.cpp
     src/scene/Physics.cpp
+    src/scene/ConvexShapes.cpp
     src/scene/LegacyJoints.cpp
     src/scene/JointRagdoll.cpp
     src/scene/NavMesh.cpp
@@ -671,6 +673,7 @@ add_library(gb_engine STATIC
     src/game/Hud.cpp
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
+    src/game/GuiDesign.cpp
     src/game/RichText.cpp
     src/game/Prompts.cpp
     src/game/ClickDetectors.cpp
@@ -1050,6 +1053,8 @@ set(EDITOR_SOURCES
     src/editor/EditorStressTest.cpp
     src/editor/EditorGameCheck.cpp
     src/editor/EditorNetSim.cpp
+    src/editor/EditorPathTrace.cpp
+    src/editor/EditorUiDesigner.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
     src/editor/Plugins.cpp
@@ -1824,6 +1829,18 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # workspace:Spherecast / Blockcast / Shapecast with margins, size gradients and overrides.
+    # Studio's Path Traced view: rays, shadows, glowing Neon, cleaner with more samples.
+    add_executable(PathTracerTests tests/PathTracerTests.cpp)
+    target_link_libraries(PathTracerTests PRIVATE gb_engine)
+    add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's UI Designer: snapping, resize handles, scale vs pixels.
+    add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
+    target_link_libraries(UiDesignerTests PRIVATE gb_engine)
+    add_test(NAME UiDesignerTests COMMAND UiDesignerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Exact mesh collision: mesh parts bump, roll and get hit with their real (hull) shape.
+    add_executable(MeshCollisionTests tests/MeshCollisionTests.cpp)
+    target_link_libraries(MeshCollisionTests PRIVATE gb_engine)
+    add_test(NAME MeshCollisionTests COMMAND MeshCollisionTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(ShapecastTests tests/ShapecastTests.cpp)
     target_link_libraries(ShapecastTests PRIVATE gb_engine)
     add_test(NAME ShapecastTests COMMAND ShapecastTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
