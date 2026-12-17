@@ -133,6 +133,7 @@ json GbServer::handle(const json& req, const From& from) {
         json reply = op(name, *me, args);
         if (signingUp && me->userId == 0 && me->farm.is_object()) { me->farm.erase("madeNet"); me->farm.erase("madeAt"); }
         if (reply.value("ok", false)) levelsEarn(name, *me);   // XP for doing things (ServerLevels.cpp)
+        if (reply.value("ok", false)) missionsCount(name, *me);   // daily and weekly missions (ServerMissions.cpp)
         if (m_farmHeldNow > 0 && reply.value("ok", false)) {
             reply["held"] = m_farmHeldNow;
             reply["heldNote"] = "Your " + std::to_string(m_farmHeldNow) + " free Bolts are waiting for a quick check, because lots of accounts were made on this device or network. "
@@ -194,6 +195,9 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
     static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
     if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
+    // Tournaments, personal spaces and conventions: guests can look too.
+    static const std::set<std::string> kCommunityLook = {"tourney.list", "tourney.get", "tourney.ranks", "space.get", "con.list", "con.get"};
+    if (me.userId == 0 && kCommunityLook.count(opName)) { out = &me; return nullptr; }
     if (me.userId == 0 && opName == "asset.licenses") { out = &me; return nullptr; }   // the license choices (ServerLicenses.cpp)
     // (A game server machine's own account is never signed up, but staff are let in.)
     if (me.userId == 0 && opName != "hello" && opName != "ping" && opName.rfind("account.", 0) != 0 &&
@@ -810,6 +814,11 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("feedback.", 0) == 0) return feedbackOp(name, me, args);   // ServerGameFeedback.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
+    if (name.rfind("missions.", 0) == 0) return missionsOp(name, me, args);   // ServerMissions.cpp
+    if (name.rfind("tourney.", 0) == 0) return tourneyOp(name, &me, args);   // ServerTournaments.cpp
+    if (name.rfind("watch.", 0) == 0) return watchOp(name, me, args);   // ServerWatchParties.cpp
+    if (name.rfind("space.", 0) == 0) return spaceOp(name, &me, args);   // ServerSpaces.cpp
+    if (name.rfind("con.", 0) == 0) return conOp(name, &me, args);   // ServerConvention.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
@@ -2085,6 +2094,8 @@ void GbServer::saveUsers() {
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
         if (u.line.is_object() && !u.line.empty()) all[id]["line"] = u.line;
         if (u.social.is_object() && !u.social.empty()) all[id]["social"] = u.social;
+        if (u.missions.is_object() && !u.missions.empty()) all[id]["missions"] = u.missions;
+        if (u.space.is_object() && !u.space.empty()) all[id]["space"] = u.space;
         if (u.farm.is_object() && !u.farm.empty()) all[id]["farm"] = u.farm;
         all[id]["gear"] = u.gear;
         if (!u.emotes.empty()) all[id]["emotes"] = u.emotes;
@@ -2321,6 +2332,8 @@ void GbServer::load() {
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
                 if (j.contains("line") && j["line"].is_object()) u.line = j["line"];
                 if (j.contains("social") && j["social"].is_object()) u.social = j["social"];
+                if (j.contains("missions") && j["missions"].is_object()) u.missions = j["missions"];
+                if (j.contains("space") && j["space"].is_object()) u.space = j["space"];
                 if (j.contains("farm") && j["farm"].is_object()) u.farm = j["farm"];
                 u.ratingLimit = j.contains("ratingLimit") && j["ratingLimit"].is_string() ? j["ratingLimit"].get<std::string>() : std::string();
                 if (j.contains("outfits") && j["outfits"].is_array()) u.outfits = j["outfits"];
@@ -2473,6 +2486,7 @@ void GbServer::load() {
     loadPastes();
     loadFeedback();
     loadCalendar();
+    loadTournaments();
     loadDiscover();
     loadPress();
     loadImages();

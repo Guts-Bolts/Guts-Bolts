@@ -231,6 +231,7 @@ export function streamPages(ctx) {
             <span class="video-channel">${person(s.by)} <span class="small muted">${videoCount(s.by.followers)} follower${s.by.followers === 1 ? '' : 's'}</span> ${followBtn}</span>
             <span class="video-actions"><span class="small" id="liveInfo">${s.state === 'live' ? html`<b>${videoCount(s.viewers)}</b> watching &middot; ${liveSince(s.at)}` : ''}</span>
               ${s.state === 'live' ? html`<button class="btn small" data-live="share">Share</button>` : ''}
+              ${s.state === 'live' && signedIn() ? html`<button class="btn small" data-live="together">&#127871; Watch together</button>` : ''}
               ${s.canEnd && !s.mine ? html`<button class="btn small red" data-live="end">End stream (staff)</button>` : ''}</span>
           </div>
           <div class="video-about box"><p class="small"><a href="#/videos?cat=${s.cat}">${VIDEO_CAT_NAMES[s.cat] || 'Other'}</a> &middot;
@@ -263,6 +264,7 @@ export function streamPages(ctx) {
       if (document.visibilityState === 'visible' || player) keeper.poll();
     }, POLL_MS);
     document.querySelectorAll('[data-live]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.live === 'together') { if (ctx.watchTogether) ctx.watchTogether('stream', id); return; }   // together.js
       if (b.dataset.live === 'share') {
         const link = location.origin + '/app/#/live/' + encodeURIComponent(id);
         try { await navigator.clipboard.writeText(link); toast('Link copied!'); } catch { prompt('Copy this link:', link); }

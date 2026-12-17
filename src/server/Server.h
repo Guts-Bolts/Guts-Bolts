@@ -112,6 +112,8 @@ private:
         std::string blurb;                                   // "About me"
         nlohmann::json social = nlohmann::json::object();   // pinned friends, played with recently, playtime (ServerCloseFriends.cpp)
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)
+        nlohmann::json missions = nlohmann::json::object(); // today's and this week's missions (ServerMissions.cpp)
+        nlohmann::json space = nlohmann::json::object();    // their personal space (ServerSpaces.cpp)
         nlohmann::json line = nlohmann::json::object();     // this month's Assembly Line and plaques (ServerAssemblyLine.cpp)
         nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
@@ -453,6 +455,30 @@ private:
     nlohmann::json jamGame(const std::string& id) const;
     void jamFinish(nlohmann::json& e, long long t);
     bool m_jamEditing = false;   // jam.edit is changing the event (calendar.edit refuses jams otherwise)
+    // The community roadmap batch, same rules as worker/missions.js, tournaments.js, watch-parties.js,
+    // personal-spaces.js and convention.js.
+    nlohmann::json missionsOp(const std::string& name, User& me, const nlohmann::json& args);   // ServerMissions.cpp
+    nlohmann::json missionsJson(User& u, long long t);
+    void missionsCount(const std::string& name, User& me);
+    nlohmann::json tourneyOp(const std::string& name, User* me, const nlohmann::json& args);    // ServerTournaments.cpp
+    nlohmann::json tourneyJson(const nlohmann::json& x, const User* me, bool full) const;
+    void tourneyAdvance(nlohmann::json& x, long long t);
+    long long rankMatch(const nlohmann::json& x, const std::string& win, const std::string& lose, long long undo);
+    void saveTournaments();
+    void loadTournaments();
+    nlohmann::json m_tourneys = {{"tournaments", nlohmann::json::object()}, {"ranked", nlohmann::json::object()}};
+    nlohmann::json watchOp(const std::string& name, User& me, const nlohmann::json& args);     // ServerWatchParties.cpp
+    nlohmann::json watchJson(const nlohmann::json& p, const User& me);
+    bool watchCanCome(const nlohmann::json& p, const User& me);
+    nlohmann::json m_parties = nlohmann::json::object();   // watch parties (only in memory: they last a few hours)
+    std::map<std::string, std::map<std::string, long long>> m_partySeen;   // party id -> account -> last watch.get
+    nlohmann::json spaceOp(const std::string& name, User* me, const nlohmann::json& args);     // ServerSpaces.cpp
+    nlohmann::json spaceJson(User& u, const User* me);
+    bool spaceCanVisit(User& u, const User* me);
+    nlohmann::json conOp(const std::string& name, User* me, const nlohmann::json& args);       // ServerConvention.cpp
+    nlohmann::json conJson(const nlohmann::json& e, const User* me, long long t, bool full) const;
+    bool m_conMaking = false;    // con.make is putting a convention on the calendar (calendar.make refuses kind "con" otherwise)
+    bool m_conEditing = false;   // con.edit is changing it (calendar.edit refuses conventions otherwise)
     // ServerDiscover.cpp: Game of the Day, hidden gems, friends' games, game lists (discover.json), same rules as worker/discover.js.
     nlohmann::json discoverOp(const std::string& name, User& me, const nlohmann::json& args);
     static double likedOf(const Asset& a);
