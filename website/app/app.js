@@ -30,6 +30,7 @@ import { imagePages } from './image.js';   // G&B Image's pages (and its picture
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
 import { linePages, plaquesBox } from './line.js';   // the Assembly Line page (#/line): monthly rewards track
+import { applyProfileBackground, applyAvatarDecoration, mountCosmeticsPicker } from './cosmetics.js';   // profile rewards from the Assembly Line
 import { videoPages, videoTime } from './videos.js';   // G&B Videos' pages
 import { shortsPages } from './shorts.js';   // G&B Videos' Shorts feed (#/shorts)
 import { licensePicker, licenseArgs, licenseBox, mountLicenseBox } from './licenses.js';   // licenses + how-to notes on Library uploads
@@ -3091,6 +3092,7 @@ pages.user = async (id, tab, page, more) => {
             : html`<p class="muted small">Nothing from the catalog${u.avatar && u.avatar.hat ? ' (just a hat)' : ''}.</p>`}</div>
         ${raw(levelBox(r.levels, f === 'self'))}
         ${raw(plaquesBox(r.plaques))}
+        ${f === 'self' ? html`<div id="cosmeticsBox"></div>` : ''}
         <div class="box"><h2 class="boxhead">Statistics</h2>
           <table class="stats"><tr><td>Joined</td><td>${new Date(u.created * 1000).toLocaleDateString()} (${ago(u.created)})</td></tr>
             <tr><td>User number</td><td>#${u.userId}</td></tr>
@@ -3150,6 +3152,9 @@ pages.user = async (id, tab, page, more) => {
   mountAvatar($('#profileAvatar'), u.avatar, worn, { width: 220 }).catch(() => {});
   if (f === 'self' && signedIn()) addShareBox(view, 'profile', u.id, call, toast);   // share links to your profile (sharelinks.js)
   if (f === 'self') mountBackgroundPicker($('#backgroundPicker'), r.background, call, toast);   // backgrounds.js
+  applyProfileBackground(view, r.cosmetics && r.cosmetics.background);   // cosmetics.js (older servers don't send it)
+  applyAvatarDecoration($('#profileAvatar'), r.cosmetics && r.cosmetics.decoration);
+  if (f === 'self' && signedIn()) mountCosmeticsPicker($('#cosmeticsBox'), call, toast, view);
   if (r.levels) {   // levels.js (older servers don't send it)
     mountShowcase($('#showcaseBox'), u, r.levels, { self: f === 'self', call, toast,
       things: [...r.creations, ...(r.inventory && r.inventory.items || [])].filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i),
