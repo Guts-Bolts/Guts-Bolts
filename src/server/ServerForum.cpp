@@ -146,7 +146,9 @@ json GbServer::forumOp(const std::string& name, User& me, const json& args) {
         r["canReply"] = me.userId != 0 && (!th.value("locked", false) || staff);
         r["canModerate"] = staff;
         r["canReact"] = me.userId != 0;
-        r["reactions"] = reactions();
+        json picks = reactions();   // the normal ones, then the Guts&Bolts emojis they earned (ServerCosmetics.cpp)
+        for (const std::string& e : Cosmetics::emojiIds()) if (ownsCosmetic(me, e)) picks.push_back(e);
+        r["reactions"] = picks;
         return r;
     };
 
@@ -326,7 +328,7 @@ json GbServer::forumOp(const std::string& name, User& me, const json& args) {
         if (p == posts.end()) return fail("That post is already gone.");
         User* author = findUser(sv(*p, "by"));
         if (author && (blocks(me, *author) || blocks(*author, me))) return fail("You can't react to this post.");
-        const std::string bad = toggleReaction(*p, str("emoji"), me.id);
+        const std::string bad = toggleReaction(*p, str("emoji"), me.id, ownsCosmetic(me, str("emoji")));
         if (!bad.empty()) return fail(bad);
         saveForum();
         json r = okay();

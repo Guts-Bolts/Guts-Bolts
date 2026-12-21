@@ -1,10 +1,11 @@
-// Profile rewards from the Assembly Line: Showcase backgrounds and avatar decorations (worker/cosmetics.js).
+// Profile rewards from the Assembly Line: Showcase backgrounds, avatar decorations and emojis (worker/cosmetics.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from './helpers.mjs';
 import { kStationXp, runOf, runAfter } from '../assembly-line.js';
-import { COSMETICS, LINE_SLOTS, builtinCosmetic, cosmeticOf } from '../cosmetics.js';
-import { BACKGROUNDS, DECORATIONS, cosmeticChip } from '../../website/app/cosmetics.js';
+import { COSMETICS, LINE_SLOTS, EMOJI_IDS, builtinCosmetic, cosmeticOf } from '../cosmetics.js';
+import { REACTIONS, toggleReaction, reactionList } from '../server.js';
+import { BACKGROUNDS, DECORATIONS, EMOJIS, cosmeticChip, emojiFace } from '../../website/app/cosmetics.js';
 
 const thisRun = () => runOf(Math.floor(Date.now() / 1000));
 const join = (u, tier) => { u.subs = { sub_test: { tier, at: 1 } }; };
@@ -27,7 +28,10 @@ test('the website can draw every one of them', () => {
     assert.ok(!/url\(/.test(BACKGROUNDS[c.id].css), 'no pictures to load');
   }
   for (const c of COSMETICS.filter((x) => x.kind === 'decoration')) assert.ok(DECORATIONS[c.id] && /border/.test(DECORATIONS[c.id].css), 'art for ' + c.id);
-  assert.deepEqual([...new Set(COSMETICS.map((c) => c.kind))].sort(), ['background', 'decoration']);
+  assert.deepEqual([...new Set(COSMETICS.map((c) => c.kind))].sort(), ['background', 'decoration', 'emoji']);
+  for (const id of EMOJI_IDS) assert.ok(EMOJIS[id] && emojiFace(id).includes('<svg'), 'art for ' + id);
+  assert.equal(emojiFace('🔥'), '🔥', 'normal emoji stay text');
+  assert.equal(emojiFace('<b>'), '&lt;b&gt;');
   const chip = cosmeticChip({ id: 'bg-foundry', kind: 'background', name: '<b>Foundry</b>' });
   assert.ok(chip.includes('cos-bg-bg-foundry') && chip.includes('&lt;b&gt;'), 'names are escaped');
   assert.equal(cosmeticChip({ id: 'bad id"', name: 'x' }), '', 'odd ids are left out');
@@ -172,4 +176,46 @@ test('avatar decorations: earned at their stations, shown around your avatar on 
   s.call(ann, 'cosmetics.equip', { kind: 'background', id: bg });
   assert.deepEqual(Object.keys(s.call(bob, 'profile', { id: ann.id }).cosmetics).sort(), ['background', 'decoration']);
   assert.deepEqual(Object.keys(s.call(ann, 'cosmetics.equip', { kind: 'decoration', id: '' }).equipped), ['background'], 'taking one off leaves the other');
+});
+
+test('emojis: earned on the line, then usable as reactions next to the normal ones', () => {
+  const s = makeServer();
+  const ann = s.signUp('ann'), bob = s.signUp('bob');
+  const run = thisRun(), n = stationWith('main', 'emoji');
+  const emo = builtinCosmetic(run, 'main', n);
+  assert.ok(EMOJI_IDS.includes(emo));
+  assert.ok(EMOJI_IDS.every((id) => !REACTIONS.includes(id)));
+  assert.deepEqual(s.meJson(ann).emojis, [], 'none yet');
+  const th = s.call(bob, 'forum.post', { board: 'games', title: 'My build', text: 'Look at it' });
+  assert.ok(th.ok, th.error);
+  const thread = th.thread.id, post = th.posts[0].id;
+  let r = s.call(ann, 'forum.react', { thread, post, emoji: emo });
+  assert.equal(r.ok, false, 'not before she earns it');
+  assert.match(r.error, /Assembly Line/);
+  assert.deepEqual(s.call(ann, 'forum.thread', { thread }).reactions, REACTIONS, 'her picker has only the normal ones');
+  s.giveXp(ann, kStationXp * n, 'upload');
+  r = s.call(ann, 'line.collect', { lane: 'main', station: n });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.me.emojis, [emo], 'her account says she can use it');
+  assert.deepEqual(s.call(ann, 'forum.thread', { thread }).reactions, [...REACTIONS, emo]);
+  r = s.call(ann, 'forum.react', { thread, post, emoji: emo });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.reactions, [{ emoji: emo, count: 1, mine: true }]);
+  assert.deepEqual(s.call(bob, 'forum.thread', { thread }).posts[0].reactions, [{ emoji: emo, count: 1, mine: false }], 'everyone sees it');
+  assert.equal(s.call(bob, 'forum.react', { thread, post, emoji: emo }).ok, false, 'bob can\'t add it');
+  assert.ok(s.call(bob, 'forum.react', { thread, post, emoji: '🔥' }).ok, 'the normal ones still work for everyone');
+  r = s.call(ann, 'forum.react', { thread, post, emoji: emo });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.reactions.map((x) => x.emoji), ['🔥'], 'she can take hers back');
+  assert.equal(s.call(ann, 'forum.react', { thread, post, emoji: 'emo-nope' }).ok, false);
+});
+
+test('toggleReaction: earned emojis need `earned` to add, never to take back', () => {
+  const m = {};
+  assert.notEqual(toggleReaction(m, 'emo-bolt', 'a'), '');
+  assert.equal(toggleReaction(m, 'emo-bolt', 'a', true), '');
+  assert.deepEqual(reactionList(m.reacts, 'a'), [{ emoji: 'emo-bolt', count: 1, mine: true }]);
+  assert.equal(toggleReaction(m, 'emo-bolt', 'a'), '', 'taking it back needs nothing');
+  assert.equal(m.reacts, undefined);
+  assert.notEqual(toggleReaction(m, 'javascript:x', 'a', true), '', 'only real ids');
 });

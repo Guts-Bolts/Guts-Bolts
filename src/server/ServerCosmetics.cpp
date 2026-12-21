@@ -2,6 +2,8 @@
 // be bought, sold, traded or gifted. worker/cosmetics.js has the same list and rules:
 //   - Showcase backgrounds: a backdrop behind your whole profile page (the website draws them)
 //   - Avatar decorations: a frame around your avatar on your profile (the website draws them too)
+//   - Emojis: reactions next to the normal ones on forum posts, chats and group channels; only
+//     people who earned one can add it (toggleReaction in ServerUtil.h)
 //   - some stations give one in every run (kSlots); which one turns over every month
 //   - staff can put any of them on a station, or take a station's built-in one off (ServerAssemblyLine.cpp)
 //   cosmetics.get {}   cosmetics.equip {kind, id}   (the profile request answers with `cosmetics`)
@@ -35,12 +37,25 @@ const Cosmetics::Info kAll[] = {
     {"deco-neon-tube", "decoration", "Neon Tube"},
     {"deco-circuit-trace", "decoration", "Circuit Trace"},
     {"deco-spark-burst", "decoration", "Spark Burst"},
+    {"emo-bolt", "emoji", "Bolt"},
+    {"emo-gear", "emoji", "Gear"},
+    {"emo-wrench", "emoji", "Wrench"},
+    {"emo-hex-nut", "emoji", "Hex Nut"},
+    {"emo-spark", "emoji", "Spark"},
+    {"emo-bot-grin", "emoji", "Grinning Bot"},
+    {"emo-bot-wow", "emoji", "Shocked Bot"},
+    {"emo-bot-sad", "emoji", "Rusty Tear"},
+    {"emo-hammer", "emoji", "Hammer"},
+    {"emo-magnet", "emoji", "Magnet"},
+    {"emo-battery", "emoji", "Full Charge"},
+    {"emo-oil-heart", "emoji", "Oil Heart"},
 };
 const char* const kKinds[] = {"background", "decoration"};
-std::string kindName(const std::string& kind) { return kind == "background" ? "Showcase background" : kind == "decoration" ? "Avatar decoration" : kind; }
+std::string kindName(const std::string& kind) { return kind == "background" ? "Showcase background" : kind == "decoration" ? "Avatar decoration" : kind == "emoji" ? "Emoji" : kind; }
 // The stations that give one in every run: lane, station, kind, offset (like LINE_SLOTS).
 struct Slot { const char* lane; long long n; const char* kind; long long offset; };
-const Slot kSlots[] = {{"main", 15, "decoration", 0}, {"main", 30, "background", 0}, {"club", 15, "background", 4}, {"club", 25, "decoration", 3}};
+const Slot kSlots[] = {{"main", 5, "emoji", 0}, {"main", 15, "decoration", 0}, {"main", 25, "emoji", 6}, {"main", 30, "background", 0},
+                       {"club", 8, "emoji", 3}, {"club", 15, "background", 4}, {"club", 25, "decoration", 3}};
 
 bool isKind(const std::string& k) { for (const char* x : kKinds) if (k == x) return true; return false; }
 } // namespace
@@ -53,6 +68,14 @@ const Info* find(const std::string& id) {
 json toJson(const std::string& id) {
     const Info* c = find(id);
     return c ? json{{"id", c->id}, {"kind", c->kind}, {"name", c->name}} : json(nullptr);
+}
+const std::vector<std::string>& emojiIds() {
+    static const std::vector<std::string> ids = [] {
+        std::vector<std::string> v;
+        for (const Info& c : kAll) if (std::string(c.kind) == "emoji") v.push_back(c.id);
+        return v;
+    }();
+    return ids;
 }
 json all() {
     json out = json::array();

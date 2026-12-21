@@ -4,6 +4,9 @@
 //   cosmeticChip(c)                          a small preview and the name, for the Assembly Line
 //   applyProfileBackground(view, bg)         a profile page: put its Showcase background behind it
 //   applyAvatarDecoration(box, deco)         a profile page: put its avatar decoration around the avatar
+//   emojiFace(e)                             a reaction as HTML: an earned emoji's picture, or the normal emoji
+//   reactionChoices(base)                    the reactions you can add: the normal ones, then your earned emojis
+//   setMyEmojis(ids)                         app.js tells this file which emojis you earned (meJson's `emojis`)
 //   mountCosmeticsPicker(box, call, toast, view)   your own profile: pick which ones to show
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,14 +45,53 @@ export const DECORATIONS = {
   'deco-circuit-trace': { css: 'border:4px solid #1f8a4c;border-radius:6px;box-shadow:0 0 0 2px #0f4d2c,inset 0 0 0 2px #7dffb0', corner: '#d4b45a' },
   'deco-spark-burst': { css: 'border:4px solid #ff8a1f;border-radius:16px;box-shadow:0 0 14px rgba(255,138,31,.75),0 0 0 2px #7a2d00', corner: '#ffd27a' },
 };
+// Emojis: little pictures (SVG, 32 x 32) to react with on forum posts, chats and group channels.
+const E = (body) => '<svg viewBox="0 0 32 32" aria-hidden="true">' + body + '</svg>';
+const BOT = (face) => E('<path d="M16 3v4" stroke="#7b848e" stroke-width="2"/><circle cx="16" cy="3" r="2" fill="#ff5a5a"/>' +
+  '<rect x="4" y="7" width="24" height="21" rx="6" fill="#aeb7c1" stroke="#5b636c" stroke-width="1.5"/><rect x="1.5" y="14" width="3" height="7" rx="1.5" fill="#7b848e"/>' +
+  '<rect x="27.5" y="14" width="3" height="7" rx="1.5" fill="#7b848e"/>' + face);
+export const EMOJIS = {
+  'emo-bolt': E('<path d="M18 2 6 18h8l-2 12 12-17h-8z" fill="#ffd21f" stroke="#a37b00" stroke-width="1.5" stroke-linejoin="round"/>'),
+  'emo-gear': E('<g fill="#9aa3ad" stroke="#5b636c" stroke-width="1">' + [0, 45, 90, 135].map((a) => '<rect x="13" y="1.5" width="6" height="29" rx="1.5" transform="rotate(' + a + ' 16 16)"/>').join('') +
+    '<circle cx="16" cy="16" r="10"/></g><circle cx="16" cy="16" r="4" fill="#5b636c"/>'),
+  'emo-wrench': E('<g transform="rotate(45 16 16)"><rect x="13.5" y="11" width="5" height="19" rx="2.5" fill="#8b939c" stroke="#4d545b"/>' +
+    '<path d="M9 9a7 7 0 1 1 14 0l-3.5 3h-7z" fill="#aeb7c1" stroke="#4d545b"/><rect x="13.5" y="1" width="5" height="7" fill="#fff" opacity=".9"/></g>'),
+  'emo-hex-nut': E('<path d="M16 2 28 9v14l-12 7-12-7V9z" fill="#c9a227" stroke="#7d6311" stroke-width="1.5"/><circle cx="16" cy="16" r="6" fill="#7d6311"/><circle cx="16" cy="16" r="4" fill="#f4e3a0"/>'),
+  'emo-spark': E('<path d="M16 1 19 13 31 16 19 19 16 31 13 19 1 16 13 13z" fill="#ffb21f" stroke="#c25e00" stroke-linejoin="round"/><circle cx="16" cy="16" r="3" fill="#fff6c7"/>'),
+  'emo-bot-grin': BOT('<circle cx="11" cy="15" r="2.5" fill="#1f2a36"/><circle cx="21" cy="15" r="2.5" fill="#1f2a36"/><path d="M9 20q7 6 14 0z" fill="#1f2a36"/><path d="M11 20.6h10" stroke="#fff" stroke-width="1.2"/>'),
+  'emo-bot-wow': BOT('<circle cx="11" cy="14.5" r="3.5" fill="#fff" stroke="#1f2a36" stroke-width="1.5"/><circle cx="21" cy="14.5" r="3.5" fill="#fff" stroke="#1f2a36" stroke-width="1.5"/>' +
+    '<circle cx="11" cy="14.5" r="1.3" fill="#1f2a36"/><circle cx="21" cy="14.5" r="1.3" fill="#1f2a36"/><ellipse cx="16" cy="22.5" rx="3" ry="3.5" fill="#1f2a36"/>'),
+  'emo-bot-sad': BOT('<path d="M8.5 15.5q2.5-2 5 0M18.5 15.5q2.5-2 5 0" stroke="#1f2a36" stroke-width="1.8" fill="none"/><path d="M11 24q5-4 10 0" stroke="#1f2a36" stroke-width="1.8" fill="none"/>' +
+    '<path d="M22 17q2 3.5 0 5.5-2-2 0-5.5z" fill="#b5562a"/>'),
+  'emo-hammer': E('<rect x="14" y="11" width="4.5" height="19" rx="2" fill="#b07a45" stroke="#6b4521"/><rect x="5" y="4" width="22" height="8" rx="2" fill="#8b939c" stroke="#4d545b" stroke-width="1.5"/>' +
+    '<rect x="7" y="5.5" width="18" height="2" fill="#fff" opacity=".5"/>'),
+  'emo-magnet': E('<path d="M5 4h8v12a3 3 0 0 0 6 0V4h8v12a11 11 0 0 1-22 0z" fill="#e23b3b" stroke="#8a1c1c" stroke-width="1.5"/><rect x="5" y="4" width="8" height="5" fill="#d7dde3"/><rect x="19" y="4" width="8" height="5" fill="#d7dde3"/>'),
+  'emo-battery': E('<rect x="3" y="8" width="23" height="16" rx="3" fill="#2b2e33" stroke="#111" stroke-width="1.5"/><rect x="26" y="12.5" width="3.5" height="7" rx="1" fill="#2b2e33"/>' +
+    '<rect x="6" y="11" width="5" height="10" rx="1" fill="#3ddc6b"/><rect x="12.5" y="11" width="5" height="10" rx="1" fill="#3ddc6b"/><rect x="19" y="11" width="4.5" height="10" rx="1" fill="#3ddc6b"/>'),
+  'emo-oil-heart': E('<path d="M16 28C5 20 2 14 2 9.5A6.5 6.5 0 0 1 16 7a6.5 6.5 0 0 1 14 2.5C30 14 27 20 16 28z" fill="#2a2440" stroke="#110d1f" stroke-width="1.5"/>' +
+    '<path d="M8 8.5q2-2.5 5-1" stroke="#b9a7ff" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="21" cy="11" r="1.5" fill="#7ad1ff"/>'),
+};
+export const EMOJI_NAMES = { 'emo-bolt': 'Bolt', 'emo-gear': 'Gear', 'emo-wrench': 'Wrench', 'emo-hex-nut': 'Hex Nut', 'emo-spark': 'Spark',
+  'emo-bot-grin': 'Grinning Bot', 'emo-bot-wow': 'Shocked Bot', 'emo-bot-sad': 'Rusty Tear', 'emo-hammer': 'Hammer', 'emo-magnet': 'Magnet',
+  'emo-battery': 'Full Charge', 'emo-oil-heart': 'Oil Heart' };
+export const EMOJI_KEYS = Object.keys(EMOJIS);   // in the servers' order (EMOJI_IDS in worker/cosmetics.js)
+// A reaction as HTML: an earned emoji's picture, or the normal emoji as text.
+export const emojiFace = (e) => EMOJIS[e] ? '<span class="cos-emoji" title="' + esc(EMOJI_NAMES[e]) + '">' + EMOJIS[e] + '</span>' : esc(e);
+// A reaction's name for a tooltip.
+export const emojiName = (e) => EMOJI_NAMES[e] || String(e ?? '');
+let myEmojis = [];
+export function setMyEmojis(ids) { myEmojis = Array.isArray(ids) ? ids.filter((id) => EMOJIS[id]) : []; }
+export const reactionChoices = (base) => [...base, ...myEmojis];
+
 const ART = (id) => BACKGROUNDS[id] ? 'bg' : DECORATIONS[id] ? 'deco' : '';
-export const KIND_LABEL = { background: 'Showcase background', decoration: 'Avatar decoration' };
+export const KIND_LABEL = { background: 'Showcase background', decoration: 'Avatar decoration', emoji: 'Emoji' };
 
 // A little preview of a reward and its name ('' for one this website doesn't know yet).
 export function cosmeticChip(c, extra = '') {
   if (!c || !okId(c.id)) return '';
   const art = ART(c.id);
-  const swatch = '<i class="cos-swatch' + (art ? ' cos-' + art + '-' + c.id : '') + '" aria-hidden="true"></i>';
+  const swatch = EMOJIS[c.id] ? '<span class="cos-emoji" aria-hidden="true">' + EMOJIS[c.id] + '</span> '
+    : '<i class="cos-swatch' + (art ? ' cos-' + art + '-' + c.id : '') + '" aria-hidden="true"></i>';
   return '<span class="cos-chip' + (c.owned ? ' cos-owned' : '') + '" title="' + esc((KIND_LABEL[c.kind] || 'Profile reward') + ': ' + c.name + (c.owned ? ' (you have it)' : '')) + '">' +
     swatch + esc(c.name) + extra + '</span>';
 }
@@ -98,8 +140,11 @@ export function mountCosmeticsPicker(box, call, toast, view) {
         mine.map((c) => opt(c.id, c.name, '<i class="cos-swatch big cos-' + cls + '-' + esc(c.id) + '" aria-hidden="true"></i>')).join('') +
         opt('', 'None', '<i class="cos-swatch big cos-none" aria-hidden="true"></i>') + '</div>';
     }).join('');
-    box.innerHTML = '<div class="box cos-box"><h2 class="boxhead">Profile rewards</h2>' + (sections ||
-      '<p class="small muted">Reach the right stations on the <a href="#/line">Assembly Line</a> to earn Showcase backgrounds and avatar decorations for your profile. New ones come out every month.</p>') +
+    const emojis = (r.owned || []).filter((c) => c.kind === 'emoji' && EMOJIS[c.id]);
+    const emojiRow = emojis.length ? '<h3 class="cos-kind small">Emojis</h3><p class="small muted">React with these on forum posts, chats and group channels. ' +
+      'Everyone sees them.</p><div class="cos-emojis">' + emojis.map((c) => '<span class="cos-emoji big" title="' + esc(c.name) + '">' + EMOJIS[c.id] + '</span>').join('') + '</div>' : '';
+    box.innerHTML = '<div class="box cos-box"><h2 class="boxhead">Profile rewards</h2>' + ((sections + emojiRow) ||
+      '<p class="small muted">Reach the right stations on the <a href="#/line">Assembly Line</a> to earn Showcase backgrounds, avatar decorations and emojis. New ones come out every month.</p>') +
       '</div>';
     for (const b of box.querySelectorAll('[data-cos]')) b.addEventListener('click', async () => {
       b.disabled = true;
@@ -124,6 +169,8 @@ if (typeof document !== 'undefined' && !document.getElementById('cos-style')) {
     '.cos-deco{position:relative;display:inline-block;vertical-align:top;box-sizing:border-box;padding:4px}' +
     '.cos-swatch[class*="cos-deco-"]{background:var(--panel);border-width:3px;padding:0;box-shadow:none}.cos-swatch[class*="cos-deco-"]::before,.cos-swatch[class*="cos-deco-"]::after{display:none}' +
     '.cos-swatch.big[class*="cos-deco-"]{width:46px;margin:0 auto 4px}.cos-kind{margin:8px 0 2px}' +
+    '.cos-emoji{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.25em;line-height:0}.cos-emoji svg{width:100%;height:100%}' +
+    '.cos-emoji.big{width:34px;height:34px}.cos-emojis{display:flex;flex-wrap:wrap;gap:6px}' +
     '.cos-page{position:relative;padding:14px 14px 30px;border-radius:12px;margin:0 0 12px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}' +
     '.cos-page .profile-head{background:var(--panel);border-radius:8px;padding:6px 10px;margin-bottom:12px}' +
     '.cos-page .past-names{color:var(--cos-ink);text-shadow:0 1px 2px rgba(0,0,0,.4)}' +
