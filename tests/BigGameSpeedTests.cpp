@@ -337,8 +337,8 @@ int main(int argc, char** argv) {
     line("search the Explorer (\"Window\"), once a frame", searchMs, 60 * scale);
     outliner.setFilter("");
 
-    volatile float keep = sink;   // (so the timed work isn't optimised away)
-    (void)keep;
+    volatile float used = sink;   // (so the timed work isn't optimised away)
+    (void)used;
     std::printf("\n");
     ImGui::DestroyContext();
     if (failures) { std::printf("%d too slow\n", failures); return 1; }
