@@ -198,6 +198,7 @@ SceneRenderer::~SceneRenderer() {
     m_ocean.reset();
     if (m_gridVbo)  glDeleteBuffers(1, &m_gridVbo);
     if (m_instanceVbo) glDeleteBuffers(1, &m_instanceVbo);
+    if (m_shadowVbo) glDeleteBuffers(1, &m_shadowVbo);
     if (m_overlayVbo) glDeleteBuffers(1, &m_overlayVbo);
     if (m_overlayVao) glDeleteVertexArrays(1, &m_overlayVao);
     if (m_gridVao)  glDeleteVertexArrays(1, &m_gridVao);
@@ -509,6 +510,47 @@ unsigned SceneRenderer::backdrop(int level) const {
     return m_bdUp[std::clamp(level, 0, kBackdropLevels - 1)].color;
 }
 
+void SceneRenderer::gatherShadowCasters(Scene& scene) {
+    m_casters.clear();
+    m_castersReady = true;
+    // 1. Walk the tree once: what's inside something hidden (a backpack) or a ViewportFrame
+    //    casts nothing.
+    static std::vector<SceneNode*> stack, found;
+    stack.clear();
+    found.clear();
+    if (SceneNode* root = scene.root()) stack.push_back(root);
+    while (!stack.empty()) {
+        SceneNode* node = stack.back();
+        stack.pop_back();
+        if (!node->shown()) continue;
+        if (!node->isViewportFrame())
+            for (auto& c : node->children) stack.push_back(c.get());
+        if (!node->mesh || !node->castShadow) continue;
+        if (node->kind != NodeKind::Part || node->transparency > 0.5f) continue;
+        found.push_back(node);
+    }
+    // 2. Where each one is: the slow part, shared over every core (each entry only reads
+    //    the scene and writes itself).
+    m_casters.resize(found.size());
+    Jobs::forEach(found.size(), [&](size_t first, size_t last) {
+        for (size_t i = first; i < last; ++i) {
+            SceneNode* node = found[i];
+            ShadowCaster& c = m_casters[i];
+            c.node = node;
+            c.mesh = node->mesh.get();
+            c.model = node->worldMatrix();
+            c.centre = glm::vec3(c.model[3]);
+            c.radius = partRadius(c.model);
+            c.lod = lodFor(c.mesh, c.model);
+            c.water = Player::isWater(node);
+        }
+    });
+    // 3. Copies of the same mesh side by side (stable: the same order every frame).
+    std::stable_sort(m_casters.begin(), m_casters.end(), [](const ShadowCaster& a, const ShadowCaster& b) {
+        return a.mesh != b.mesh ? std::less<const Mesh*>()(a.mesh, b.mesh) : a.lod < b.lod;
+    });
+}
+
 void SceneRenderer::renderShadowPass(Scene& scene, const glm::mat4& lightSpace, ShadowMap& target, bool tile, float extent) {
     if (!tile) target.bindForWrite();
     glEnable(GL_DEPTH_TEST);
@@ -522,27 +564,57 @@ void SceneRenderer::renderShadowPass(Scene& scene, const glm::mat4& lightSpace, 
 
     m_depth->bind();
     m_depth->setMat4("uLightSpace", lightSpace);
-    scene.forEach([&](SceneNode* node) {
-        if (!node->mesh || !node->shown() || !node->castShadow) return;
-        for (SceneNode* p = node->parent; p; p = p->parent)   // inside something hidden (a backpack) or a ViewportFrame
-            if (!p->shown() || p->isViewportFrame()) return;
-        if (node->kind != NodeKind::Part || node->transparency > 0.5f) return;
+    m_depth->setBool("uInstanced", false);
+    if (!m_castersReady) gatherShadowCasters(scene);
+    // What lands in this map. Many copies of one mesh are drawn in one go (a city of the
+    // same brick: one draw instead of thousands); the rest one by one.
+    static const bool noCopies = std::getenv("GB_NO_INSTANCING") != nullptr;
+    static std::vector<const ShadowCaster*> in;
+    static std::vector<InstanceData> copies;   // (kept between frames: no new memory each map)
+    struct Run { const Mesh* mesh; int lod, first, count; };
+    static std::vector<Run> runs;
+    in.clear();
+    copies.clear();
+    runs.clear();
+    for (const ShadowCaster& c : m_casters) {
         // (Water lets the sun through: its box would shade its own wave troughs and the
         // pool floor. The water shader soaks up the light by depth instead.)
-        if (Player::isWater(node)) return;
-        const glm::mat4 m = node->worldMatrix();
-        const float radius = partRadius(m);
-        if (tooFar(glm::vec3(m[3]), radius)) return;
+        if (c.water || tooFar(c.centre, c.radius)) continue;
         if (extent > 0.0f) {   // off to the side of this map: it can't cast into it
-            const glm::vec4 c = lightSpace * glm::vec4(glm::vec3(m[3]), 1.0f);
-            const float r = 1.0f + radius / extent;
-            if (std::abs(c.x) > r || std::abs(c.y) > r) return;
+            const glm::vec4 p = lightSpace * glm::vec4(c.centre, 1.0f);
+            const float r = 1.0f + c.radius / extent;
+            if (std::abs(p.x) > r || std::abs(p.y) > r) continue;
         }
-        m_depth->setMat4("uModel", m);
-        Mesh::lod = lodFor(node->mesh.get(), m);   // (the same level the camera sees, so a shadow fits its part)
-        node->mesh->draw();
-        Mesh::lod = 0;
-    });
+        in.push_back(&c);
+    }
+    if (!Mesh::headless && !noCopies && !m_shadowVbo) glGenBuffers(1, &m_shadowVbo);
+    for (size_t i = 0; i < in.size();) {
+        size_t j = i + 1;
+        while (j < in.size() && in[j]->mesh == in[i]->mesh && in[j]->lod == in[i]->lod) ++j;
+        if (!noCopies && m_shadowVbo && (int)(j - i) >= Instancing::kMinCopies) {
+            runs.push_back({in[i]->mesh, in[i]->lod, (int)copies.size(), (int)(j - i)});
+            for (size_t k = i; k < j; ++k) { InstanceData d{}; d.model = in[k]->model; copies.push_back(d); }
+        } else {
+            for (size_t k = i; k < j; ++k) {
+                m_depth->setMat4("uModel", in[k]->model);
+                Mesh::lod = in[k]->lod;
+                in[k]->mesh->draw();
+            }
+        }
+        i = j;
+    }
+    if (!runs.empty()) {
+        glBindBuffer(GL_ARRAY_BUFFER, m_shadowVbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(copies.size() * sizeof(InstanceData)), copies.data(), GL_STREAM_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        m_depth->setBool("uInstanced", true);
+        for (const Run& r : runs) {
+            Mesh::lod = r.lod;
+            r.mesh->drawInstanced(m_shadowVbo, r.count, r.first);
+        }
+        m_depth->setBool("uInstanced", false);
+    }
+    Mesh::lod = 0;
     if (Mesh* tm = terrainMesh(scene)) {
         m_depth->setMat4("uModel", glm::mat4(1.0f));
         tm->draw();
@@ -594,20 +666,15 @@ void SceneRenderer::renderLampShadows(Scene& scene, const glm::vec3& camPos, int
     glPolygonOffset(1.5f, 3.0f);
     glEnable(GL_SCISSOR_TEST);
     m_depth->bind();
-    // What could cast a shadow from these lamps (worked out once, not 6 times a lamp).
-    struct Caster { SceneNode* n; glm::mat4 m; glm::vec3 c; float r; };
+    m_depth->setBool("uInstanced", false);
+    // What could cast a shadow from these lamps (worked out once, not 6 times a lamp; from
+    // the list the sun's shadows use, so the tree isn't walked again).
+    if (!m_castersReady) gatherShadowCasters(scene);
+    struct Caster { const SceneNode* n; glm::mat4 m; glm::vec3 c; float r; };
     std::vector<Caster> casters;
-    scene.forEach([&](SceneNode* node) {
-        if (!node->mesh || !node->shown() || !node->castShadow) return;
-        if (node->kind != NodeKind::Part || node->transparency > 0.5f) return;
-        for (SceneNode* p = node->parent; p; p = p->parent)
-            if (!p->shown() || p->isViewportFrame()) return;
-        const glm::mat4 m = node->worldMatrix();
-        const glm::vec3 c(m[3]);
-        const float r = partRadius(m);
+    for (const ShadowCaster& sc : m_casters)
         for (const Lamp& l : lamps)
-            if (glm::length(c - l.pos) < l.range + r) { casters.push_back({node, m, c, r}); return; }
-    });
+            if (glm::length(sc.centre - l.pos) < l.range + sc.radius) { casters.push_back({sc.node, sc.model, sc.centre, sc.radius}); break; }
     for (int s = 0; s < (int)lamps.size(); ++s) {
         const Lamp& l = lamps[(size_t)s];
         m_lampShadowNodes.push_back(l.n);
@@ -637,6 +704,7 @@ void SceneRenderer::renderLampShadows(Scene& scene, const glm::vec3& camPos, int
 void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& target, bool showGrid) {
     GraphicsSettings& gs = GraphicsSettings::get();
     m_frame.reset();   // last frame's lists are free again (FrameArena.h)
+    m_castersReady = false;   // (the shadow casters are gathered again, once, for this frame)
     // Weather: drops fall on, and while drawing the sky, sun and fog look stormy
     // (put back as the game set them when this frame is done).
     {

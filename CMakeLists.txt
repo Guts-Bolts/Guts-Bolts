@@ -1019,6 +1019,7 @@ set(EDITOR_SOURCES
     src/editor/panels/AssistantPanel.cpp
     src/editor/EditorRibbon.cpp
     src/editor/Icons.cpp
+    src/editor/ChangeWatch.cpp
     src/editor/panels/ViewportModeling.cpp
     src/editor/panels/ViewportObjectModal.cpp
     src/editor/panels/ViewportHeader.cpp
@@ -1785,6 +1786,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(FrustumTests tests/FrustumTests.cpp)
     target_link_libraries(FrustumTests PRIVATE gb_engine)
     add_test(NAME FrustumTests COMMAND FrustumTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+    # Big game speed check: Studio with a whole imported game (20,000 parts) stays quick.
+    add_executable(BigGameSpeedTests tests/BigGameSpeedTests.cpp
+        src/editor/panels/OutlinerPanel.cpp src/editor/Icons.cpp src/editor/ChangeWatch.cpp)
+    target_include_directories(BigGameSpeedTests PRIVATE src/)
+    target_link_libraries(BigGameSpeedTests PRIVATE gb_engine)
+    add_test(NAME BigGameSpeedTests COMMAND BigGameSpeedTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Lighting.Weather: scripts, saving, and rain stopping on roofs.
     add_executable(WeatherTests tests/WeatherTests.cpp)
