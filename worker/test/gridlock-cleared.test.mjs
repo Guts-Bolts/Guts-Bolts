@@ -14,7 +14,8 @@ test('the update is on the Updates page', () => {
 });
 
 test('the work is on the roadmap', () => {
-  assert.ok(['working', 'done'].includes(item.status));
+  assert.equal(item.status, 'done');
+  assert.ok(item.pr > 0);
   assert.ok(item.title.length < 80 && item.text.length < 600);
   assert.ok(!/roblox/i.test(item.title + item.text));
 });
