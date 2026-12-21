@@ -68,7 +68,7 @@ test('nobody can ban the game\'s creator, staff, the list\'s team or themselves'
 test('only lists you own or edit can go on your game; editors can\'t rename, delete or share', () => {
   const { s, ann, bob, cat, obby } = setup();
   const catList = s.call(cat, 'banlist.create', { name: 'Cat\'s list' }).list.id;
-  assert.match(s.call(ann, 'game.banLists', { game: obby.id, lists: [catList] }).error, /own or were added to/);
+  assert.match(s.call(ann, 'game.banLists', { game: obby.id, lists: [catList] }).error, /own, were added to, or that their owner shared/);
   assert.match(s.call(bob, 'game.banLists', { game: obby.id, lists: [] }).error, /Only the game's creator/);
   assert.equal(s.call(ann, 'banlist.get', { id: catList }).ok, false, 'other people\'s lists are private');
   assert.ok(s.call(cat, 'banlist.share', { id: catList, who: 'ann' }).ok);

@@ -1,15 +1,20 @@
 // Ban lists: creators keep lists of people who may not play their games, and use one list in
 // as many of their games as they like. worker/banlists.js has the same rules (and the notes on
-// why: lists are never public, every ban has a reason and who added it, changes are logged, and
-// banned players can appeal). The lists are kept in banlists.json.
+// why: lists are kept by their team, every ban has a reason and who added it, changes are logged,
+// and banned players can appeal). The lists are kept in banlists.json.
+// Shared lists: the owner can let other creators use a list (never change it); a new ban only
+// reaches their games after a day, a shared list adds 50 bans a day at most, their games can let
+// someone in anyway, and the list stops working for others when sharing is off or its owner is banned.
 //   banlist.mine / create / get / rename / delete / add / remove / share / answer / check / appeal
-//   game.banLists {game, lists?}   game.ban {game, who, reason, days}
+//   banlist.publish {id, on}   banlist.shared {q?}
+//   game.banLists {game, lists?}   game.ban {game, who, reason, days}   game.letIn {game, who?, remove?}
 #include "Server.h"
 #include "ServerUtil.h"
 #include "../core/Account.h"
 #include "../online/Protocol.h"
 
 #include <algorithm>
+#include <cctype>
 
 using json = nlohmann::json;
 using namespace ServerUtil;
@@ -17,7 +22,9 @@ using namespace ServerUtil;
 namespace {
 constexpr size_t kListName = 40, kReason = 200, kAppealText = 500, kAnswerNote = 200, kAppealMin = 10;
 constexpr size_t kMostListsEach = 10, kMostEntries = 2000, kMostEditors = 10, kListsPerGame = 5, kLogKept = 300, kAppealsKept = 200;
-constexpr long long kMostDays = 3650;
+constexpr long long kMostDays = 3650, kFollowDelay = 86400;
+constexpr size_t kSharedPerDay = 50, kMostPasses = 200, kSharedShown = 50;
+bool flag(const json& j, const char* k) { return j.contains(k) && j[k].is_boolean() && j[k].get<bool>(); }
 
 std::string sv(const json& j, const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); }
 long long   nv(const json& j, const char* k) { return j.contains(k) && j[k].is_number() ? j[k].get<long long>() : 0; }
@@ -63,14 +70,29 @@ std::string GbServer::banListRole(const json& l, const User& me) const {
     return "";
 }
 
-const json* GbServer::banFor(const Asset& a, const User& me, const json** entry) const {
+bool GbServer::banListTeam(const json& l, const std::string& id) const { return sv(l, "owner") == id || has(l["editors"], id); }
+
+bool GbServer::banListWorksForOthers(const json& l) const {
+    if (!flag(l, "shared")) return false;
+    auto it = m_users.find(sv(l, "owner"));
+    return it != m_users.end() && !it->second.banned;
+}
+
+const json* GbServer::banFor(const Asset& a, const User& me, const json** entry, bool* followed) const {
     if (a.banLists.empty() || a.creator == me.id || isStaff(me)) return nullptr;
     const long long t = Online::unixNow();
+    const bool passed = std::find(a.banPasses.begin(), a.banPasses.end(), me.id) != a.banPasses.end();
     for (const std::string& id : a.banLists) {
         if (!m_banLists.contains(id)) continue;
         const json& l = m_banLists[id];
+        const bool other = !banListTeam(l, a.creator);
+        if (other && (!banListWorksForOthers(l) || passed)) continue;   // sharing off, owner banned, or let in
         for (const json& e : l["entries"])
-            if (sv(e, "who") == me.id && live(e, t)) { if (entry) *entry = &e; return &l; }
+            if (sv(e, "who") == me.id && live(e, t) && (!other || nv(e, "at") <= t - kFollowDelay)) {
+                if (entry) *entry = &e;
+                if (followed) *followed = other;
+                return &l;
+            }
     }
     return nullptr;
 }
@@ -79,24 +101,33 @@ std::string GbServer::banMessageFor(const std::string& gameId, const User& me) c
     auto it = findAsset(gameId);
     if (it == m_assets.end()) return "";
     const json* e = nullptr;
-    if (!banFor(it->second, me, &e)) return "";
+    bool other = false;
+    const json* l = banFor(it->second, me, &e, &other);
+    if (!l) return "";
     const long long until = nv(*e, "until");
+    const std::string from = other ? " It came from the shared ban list \"" + sv(*l, "name") + "\" by " +
+                                     banListPerson(sv(*l, "owner"))["name"].get<std::string>() + "." : std::string();
     return "You're banned from " + (it->second.name.empty() ? std::string("this game") : it->second.name) +
-           (until ? " until " + Online::utcDay(until) : std::string()) + ". Reason: " + sv(*e, "reason") +
+           (until ? " until " + Online::utcDay(until) : std::string()) + ". Reason: " + sv(*e, "reason") + "." + from +
            " (You can appeal on the game's page.)";
 }
 
 json GbServer::banListSummary(const json& l, const User& me) const {
     const long long t = Online::unixNow();
     json games = json::array();
-    const std::string id = sv(l, "id");
-    for (const auto& [aid, a] : m_assets)
-        if (a.kind == "game" && std::find(a.banLists.begin(), a.banLists.end(), id) != a.banLists.end()) games.push_back({{"id", aid}, {"name", a.name}});
+    const std::string id = sv(l, "id"), role = banListRole(l, me);
+    long long followers = 0;
+    for (const auto& [aid, a] : m_assets) {
+        if (a.kind != "game" || std::find(a.banLists.begin(), a.banLists.end(), id) == a.banLists.end()) continue;
+        if (banListTeam(l, a.creator)) { if (!role.empty()) games.push_back({{"id", aid}, {"name", a.name}}); }
+        else ++followers;   // other creators' games: only counted
+    }
     long long bans = 0, open = 0;
     for (const json& e : l["entries"]) if (live(e, t)) ++bans;
-    for (const json& x : l["appeals"]) if (sv(x, "status") == "open") ++open;
-    return {{"id", id}, {"name", sv(l, "name")}, {"owner", banListPerson(sv(l, "owner"))}, {"role", banListRole(l, me)},
-            {"created", nv(l, "created")}, {"bans", bans}, {"openAppeals", open}, {"games", games}};
+    if (!role.empty()) for (const json& x : l["appeals"]) if (sv(x, "status") == "open") ++open;
+    return {{"id", id}, {"name", sv(l, "name")}, {"owner", banListPerson(sv(l, "owner"))}, {"role", role},
+            {"created", nv(l, "created")}, {"bans", bans}, {"openAppeals", open}, {"games", games},
+            {"shared", flag(l, "shared")}, {"sharedAt", nv(l, "sharedAt")}, {"followers", followers}};
 }
 
 json GbServer::banListPerson(const std::string& id) const {
@@ -152,6 +183,12 @@ std::string GbServer::banListAdd(json& l, const User& me, const json& args) {
     const long long days = args.contains("days") && args["days"].is_number() ? (long long)args["days"].get<double>() : 0;
     if (days < 0 || days > kMostDays) return "A ban lasts 1 to " + std::to_string(kMostDays) + " days, or 0 for good.";
     const long long t = Online::unixNow();
+    if (flag(l, "shared")) {
+        size_t today = 0;
+        for (const json& e : l["entries"]) if (nv(e, "at") > t - 86400) ++today;
+        if (today >= kSharedPerDay)
+            return "A shared list can add " + std::to_string(kSharedPerDay) + " bans a day at most. Try again tomorrow, or turn sharing off.";
+    }
     json& entries = l["entries"];
     bool changed = false;
     for (size_t i = 0; i < entries.size(); ++i)
@@ -176,7 +213,8 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
         auto it = findAsset(sv(args, "game"));
         if (it == m_assets.end() || it->second.kind != "game") return fail("That game doesn't exist (any more).");
         const json* e = nullptr;
-        const json* lc = banFor(it->second, me, &e);
+        bool other = false;
+        const json* lc = banFor(it->second, me, &e, &other);
         if (name == "banlist.check") {
             json r = okay();
             r["banned"] = lc != nullptr;
@@ -184,7 +222,7 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
             const json* mine = nullptr;
             for (const json& x : (*lc)["appeals"]) if (sv(x, "who") == me.id && nv(x, "banAt") == nv(*e, "at")) mine = &x;
             r["ban"] = {{"reason", sv(*e, "reason")}, {"at", nv(*e, "at")}, {"until", nv(*e, "until")}, {"list", sv(*lc, "name")},
-                        {"owner", banListPerson(sv(*lc, "owner"))},
+                        {"owner", banListPerson(sv(*lc, "owner"))}, {"shared", other},
                         {"appeal", mine ? json{{"status", sv(*mine, "status")}, {"note", sv(*mine, "note")}, {"at", nv(*mine, "at")}} : json()},
                         {"canAppeal", !mine || sv(*mine, "status") == "denied"}};
             return r;
@@ -204,6 +242,9 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
         for (const json& x : l["editors"]) team.push_back(x.get<std::string>());
         for (const std::string& id : team)
             notify(findUser(id), "banlist", me.name + " appealed their ban from " + it->second.name + " (list \"" + sv(l, "name") + "\").", sv(l, "id"));
+        if (other)   // the game uses someone else's list: its creator can also just let them in
+            notify(findUser(it->second.creator), "banlist", me.name + " appealed a ban from the shared list \"" + sv(l, "name") + "\" in " +
+                   it->second.name + ". You can let them in on the game's ban settings.", it->first);
         json r = okay(); r["ban"] = {{"status", "open"}, {"at", t}}; return r;
     }
 
@@ -216,6 +257,24 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
         });
         json r = okay(); r["lists"] = lists; return r;
     }
+    if (name == "banlist.shared") {
+        const std::string q = lower(sv(args, "q")).substr(0, 40);
+        json lists = json::array();
+        for (const auto& [id, l] : m_banLists.items()) {
+            if (!banListWorksForOthers(l)) continue;
+            json sum = banListSummary(l, me);
+            if (!q.empty() && lower(sv(l, "name")).find(q) == std::string::npos && lower(sum["owner"]["name"].get<std::string>()).find(q) == std::string::npos &&
+                lower(sum["owner"]["username"].get<std::string>()).find(q) == std::string::npos) continue;
+            lists.push_back(sum);
+        }
+        std::stable_sort(lists.begin(), lists.end(), [](const json& x, const json& y) {
+            if (x["followers"] != y["followers"]) return x["followers"].get<long long>() > y["followers"].get<long long>();
+            if (x["bans"] != y["bans"]) return x["bans"].get<long long>() > y["bans"].get<long long>();
+            return x["created"].get<long long>() < y["created"].get<long long>();
+        });
+        if (lists.size() > kSharedShown) lists.erase(lists.begin() + (long)kSharedShown, lists.end());
+        json r = okay(); r["lists"] = lists; return r;
+    }
     if (name == "banlist.create") {
         const std::string listName = say(sv(args, "name"), kListName);
         if (listName.empty()) return fail("Give the list a name.");
@@ -226,35 +285,59 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
         return listOut(m_banLists[id]);
     }
 
-    if (name == "game.banLists" || name == "game.ban") {
+    if (name == "game.banLists" || name == "game.ban" || name == "game.letIn") {
         auto it = findAsset(sv(args, "game"));
         if (it == m_assets.end() || it->second.kind != "game") return fail("That game doesn't exist (any more).");
         Asset& a = it->second;
         if (a.creator != me.id && !isStaff(me)) return fail("Only the game's creator can change who's banned from it.");
+        auto passesOf = [&]() {
+            json out = json::array();
+            for (const std::string& id : a.banPasses) out.push_back(banListPerson(id));
+            return out;
+        };
         auto listsOf = [&]() {
             json out = json::array();
             for (const std::string& id : a.banLists) if (m_banLists.contains(id)) out.push_back(banListSummary(m_banLists[id], me));
-            json r = okay(); r["lists"] = out; return r;
+            json r = okay(); r["lists"] = out; r["passes"] = passesOf(); return r;
         };
+        if (name == "game.letIn") {
+            if (!args.contains("who")) { json r = okay(); r["passes"] = passesOf(); return r; }
+            User* who = findPerson(args["who"].is_number() ? std::to_string(args["who"].get<long long>()) : sv(args, "who"));
+            if (!who) return fail("There's nobody with that name or number.");
+            auto at = std::find(a.banPasses.begin(), a.banPasses.end(), who->id);
+            if (flag(args, "remove")) {
+                if (at == a.banPasses.end()) return fail("They weren't let in.");
+                a.banPasses.erase(at);
+            } else {
+                if (at != a.banPasses.end()) return fail("They're already let in.");
+                if (a.banPasses.size() >= kMostPasses) return fail("A game can let in " + std::to_string(kMostPasses) + " people at most this way.");
+                a.banPasses.push_back(who->id);
+            }
+            saveAssets();
+            json r = okay(); r["passes"] = passesOf(); return r;
+        }
         if (name == "game.banLists") {
             if (!args.contains("lists") || !args["lists"].is_array()) return listsOf();
             std::vector<std::string> want;
             for (const json& x : args["lists"])
                 if (x.is_string() && std::find(want.begin(), want.end(), x.get<std::string>()) == want.end()) want.push_back(x.get<std::string>());
             if (want.size() > kListsPerGame) return fail("A game can use " + std::to_string(kListsPerGame) + " ban lists at most.");
+            const char* nope = "You can only use ban lists you own, were added to, or that their owner shared.";
             for (const std::string& id : want) {
-                if (!m_banLists.contains(id)) return fail("You can only use ban lists you own or were added to.");
+                if (!m_banLists.contains(id)) return fail(nope);
                 const json& l = m_banLists[id];
                 const std::string role = banListRole(l, me);
-                if (role != "owner" && role != "editor" && !(sv(l, "owner") == a.creator || has(l["editors"], a.creator)))
-                    return fail("You can only use ban lists you own or were added to.");
+                const bool already = std::find(a.banLists.begin(), a.banLists.end(), id) != a.banLists.end();
+                if (role != "owner" && role != "editor" && !banListTeam(l, a.creator) && !banListWorksForOthers(l) && !already) return fail(nope);
             }
             const std::vector<std::string> before = a.banLists;
             a.banLists = want;
+            // Other creators' games are logged without their name (the list's team only sees a count).
+            auto where = [&](const json& l) { return banListTeam(l, a.creator) ? a.name : std::string("another creator's game"); };
             for (const std::string& id : want)
-                if (std::find(before.begin(), before.end(), id) == before.end()) logIt(m_banLists[id], me.id, "use", "", a.name);
+                if (std::find(before.begin(), before.end(), id) == before.end()) logIt(m_banLists[id], me.id, "use", "", where(m_banLists[id]));
             for (const std::string& id : before)
-                if (std::find(want.begin(), want.end(), id) == want.end() && m_banLists.contains(id)) logIt(m_banLists[id], me.id, "unuse", "", a.name);
+                if (std::find(want.begin(), want.end(), id) == want.end() && m_banLists.contains(id)) logIt(m_banLists[id], me.id, "unuse", "", where(m_banLists[id]));
             saveAssets();
             saveBanLists();
             return listsOf();
@@ -284,9 +367,11 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
     if (!m_banLists.contains(id)) return fail("There's no ban list like that (or it isn't yours).");
     json& l = m_banLists[id];
     const std::string role = banListRole(l, me);
+    // A shared list: anyone may look at its outside (name, owner, how many bans), never who's on it.
+    if (role.empty() && name == "banlist.get" && banListWorksForOthers(l)) { json r = okay(); r["list"] = banListSummary(l, me); return r; }
     if (role.empty()) return fail("There's no ban list like that (or it isn't yours).");
     if (name == "banlist.get") return listOut(l);
-    if ((name == "banlist.rename" || name == "banlist.delete" || name == "banlist.share") && role != "owner" && role != "staff")
+    if ((name == "banlist.rename" || name == "banlist.delete" || name == "banlist.share" || name == "banlist.publish") && role != "owner" && role != "staff")
         return fail("Only the list's owner can do that.");
 
     if (name == "banlist.rename") {
@@ -319,6 +404,11 @@ json GbServer::banListOp(const std::string& name, User& me, const json& args) {
             logIt(l, me.id, "share", who->id);
             notify(who, "banlist", me.name + " added you as an editor of the ban list \"" + sv(l, "name") + "\".", id);
         }
+    } else if (name == "banlist.publish") {
+        const bool on = flag(args, "on");
+        if (flag(l, "shared") == on) return fail(on ? "This list is already shared." : "This list isn't shared.");
+        if (on) { l["shared"] = true; l["sharedAt"] = t; } else { l.erase("shared"); l.erase("sharedAt"); }
+        logIt(l, me.id, on ? "publish" : "unpublish");
     } else if (name == "banlist.add") {
         if (std::string bad = banListAdd(l, me, args); !bad.empty()) return fail(bad);
     } else if (name == "banlist.remove") {
