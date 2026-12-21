@@ -1,10 +1,11 @@
 // Profile rewards: things you earn on the Assembly Line and show off on your profile. They can't
 // be bought, sold, traded or gifted. worker/cosmetics.js has the same list and rules:
 //   - Showcase backgrounds: a backdrop behind your whole profile page (the website draws them)
+//   - Avatar decorations: a frame around your avatar on your profile (the website draws them too)
 //   - some stations give one in every run (kSlots); which one turns over every month
 //   - staff can put any of them on a station, or take a station's built-in one off (ServerAssemblyLine.cpp)
 //   cosmetics.get {}   cosmetics.equip {kind, id}   (the profile request answers with `cosmetics`)
-// Kept with the account (users.json "cosmetics"): {own: [ids], background?: id}.
+// Kept with the account (users.json "cosmetics"): {own: [ids], background?: id, decoration?: id}.
 #include "Server.h"
 #include "ServerCosmetics.h"
 #include "ServerUtil.h"
@@ -28,12 +29,18 @@ const Cosmetics::Info kAll[] = {
     {"bg-chrome", "background", "Brushed Chrome"},
     {"bg-overclocked", "background", "Overclocked Surge"},
     {"bg-rust-belt", "background", "Rust Belt"},
+    {"deco-gear-ring", "decoration", "Gear Ring"},
+    {"deco-hazard-tape", "decoration", "Hazard Tape"},
+    {"deco-gold-rivets", "decoration", "Gold Rivets"},
+    {"deco-neon-tube", "decoration", "Neon Tube"},
+    {"deco-circuit-trace", "decoration", "Circuit Trace"},
+    {"deco-spark-burst", "decoration", "Spark Burst"},
 };
-const char* const kKinds[] = {"background"};
-std::string kindName(const std::string& kind) { return kind == "background" ? "Showcase background" : kind; }
+const char* const kKinds[] = {"background", "decoration"};
+std::string kindName(const std::string& kind) { return kind == "background" ? "Showcase background" : kind == "decoration" ? "Avatar decoration" : kind; }
 // The stations that give one in every run: lane, station, kind, offset (like LINE_SLOTS).
 struct Slot { const char* lane; long long n; const char* kind; long long offset; };
-const Slot kSlots[] = {{"main", 30, "background", 0}, {"club", 15, "background", 4}};
+const Slot kSlots[] = {{"main", 15, "decoration", 0}, {"main", 30, "background", 0}, {"club", 15, "background", 4}, {"club", 25, "decoration", 3}};
 
 bool isKind(const std::string& k) { for (const char* x : kKinds) if (k == x) return true; return false; }
 } // namespace
@@ -109,7 +116,7 @@ json GbServer::cosmeticsOp(const std::string& name, User& me, const json& args) 
         json r = okay(); r["owned"] = owned; r["equipped"] = shownCosmetics(me); return r;
     }
     const std::string kind = args.contains("kind") && args["kind"].is_string() ? args["kind"].get<std::string>() : std::string();
-    if (!isKind(kind)) return fail("Pick what to change: showcase background.");
+    if (!isKind(kind)) return fail("Pick what to change: showcase background or avatar decoration.");
     std::string id = args.contains("id") && args["id"].is_string() ? args["id"].get<std::string>() : std::string();
     while (!id.empty() && std::isspace((unsigned char)id.front())) id.erase(id.begin());
     while (!id.empty() && std::isspace((unsigned char)id.back())) id.pop_back();

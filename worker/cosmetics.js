@@ -5,21 +5,22 @@
 //   - Showcase backgrounds: a backdrop behind your whole profile page (not just behind your
 //     avatar like a decal background, backgrounds.js). Drawn by the website (website/app/cosmetics.js),
 //     so the server only knows their ids and names.
+//   - Avatar decorations: a frame around your avatar on your profile, also drawn by the website.
 //
 // Every month's run gives some of them at set stations (LINE_SLOTS). Which one a slot gives turns
 // over every month (builtinCosmetic), so a new run has new ones to collect. Staff can put any of
 // them on any station, or take a slot's one off, for this month's and next month's run.
 //
-// Kept with the account, u.cosmetics: {own: [ids, oldest first], background?: id}.
+// Kept with the account, u.cosmetics: {own: [ids, oldest first], background?: id, decoration?: id}.
 //
 // Requests:
-//   cosmetics.get   {}           -> {owned: [{id, kind, name}], equipped: {background}}   your collection
+//   cosmetics.get   {}           -> {owned: [{id, kind, name}], equipped: {background, decoration}}   your collection
 //   cosmetics.equip {kind, id}   -> {equipped}   show one you own on your profile ('' takes it off)
-// The profile request answers with `cosmetics` ({background?: {id, kind, name}}) for the person shown.
+// The profile request answers with `cosmetics` ({background?, decoration?: {id, kind, name}}) for the person shown.
 // src/server/ServerCosmetics.cpp has the same rules.
 
-export const KINDS = ['background'];
-export const KIND_NAMES = { background: 'Showcase background' };
+export const KINDS = ['background', 'decoration'];
+export const KIND_NAMES = { background: 'Showcase background', decoration: 'Avatar decoration' };
 // Every profile reward, in a fixed order (the monthly turnover goes down this list). Only add to
 // the end of a kind's list, never take one out: people keep the ones they earned.
 export const COSMETICS = [
@@ -31,6 +32,12 @@ export const COSMETICS = [
   { id: 'bg-chrome', kind: 'background', name: 'Brushed Chrome' },
   { id: 'bg-overclocked', kind: 'background', name: 'Overclocked Surge' },
   { id: 'bg-rust-belt', kind: 'background', name: 'Rust Belt' },
+  { id: 'deco-gear-ring', kind: 'decoration', name: 'Gear Ring' },
+  { id: 'deco-hazard-tape', kind: 'decoration', name: 'Hazard Tape' },
+  { id: 'deco-gold-rivets', kind: 'decoration', name: 'Gold Rivets' },
+  { id: 'deco-neon-tube', kind: 'decoration', name: 'Neon Tube' },
+  { id: 'deco-circuit-trace', kind: 'decoration', name: 'Circuit Trace' },
+  { id: 'deco-spark-burst', kind: 'decoration', name: 'Spark Burst' },
 ];
 const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 export const cosmeticOf = (id) => (typeof id === 'string' && BY_ID.get(id)) || null;
@@ -40,8 +47,8 @@ const idsOf = (kind) => COSMETICS.filter((c) => c.kind === kind).map((c) => c.id
 // The stations that give one in every run: {lane: {station: [kind, offset]}}. The offset keeps two
 // slots of the same kind from giving the same one in a month.
 export const LINE_SLOTS = {
-  main: { 30: ['background', 0] },
-  club: { 15: ['background', 4] },
+  main: { 15: ['decoration', 0], 30: ['background', 0] },
+  club: { 15: ['background', 4], 25: ['decoration', 3] },
 };
 const monthIndex = (run) => Number(run.slice(0, 4)) * 12 + Number(run.slice(5, 7)) - 1;
 // What a slot gives in a run ('' for a station without one).

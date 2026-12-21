@@ -4,7 +4,7 @@
 //   #/line        the track
 //   #/line/edit   staff: change this month's and next month's rewards (Bolts and a free catalog item)
 //   plaquesBox(plaques)   the plaques row on a profile
-import { cosmeticChip } from './cosmetics.js';   // profile rewards (Showcase backgrounds)
+import { cosmeticChip, KIND_LABEL } from './cosmetics.js';   // profile rewards (Showcase backgrounds, avatar decorations)
 
 const num = (n) => Number(n || 0).toLocaleString();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -92,7 +92,7 @@ export function linePages(ctx) {
       if (c.got) bits.push(num(c.got) + ' Bolts');
       for (const p of c.plaques || []) bits.push('the ' + PLAQUES[p][1]);
       for (const it of c.items || []) bits.push(it.name);
-      for (const it of c.cosmetics || []) bits.push('the ' + it.name + ' background');
+      for (const it of c.cosmetics || []) bits.push('the ' + it.name + ' ' + (KIND_LABEL[it.kind] || 'profile reward').toLowerCase());
       toast(c.heldNote || (bits.length ? 'You got ' + bits.join(' and ') + '!' : 'Collected.'));
       pages.line();
     };
@@ -114,7 +114,7 @@ export function linePages(ctx) {
       <label>Profile reward <select name="cosmetic">
         <option value=""${x.cosmeticPick ? '' : raw(' selected')}>${x.normalCosmetic ? 'Built-in: ' + x.normalCosmetic.name : 'Built-in: none'}</option>
         ${x.normalCosmetic ? html`<option value="none"${x.cosmeticPick === 'none' ? raw(' selected') : ''}>None</option>` : ''}
-        ${(cosmeticList || []).map((c) => html`<option value="${c.id}"${x.cosmeticPick === c.id ? raw(' selected') : ''}>${c.name}</option>`)}</select></label>
+        ${(cosmeticList || []).map((c) => html`<option value="${c.id}"${x.cosmeticPick === c.id ? raw(' selected') : ''}>${c.name} (${KIND_LABEL[c.kind] || c.kind})</option>`)}</select></label>
       ${x.item ? html`<a class="al-item${x.item.gone ? ' error' : ''}" href="#/item/${x.item.id}">🎁 ${x.item.name}</a>` : ''}
       <span class="al-edit-buttons"><button class="btn green small">Save</button>
         ${x.changed ? html`<button type="button" class="btn small" data-reset>Put back (${num(x.normal)} Bolts)</button>` : ''}</span>
@@ -132,7 +132,7 @@ export function linePages(ctx) {
       <h1>Edit Assembly Line rewards</h1>
       <p class="muted">Change any station's Bolts (0 to ${num(r.boltsMax)}) and add a free item from the catalog, like a hat or a shirt. Paste the item's ID
         (the number in its page's address). People get the item once, when they collect the station; anyone who already owns it just gets the Bolts.
-        Limited items can't be used. You can also put a profile reward (a Showcase background) on any station, or take a station's built-in one off.
+        Limited items can't be used. You can also put a profile reward (a Showcase background or an avatar decoration) on any station, or take a station's built-in one off.
         Plaques and the club tier a station needs stay the same.</p>
       <div class="tabs">${r.runs.map((x, i) => html`<button class="btn small${i === editRun ? ' blue' : ''}" data-run-tab="${i}">${x.name}${x.now ? ' (now)' : ''}</button>`)}</div>
       <ol class="al-edit-list">${run.list.map((s) => html`<li><div class="al-num">${s.n}</div>${laneForm(run.run, s, 'main', s.main)}${laneForm(run.run, s, 'club', s.club)}</li>`)}</ol>

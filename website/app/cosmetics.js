@@ -3,6 +3,7 @@
 // gradients, so there are no pictures to load.
 //   cosmeticChip(c)                          a small preview and the name, for the Assembly Line
 //   applyProfileBackground(view, bg)         a profile page: put its Showcase background behind it
+//   applyAvatarDecoration(box, deco)         a profile page: put its avatar decoration around the avatar
 //   mountCosmeticsPicker(box, call, toast, view)   your own profile: pick which ones to show
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,12 +31,35 @@ export const BACKGROUNDS = {
     'radial-gradient(circle at 74% 66%,rgba(255,180,90,.28),transparent 36%),linear-gradient(135deg,#7a3416,#b5562a 50%,#5b2410)' },
 };
 
+// Avatar decorations: a frame around your avatar. `css` styles the frame (the avatar's own box,
+// .cos-deco-<id>), `corner` is an optional mark drawn on its top-left and bottom-right corners.
+export const DECORATIONS = {
+  'deco-gear-ring': { css: 'border:6px dashed #8b939c;border-radius:50%;box-shadow:0 0 0 4px #5b636c,inset 0 0 0 4px #5b636c' },
+  'deco-hazard-tape': { css: 'border:8px solid transparent;border-image:repeating-linear-gradient(-45deg,#f2c200 0 10px,#1a1a1a 10px 20px) 8' },
+  'deco-gold-rivets': { css: 'border:7px solid #c9a227;border-radius:10px;box-shadow:inset 0 0 0 2px #8a6d12,0 0 0 2px #8a6d12;' +
+    'background:radial-gradient(circle,#ffe58a 2px,transparent 2.5px) 0 0/20px 20px' },
+  'deco-neon-tube': { css: 'border:3px solid #7df9ff;border-radius:14px;box-shadow:0 0 8px #7df9ff,0 0 18px #19c3ff,inset 0 0 10px rgba(125,249,255,.6)' },
+  'deco-circuit-trace': { css: 'border:4px solid #1f8a4c;border-radius:6px;box-shadow:0 0 0 2px #0f4d2c,inset 0 0 0 2px #7dffb0', corner: '#d4b45a' },
+  'deco-spark-burst': { css: 'border:4px solid #ff8a1f;border-radius:16px;box-shadow:0 0 14px rgba(255,138,31,.75),0 0 0 2px #7a2d00', corner: '#ffd27a' },
+};
+const ART = (id) => BACKGROUNDS[id] ? 'bg' : DECORATIONS[id] ? 'deco' : '';
+export const KIND_LABEL = { background: 'Showcase background', decoration: 'Avatar decoration' };
+
 // A little preview of a reward and its name ('' for one this website doesn't know yet).
 export function cosmeticChip(c, extra = '') {
   if (!c || !okId(c.id)) return '';
-  const swatch = BACKGROUNDS[c.id] ? '<i class="cos-swatch cos-bg-' + c.id + '" aria-hidden="true"></i>' : '<i class="cos-swatch" aria-hidden="true"></i>';
-  return '<span class="cos-chip' + (c.owned ? ' cos-owned' : '') + '" title="' + esc('Showcase background: ' + c.name + (c.owned ? ' (you have it)' : '')) + '">' +
+  const art = ART(c.id);
+  const swatch = '<i class="cos-swatch' + (art ? ' cos-' + art + '-' + c.id : '') + '" aria-hidden="true"></i>';
+  return '<span class="cos-chip' + (c.owned ? ' cos-owned' : '') + '" title="' + esc((KIND_LABEL[c.kind] || 'Profile reward') + ': ' + c.name + (c.owned ? ' (you have it)' : '')) + '">' +
     swatch + esc(c.name) + extra + '</span>';
+}
+
+// Puts an avatar decoration around the avatar (the box that holds it, like #profileAvatar).
+export function applyAvatarDecoration(box, deco) {
+  if (!box) return;
+  for (const k of [...box.classList]) if (k.startsWith('cos-deco')) box.classList.remove(k);
+  if (deco && DECORATIONS[deco.id]) box.classList.add('cos-deco', 'cos-deco-' + deco.id);
+  box.title = deco && DECORATIONS[deco.id] ? 'Avatar decoration: ' + deco.name : '';
 }
 
 // Puts the profile (its name row and both columns) on its Showcase background.
@@ -58,25 +82,33 @@ export function applyProfileBackground(view, bg) {
   page.appendChild(label);
 }
 
-// Your own profile: the rewards you've earned, and which one shows.
+// Your own profile: the rewards you've earned, and which ones show.
 export function mountCosmeticsPicker(box, call, toast, view) {
   if (!box) return;
+  const kinds = [['background', BACKGROUNDS, 'bg', 'Showcase backgrounds', 'Put one behind your whole profile.'],
+    ['decoration', DECORATIONS, 'deco', 'Avatar decorations', 'Put a frame around your avatar.']];
   const draw = (r) => {
-    const bgs = (r.owned || []).filter((c) => c.kind === 'background' && BACKGROUNDS[c.id]);
-    const on = r.equipped && r.equipped.background ? r.equipped.background.id : '';
-    box.innerHTML = '<div class="box cos-box"><h2 class="boxhead">Profile rewards</h2>' +
-      (bgs.length ? '<p class="small muted">Showcase backgrounds you earned on the Assembly Line. Pick one to put it behind your whole profile.</p>' +
-        '<div class="cos-pick">' + bgs.map((c) => '<button type="button" class="cos-opt' + (c.id === on ? ' on' : '') + '" data-cos="' + esc(c.id) + '" aria-pressed="' + (c.id === on) + '">' +
-          '<i class="cos-swatch big cos-bg-' + esc(c.id) + '" aria-hidden="true"></i><span class="small">' + esc(c.name) + '</span></button>').join('') +
-          '<button type="button" class="cos-opt' + (on ? '' : ' on') + '" data-cos="" aria-pressed="' + !on + '"><i class="cos-swatch big cos-none" aria-hidden="true"></i><span class="small">None</span></button></div>'
-        : '<p class="small muted">Reach the right stations on the <a href="#/line">Assembly Line</a> to earn Showcase backgrounds for your profile. A new one comes out every month.</p>') +
+    const sections = kinds.map(([kind, art, cls, title, what]) => {
+      const mine = (r.owned || []).filter((c) => c.kind === kind && art[c.id]);
+      if (!mine.length) return '';
+      const on = r.equipped && r.equipped[kind] ? r.equipped[kind].id : '';
+      const opt = (id, name, swatch) => '<button type="button" class="cos-opt' + (id === on ? ' on' : '') + '" data-kind="' + kind + '" data-cos="' + esc(id) + '" aria-pressed="' + (id === on) + '">' +
+        swatch + '<span class="small">' + esc(name) + '</span></button>';
+      return '<h3 class="cos-kind small">' + title + '</h3><p class="small muted">' + what + '</p><div class="cos-pick">' +
+        mine.map((c) => opt(c.id, c.name, '<i class="cos-swatch big cos-' + cls + '-' + esc(c.id) + '" aria-hidden="true"></i>')).join('') +
+        opt('', 'None', '<i class="cos-swatch big cos-none" aria-hidden="true"></i>') + '</div>';
+    }).join('');
+    box.innerHTML = '<div class="box cos-box"><h2 class="boxhead">Profile rewards</h2>' + (sections ||
+      '<p class="small muted">Reach the right stations on the <a href="#/line">Assembly Line</a> to earn Showcase backgrounds and avatar decorations for your profile. New ones come out every month.</p>') +
       '</div>';
     for (const b of box.querySelectorAll('[data-cos]')) b.addEventListener('click', async () => {
       b.disabled = true;
-      const e = await call('cosmetics.equip', { kind: 'background', id: b.dataset.cos });
+      const kind = b.dataset.kind, e = await call('cosmetics.equip', { kind, id: b.dataset.cos });
       if (!e.ok) { toast(e.error); b.disabled = false; return; }
-      applyProfileBackground(view, e.equipped.background);
-      toast(e.equipped.background ? 'Showing ' + e.equipped.background.name + '.' : 'Background taken off.');
+      const now = e.equipped[kind];
+      if (kind === 'background') applyProfileBackground(view, now);
+      else applyAvatarDecoration(view && view.querySelector('#profileAvatar'), now);
+      toast(now ? 'Showing ' + now.name + '.' : KIND_LABEL[kind] + ' taken off.');
       draw(Object.assign({}, r, { equipped: e.equipped }));
     });
   };
@@ -87,6 +119,11 @@ if (typeof document !== 'undefined' && !document.getElementById('cos-style')) {
   const st = document.createElement('style');
   st.id = 'cos-style';
   st.textContent = Object.entries(BACKGROUNDS).map(([id, b]) => '.cos-bg-' + id + '{' + b.css + '}').join('') +
+    Object.entries(DECORATIONS).map(([id, d]) => '.cos-deco-' + id + '{' + d.css + '}' + (d.corner ? '.cos-deco-' + id + '::before,.cos-deco-' + id + '::after{content:"";position:absolute;' +
+      'width:10px;height:10px;border-radius:50%;background:' + d.corner + ';box-shadow:0 0 6px ' + d.corner + '}.cos-deco-' + id + '::before{top:-7px;left:-7px}.cos-deco-' + id + '::after{bottom:-7px;right:-7px}' : '')).join('') +
+    '.cos-deco{position:relative;display:inline-block;vertical-align:top;box-sizing:border-box;padding:4px}' +
+    '.cos-swatch[class*="cos-deco-"]{background:var(--panel);border-width:3px;padding:0;box-shadow:none}.cos-swatch[class*="cos-deco-"]::before,.cos-swatch[class*="cos-deco-"]::after{display:none}' +
+    '.cos-swatch.big[class*="cos-deco-"]{width:46px;margin:0 auto 4px}.cos-kind{margin:8px 0 2px}' +
     '.cos-page{position:relative;padding:14px 14px 30px;border-radius:12px;margin:0 0 12px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}' +
     '.cos-page .profile-head{background:var(--panel);border-radius:8px;padding:6px 10px;margin-bottom:12px}' +
     '.cos-page .past-names{color:var(--cos-ink);text-shadow:0 1px 2px rgba(0,0,0,.4)}' +

@@ -1,5 +1,5 @@
 // The C++ server's profile rewards from the Assembly Line (worker/test/profile-rewards.test.mjs
-// checks the website's): Showcase backgrounds earned at set stations, staff picks, showing one.
+// checks the website's): Showcase backgrounds and avatar decorations earned at set stations, staff picks, showing them.
 #include "core/Account.h"
 #include "online/Protocol.h"
 #include "server/Server.h"
@@ -93,7 +93,9 @@ int main() {
           "December 2026 gives the same backgrounds as the website server");
     check(Cosmetics::builtin("2027-01", "main", 30) == "bg-circuit" && Cosmetics::builtin("2027-02", "main", 30) == "bg-chrome", "a new one each month");
     check(Cosmetics::builtin("2026-12", "main", 1).empty() && Cosmetics::builtin("nope", "main", 30).empty(), "most stations give none");
-    check(Cosmetics::all().size() == 8 && Cosmetics::find("bg-blueprint") && !Cosmetics::find("bg-nope"), "eight Showcase backgrounds");
+    check(Cosmetics::all().size() == 14 && Cosmetics::find("bg-blueprint") && !Cosmetics::find("bg-nope"), "eight Showcase backgrounds and six avatar decorations");
+    check(Cosmetics::builtin("2026-12", "main", 15) == "deco-spark-burst" && Cosmetics::builtin("2026-12", "club", 25) == "deco-gold-rivets"
+          && Cosmetics::builtin("2027-01", "main", 15) == "deco-gear-ring", "avatar decorations at station 15 and Boltworks Line 25, the same as the website server");
 
     Other bob, cat, guest;
     std::string run, pick;
@@ -113,10 +115,10 @@ int main() {
         check(error(askAs(s, bob, "cosmetics.equip", {{"kind", "background"}, {"id", mainBg}})).find("haven't earned") != std::string::npos, "can't show one you haven't earned");
         check(!askAs(s, bob, "cosmetics.equip", {{"kind", "hat"}, {"id", mainBg}}).value("ok", true), "a made-up kind is refused");
         // Staff put another one on station 2, and take station 30's off.
-        for (const json& c : Cosmetics::all()) if (c["id"] != mainBg) { pick = c["id"].get<std::string>(); break; }
+        for (const json& c : Cosmetics::all()) if (c["kind"] == "background" && c["id"] != mainBg) { pick = c["id"].get<std::string>(); break; }
         r = staffAsk(s, "admin.lineRewardSave", {{"run", run}, {"lane", "main"}, {"station", 2}, {"bolts", 0}, {"item", ""}, {"cosmetic", pick}});
         check(r.value("ok", false) && r["runs"][0]["list"][1]["main"]["cosmetic"]["id"] == pick && r["runs"][0]["list"][1]["main"]["cosmeticPick"] == pick
-              && r["cosmetics"].size() == 8, "staff put a background on station 2");
+              && r["cosmetics"].size() == 14, "staff put a background on station 2");
         r = staffAsk(s, "admin.lineRewardSave", {{"run", run}, {"lane", "main"}, {"station", 30}, {"bolts", 100}, {"cosmetic", "none"}});
         check(r.value("ok", false) && r["runs"][0]["list"][29]["main"]["cosmetic"].is_null() && r["runs"][0]["list"][29]["main"]["normalCosmetic"]["id"] == mainBg,
               "...and take station 30's built-in one off");
@@ -137,7 +139,9 @@ int main() {
         if (!server) { std::cout << "FAIL  couldn't restart: " << err << "\n"; return 1; }
         GbServer& s = *server;
         json r = askAs(s, bob, "line.collect");
-        check(r.value("ok", false) && r["cosmetics"].size() == 1 && r["cosmetics"][0]["id"] == pick, "collecting gives station 2's background, and none from 30");
+        const std::string deco = Cosmetics::builtin(run, "main", 15);
+        check(r.value("ok", false) && r["cosmetics"].size() == 2 && r["cosmetics"][0]["id"] == pick && r["cosmetics"][1]["id"] == deco,
+              "collecting gives station 2's background and station 15's decoration, and nothing from 30");
         check(!askAs(s, bob, "line.collect", {{"lane", "main"}, {"station", 2}}).value("ok", true), "once");
         r = askAs(s, bob, "cosmetics.equip", {{"kind", "background"}, {"id", pick}});
         check(r.value("ok", false) && r["equipped"]["background"]["id"] == pick, "bob shows it");
@@ -145,8 +149,13 @@ int main() {
         check(r["cosmetics"]["background"]["id"] == pick, "everyone sees it on his profile");
         check(askAs(s, bob, "profile", {{"id", cat.id}})["cosmetics"].empty(), "cat shows none");
         r = askAs(s, bob, "cosmetics.get");
-        check(r["owned"].size() == 1 && r["owned"][0]["kind"] == "background", "it's in his collection");
-        check(askAs(s, bob, "cosmetics.equip", {{"kind", "background"}, {"id", ""}})["equipped"].empty(), "he can take it off");
+        check(r["owned"].size() == 2 && r["owned"][0]["kind"] == "background" && r["owned"][1]["kind"] == "decoration", "both are in his collection");
+        check(!askAs(s, bob, "cosmetics.equip", {{"kind", "background"}, {"id", deco}}).value("ok", true), "a decoration can't be a background");
+        r = askAs(s, bob, "cosmetics.equip", {{"kind", "decoration"}, {"id", deco}});
+        check(r.value("ok", false) && r["equipped"]["decoration"]["id"] == deco && r["equipped"]["background"]["id"] == pick, "he shows both");
+        check(askAs(s, cat, "profile", {{"id", bob.id}})["cosmetics"]["decoration"]["id"] == deco, "everyone sees the decoration too");
+        r = askAs(s, bob, "cosmetics.equip", {{"kind", "background"}, {"id", ""}});
+        check(!r["equipped"].contains("background") && r["equipped"]["decoration"]["id"] == deco, "he can take one off and keep the other");
         askAs(s, bob, "cosmetics.equip", {{"kind", "background"}, {"id", pick}});
     }
     {

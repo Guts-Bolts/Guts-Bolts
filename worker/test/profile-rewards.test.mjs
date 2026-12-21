@@ -1,10 +1,10 @@
-// Profile rewards from the Assembly Line: Showcase backgrounds (worker/cosmetics.js).
+// Profile rewards from the Assembly Line: Showcase backgrounds and avatar decorations (worker/cosmetics.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from './helpers.mjs';
 import { kStationXp, runOf, runAfter } from '../assembly-line.js';
 import { COSMETICS, LINE_SLOTS, builtinCosmetic, cosmeticOf } from '../cosmetics.js';
-import { BACKGROUNDS, cosmeticChip } from '../../website/app/cosmetics.js';
+import { BACKGROUNDS, DECORATIONS, cosmeticChip } from '../../website/app/cosmetics.js';
 
 const thisRun = () => runOf(Math.floor(Date.now() / 1000));
 const join = (u, tier) => { u.subs = { sub_test: { tier, at: 1 } }; };
@@ -26,6 +26,8 @@ test('the website can draw every one of them', () => {
     assert.ok(['#fff', '#111'].includes(BACKGROUNDS[c.id].ink));
     assert.ok(!/url\(/.test(BACKGROUNDS[c.id].css), 'no pictures to load');
   }
+  for (const c of COSMETICS.filter((x) => x.kind === 'decoration')) assert.ok(DECORATIONS[c.id] && /border/.test(DECORATIONS[c.id].css), 'art for ' + c.id);
+  assert.deepEqual([...new Set(COSMETICS.map((c) => c.kind))].sort(), ['background', 'decoration']);
   const chip = cosmeticChip({ id: 'bg-foundry', kind: 'background', name: '<b>Foundry</b>' });
   assert.ok(chip.includes('cos-bg-bg-foundry') && chip.includes('&lt;b&gt;'), 'names are escaped');
   assert.equal(cosmeticChip({ id: 'bad id"', name: 'x' }), '', 'odd ids are left out');
@@ -113,7 +115,7 @@ test('staff can put any profile reward on a station, or take a built-in one off'
   assert.equal(r.runs[0].list[n - 1].main.cosmeticPick, '');
   assert.equal(r.runs[1].list[n - 1].main.normalCosmetic.id, builtinCosmetic(runAfter(run), 'main', n));
   // Put one on station 2.
-  const pick = COSMETICS.find((c) => c.id !== builtinCosmetic(run, 'main', n)).id;
+  const pick = COSMETICS.find((c) => c.kind === 'background' && c.id !== builtinCosmetic(run, 'main', n)).id;
   r = s.call(s.staff, 'admin.lineRewardSave', { run, lane: 'main', station: 2, bolts: 0, item: '', cosmetic: pick });
   assert.ok(r.ok, r.error);
   assert.equal(r.runs[0].list[1].main.cosmetic.id, pick);
@@ -131,7 +133,7 @@ test('staff can put any profile reward on a station, or take a built-in one off'
   s.giveXp(ann, kStationXp * n, 'upload');
   r = s.call(ann, 'line.collect', {});
   assert.ok(r.ok, r.error);
-  assert.deepEqual(r.cosmetics.map((c) => c.id), [pick], 'station 2\'s, and none from station ' + n);
+  assert.deepEqual(r.cosmetics.filter((c) => c.kind === 'background').map((c) => c.id), [pick], 'station 2\'s, and none from station ' + n);
   // Putting it back brings the built-in one back.
   r = s.call(s.staff, 'admin.lineRewardSave', { run, lane: 'main', station: n, reset: true });
   assert.equal(r.runs[0].list[n - 1].main.cosmetic.id, builtinCosmetic(run, 'main', n));
@@ -143,4 +145,31 @@ test('guests and people who aren\'t signed up can\'t collect or show them', () =
   const guest = s.user('c'.repeat(64));
   assert.equal(s.call(guest, 'cosmetics.get').ok, false);
   assert.equal(s.call(guest, 'cosmetics.equip', { kind: 'background', id: COSMETICS[0].id }).ok, false);
+});
+
+test('avatar decorations: earned at their stations, shown around your avatar on your profile', () => {
+  const s = makeServer();
+  const ann = s.signUp('ann'), bob = s.signUp('bob');
+  const run = thisRun(), main = stationWith('main', 'decoration'), club = stationWith('club', 'decoration');
+  assert.ok(main && club, 'both lanes give one');
+  const id = builtinCosmetic(run, 'main', main), clubId = builtinCosmetic(run, 'club', club);
+  assert.equal(cosmeticOf(id).kind, 'decoration');
+  assert.notEqual(id, clubId, 'the two lanes give different ones');
+  assert.notEqual(builtinCosmetic(runAfter(run), 'main', main), id, 'a new one next month');
+  s.giveXp(ann, kStationXp * main, 'upload');
+  let r = s.call(ann, 'line.collect', { lane: 'main', station: main });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.cosmetics.map((c) => c.kind), ['decoration']);
+  // A background can't go in the decoration slot, or the other way round.
+  assert.equal(s.call(ann, 'cosmetics.equip', { kind: 'background', id }).ok, false);
+  r = s.call(ann, 'cosmetics.equip', { kind: 'decoration', id });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.equipped.decoration.id, id);
+  assert.equal(s.call(bob, 'profile', { id: ann.id }).cosmetics.decoration.id, id, 'everyone sees it');
+  // Both at once.
+  const bg = COSMETICS.find((c) => c.kind === 'background').id;
+  ann.cosmetics.own.push(bg);
+  s.call(ann, 'cosmetics.equip', { kind: 'background', id: bg });
+  assert.deepEqual(Object.keys(s.call(bob, 'profile', { id: ann.id }).cosmetics).sort(), ['background', 'decoration']);
+  assert.deepEqual(Object.keys(s.call(ann, 'cosmetics.equip', { kind: 'decoration', id: '' }).equipped), ['background'], 'taking one off leaves the other');
 });
