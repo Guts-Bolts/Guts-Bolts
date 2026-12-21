@@ -6,6 +6,9 @@
 //     avatar like a decal background, backgrounds.js). Drawn by the website (website/app/cosmetics.js),
 //     so the server only knows their ids and names.
 //   - Avatar decorations: a frame around your avatar on your profile, also drawn by the website.
+//   - Emojis: Guts&Bolts emojis you can react with on forum posts, chats and group channels, next
+//     to the normal ones (REACTIONS in server.js). Only people who earned one can add it, but
+//     everyone sees it. The reaction is kept under the emoji's id (like 'emo-bolt').
 //
 // Every month's run gives some of them at set stations (LINE_SLOTS). Which one a slot gives turns
 // over every month (builtinCosmetic), so a new run has new ones to collect. Staff can put any of
@@ -15,12 +18,13 @@
 //
 // Requests:
 //   cosmetics.get   {}           -> {owned: [{id, kind, name}], equipped: {background, decoration}}   your collection
+// Your own account (meJson) also says `emojis`: the ids of the emojis you can react with.
 //   cosmetics.equip {kind, id}   -> {equipped}   show one you own on your profile ('' takes it off)
 // The profile request answers with `cosmetics` ({background?, decoration?: {id, kind, name}}) for the person shown.
 // src/server/ServerCosmetics.cpp has the same rules.
 
-export const KINDS = ['background', 'decoration'];
-export const KIND_NAMES = { background: 'Showcase background', decoration: 'Avatar decoration' };
+export const KINDS = ['background', 'decoration'];   // the kinds you pick one of to show (emojis are all usable at once)
+export const KIND_NAMES = { background: 'Showcase background', decoration: 'Avatar decoration', emoji: 'Emoji' };
 // Every profile reward, in a fixed order (the monthly turnover goes down this list). Only add to
 // the end of a kind's list, never take one out: people keep the ones they earned.
 export const COSMETICS = [
@@ -38,17 +42,30 @@ export const COSMETICS = [
   { id: 'deco-neon-tube', kind: 'decoration', name: 'Neon Tube' },
   { id: 'deco-circuit-trace', kind: 'decoration', name: 'Circuit Trace' },
   { id: 'deco-spark-burst', kind: 'decoration', name: 'Spark Burst' },
+  { id: 'emo-bolt', kind: 'emoji', name: 'Bolt' },
+  { id: 'emo-gear', kind: 'emoji', name: 'Gear' },
+  { id: 'emo-wrench', kind: 'emoji', name: 'Wrench' },
+  { id: 'emo-hex-nut', kind: 'emoji', name: 'Hex Nut' },
+  { id: 'emo-spark', kind: 'emoji', name: 'Spark' },
+  { id: 'emo-bot-grin', kind: 'emoji', name: 'Grinning Bot' },
+  { id: 'emo-bot-wow', kind: 'emoji', name: 'Shocked Bot' },
+  { id: 'emo-bot-sad', kind: 'emoji', name: 'Rusty Tear' },
+  { id: 'emo-hammer', kind: 'emoji', name: 'Hammer' },
+  { id: 'emo-magnet', kind: 'emoji', name: 'Magnet' },
+  { id: 'emo-battery', kind: 'emoji', name: 'Full Charge' },
+  { id: 'emo-oil-heart', kind: 'emoji', name: 'Oil Heart' },
 ];
 const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 export const cosmeticOf = (id) => (typeof id === 'string' && BY_ID.get(id)) || null;
 export const cosmeticJson = (id) => { const c = cosmeticOf(id); return c ? { id: c.id, kind: c.kind, name: c.name } : null; };
 const idsOf = (kind) => COSMETICS.filter((c) => c.kind === kind).map((c) => c.id);
+export const EMOJI_IDS = idsOf('emoji');   // reactions only people who earned them can add
 
 // The stations that give one in every run: {lane: {station: [kind, offset]}}. The offset keeps two
 // slots of the same kind from giving the same one in a month.
 export const LINE_SLOTS = {
-  main: { 15: ['decoration', 0], 30: ['background', 0] },
-  club: { 15: ['background', 4], 25: ['decoration', 3] },
+  main: { 5: ['emoji', 0], 15: ['decoration', 0], 25: ['emoji', 6], 30: ['background', 0] },
+  club: { 8: ['emoji', 3], 15: ['background', 4], 25: ['decoration', 3] },
 };
 const monthIndex = (run) => Number(run.slice(0, 4)) * 12 + Number(run.slice(5, 7)) - 1;
 // What a slot gives in a run ('' for a station without one).
@@ -111,6 +128,11 @@ export function installCosmetics(Cls) {
     this.saveUser(me);
     return okay({ equipped: equipped() });
   };
+
+  // The emojis someone can react with (for the website's reaction pickers).
+  P.emojisOf = function (u) { return EMOJI_IDS.filter((id) => this.ownsCosmetic(u, id)); };
+  const meJson = P.meJson;
+  P.meJson = function (u) { return Object.assign(meJson.call(this, u), { emojis: this.emojisOf(u) }); };
 
   const op = P.op;
   P.op = function (name, me, args) {

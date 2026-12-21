@@ -367,6 +367,9 @@ json GbServer::meJson(const User& u) const {
     std::string today = Online::utcDay(Online::unixNow());
     j["canDaily"] = !hasRef(u, "daily:" + today);
     j["levels"] = levelsJson(u);   // level, XP, streak (ServerLevels.cpp)
+    json emojis = json::array();   // the Guts&Bolts emojis they earned and can react with (ServerCosmetics.cpp)
+    for (const std::string& e : Cosmetics::emojiIds()) if (ownsCosmetic(u, e)) emojis.push_back(e);
+    j["emojis"] = emojis;
     if (const long long held = farmHeldTotal(u)) j["heldBolts"] = held;   // free Bolts waiting for a check (ServerFarm.cpp)
     j["playEarnedToday"] = u.playDay == today ? u.playEarned : 0;
     j["uploadsLeft"] = isVerified(u) ? -1

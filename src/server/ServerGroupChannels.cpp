@@ -388,7 +388,7 @@ json GbServer::channelOp(const std::string& name, User& me, const json& args, Gr
     if (name == "groups.channelReact") {
         if (!member) return fail("Join the group to react.");
         if (mutedUntil(me.id) > now) return fail("You're muted in this group.");
-        const std::string bad = toggleReaction(*m, strArg(args, "emoji"), me.id);
+        const std::string bad = toggleReaction(*m, strArg(args, "emoji"), me.id, ownsCosmetic(me, strArg(args, "emoji")));
         if (!bad.empty()) return fail(bad);
         saveChannels();
         json r = okay(); r["message"] = msgJson(*m); return r;

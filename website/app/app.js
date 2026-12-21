@@ -30,7 +30,7 @@ import { imagePages } from './image.js';   // G&B Image's pages (and its picture
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
 import { linePages, plaquesBox } from './line.js';   // the Assembly Line page (#/line): monthly rewards track
-import { applyProfileBackground, applyAvatarDecoration, mountCosmeticsPicker } from './cosmetics.js';   // profile rewards from the Assembly Line
+import { applyProfileBackground, applyAvatarDecoration, mountCosmeticsPicker, emojiFace, emojiName, reactionChoices, setMyEmojis } from './cosmetics.js';   // profile rewards from the Assembly Line
 import { videoPages, videoTime } from './videos.js';   // G&B Videos' pages
 import { shortsPages } from './shorts.js';   // G&B Videos' Shorts feed (#/shorts)
 import { licensePicker, licenseArgs, licenseBox, mountLicenseBox } from './licenses.js';   // licenses + how-to notes on Library uploads
@@ -607,6 +607,7 @@ let liveTopic = '';   // your account's live topic (Supabase Realtime), while si
 let chatSignedIn = false;
 function setMe(m) {
   me = m;
+  setMyEmojis(m && m.emojis);   // the emojis you earned on the Assembly Line (cosmetics.js)
   if (signedIn() !== chatSignedIn) { chatSignedIn = signedIn(); setTimeout(() => refreshChat(), 0); }   // (the chat panel)
   const topic = signedIn() && typeof me.live === 'string' ? me.live : '';
   if (topic !== liveTopic) { stopListening(liveTopic); liveTopic = topic; listen(topic); }
@@ -1119,9 +1120,9 @@ const forumVotes = (t) => html`<div class="fx-vote${t.myVote > 0 ? ' up' : t.myV
 // The emoji people put on a post (yours coloured in), and the button that opens the emoji row.
 const forumReacts = (thread, p, canReact) => html`<div class="fx-reacts" data-reacts-for="${p.id}">
   ${(p.reactions || []).map((x) => html`<button type="button" class="fx-react${x.mine ? ' mine' : ''}" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${x.emoji}"
-    title="${x.mine ? 'Take your reaction back' : 'React with ' + x.emoji}">${x.emoji}<span>${x.count}</span></button>`)}
+    title="${x.mine ? 'Take your reaction back' : 'React with ' + emojiName(x.emoji)}">${raw(emojiFace(x.emoji))}<span>${x.count}</span></button>`)}
   ${canReact ? html`<span class="fx-react-add"><button type="button" class="fx-react-open" data-act="forumReactOpen" aria-label="Add a reaction" title="Add a reaction">☺<small>+</small></button>
-    <span class="fx-react-pick" hidden>${REACTIONS.map((e) => html`<button type="button" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${e}" aria-label="React with ${e}">${e}</button>`)}</span></span>` : ''}</div>`;
+    <span class="fx-react-pick" hidden>${reactionChoices(REACTIONS).map((e) => html`<button type="button" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${e}" aria-label="React with ${emojiName(e)}">${raw(emojiFace(e))}</button>`)}</span></span>` : ''}</div>`;
 // One post in a feed: votes on the left, then the board, who and when, the title, a preview
 // (or its first GIF), and comments / reactions / share along the bottom.
 const forumCard = (t, showBoard) => html`<article class="fx-card${t.pinned ? ' pinned' : ''}">
@@ -1135,7 +1136,7 @@ const forumCard = (t, showBoard) => html`<article class="fx-card${t.pinned ? ' p
     ${t.preview ? html`<a class="fx-preview" href="#/forum/t/${t.id}">${t.preview}</a>` : ''}
     <div class="fx-actions">
       <a class="fx-pill" href="#/forum/t/${t.id}/9999">💬 ${plural(t.replies, 'comment', 'comments')}</a>
-      ${(t.reactions || []).slice(0, 4).map((x) => html`<span class="fx-pill quiet" title="${x.count} × ${x.emoji}">${x.emoji} ${x.count}</span>`)}
+      ${(t.reactions || []).slice(0, 4).map((x) => html`<span class="fx-pill quiet" title="${x.count} × ${emojiName(x.emoji)}">${raw(emojiFace(x.emoji))} ${x.count}</span>`)}
       <span class="fx-pill quiet" title="Views">👁 ${t.views}</span>
       <button type="button" class="fx-pill" data-act="copyText" data-text="${location.origin + location.pathname}#/forum/t/${t.id}">↗ Share</button>
     </div>

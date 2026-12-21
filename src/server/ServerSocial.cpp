@@ -420,7 +420,7 @@ json GbServer::socialOp(const std::string& name, User& me, const json& args) {
             json* msg = nullptr;
             for (json& m : (*chat)["messages"]) if (m.value("id", std::string()) == str("message")) msg = &m;
             if (!msg || msg->value("system", false)) return fail("That message is gone.");
-            const std::string bad = toggleReaction(*msg, str("emoji"), me.id);
+            const std::string bad = toggleReaction(*msg, str("emoji"), me.id, ownsCosmetic(me, str("emoji")));
             if (!bad.empty()) return fail(bad);
             const json copy = *chat; syncChat(copy);
             json r = okay(); r["chat"] = copy; r["me"] = meJson(me); return r;

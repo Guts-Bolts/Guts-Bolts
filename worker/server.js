@@ -57,7 +57,7 @@ import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
 import { installAssemblyLine, LINE_LOOK_ONLY, LINE_COSTLY } from './assembly-line.js';   // the Assembly Line: monthly rewards track, with a Boltworks Club lane
-import { installCosmetics, COSMETICS_COSTLY } from './cosmetics.js';   // profile rewards from the Assembly Line (Showcase backgrounds)
+import { installCosmetics, COSMETICS_COSTLY, EMOJI_IDS } from './cosmetics.js';   // profile rewards from the Assembly Line (Showcase backgrounds)
 import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
@@ -439,24 +439,29 @@ const FORUM_BOARDS = [
 const kForumTitle = 80, kForumText = 3000, kForumPage = 20, kMaxForumPosts = 500, kMaxBoardThreads = 1000;
 const kThreadCooldown = 60, kReplyCooldown = 15;
 // Emoji reactions on forum posts and chat messages (ServerForum.cpp / ServerSocial.cpp have the
-// same list). Only these, so nobody can stuff words or links into a "reaction".
+// same list). Only these, so nobody can stuff words or links into a "reaction". After them come
+// the Guts&Bolts emojis people earn on the Assembly Line (EMOJI_IDS in cosmetics.js, like 'emo-bolt'):
+// only someone who earned one can add it.
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🎉', '👀'];
 const kMaxReactors = 500;   // people per emoji on one post or message
-// {emoji: [account ids]} -> [{emoji, count, mine}] in REACTIONS order (empty ones left out).
+// {emoji: [account ids]} -> [{emoji, count, mine}] in REACTIONS order, then the earned emojis (empty ones left out).
 export function reactionList(reacts, meId) {
   const out = [];
-  for (const e of REACTIONS) {
+  for (const e of [...REACTIONS, ...EMOJI_IDS]) {
     const who = reacts && Array.isArray(reacts[e]) ? reacts[e] : [];
     if (who.length) out.push({ emoji: e, count: who.length, mine: !!meId && who.includes(meId) });
   }
   return out;
 }
 // Turns `emoji` on or off for `meId` in holder.reacts. Returns an error, or '' when it worked.
-export function toggleReaction(holder, emoji, meId) {
-  if (!REACTIONS.includes(emoji)) return 'Pick one of the reactions.';
+// `earned`: they earned that Guts&Bolts emoji (anyone can take back one they already put on).
+export function toggleReaction(holder, emoji, meId, earned = false) {
+  const custom = EMOJI_IDS.includes(emoji);
+  if (!REACTIONS.includes(emoji) && !custom) return 'Pick one of the reactions.';
   const reacts = holder.reacts && typeof holder.reacts === 'object' ? holder.reacts : {};
   const who = Array.isArray(reacts[emoji]) ? reacts[emoji] : [];
   const i = who.indexOf(meId);
+  if (custom && i < 0 && !earned) return 'Earn that emoji on the Assembly Line first.';
   if (i >= 0) who.splice(i, 1);
   else { if (who.length >= kMaxReactors) return 'That reaction is full.'; who.push(meId); }
   if (who.length) reacts[emoji] = who; else delete reacts[emoji];
@@ -4187,7 +4192,7 @@ export class GbServerObject extends DurableObject {
       if (name === 'party.react') {   // emoji on one message, on or off (everyone in the chat sees it)
         const m = (chat.messages || []).find((x) => x.id === str(args, 'message'));
         if (!m || m.system) return fail('That message is gone.');
-        const bad = toggleReaction(m, str(args, 'emoji'), me.id);
+        const bad = toggleReaction(m, str(args, 'emoji'), me.id, this.ownsCosmetic(me, str(args, 'emoji')));
         if (bad) return fail(bad);
         syncChat(chat); this.chatPing(chat);
         return okay({ chat, me: this.meJson(me) });
@@ -6495,7 +6500,7 @@ export class GbServerObject extends DurableObject {
         .map((x) => ({ id: x.id, text: x.text, at: x.at, edited: x.edited || 0, by: who(x.by), first: x.id === th.posts[0].id,
           canDelete: me.userId !== 0 && (x.by === me.id || staff), reactions: reactionList(x.reacts, me.id) }));
       return okay({ thread: Object.assign(summary(th), { board: th.board, boardName: b.name, poll: pollJson(th.poll, me.userId !== 0 ? me.id : '', t) }), posts, page: p, pages,
-        canReply: me.userId !== 0 && (!th.locked || staff), canModerate: staff, canReact: me.userId !== 0, reactions: REACTIONS });
+        canReply: me.userId !== 0 && (!th.locked || staff), canModerate: staff, canReact: me.userId !== 0, reactions: [...REACTIONS, ...this.emojisOf(me)] });
     };
     if (name === 'forum.boards') {
       return okay({ boards: FORUM_BOARDS.map((b) => {
@@ -6605,7 +6610,7 @@ export class GbServerObject extends DurableObject {
       if (!p) return fail('That post is already gone.');
       const author = this.users.get(p.by);
       if (author && (this.blocks(me, author) || this.blocks(author, me))) return fail('You can\'t react to this post.');
-      const bad = toggleReaction(p, str(args, 'emoji'), me.id);
+      const bad = toggleReaction(p, str(args, 'emoji'), me.id, this.ownsCosmetic(me, str(args, 'emoji')));
       if (bad) return fail(bad);
       this.dirty.forum.add(th.id);
       return okay({ post: p.id, reactions: reactionList(p.reacts, me.id) });
