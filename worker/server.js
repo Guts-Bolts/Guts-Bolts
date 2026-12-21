@@ -57,6 +57,7 @@ import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
 import { installAssemblyLine, LINE_LOOK_ONLY, LINE_COSTLY } from './assembly-line.js';   // the Assembly Line: monthly rewards track, with a Boltworks Club lane
+import { installCosmetics, COSMETICS_COSTLY } from './cosmetics.js';   // profile rewards from the Assembly Line (Showcase backgrounds)
 import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
@@ -606,6 +607,7 @@ Object.assign(COSTLY, IMAGE_COSTLY);   // image.js
 Object.assign(COSTLY, BOARDS_COSTLY);   // boards.js
 Object.assign(COSTLY, LEVELS_COSTLY);   // levels.js
 Object.assign(COSTLY, LINE_COSTLY);   // assembly-line.js
+Object.assign(COSTLY, COSMETICS_COSTLY);   // cosmetics.js
 Object.assign(COSTLY, VIDEO_COSTLY);   // videos.js
 Object.assign(COSTLY, STREAM_COSTLY);   // streams.js
 Object.assign(COSTLY, ACADEMY_COSTLY);   // academy.js
@@ -7713,4 +7715,5 @@ installAcademy(GbServerObject);
 installMissions(GbServerObject);   // missions.js (wraps op() to count missions)
 installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last, apart from the Assembly Line)
 installAssemblyLine(GbServerObject);   // assembly-line.js (wraps giveXp() from levels.js, so it comes right after)
+installCosmetics(GbServerObject);   // cosmetics.js (profile rewards the Assembly Line gives)
 installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

@@ -115,6 +115,7 @@ private:
         nlohmann::json missions = nlohmann::json::object(); // today's and this week's missions (ServerMissions.cpp)
         nlohmann::json space = nlohmann::json::object();    // their personal space (ServerSpaces.cpp)
         nlohmann::json line = nlohmann::json::object();     // this month's Assembly Line and plaques (ServerAssemblyLine.cpp)
+        nlohmann::json cosmetics = nlohmann::json::object(); // profile rewards earned and shown: {own, background?} (ServerCosmetics.cpp)
         nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
         std::string statusDay; int statusesToday = 0;
@@ -404,6 +405,12 @@ private:
     nlohmann::json lineItem(const std::string& id) const;
     void loadLineRewards();
     void saveLineRewards();
+    // ServerCosmetics.cpp: profile rewards from the Assembly Line (worker/cosmetics.js).
+    nlohmann::json cosmeticsOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json giveCosmetic(User& u, const std::string& id, const std::string& where);
+    nlohmann::json shownCosmetics(const User& u) const;
+    bool ownsCosmetic(const User& u, const std::string& id) const;
+    nlohmann::json& cosmeticsOf(User& u);
     // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
     void farmRecord(User& u, const From& from, bool signingUp);
     std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"

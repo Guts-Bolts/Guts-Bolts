@@ -40,6 +40,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerRatings.cpp
     src/server/ServerLicenses.cpp
     src/server/ServerBackgrounds.cpp
+    src/server/ServerCosmetics.cpp
     src/server/ServerGroupPages.cpp
     src/server/ServerGroupChannels.cpp
     src/server/ServerArt.cpp
@@ -1425,6 +1426,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBackgroundsTests gb_version)
     target_link_libraries(ServerBackgroundsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBackgroundsTests COMMAND ServerBackgroundsTests)
+    # Profile rewards from the Assembly Line: Showcase backgrounds (ServerCosmetics.cpp).
+    add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCosmeticsTests gb_version)
+    target_link_libraries(ServerCosmeticsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCosmeticsTests COMMAND ServerCosmeticsTests)
     # Group pages: icons and banners, announcements, members by rank, people cards (ServerGroupPages.cpp).
     add_executable(ServerGroupPagesTests tests/ServerGroupPagesTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerGroupPagesTests PRIVATE src/ ${GB_GENERATED})

@@ -26,12 +26,17 @@
 //     Main Line Bolts are "free Bolts" (ref line:...): Farm Guard holds them for farmed accounts
 //     like daily and level Bolts. Boltworks Line Bolts (ref clubline:...) come with a membership.
 //
+// Profile rewards (cosmetics.js): some stations also give a profile reward, like a Showcase
+// background (cosmetics.js LINE_SLOTS says which; the one they give turns over every month).
+// You get it when you collect the station, once.
+//
 // Kept with the account, u.line: {run: 'YYYY-MM', xp, main: [stations collected], club: [...],
 //   plaques: [{run, kind}]}
 //
 // Staff can change a run's rewards (#/line/edit): any station's Bolts on either lane, and a free
-// item from the catalog (a hat, a shirt, gear...) to go with it. Kept in the meta table
-// ('linerewards': {runs: {'YYYY-MM': {main: {n: {bolts?, item?}}, club: {...}}}}); a station with
+// item from the catalog (a hat, a shirt, gear...) to go with it, and a profile reward (any one,
+// or 'none' to take a station's built-in one off). Kept in the meta table
+// ('linerewards': {runs: {'YYYY-MM': {main: {n: {bolts?, item?, cosmetic?}}, club: {...}}}}); a station with
 // no change keeps the built-in reward above. Only this month's run and next month's can be
 // changed (never a run that's over), plaques and the club tier a station needs never change, and
 // items must be catalog items that aren't Limited (those are numbered copies people trade). You
@@ -40,14 +45,16 @@
 // Requests:
 //   line.get      {}                    -> {line, canEdit}  the track, your progress (guests: the track only);
 //                                                           canEdit: you're staff
-//   line.collect  {lane?, station?}     -> {line, got, plaques, items}   everything you can collect,
+//   line.collect  {lane?, station?}     -> {line, got, plaques, items, cosmetics}   everything you can collect,
 //                                                           or just one station ('main' or 'club')
 //   admin.lineRewards    {}             -> {runs: [this month, next month]}  (staff) each station's reward,
 //                                          the built-in one, and whether staff changed it
-//   admin.lineRewardSave {run, lane, station, bolts, item, reset?}   (staff) change one station
-//                                          (reset: back to the built-in reward)
+//   admin.lineRewardSave {run, lane, station, bolts, item, cosmetic?, reset?}   (staff) change one station
+//                                          (reset: back to the built-in reward; cosmetic: '' the built-in
+//                                          one, 'none', or a profile reward's id)
 // src/server/ServerAssemblyLine.cpp has the same rules.
 import { clubAtLeast } from './club-pay.js';
+import { builtinCosmetic, cosmeticOf, cosmeticJson, COSMETICS } from './cosmetics.js';
 
 export const kStations = 30, kStationXp = 120, kPlaquesKept = 60;
 export const kRewardBoltsMax = 1000, kRewardRunsKept = 6;
@@ -109,13 +116,17 @@ export function installAssemblyLine(Cls) {
     const a = id ? this.assets.get(id) : null;
     return a && !a.limited && this.eventItem(a.id) ? { id: a.id, name: a.name, kind: a.kind } : null;
   };
-  // What station n gives on a lane in a run, with staff changes: {bolts, plaque?, need?, item?, changed?}.
+  // What station n gives on a lane in a run, with staff changes: {bolts, plaque?, need?, item?, cosmetic?, changed?}.
   P.lineReward = function (run, lane, n) {
     const r = lane === 'main' ? mainReward(n) : clubReward(n);
+    const built = builtinCosmetic(run, lane, n);
+    if (built) r.cosmetic = built;
     const runs = this.lineRewards().runs, x = runs[run] && runs[run][lane] && runs[run][lane][n];
     if (!x || typeof x !== 'object') return r;
     if (Number.isInteger(x.bolts) && x.bolts >= 0) r.bolts = Math.min(kRewardBoltsMax, x.bolts);
     if (typeof x.item === 'string' && x.item) r.item = x.item;
+    if (x.cosmetic === 'none') delete r.cosmetic;
+    else if (cosmeticOf(x.cosmetic)) r.cosmetic = x.cosmetic;
     r.changed = true;
     return r;
   };
@@ -144,7 +155,7 @@ export function installAssemblyLine(Cls) {
   P.lineGive = function (u, run, lane, n) {
     const r = this.lineReward(run, lane, n);
     const ref = (lane === 'main' ? 'line:' : 'clubline:') + run + ':' + n;
-    let bolts = 0, plaque = '', item = null;
+    let bolts = 0, plaque = '', item = null, cosmetic = null;
     if (r.bolts > 0 && !this.hasRef(u, ref)) {
       this.add(u, r.bolts, (lane === 'main' ? 'Assembly Line' : 'Boltworks Line') + ', ' + runName(run) + ', station ' + n, ref);
       bolts = r.bolts;
@@ -159,6 +170,8 @@ export function installAssemblyLine(Cls) {
       item = { id: a.id, name: a.name };
       this.notify(u, 'gift', 'You got ' + a.name + ' from the Assembly Line (' + runName(run) + ', station ' + n + ')!', a.id);
     }
+    // A profile reward (cosmetics.js): yours for good, once.
+    if (r.cosmetic) cosmetic = this.giveCosmetic(u, r.cosmetic, 'the Assembly Line (' + runName(run) + ', station ' + n + ')');
     const ln = u.line;
     if (r.plaque && !ln.plaques.some((p) => p.run === run && p.kind === r.plaque)) {
       ln.plaques.unshift({ run, kind: r.plaque });
@@ -167,7 +180,7 @@ export function installAssemblyLine(Cls) {
     }
     if (run === ln.run) { const list = ln[lane]; if (!list.includes(n)) list.push(n); }
     this.saveUser(u);
-    return { bolts, plaque, item };
+    return { bolts, plaque, item, cosmetic };
   };
 
   // Line XP: whatever XP levels.js gives (after its own caps). Playtime only in a live game.
@@ -196,7 +209,13 @@ export function installAssemblyLine(Cls) {
     const tier = signed ? this.clubOf(me) : '', reached = stationOf(ln.xp);
     const mainGot = new Set(ln.main), clubGot = new Set(ln.club);
     const stations = [];
-    const shown = (r) => { const x = Object.assign({}, r), item = this.lineItem(r.item); delete x.changed; delete x.item; if (item) x.item = item; return x; };
+    const shown = (r) => {
+      const x = Object.assign({}, r), item = this.lineItem(r.item), cos = cosmeticJson(r.cosmetic);
+      delete x.changed; delete x.item; delete x.cosmetic;
+      if (item) x.item = item;
+      if (cos) x.cosmetic = Object.assign(cos, { owned: signed && this.ownsCosmetic(me, cos.id) });
+      return x;
+    };
     for (let n = 1; n <= kStations; n++) {
       const m = shown(this.lineReward(ln.run, 'main', n)), c = shown(this.lineReward(ln.run, 'club', n)), here = signed && n <= reached;
       stations.push({ n, xp: n * kStationXp, reached: here,
@@ -228,7 +247,7 @@ export function installAssemblyLine(Cls) {
     }
     if (one && ln[lane].includes(one)) return fail('You already collected that.');
     let bolts = 0;
-    const plaques = [], items = [];
+    const plaques = [], items = [], cosmetics = [];
     for (const l of lane ? [lane] : LANES) {
       for (let n = one || 1; n <= (one || reached); n++) {
         if (ln[l].includes(n)) continue;
@@ -237,10 +256,11 @@ export function installAssemblyLine(Cls) {
         bolts += g.bolts;
         if (g.plaque) plaques.push(g.plaque);
         if (g.item) items.push(g.item);
+        if (g.cosmetic) cosmetics.push(g.cosmetic);
       }
     }
-    if (!bolts && !plaques.length && !items.length && !one) return fail(reached ? 'Nothing new to collect right now.' : 'Reach station 1 first: earn ' + kStationXp + ' XP by playing and making things.');
-    return okay({ line: this.lineJson(me), got: bolts, plaques, items, me: this.meJson(me) });
+    if (!bolts && !plaques.length && !items.length && !cosmetics.length && !one) return fail(reached ? 'Nothing new to collect right now.' : 'Reach station 1 first: earn ' + kStationXp + ' XP by playing and making things.');
+    return okay({ line: this.lineJson(me), got: bolts, plaques, items, cosmetics, me: this.meJson(me) });
   };
 
   // Staff: see and change a run's rewards (this month's and next month's).
@@ -256,13 +276,19 @@ export function installAssemblyLine(Cls) {
           if (r.plaque) x.plaque = r.plaque;
           if (r.need) { x.need = r.need; x.needName = CLUB_NAME[r.need]; }
           if (r.item) x.item = this.lineItem(r.item) || { id: r.item, name: 'An item that can\'t be given any more', gone: true };
+          // The profile reward it gives, the built-in one, and what staff picked ('' built-in, 'none', or an id).
+          const ch = this.lineRewards().runs[run], pick = ch && ch[l] && ch[l][n] && ch[l][n].cosmetic;
+          x.cosmetic = cosmeticJson(r.cosmetic);
+          x.normalCosmetic = cosmeticJson(builtinCosmetic(run, l, n));
+          x.cosmeticPick = pick === 'none' || cosmeticOf(pick) ? pick : '';
           return x;
         };
         list.push({ n, main: lane('main'), club: lane('club') });
       }
       return { run, name: runName(run), now: run === thisRun, list };
     };
-    if (name === 'admin.lineRewards') return okay({ runs: [view(thisRun), view(nextRun)], boltsMax: kRewardBoltsMax });
+    const all = () => COSMETICS.map((c) => cosmeticJson(c.id));
+    if (name === 'admin.lineRewards') return okay({ runs: [view(thisRun), view(nextRun)], boltsMax: kRewardBoltsMax, cosmetics: all() });
     if (name !== 'admin.lineRewardSave') return fail('Unknown request.');
     const run = typeof args.run === 'string' ? args.run : '';
     if (run !== thisRun && run !== nextRun) return fail('You can only change this month\'s run or next month\'s.');
@@ -283,14 +309,20 @@ export function installAssemblyLine(Cls) {
         const a = this.assets.get(id);
         return fail(a && a.limited ? 'Limited items can\'t be rewards (they\'re numbered copies people trade).' : 'The item must be in the catalog (a hat, shirt, gear and so on). Leave it empty for none.');
       }
-      if (!bolts && !item) return fail('Give the station some Bolts or an item.');
+      const pick = typeof args.cosmetic === 'string' ? args.cosmetic.trim() : '';
+      if (pick && pick !== 'none' && !cosmeticOf(pick)) return fail('Pick a profile reward from the list.');
+      const cos = cosmeticOf(pick === 'none' ? '' : pick || builtinCosmetic(run, lane, n));
+      if (!bolts && !item && !cos) return fail('Give the station some Bolts, an item or a profile reward.');
       if (!runs[run]) runs[run] = {};
       if (!runs[run][lane]) runs[run][lane] = {};
-      runs[run][lane][n] = item ? { bolts, item: item.id } : { bolts };
-      this.staffDid(me, 'line', 'Set ' + where + ' to ' + bolts + ' Bolts' + (item ? ' and "' + item.name + '"' : ''));
+      const change = { bolts };
+      if (item) change.item = item.id;
+      if (pick) change.cosmetic = pick;
+      runs[run][lane][n] = change;
+      this.staffDid(me, 'line', 'Set ' + where + ' to ' + bolts + ' Bolts' + (item ? ' and "' + item.name + '"' : '') + (cos ? ' and the ' + cos.name + ' profile reward' : ''));
     }
     this.lineRewardsSave();
-    return okay({ runs: [view(thisRun), view(nextRun)], boltsMax: kRewardBoltsMax });
+    return okay({ runs: [view(thisRun), view(nextRun)], boltsMax: kRewardBoltsMax, cosmetics: all() });
   };
 
   // Profiles show the plaques someone has earned.

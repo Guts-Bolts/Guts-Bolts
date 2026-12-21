@@ -645,6 +645,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         }
         r["levels"] = levelsProfile(*u, me);   // level, showcase, wall settings (ServerLevels.cpp)
         if (json plaques = linePlaques(*u); !plaques.is_null()) r["plaques"] = plaques;   // Assembly Line plaques (ServerAssemblyLine.cpp)
+        r["cosmetics"] = shownCosmetics(*u);   // profile rewards they show (ServerCosmetics.cpp)
         return r;
     }
     if (name == "profile.inventory") {   // everything someone owns (catalog items, games, audio...), a page at a time (worker/server.js)
@@ -825,6 +826,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
     if (name.rfind("wall.", 0) == 0 || name == "levels.me" || name == "showcase.set") return levelsOp(name, me, args);   // ServerLevels.cpp
     if (name == "line.get" || name == "line.collect") return lineOp(name, me, args);   // ServerAssemblyLine.cpp
+    if (name == "cosmetics.get" || name == "cosmetics.equip") return cosmeticsOp(name, me, args);   // ServerCosmetics.cpp
     if (name.rfind("leaders.", 0) == 0) return leadersOp(name, args);   // ServerLeaderboards.cpp
     if (name.rfind("video.", 0) == 0) return videoOp(name, &me, args);   // ServerVideo.cpp
     if (name.rfind("stream.", 0) == 0) return streamOp(name, &me, args);   // ServerStream.cpp
@@ -2093,6 +2095,7 @@ void GbServer::saveUsers() {
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
         if (u.line.is_object() && !u.line.empty()) all[id]["line"] = u.line;
+        if (u.cosmetics.is_object() && !u.cosmetics.empty()) all[id]["cosmetics"] = u.cosmetics;
         if (u.social.is_object() && !u.social.empty()) all[id]["social"] = u.social;
         if (u.missions.is_object() && !u.missions.empty()) all[id]["missions"] = u.missions;
         if (u.space.is_object() && !u.space.empty()) all[id]["space"] = u.space;
@@ -2331,6 +2334,7 @@ void GbServer::load() {
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
                 if (j.contains("line") && j["line"].is_object()) u.line = j["line"];
+                if (j.contains("cosmetics") && j["cosmetics"].is_object()) u.cosmetics = j["cosmetics"];
                 if (j.contains("social") && j["social"].is_object()) u.social = j["social"];
                 if (j.contains("missions") && j["missions"].is_object()) u.missions = j["missions"];
                 if (j.contains("space") && j["space"].is_object()) u.space = j["space"];
