@@ -591,7 +591,7 @@ AiToolResult Editor::runPlayAiTool(const std::string& name, const json& args) {
     if (name == "save_game") {
         const std::string action = str("action").empty() ? "save" : str("action");
         auto status = [&]() {
-            return json{{"file", m_path}, {"saved", !m_path.empty()}, {"unsaved_changes", m_dirty},
+            return json{{"file", m_path}, {"saved", !m_path.empty()}, {"unsaved_changes", unsavedChanges()},
                         {"published_id", m_scene->info().publishedId}, {"games_folder", Paths::gamesFolder().string()}};
         };
         if (action == "status") return done(status());

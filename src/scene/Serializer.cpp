@@ -1480,7 +1480,7 @@ Environment envFromJson(const json& j) {
 namespace Serializer {
 
 namespace {
-json settingsJson(Scene& scene) {
+json settingsJson(Scene& scene, bool withTerrain = true) {
     json j;
     j["format"]  = "GutsAndBolts";
     j["version"] = 2;
@@ -1488,7 +1488,7 @@ json settingsJson(Scene& scene) {
                  {"author", scene.info().author}};
     if (!scene.info().publishedId.empty()) j["info"]["published"] = scene.info().publishedId;
     j["environment"] = envToJson(scene.environment());
-    if (!scene.terrain().empty()) j["terrain"] = scene.terrain().toJson();
+    if (withTerrain && !scene.terrain().empty()) j["terrain"] = scene.terrain().toJson();
     const WorldSettings& ws = scene.world();
     j["world"] = {{"gravity", ws.gravity}, {"gravityVersion", 3}, {"fallenPartsHeight", ws.fallenPartsHeight},
                   {"deathStyle", (int)ws.deathStyle}, {"gore", (int)ws.gore},
@@ -1692,7 +1692,7 @@ bool loadScene(Scene& scene, const std::string& text, std::string* error) {
     return true;
 }
 
-std::string settingsToString(Scene& scene) { return settingsJson(scene).dump(); }
+std::string settingsToString(Scene& scene, bool withTerrain) { return settingsJson(scene, withTerrain).dump(); }
 
 void settingsFromString(Scene& scene, const std::string& text) {
     json j = json::parse(text, nullptr, false);

@@ -115,7 +115,7 @@ void Mesh::draw() const {
     glBindVertexArray(0);
 }
 
-void Mesh::drawInstanced(GLuint perCopy, int count) const {
+void Mesh::drawInstanced(GLuint perCopy, int count, int first) const {
     const Mesh& m = shown();
     if (count <= 0 || !m.m_vao) return;
     trianglesDrawn += (long)(m.m_indexCount / 3) * count;
@@ -123,8 +123,9 @@ void Mesh::drawInstanced(GLuint perCopy, int count) const {
     glBindBuffer(GL_ARRAY_BUFFER, perCopy);
     const GLsizei stride = sizeof(InstanceData);
     for (int i = 0; i < 7; ++i) {   // 4 for the matrix's columns, then colour, info and extra
-        const size_t at = i < 4 ? offsetof(InstanceData, model) + sizeof(glm::vec4) * i
-                        : i == 4 ? offsetof(InstanceData, color) : i == 5 ? offsetof(InstanceData, info) : offsetof(InstanceData, extra);
+        const size_t at = (size_t)first * stride +
+                          (i < 4 ? offsetof(InstanceData, model) + sizeof(glm::vec4) * i
+                           : i == 4 ? offsetof(InstanceData, color) : i == 5 ? offsetof(InstanceData, info) : offsetof(InstanceData, extra));
         glEnableVertexAttribArray(8 + i);
         glVertexAttribPointer(8 + i, 4, GL_FLOAT, GL_FALSE, stride, (void*)at);
         glVertexAttribDivisor(8 + i, 1);

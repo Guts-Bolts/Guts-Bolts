@@ -26,6 +26,8 @@ public:
     // Open the folders above a node and scroll to it.
     void reveal(SceneNode* node);
     void beginRename(SceneNode* node);
+    // The search box's text (tests, and anything that wants to search the Explorer).
+    void setFilter(const std::string& text) { m_filter = text; }
 
     // Extra right-click menu items, filled in by the Editor.
     std::function<void()> contextMenuExtras;
@@ -50,8 +52,19 @@ private:
     void folderService(const char* name, int icon, const char* tip, const std::function<void()>& onClick = {});           // ReplicatedStorage, StarterPack...
     bool m_showAllServices = false;   // Explorer: also list the services that only scripts use
     bool matches(const SceneNode* node) const;         // the search filter
-    bool anyMatch(const SceneNode* node) const;        // it or something inside it
     bool isOpen(const SceneNode* node) const;
+
+    // Big games: only the rows you can see are drawn. A row scrolled out of sight just
+    // keeps its space (counted in m_skipped, then one gap for the lot), so a whole imported
+    // game in the Explorer costs about as much as a small one.
+    float m_rowStep = 0.0f;   // how far down one row goes (measured from a drawn row)
+    int   m_skipped = 0;      // rows passed over since the last one drawn
+    void  flushSkipped();     // leave the gap for them
+    bool  mustDraw(const SceneNode* node) const;   // being renamed, dragged or scrolled to
+    // The search, worked out once a frame: everything that matches or has something inside
+    // that does (instead of asking again for every row and every folder above it).
+    std::unordered_map<const SceneNode*, bool> m_keep;   // node -> it matches itself
+    void findMatches(const SceneNode* node);
 
     Scene*     m_scene;
     NodeFn     m_openScript;

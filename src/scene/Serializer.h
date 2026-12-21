@@ -73,7 +73,8 @@ std::unique_ptr<SceneNode> nodeFromString(const std::string& text, bool freshIds
 std::unique_ptr<SceneNode> clone(const SceneNode& node);
 
 // Everything except the object tree (lighting, rules, game info, character setup).
-std::string settingsToString(Scene& scene);
+// withTerrain = false leaves the terrain out (it can be big; Terrain::version() says if it changed).
+std::string settingsToString(Scene& scene, bool withTerrain = true);
 void        settingsFromString(Scene& scene, const std::string& text);
 
 // One object without its children (Team Create syncs objects one by one).

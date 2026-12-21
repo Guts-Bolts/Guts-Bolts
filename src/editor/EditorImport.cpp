@@ -185,7 +185,7 @@ void Editor::importFiles(const std::vector<std::string>& paths, ImVec2 mouse, bo
         }
         case FileType::Place:
             // A whole game: it replaces what's open (after asking, if there are unsaved changes).
-            if (m_dirty) { m_droppedGame = path; m_pending = Pending::OpenDropped; m_openDiscard = true; }
+            if (unsavedChanges()) { m_droppedGame = path; m_pending = Pending::OpenDropped; m_openDiscard = true; }
             else openFile(path);
             return;
         case FileType::Picture: {

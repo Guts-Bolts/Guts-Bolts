@@ -17,6 +17,7 @@
 #include "../scene/SceneNode.h"
 #include "../game/GuiDesign.h"
 #include "../scene/LinkedModels.h"
+#include "ChangeWatch.h"
 #include "../scene/MaterialGraph.h"
 #include <imgui.h>
 
@@ -372,6 +373,10 @@ private:
 
     // Undo / redo (whole-scene snapshots)
     void trackChanges();
+    void watchChanges();      // once a frame: trackChanges() when ChangeWatch says it's worth it
+    bool unsavedChanges();    // m_dirty, after catching up on any change not noticed yet
+    ChangeWatch m_changeWatch;
+    double      m_lastInputTime = 0.0;   // (ImGui time) the mouse or a key was last used
     void undo();
     void redo();
     void restore(const std::string& snapshot);
