@@ -1608,8 +1608,8 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     const CollisionGroups& groups = m_scene->world().collisionGroups;
     const std::string& myGroup = Physics::characterGroup(r);
     m_scene->forEach([&](SceneNode* n) {
-        if (truss || !n->isPart() || m_scene->isCharacterPart(n)) return;
-        if (m_climbCooldown > 0.0f || !isClimbable(n)) return;
+        if (truss || !n->isPart() || m_climbCooldown > 0.0f || !isClimbable(n)) return;
+        if (m_scene->isCharacterPart(n)) return;   // (after the quick checks: it walks up the tree)
         if (!groups.collides(myGroup, n->collisionGroup)) return;   // (a ladder our collision group passes through)
         AABB b = Physics::worldBounds(n);
         for (float h : {0.4f, 1.3f, 2.2f})
