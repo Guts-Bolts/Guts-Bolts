@@ -1,0 +1,2353 @@
+{
+  "format": "GutsAndBolts",
+  "version": 2,
+  "info": {
+    "title": "Ball Bearing Bash",
+    "author": "Guts and Bolts",
+    "description": "Roll, bump and bash as a steel marble! Vote for Gem Rush, Zombie Marbles, Marble Tag, King of the Hill or Last Marble Rolling. Bots join in when there aren't enough players."
+  },
+  "world": {
+    "deathStyle": 0,
+    "gore": 0,
+    "dismemberment": false,
+    "fallDamage": false
+  },
+  "environment": {
+    "clockTime": 14.5,
+    "sunAzimuth": 120,
+    "sunElevation": 55,
+    "sunColor": [
+      1,
+      0.96,
+      0.9
+    ],
+    "sunIntensity": 1.6,
+    "skyZenith": [
+      0.18,
+      0.42,
+      0.85
+    ],
+    "skyHorizon": [
+      0.7,
+      0.85,
+      1.0
+    ],
+    "fogColor": [
+      0.75,
+      0.85,
+      1.0
+    ],
+    "fogDensity": 0.003,
+    "bloomIntensity": 0.6,
+    "cloudCover": 0.35
+  },
+  "workspace": {
+    "id": 1,
+    "name": "Workspace",
+    "kind": "Model",
+    "pos": [
+      0,
+      0,
+      0
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "children": [
+      {
+        "id": 129,
+        "name": "Arena",
+        "kind": "Model",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "children": [
+          {
+            "id": 101,
+            "name": "Floor",
+            "kind": "Part",
+            "pos": [
+              0,
+              -1,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              96,
+              2,
+              96
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.22,
+              0.24,
+              0.3
+            ],
+            "material": "DiamondPlate",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 102,
+            "name": "Rim",
+            "kind": "Part",
+            "pos": [
+              0,
+              -1.6,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              98,
+              1.4,
+              98
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.85,
+              0.12,
+              0.12
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 103,
+            "name": "Hill",
+            "kind": "Part",
+            "pos": [
+              0,
+              1.25,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              20,
+              2.5,
+              20
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 104,
+            "name": "HillZone",
+            "kind": "Part",
+            "pos": [
+              0,
+              2.56,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              18,
+              0.08,
+              18
+            ],
+            "shape": "Cylinder",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "material": "Neon",
+            "anchored": true,
+            "canCollide": false,
+            "transparency": 1.0,
+            "castShadow": true
+          },
+          {
+            "id": 125,
+            "name": "Ramps",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 105,
+                "name": "Ramp1",
+                "kind": "Part",
+                "pos": [
+                  15.5,
+                  0.95,
+                  0.0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  -12.804266065286752
+                ],
+                "size": [
+                  11.280514172678478,
+                  0.6,
+                  7
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.9,
+                  0.9,
+                  0.92
+                ],
+                "material": "DiamondPlate",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 106,
+                "name": "Ramp2",
+                "kind": "Part",
+                "pos": [
+                  -15.5,
+                  0.95,
+                  0.0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  12.804266065286752
+                ],
+                "size": [
+                  11.280514172678478,
+                  0.6,
+                  7
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.9,
+                  0.9,
+                  0.92
+                ],
+                "material": "DiamondPlate",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 107,
+                "name": "Ramp3",
+                "kind": "Part",
+                "pos": [
+                  0.0,
+                  0.95,
+                  15.5
+                ],
+                "rot": [
+                  12.804266065286752,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.6,
+                  11.280514172678478
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.9,
+                  0.9,
+                  0.92
+                ],
+                "material": "DiamondPlate",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 108,
+                "name": "Ramp4",
+                "kind": "Part",
+                "pos": [
+                  0.0,
+                  0.95,
+                  -15.5
+                ],
+                "rot": [
+                  -12.804266065286752,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.6,
+                  11.280514172678478
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.9,
+                  0.9,
+                  0.92
+                ],
+                "material": "DiamondPlate",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              }
+            ]
+          },
+          {
+            "id": 126,
+            "name": "Bumpers",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 109,
+                "name": "Bumper1",
+                "kind": "Part",
+                "pos": [
+                  21.213203435596427,
+                  1.5,
+                  21.213203435596423
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  4,
+                  3,
+                  4
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  0.35,
+                  0.75
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true,
+                "elasticity": 1.0
+              },
+              {
+                "id": 110,
+                "name": "Bumper2",
+                "kind": "Part",
+                "pos": [
+                  -21.213203435596423,
+                  1.5,
+                  21.213203435596427
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  4,
+                  3,
+                  4
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  0.35,
+                  0.75
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true,
+                "elasticity": 1.0
+              },
+              {
+                "id": 111,
+                "name": "Bumper3",
+                "kind": "Part",
+                "pos": [
+                  -21.21320343559643,
+                  1.5,
+                  -21.213203435596423
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  4,
+                  3,
+                  4
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  0.35,
+                  0.75
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true,
+                "elasticity": 1.0
+              },
+              {
+                "id": 112,
+                "name": "Bumper4",
+                "kind": "Part",
+                "pos": [
+                  21.21320343559642,
+                  1.5,
+                  -21.21320343559643
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  4,
+                  3,
+                  4
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  0.35,
+                  0.75
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true,
+                "elasticity": 1.0
+              }
+            ]
+          },
+          {
+            "id": 127,
+            "name": "JumpPads",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 113,
+                "name": "JumpPad1",
+                "kind": "Part",
+                "pos": [
+                  35.23298647353792,
+                  0.1,
+                  14.235050549804656
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  5,
+                  0.2,
+                  5
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  0.25,
+                  1,
+                  0.4
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 114,
+                "name": "JumpPad2",
+                "kind": "Part",
+                "pos": [
+                  -14.235050549804658,
+                  0.1,
+                  35.23298647353792
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  5,
+                  0.2,
+                  5
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  0.25,
+                  1,
+                  0.4
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 115,
+                "name": "JumpPad3",
+                "kind": "Part",
+                "pos": [
+                  -35.23298647353792,
+                  0.1,
+                  -14.235050549804656
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  5,
+                  0.2,
+                  5
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  0.25,
+                  1,
+                  0.4
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 116,
+                "name": "JumpPad4",
+                "kind": "Part",
+                "pos": [
+                  14.235050549804654,
+                  0.1,
+                  -35.23298647353792
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  5,
+                  0.2,
+                  5
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  0.25,
+                  1,
+                  0.4
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              }
+            ]
+          },
+          {
+            "id": 128,
+            "name": "EdgeWalls",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 117,
+                "name": "EdgeWall1",
+                "kind": "Part",
+                "pos": [
+                  43.607113934532734,
+                  0.6,
+                  18.06265800763224
+                ],
+                "rot": [
+                  0,
+                  -22.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 118,
+                "name": "EdgeWall2",
+                "kind": "Part",
+                "pos": [
+                  18.06265800763224,
+                  0.6,
+                  43.607113934532734
+                ],
+                "rot": [
+                  0,
+                  -67.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 119,
+                "name": "EdgeWall3",
+                "kind": "Part",
+                "pos": [
+                  -18.062658007632237,
+                  0.6,
+                  43.607113934532734
+                ],
+                "rot": [
+                  0,
+                  -112.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 120,
+                "name": "EdgeWall4",
+                "kind": "Part",
+                "pos": [
+                  -43.607113934532734,
+                  0.6,
+                  18.062658007632244
+                ],
+                "rot": [
+                  0,
+                  -157.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 121,
+                "name": "EdgeWall5",
+                "kind": "Part",
+                "pos": [
+                  -43.60711393453274,
+                  0.6,
+                  -18.062658007632233
+                ],
+                "rot": [
+                  0,
+                  -202.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 122,
+                "name": "EdgeWall6",
+                "kind": "Part",
+                "pos": [
+                  -18.062658007632226,
+                  0.6,
+                  -43.60711393453274
+                ],
+                "rot": [
+                  0,
+                  -247.50000000000003,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 123,
+                "name": "EdgeWall7",
+                "kind": "Part",
+                "pos": [
+                  18.062658007632248,
+                  0.6,
+                  -43.607113934532734
+                ],
+                "rot": [
+                  0,
+                  -292.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 124,
+                "name": "EdgeWall8",
+                "kind": "Part",
+                "pos": [
+                  43.60711393453274,
+                  0.6,
+                  -18.06265800763223
+                ],
+                "rot": [
+                  0,
+                  -337.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  1.2,
+                  14
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.0,
+                "castShadow": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 154,
+        "name": "Lobby",
+        "kind": "Model",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "children": [
+          {
+            "id": 130,
+            "name": "Floor",
+            "kind": "Part",
+            "pos": [
+              0,
+              -1,
+              130
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              44,
+              2,
+              44
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.9,
+              0.9,
+              0.92
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 152,
+            "name": "Lobby walls",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 131,
+                "name": "Wall1",
+                "kind": "Part",
+                "pos": [
+                  22.3,
+                  1.5,
+                  130.0
+                ],
+                "rot": [
+                  0,
+                  -0.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 132,
+                "name": "Wall2",
+                "kind": "Part",
+                "pos": [
+                  20.602513575001694,
+                  1.5,
+                  138.5338405417415
+                ],
+                "rot": [
+                  0,
+                  -22.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 133,
+                "name": "Wall3",
+                "kind": "Part",
+                "pos": [
+                  15.76848122046001,
+                  1.5,
+                  145.76848122046002
+                ],
+                "rot": [
+                  0,
+                  -45.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 134,
+                "name": "Wall4",
+                "kind": "Part",
+                "pos": [
+                  8.533840541741503,
+                  1.5,
+                  150.6025135750017
+                ],
+                "rot": [
+                  0,
+                  -67.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 135,
+                "name": "Wall5",
+                "kind": "Part",
+                "pos": [
+                  1.3654811810492988e-15,
+                  1.5,
+                  152.3
+                ],
+                "rot": [
+                  0,
+                  -90.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 136,
+                "name": "Wall6",
+                "kind": "Part",
+                "pos": [
+                  -8.533840541741501,
+                  1.5,
+                  150.6025135750017
+                ],
+                "rot": [
+                  0,
+                  -112.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 137,
+                "name": "Wall7",
+                "kind": "Part",
+                "pos": [
+                  -15.768481220460009,
+                  1.5,
+                  145.76848122046002
+                ],
+                "rot": [
+                  0,
+                  -135.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 138,
+                "name": "Wall8",
+                "kind": "Part",
+                "pos": [
+                  -20.602513575001694,
+                  1.5,
+                  138.5338405417415
+                ],
+                "rot": [
+                  0,
+                  -157.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 139,
+                "name": "Wall9",
+                "kind": "Part",
+                "pos": [
+                  -22.3,
+                  1.5,
+                  130.0
+                ],
+                "rot": [
+                  0,
+                  -180.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 140,
+                "name": "Wall10",
+                "kind": "Part",
+                "pos": [
+                  -20.602513575001698,
+                  1.5,
+                  121.4661594582585
+                ],
+                "rot": [
+                  0,
+                  -202.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 141,
+                "name": "Wall11",
+                "kind": "Part",
+                "pos": [
+                  -15.768481220460014,
+                  1.5,
+                  114.23151877954
+                ],
+                "rot": [
+                  0,
+                  -225.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 142,
+                "name": "Wall12",
+                "kind": "Part",
+                "pos": [
+                  -8.533840541741496,
+                  1.5,
+                  109.3974864249983
+                ],
+                "rot": [
+                  0,
+                  -247.50000000000003,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 143,
+                "name": "Wall13",
+                "kind": "Part",
+                "pos": [
+                  -4.096443543147897e-15,
+                  1.5,
+                  107.7
+                ],
+                "rot": [
+                  0,
+                  -270.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 144,
+                "name": "Wall14",
+                "kind": "Part",
+                "pos": [
+                  8.533840541741508,
+                  1.5,
+                  109.3974864249983
+                ],
+                "rot": [
+                  0,
+                  -292.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 145,
+                "name": "Wall15",
+                "kind": "Part",
+                "pos": [
+                  15.768481220460007,
+                  1.5,
+                  114.23151877953998
+                ],
+                "rot": [
+                  0,
+                  -315.0,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              },
+              {
+                "id": 146,
+                "name": "Wall16",
+                "kind": "Part",
+                "pos": [
+                  20.602513575001698,
+                  1.5,
+                  121.4661594582585
+                ],
+                "rot": [
+                  0,
+                  -337.5,
+                  0
+                ],
+                "size": [
+                  1,
+                  3,
+                  9
+                ],
+                "shape": "Cube",
+                "color": [
+                  0.85,
+                  0.12,
+                  0.12
+                ],
+                "material": "Metal",
+                "anchored": true,
+                "canCollide": true,
+                "transparency": 0.2,
+                "castShadow": true
+              }
+            ]
+          },
+          {
+            "id": 153,
+            "name": "VotePads",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 147,
+                "name": "GemRush",
+                "kind": "Part",
+                "pos": [
+                  7.347880794884119e-16,
+                  0.15,
+                  118.0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.3,
+                  7
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 148,
+                "name": "Zombies",
+                "kind": "Part",
+                "pos": [
+                  11.412678195541842,
+                  0.15,
+                  126.29179606750063
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.3,
+                  7
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 149,
+                "name": "Tag",
+                "kind": "Part",
+                "pos": [
+                  7.053423027509678,
+                  0.15,
+                  139.70820393249937
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.3,
+                  7
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 150,
+                "name": "King",
+                "kind": "Part",
+                "pos": [
+                  -7.053423027509677,
+                  0.15,
+                  139.70820393249937
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.3,
+                  7
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              },
+              {
+                "id": 151,
+                "name": "LastRolling",
+                "kind": "Part",
+                "pos": [
+                  -11.412678195541844,
+                  0.15,
+                  126.29179606750063
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  7,
+                  0.3,
+                  7
+                ],
+                "shape": "Cylinder",
+                "color": [
+                  1,
+                  1,
+                  1
+                ],
+                "material": "Neon",
+                "anchored": true,
+                "canCollide": false,
+                "transparency": 0.0,
+                "castShadow": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 161,
+        "name": "Bench",
+        "kind": "Model",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "children": [
+          {
+            "id": 155,
+            "name": "BenchFloor",
+            "kind": "Part",
+            "pos": [
+              0,
+              399.5,
+              -300
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              30,
+              1,
+              30
+            ],
+            "shape": "Cube",
+            "color": [
+              0.5,
+              0.5,
+              0.55
+            ],
+            "material": "Plastic",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 156,
+            "name": "SpawnLocation",
+            "kind": "Part",
+            "pos": [
+              0,
+              400.1,
+              -300
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              4,
+              0.2,
+              4
+            ],
+            "shape": "Cube",
+            "color": [
+              0.3,
+              0.8,
+              0.4
+            ],
+            "material": "Neon",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 157,
+            "name": "BenchWall1",
+            "kind": "Part",
+            "pos": [
+              15,
+              402,
+              -300
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              4,
+              30
+            ],
+            "shape": "Cube",
+            "color": [
+              0.64,
+              0.64,
+              0.66
+            ],
+            "material": "Plastic",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.5,
+            "castShadow": true
+          },
+          {
+            "id": 158,
+            "name": "BenchWall2",
+            "kind": "Part",
+            "pos": [
+              -15,
+              402,
+              -300
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              4,
+              30
+            ],
+            "shape": "Cube",
+            "color": [
+              0.64,
+              0.64,
+              0.66
+            ],
+            "material": "Plastic",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.5,
+            "castShadow": true
+          },
+          {
+            "id": 159,
+            "name": "BenchWall3",
+            "kind": "Part",
+            "pos": [
+              0,
+              402,
+              -285
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              30,
+              4,
+              1
+            ],
+            "shape": "Cube",
+            "color": [
+              0.64,
+              0.64,
+              0.66
+            ],
+            "material": "Plastic",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.5,
+            "castShadow": true
+          },
+          {
+            "id": 160,
+            "name": "BenchWall4",
+            "kind": "Part",
+            "pos": [
+              0,
+              402,
+              -315
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              30,
+              4,
+              1
+            ],
+            "shape": "Cube",
+            "color": [
+              0.64,
+              0.64,
+              0.66
+            ],
+            "material": "Plastic",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.5,
+            "castShadow": true
+          }
+        ]
+      },
+      {
+        "id": 172,
+        "name": "Scenery",
+        "kind": "Model",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "children": [
+          {
+            "id": 162,
+            "name": "Nut1",
+            "kind": "Part",
+            "pos": [
+              68.93654271085457,
+              -14,
+              12.155372436685123
+            ],
+            "rot": [
+              0,
+              0,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 163,
+            "name": "Nut2",
+            "kind": "Part",
+            "pos": [
+              56.96198637763777,
+              -5,
+              58.98586362776939
+            ],
+            "rot": [
+              20,
+              17,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 164,
+            "name": "Nut3",
+            "kind": "Part",
+            "pos": [
+              13.082271490246153,
+              4,
+              93.08519846170762
+            ],
+            "rot": [
+              40,
+              34,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 165,
+            "name": "Nut4",
+            "kind": "Part",
+            "pos": [
+              -32.86300939501236,
+              13,
+              61.806331500124884
+            ],
+            "rot": [
+              0,
+              51,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 166,
+            "name": "Nut5",
+            "kind": "Part",
+            "pos": [
+              -73.70111179653169,
+              -14,
+              35.94643403670434
+            ],
+            "rot": [
+              20,
+              68,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 167,
+            "name": "Nut6",
+            "kind": "Part",
+            "pos": [
+              -92.57192878314756,
+              -5,
+              -16.322928700691463
+            ],
+            "rot": [
+              40,
+              85,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 168,
+            "name": "Nut7",
+            "kind": "Part",
+            "pos": [
+              -48.62608593212981,
+              4,
+              -50.35378602370558
+            ],
+            "rot": [
+              0,
+              102,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 169,
+            "name": "Nut8",
+            "kind": "Part",
+            "pos": [
+              -11.412194278725398,
+              13,
+              -81.20198163680877
+            ],
+            "rot": [
+              20,
+              119,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 170,
+            "name": "Nut9",
+            "kind": "Part",
+            "pos": [
+              44.1303269018737,
+              -14,
+              -82.99707372873915
+            ],
+            "rot": [
+              40,
+              136,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          },
+          {
+            "id": 171,
+            "name": "Nut10",
+            "kind": "Part",
+            "pos": [
+              62.91558324094168,
+              -5,
+              -30.685980275235444
+            ],
+            "rot": [
+              0,
+              153,
+              35
+            ],
+            "size": [
+              8,
+              3,
+              8
+            ],
+            "shape": "Cylinder",
+            "color": [
+              0.62,
+              0.64,
+              0.7
+            ],
+            "material": "Metal",
+            "anchored": true,
+            "canCollide": true,
+            "transparency": 0.0,
+            "castShadow": true
+          }
+        ]
+      },
+      {
+        "id": 173,
+        "name": "BearingBash",
+        "kind": "Script",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "source": "-- Ball Bearing Bash: everyone rolls around as a steel ball bearing.\n-- Between rounds you wait in the lobby and roll onto a pad to vote for the next mode.\n-- Bots fill the game up so there's always someone to bump into.\n--\n-- Change the numbers here to tune the game. Each mode is a table further down\n-- (MODES): copy one to make your own.\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal Input = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"MarbleInput\")\n\nlocal ROUND_SECONDS = 75\nlocal LOBBY_SECONDS = 15\nlocal BOTS_UP_TO = 6       -- bots fill the game up to this many marbles (0 = no bots)\nlocal RADIUS = 1.25        -- marble size\nlocal PUSH = 75            -- how fast you speed up on the ground (studs/s each second)\nlocal AIR_PUSH = 28        -- ...and in the air\nlocal TOP_SPEED = 36       -- your own rolling can't go faster than this (bumps can!)\nlocal JUMP = 27            -- jump speed\nlocal BUMPER_KICK = 48     -- how hard the pink bumpers throw you\nlocal PAD_LAUNCH = 58      -- how high the green jump pads throw you\n\nlocal arena = workspace.Arena\nlocal lobby = workspace.Lobby\nlocal CENTER = arena.Floor.Position + Vector3.new(0, arena.Floor.Size.Y / 2, 0)   -- middle of the floor's top\nlocal ARENA_R = arena.Floor.Size.X / 2\nlocal LOBBY = lobby.Floor.Position + Vector3.new(0, lobby.Floor.Size.Y / 2, 0)\nlocal LOBBY_R = lobby.Floor.Size.X / 2 - 2\nlocal HILL = arena.Hill\nlocal HILL_TOP = HILL.Position.Y + HILL.Size.Y / 2\nlocal HILL_R = HILL.Size.X / 2\nlocal zone = arena.HillZone\n\nlocal folder = Instance.new(\"Folder\")\nfolder.Name = \"Marbles\"\nfolder.Parent = workspace\nlocal gemFolder = Instance.new(\"Folder\")\ngemFolder.Name = \"Gems\"\ngemFolder.Parent = workspace\n\nlocal COLORS = {\n    Color3.fromRGB(230, 230, 236), Color3.fromRGB(80, 160, 255), Color3.fromRGB(255, 170, 40),\n    Color3.fromRGB(170, 90, 255), Color3.fromRGB(60, 220, 200), Color3.fromRGB(255, 120, 170),\n    Color3.fromRGB(250, 230, 70), Color3.fromRGB(140, 255, 90),\n}\nlocal BOT_NAMES = { \"Bolt\", \"Nut\", \"Sprocket\", \"Rivet\", \"Piston\", \"Washer\", \"Gear\", \"Cog\" }\nlocal ZOMBIE = Color3.fromRGB(70, 200, 60)\nlocal IT = Color3.fromRGB(240, 40, 40)\n\nlocal marbles = {}     -- every marble: { part, name, player, bot, move, jump, score, ... }\nlocal phase = \"lobby\"  -- \"lobby\" or \"round\"\nlocal mode = nil       -- the mode being played\nlocal roundLeft = 0\n\n-- ------------------------------------------------------------------ helpers\nlocal function flat(v) return Vector3.new(v.X, 0, v.Z) end\nlocal function randomSpot(center, r)\n    local a, d = math.random() * math.pi * 2, math.sqrt(math.random()) * r\n    return center + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)\nend\nlocal function arenaSpot()\n    -- Somewhere on the floor, not on the hill.\n    local a, d = math.random() * math.pi * 2, HILL_R + 4 + math.random() * (ARENA_R - HILL_R - 10)\n    return CENTER + Vector3.new(math.cos(a) * d, RADIUS + 0.5, math.sin(a) * d)\nend\nlocal function alive(m) return m.part and m.part.Parent ~= nil end\nlocal function list()\n    local out = {}\n    for _, m in pairs(marbles) do if alive(m) then table.insert(out, m) end end\n    return out\nend\nlocal function inGame(m) return not m.out end\n\nlocal function stats(player)\n    local s = player:FindFirstChild(\"leaderstats\")\n    if not s then\n        s = Instance.new(\"Folder\")\n        s.Name = \"leaderstats\"\n        local wins = Instance.new(\"IntValue\")\n        wins.Name = \"Wins\"\n        wins.Parent = s\n        local score = Instance.new(\"IntValue\")\n        score.Name = \"Score\"\n        score.Parent = s\n        s.Parent = player\n    end\n    return s\nend\nlocal function setScore(m, value)\n    m.score = value\n    if m.player then stats(m.player).Score.Value = math.floor(value) end\n    if m.tag then m.tag.Text = m.name .. (phase == \"round\" and (\"  \" .. math.floor(value)) or \"\") end\nend\n\nlocal function paint(m, color, glow)\n    m.part.Color = color\n    m.part.Material = glow and Enum.Material.Neon or Enum.Material.Metal\nend\n\nlocal function place(m, at)\n    m.part.CFrame = CFrame.new(at + Vector3.new(0, RADIUS + 0.5, 0))\n    m.part.AssemblyLinearVelocity = Vector3.new(0, 0, 0)\n    m.part.AssemblyAngularVelocity = Vector3.new(0, 0, 0)\nend\n\nlocal function makePart(m, at)\n    local p = Instance.new(\"Part\")\n    p.Name = m.name\n    p.Shape = Enum.PartType.Ball\n    p.Size = Vector3.new(RADIUS * 2, RADIUS * 2, RADIUS * 2)\n    p.Anchored = false\n    p.CanCollide = true\n    p.Material = Enum.Material.Metal\n    p.Color = m.color\n    p.CustomPhysicalProperties = PhysicalProperties.new(2, 0.6, 0.5)\n    p.CFrame = CFrame.new(at)\n    p.Parent = folder\n    local bb = Instance.new(\"BillboardGui\")\n    bb.Size = UDim2.fromOffset(200, 28)\n    bb.StudsOffset = Vector3.new(0, RADIUS + 1.6, 0)\n    bb.AlwaysOnTop = true\n    bb.Parent = p\n    local t = Instance.new(\"TextLabel\")\n    t.Size = UDim2.fromScale(1, 1)\n    t.BackgroundTransparency = 1\n    t.TextColor3 = Color3.new(1, 1, 1)\n    t.TextStrokeTransparency = 0.3\n    t.TextScaled = true\n    t.Font = Enum.Font.GothamBold\n    t.Text = m.name\n    t.Parent = bb\n    m.part, m.tag = p, t\n    -- Players find their own marble by this (MarbleControls follows it with the camera).\n    if m.player then p:SetAttribute(\"UserId\", m.player.UserId) end\nend\n\nlocal nextColor = 0\nlocal function addMarble(key, name, player)\n    nextColor = nextColor % #COLORS + 1\n    local m = { key = key, name = name, player = player, bot = player == nil, color = COLORS[nextColor],\n                move = Vector3.new(0, 0, 0), jump = false, jumpCool = 0, score = 0, speed = 1,\n                lastHit = nil, lastHitTime = 0, wobble = math.random() * 10, think = 0 }\n    makePart(m, randomSpot(LOBBY, LOBBY_R) + Vector3.new(0, RADIUS + 1, 0))\n    marbles[key] = m\n    if player then stats(player) end\n    return m\nend\n\nlocal function removeMarble(key)\n    local m = marbles[key]\n    if not m then return end\n    if m.part then m.part:Destroy() end\n    marbles[key] = nil\nend\n\n-- Bots come and go so there are always about BOTS_UP_TO marbles.\nlocal function fillBots()\n    local people, bots = 0, {}\n    for key, m in pairs(marbles) do\n        if m.bot then table.insert(bots, key) else people = people + 1 end\n    end\n    local want = math.max(0, BOTS_UP_TO - people)\n    for i = #bots + 1, want do\n        local name = BOT_NAMES[(i - 1) % #BOT_NAMES + 1] .. \" (bot)\"\n        local m = addMarble(\"bot\" .. i .. \"_\" .. math.random(1000, 9999), name, nil)\n        if phase == \"round\" then m.out = true end   -- (joins in at the next round)\n    end\n    for i = want + 1, #bots do removeMarble(bots[i]) end\nend\n\nPlayers.PlayerAdded:Connect(function(player)\n    local m = addMarble(player.UserId, player.Name, player)\n    if phase == \"round\" then\n        if mode and mode.lateJoin then mode.lateJoin(m) else m.out = true end\n    end\n    fillBots()\nend)\nfor _, player in ipairs(Players:GetPlayers()) do addMarble(player.UserId, player.Name, player) end\nPlayers.PlayerRemoving:Connect(function(player)\n    removeMarble(player.UserId)\n    fillBots()\nend)\nfillBots()\n\n-- What each player is pushing (MarbleControls sends it about 20 times a second).\nInput.OnServerEvent:Connect(function(player, move, jump)\n    local m = marbles[player.UserId]\n    if not m or typeof(move) ~= \"Vector3\" then return end\n    move = flat(move)\n    if move.Magnitude > 1 then move = move.Unit end\n    m.move = move\n    m.jump = jump == true\nend)\n\n-- ------------------------------------------------------------------ bots\nlocal function nearest(m, filter)\n    local best, bestD = nil, math.huge\n    for _, o in ipairs(list()) do\n        if o ~= m and inGame(o) and (not filter or filter(o)) then\n            local d = (o.part.Position - m.part.Position).Magnitude\n            if d < bestD then best, bestD = o, d end\n        end\n    end\n    return best, bestD\nend\nlocal function toward(m, at)\n    local d = flat(at - m.part.Position)\n    return d.Magnitude > 0.5 and d.Unit or Vector3.new(0, 0, 0)\nend\n\nlocal function botThink(m, dt)\n    m.think = m.think - dt\n    if m.think > 0 then return end\n    m.think = 0.15 + math.random() * 0.15   -- bots react a little slowly, like people\n    local want = Vector3.new(0, 0, 0)\n    if phase == \"lobby\" or m.out then\n        if not m.wander or (flat(m.wander - m.part.Position)).Magnitude < 3 then\n            m.wander = randomSpot(phase == \"lobby\" and LOBBY or LOBBY, LOBBY_R - 3)\n        end\n        want = toward(m, m.wander) * 0.6\n    elseif mode and mode.bot then\n        want = mode.bot(m) or want\n    end\n    -- Don't roll off the edge (bots that are chasing forget sometimes, which is funny).\n    local off = flat(m.part.Position - (phase == \"round\" and not m.out and CENTER or LOBBY))\n    local edge = (phase == \"round\" and not m.out and ARENA_R or LOBBY_R) - 9\n    if off.Magnitude > edge and math.random() < 0.9 then\n        want = want - off.Unit * ((off.Magnitude - edge) / 3)\n    end\n    want = want + Vector3.new(math.sin(m.wobble + os.clock()), 0, math.cos(m.wobble * 1.3 + os.clock())) * 0.15\n    m.move = want.Magnitude > 1 and want.Unit or want\n    -- Stuck against something (the hill's side): hop.\n    local v = flat(m.part.AssemblyLinearVelocity)\n    m.jump = (want.Magnitude > 0.5 and v.Magnitude < 4) or math.random() < 0.01\nend\n\n-- ------------------------------------------------------------------ gems (Gem Rush)\nlocal function spawnGem()\n    local gold = math.random() < 0.12\n    local g = Instance.new(\"Part\")\n    g.Name = gold and \"GoldGem\" or \"Gem\"\n    g.Anchored = true\n    g.CanCollide = false\n    g.Material = Enum.Material.Neon\n    g.Color = gold and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(80, 230, 255)\n    g.Size = gold and Vector3.new(1.8, 1.8, 1.8) or Vector3.new(1.2, 1.2, 1.2)\n    local spot = math.random() < 0.15 and (CENTER + Vector3.new(0, HILL_TOP - CENTER.Y, 0) + Vector3.new(math.random(-5, 5), 0, math.random(-5, 5)))\n        or arenaSpot()\n    g:SetAttribute(\"Base\", Vector3.new(spot.X, (spot.Y > CENTER.Y + 1 and spot.Y or CENTER.Y) + 1.6, spot.Z))\n    g.CFrame = CFrame.new(g:GetAttribute(\"Base\"))\n    g.Parent = gemFolder\nend\n\n-- ------------------------------------------------------------------ the modes\n-- Each mode: name, how to play (shown at the start), start(), tick(dt), touch(a, b) when\n-- two marbles bump, fell(m) when one falls off, bot(m) where a bot wants to go, and\n-- finish() which returns the winners' names and a line to show.\nlocal function topScorers()\n    local best, names = -1, {}\n    for _, m in ipairs(list()) do\n        if m.score > best then best, names = m.score, { m.name }\n        elseif m.score == best then table.insert(names, m.name) end\n    end\n    return names, best\nend\n\nlocal MODES = {}\n\nMODES.GemRush = {\n    name = \"Gem Rush\",\n    how = \"Roll over the gems! Blue = 1 point, gold = 5. Most gems wins.\",\n    pad = Color3.fromRGB(80, 230, 255),\n    start = function()\n        for _ = 1, 14 do spawnGem() end\n    end,\n    tick = function(dt)\n        local t = os.clock()\n        for _, g in ipairs(gemFolder:GetChildren()) do\n            local base = g:GetAttribute(\"Base\")\n            if base then g.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 3 + base.X) * 0.3, 0)) * CFrame.Angles(0.6, t * 2, 0.6) end\n            for _, m in ipairs(list()) do\n                if inGame(m) and (m.part.Position - g.Position).Magnitude < RADIUS + 1.2 then\n                    setScore(m, m.score + (g.Name == \"GoldGem\" and 5 or 1))\n                    Sounds.Play(\"coin\", g.Position)\n                    g:Destroy()\n                    spawnGem()\n                    break\n                end\n            end\n        end\n    end,\n    fell = function(m)   -- falling off costs you 2 gems\n        setScore(m, math.max(0, m.score - 2))\n    end,\n    bot = function(m)\n        local best, bestD = nil, math.huge\n        for _, g in ipairs(gemFolder:GetChildren()) do\n            local d = (g.Position - m.part.Position).Magnitude * (g.Name == \"GoldGem\" and 0.5 or 1)\n            if d < bestD then best, bestD = g, d end\n        end\n        return best and toward(m, best.Position) or nil\n    end,\n    finish = function()\n        gemFolder:ClearAllChildren()\n        local names, best = topScorers()\n        return names, table.concat(names, \" & \") .. \" collected the most gems (\" .. best .. \")!\"\n    end,\n}\n\nlocal function survivors()\n    local s = {}\n    for _, m in ipairs(list()) do if inGame(m) and not m.zombie then table.insert(s, m) end end\n    return s\nend\nMODES.Zombies = {\n    name = \"Zombie Marbles\",\n    how = \"One marble is a ZOMBIE (green). If it touches you, you turn too! Survive to the end.\",\n    pad = ZOMBIE,\n    start = function()\n        local all = list()\n        local first = all[math.random(1, #all)]\n        first.zombie = true\n        paint(first, ZOMBIE, true)\n        first.speed = 1.15\n        Gui.Message(first.name .. \" is the first ZOMBIE! Roll away!\", 4)\n    end,\n    lateJoin = function(m) m.zombie = true paint(m, ZOMBIE, true) m.speed = 1.15 end,\n    tick = function(dt)\n        for _, m in ipairs(survivors()) do setScore(m, m.score + dt) end   -- a point a second for staying alive\n        if #survivors() == 0 then roundLeft = 0 end\n        Gui.Label(\"Who\", \"Survivors left: \" .. #survivors())\n    end,\n    touch = function(a, b)\n        if a.zombie == b.zombie then return end\n        local z, h = a.zombie and a or b, a.zombie and b or a\n        h.zombie = true\n        h.speed = 1.15\n        paint(h, ZOMBIE, true)\n        setScore(z, z.score + 5)\n        Sounds.Play(\"splat\", h.part.Position)\n        Gui.Message(z.name .. \" turned \" .. h.name .. \" into a zombie!\", 2)\n    end,\n    bot = function(m)\n        if m.zombie then\n            local prey = nearest(m, function(o) return not o.zombie end)\n            if prey then return toward(m, prey.part.Position + prey.part.AssemblyLinearVelocity * 0.3) end\n        else\n            local z, d = nearest(m, function(o) return o.zombie end)\n            if z and d < 26 then\n                local away = flat(m.part.Position - z.part.Position).Unit\n                -- (and away from the edge, sideways if it has to)\n                return (away + toward(m, CENTER) * 0.35).Unit\n            end\n            return toward(m, arenaSpot()) * 0.4\n        end\n    end,\n    finish = function()\n        local s = survivors()\n        if #s == 0 then\n            return {}, \"The zombies got everyone!\"\n        end\n        local names = {}\n        for _, m in ipairs(s) do setScore(m, m.score + 10) table.insert(names, m.name) end\n        return names, table.concat(names, \", \") .. \" survived the zombies!\"\n    end,\n}\n\nlocal function itMarble()\n    for _, m in ipairs(list()) do if m.it then return m end end\nend\nlocal function makeIt(m, from)\n    local old = itMarble()\n    if old then old.it = false paint(old, old.color, false) old.speed = 1 end\n    m.it = true\n    m.itSince = os.clock()\n    m.speed = 1.1    -- It is a little faster, so it can catch people\n    paint(m, IT, true)\n    if from then Gui.Message(from.name .. \" tagged \" .. m.name .. \"! \" .. m.name .. \" is IT!\", 2) end\nend\nMODES.Tag = {\n    name = \"Marble Tag\",\n    how = \"The red marble is IT. Bump someone to pass it on! You score for every second you're not IT.\",\n    pad = IT,\n    start = function()\n        local all = list()\n        makeIt(all[math.random(1, #all)])\n        Gui.Message(itMarble().name .. \" is IT! Roll away!\", 4)\n    end,\n    tick = function(dt)\n        for _, m in ipairs(list()) do\n            if inGame(m) and not m.it then setScore(m, m.score + dt) end\n        end\n        local it = itMarble()\n        if not it or not alive(it) then\n            local all = list()\n            if #all > 0 then makeIt(all[math.random(1, #all)]) end\n            it = itMarble()\n        end\n        if it then Gui.Label(\"Who\", it.name .. \" is IT\") end\n    end,\n    touch = function(a, b)\n        local it, other = a.it and a or (b.it and b or nil), nil\n        if not it then return end\n        other = it == a and b or a\n        if os.clock() - (it.itSince or 0) < 1.5 then return end   -- no tag-backs straight away\n        makeIt(other, it)\n        Sounds.Play(\"hit\", other.part.Position)\n    end,\n    bot = function(m)\n        local it = itMarble()\n        if m.it then\n            local prey = nearest(m)\n            if prey then return toward(m, prey.part.Position + prey.part.AssemblyLinearVelocity * 0.3) end\n        elseif it then\n            local d = (it.part.Position - m.part.Position).Magnitude\n            if d < 24 then return (flat(m.part.Position - it.part.Position).Unit + toward(m, CENTER) * 0.35).Unit end\n            return toward(m, arenaSpot()) * 0.4\n        end\n    end,\n    finish = function()\n        local it = itMarble()\n        local loser = it and it.name or \"nobody\"\n        if it then it.it = false paint(it, it.color, false) it.speed = 1 setScore(it, 0) end\n        local names, best = topScorers()\n        return names, loser .. \" was IT at the end! \" .. table.concat(names, \" & \") .. \" wins.\"\n    end,\n}\n\nlocal function onHill(m)\n    local p = m.part.Position\n    return flat(p - CENTER).Magnitude < HILL_R - 0.5 and p.Y > HILL_TOP\nend\nMODES.King = {\n    name = \"King of the Hill\",\n    how = \"Stay on top of the hill in the middle to score. Bump everyone else off it!\",\n    pad = Color3.fromRGB(255, 200, 40),\n    start = function()\n        zone.Transparency = 0.35\n    end,\n    tick = function(dt)\n        local kings = {}\n        for _, m in ipairs(list()) do\n            if inGame(m) and onHill(m) then table.insert(kings, m) end\n        end\n        -- Alone on the hill scores double.\n        for _, m in ipairs(kings) do setScore(m, m.score + dt * (#kings == 1 and 2 or 1)) end\n        if #kings == 1 then\n            Gui.Label(\"Who\", kings[1].name .. \" is KING (double points)\")\n            zone.Color = Color3.fromRGB(255, 200, 40)\n        else\n            Gui.Label(\"Who\", #kings == 0 and \"The hill is empty!\" or (#kings .. \" marbles on the hill\"))\n            zone.Color = Color3.fromRGB(255, 255, 255)\n        end\n    end,\n    bot = function(m)\n        local top = Vector3.new(CENTER.X, m.part.Position.Y, CENTER.Z)\n        if onHill(m) then\n            -- Up here: shove whoever is closest.\n            local o, d = nearest(m, onHill)\n            if o and d < 10 then return toward(m, o.part.Position) end\n            return toward(m, top) * 0.5\n        end\n        -- Down below: head for the nearest ramp, then up it.\n        local off = flat(m.part.Position - CENTER)\n        if off.Magnitude > HILL_R + 6 then\n            local best, bestD = nil, math.huge\n            for _, r in ipairs(arena.Ramps:GetChildren()) do\n                local foot = r.Position + flat(r.Position - CENTER).Unit * 6\n                local d = (foot - m.part.Position).Magnitude\n                if d < bestD then best, bestD = foot, d end\n            end\n            if best and bestD > 4 then return toward(m, best) end\n        end\n        return toward(m, top)\n    end,\n    finish = function()\n        zone.Transparency = 1\n        local names, best = topScorers()\n        return names, table.concat(names, \" & \") .. \" ruled the hill (\" .. math.floor(best) .. \")!\"\n    end,\n}\n\nlocal function stillIn()\n    local s = {}\n    for _, m in ipairs(list()) do if inGame(m) then table.insert(s, m) end end\n    return s\nend\nMODES.LastRolling = {\n    name = \"Last Marble Rolling\",\n    how = \"Knock everyone off the arena! Fall off and you're out. Last one rolling wins.\",\n    pad = Color3.fromRGB(255, 90, 200),\n    tick = function(dt)\n        local left = stillIn()\n        if #left <= 1 then roundLeft = math.min(roundLeft, 0) end\n        Gui.Label(\"Who\", \"Still rolling: \" .. #left)\n    end,\n    fell = function(m)\n        m.out = true\n        return true   -- (stays out: back to the lobby to watch)\n    end,\n    bot = function(m)\n        local o = nearest(m)\n        -- Push them toward the edge: aim a bit past them, away from the middle.\n        if o then return toward(m, o.part.Position + flat(o.part.Position - CENTER).Unit * 2) end\n    end,\n    finish = function()\n        local names = {}\n        for _, m in ipairs(stillIn()) do setScore(m, m.score + 10) table.insert(names, m.name) end\n        if #names == 0 then return {}, \"Everybody fell off!\" end\n        return names, table.concat(names, \" & \") .. (#names == 1 and \" is the last marble rolling!\" or \" are still rolling!\")\n    end,\n}\n\nlocal ORDER = { \"GemRush\", \"Zombies\", \"Tag\", \"King\", \"LastRolling\" }\n\n-- ------------------------------------------------------------------ vote pads\nlocal pads = {}\nfor i, key in ipairs(ORDER) do\n    local pad = lobby.VotePads:FindFirstChild(key)\n    if pad then\n        pad.Color = MODES[key].pad\n        local bb = Instance.new(\"BillboardGui\")\n        bb.Size = UDim2.fromOffset(220, 48)\n        bb.StudsOffset = Vector3.new(0, 3.2, 0)\n        bb.Parent = pad\n        local t = Instance.new(\"TextLabel\")\n        t.Size = UDim2.fromScale(1, 1)\n        t.BackgroundTransparency = 1\n        t.TextColor3 = Color3.new(1, 1, 1)\n        t.TextStrokeTransparency = 0.2\n        t.TextScaled = true\n        t.Font = Enum.Font.GothamBold\n        t.Text = MODES[key].name\n        t.Parent = bb\n        pads[key] = { part = pad, label = t }\n    end\nend\nlocal function countVotes()\n    local votes = {}\n    for key, pad in pairs(pads) do\n        votes[key] = 0\n        for _, m in ipairs(list()) do\n            if not m.bot and flat(m.part.Position - pad.part.Position).Magnitude < pad.part.Size.X / 2 + 0.5 then\n                votes[key] = votes[key] + 1\n            end\n        end\n        pad.label.Text = MODES[key].name .. (votes[key] > 0 and (\"  (\" .. votes[key] .. \")\") or \"\")\n    end\n    return votes\nend\n\n-- ------------------------------------------------------------------ physics, every frame\nlocal rayParams = RaycastParams.new()\nrayParams.FilterType = Enum.RaycastFilterType.Exclude\nrayParams.FilterDescendantsInstances = { folder, gemFolder }\n\nlocal function grounded(m)\n    return workspace:Raycast(m.part.Position, Vector3.new(0, -(RADIUS + 0.45), 0), rayParams) ~= nil\nend\n\nlocal function fellOff(m)\n    local stayOut = mode and mode.fell and phase == \"round\" and not m.out and mode.fell(m)\n    if m.lastHit and os.clock() - m.lastHitTime < 4 and m.lastHit ~= m and alive(m.lastHit) then\n        Gui.Message(m.lastHit.name .. \" knocked \" .. m.name .. \" off!\", 2)\n        if phase == \"round\" and mode ~= MODES.Zombies then setScore(m.lastHit, m.lastHit.score + 3) end\n    end\n    m.lastHit = nil\n    Sounds.Play(\"oof\", m.part.Position)\n    if phase == \"round\" and not m.out and not stayOut then\n        place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0) + Vector3.new(0, 3, 0))\n    else\n        place(m, randomSpot(LOBBY, LOBBY_R - 4))\n    end\nend\n\nlocal function step(m, dt)\n    local p = m.part\n    if not alive(m) then makePart(m, randomSpot(LOBBY, LOBBY_R)) p = m.part end\n    if m.bot then botThink(m, dt) end\n    local onGround = grounded(m)\n    local v = p.AssemblyLinearVelocity\n    local f = flat(v)\n    local dir = m.move\n    if dir.Magnitude > 0.05 then\n        local accel = (onGround and PUSH or AIR_PUSH) * m.speed\n        local top = TOP_SPEED * m.speed\n        local along = f:Dot(dir.Unit)\n        if along < top then\n            v = v + dir * math.min(accel * dt, top - along)\n        end\n    elseif onGround then\n        v = Vector3.new(v.X * (1 - 0.6 * dt), v.Y, v.Z * (1 - 0.6 * dt))   -- rolling slows down by itself\n    end\n    m.jumpCool = m.jumpCool - dt\n    if m.jump and onGround and m.jumpCool <= 0 then\n        v = Vector3.new(v.X, JUMP, v.Z)\n        m.jumpCool = 0.45\n        if not m.bot then Sounds.Play(\"jump\", p.Position, 0.4) end\n    end\n    p.AssemblyLinearVelocity = v\n    -- Spin like it's rolling (so you can see which way it's going).\n    if onGround then\n        local fv = flat(v)\n        p.AssemblyAngularVelocity = Vector3.new(fv.Z, 0, -fv.X) / RADIUS\n    end\n    -- Bumpers and jump pads.\n    for _, b in ipairs(arena.Bumpers:GetChildren()) do\n        local off = flat(p.Position - b.Position)\n        if off.Magnitude < b.Size.X / 2 + RADIUS + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + RADIUS then\n            p.AssemblyLinearVelocity = off.Unit * BUMPER_KICK + Vector3.new(0, 8, 0)\n            Sounds.Play(\"boing\", p.Position)\n        end\n    end\n    for _, pad in ipairs(arena.JumpPads:GetChildren()) do\n        if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < RADIUS + 0.6\n            and p.AssemblyLinearVelocity.Y < 20 then\n            p.AssemblyLinearVelocity = Vector3.new(p.AssemblyLinearVelocity.X, PAD_LAUNCH, p.AssemblyLinearVelocity.Z)\n            Sounds.Play(\"boing\", p.Position)\n        end\n    end\n    -- Fell off?\n    local floorY = (phase == \"round\" and not m.out) and CENTER.Y or LOBBY.Y\n    if p.Position.Y < floorY - 25 then fellOff(m) end\nend\n\n-- Two marbles bumping: remember who pushed whom (for \"knocked off!\") and tell the mode.\nlocal touching = {}\nlocal function bumps()\n    local all = list()\n    for i = 1, #all do\n        for j = i + 1, #all do\n            local a, b = all[i], all[j]\n            local key = tostring(a.key) .. \"|\" .. tostring(b.key)\n            local close = (a.part.Position - b.part.Position).Magnitude < RADIUS * 2 + 0.35\n            if close and not touching[key] then\n                local now = os.clock()\n                a.lastHit, a.lastHitTime = b, now\n                b.lastHit, b.lastHitTime = a, now\n                if phase == \"round\" and mode and mode.touch and inGame(a) and inGame(b) then mode.touch(a, b) end\n            end\n            touching[key] = close or nil\n        end\n    end\nend\n\nRunService.Heartbeat:Connect(function(dt)\n    dt = math.min(dt, 0.1)\n    for _, m in ipairs(list()) do step(m, dt) end\n    bumps()\n    if phase == \"round\" and mode and mode.tick then mode.tick(dt) end\nend)\n\n-- ------------------------------------------------------------------ rounds\nlocal function clock(s)\n    s = math.max(0, math.ceil(s))\n    return string.format(\"%d:%02d\", math.floor(s / 60), s % 60)\nend\n\nlocal function toLobby()\n    for _, m in ipairs(list()) do\n        m.out, m.zombie, m.it, m.speed = false, false, false, 1\n        paint(m, m.color, false)\n        place(m, randomSpot(LOBBY, LOBBY_R - 4))\n    end\nend\n\nlocal lastMode = nil\nwhile true do\n    -- Lobby: vote by rolling onto a pad.\n    phase = \"lobby\"\n    toLobby()\n    for _, m in ipairs(list()) do setScore(m, 0) end\n    Gui.Label(\"Who\")\n    Gui.Message(\"Roll onto a pad to vote for the next game!\", 4)\n    local left = LOBBY_SECONDS\n    local votes = {}\n    while left > 0 do\n        votes = countVotes()\n        Gui.Label(\"Mode\", \"Next game in \" .. clock(left) .. \"  (roll onto a pad to vote)\")\n        task.wait(0.25)\n        left = left - 0.25\n    end\n    local pick, most, tied = nil, 0, {}\n    for _, key in ipairs(ORDER) do\n        local n = votes[key] or 0\n        if n > most then pick, most, tied = key, n, { key }\n        elseif n == most then table.insert(tied, key) end\n    end\n    if most == 0 or #tied > 1 then\n        -- No votes (or a tie): pick one at random, not the same as last time.\n        local options = (most == 0) and ORDER or tied\n        repeat pick = options[math.random(1, #options)] until pick ~= lastMode or #options == 1\n    end\n    lastMode = pick\n    for key, pad in pairs(pads) do pad.label.Text = MODES[key].name end\n\n    -- The round.\n    mode = MODES[pick]\n    phase = \"round\"\n    for _, m in ipairs(list()) do\n        m.out = false\n        setScore(m, 0)\n        place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0))\n    end\n    Gui.Message(mode.name .. \"!  \" .. mode.how, 6)\n    if mode.start then mode.start() end\n    roundLeft = ROUND_SECONDS\n    while roundLeft > 0 do\n        Gui.Label(\"Mode\", mode.name .. \"   \" .. clock(roundLeft))\n        task.wait(0.25)\n        roundLeft = roundLeft - 0.25\n    end\n    local winners, line = mode.finish()\n    for _, name in ipairs(winners) do\n        for _, m in pairs(marbles) do\n            if m.name == name and m.player then\n                local s = stats(m.player)\n                s.Wins.Value = s.Wins.Value + 1\n            end\n        end\n    end\n    Gui.Label(\"Mode\", mode.name .. \"   finished!\")\n    Gui.Label(\"Who\")\n    Gui.Message(line, 6)\n    Sounds.Play(\"win\")\n    mode = nil\n    task.wait(6)\nend\n",
+        "enabled": true
+      },
+      {
+        "id": 175,
+        "name": "ReplicatedStorage",
+        "kind": "Model",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "children": [
+          {
+            "id": 174,
+            "name": "MarbleInput",
+            "kind": "Remote",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ]
+          }
+        ],
+        "visible": false
+      },
+      {
+        "id": 178,
+        "name": "StarterPlayer",
+        "kind": "Model",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "children": [
+          {
+            "id": 177,
+            "name": "StarterPlayerScripts",
+            "kind": "Model",
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "rot": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "children": [
+              {
+                "id": 176,
+                "name": "MarbleControls",
+                "kind": "Script",
+                "pos": [
+                  0,
+                  0,
+                  0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "source": "-- Marble controls: your character waits up on the bench (out of sight) while you\n-- steer your marble with the usual move keys, the touch stick or a controller.\n-- The camera follows your marble; drag to look around like normal.\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal Input = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"MarbleInput\")\nlocal me = Players.LocalPlayer\nlocal camera = workspace.CurrentCamera\n\nlocal function myMarble()\n    local folder = workspace:FindFirstChild(\"Marbles\")\n    if not folder then return nil end\n    for _, m in ipairs(folder:GetChildren()) do\n        if m:GetAttribute(\"UserId\") == me.UserId then return m end\n    end\nend\n\n-- Marbles don't need the health bar, the hotbar or emotes.\nlocal StarterGui = game:GetService(\"StarterGui\")\nfor _, kind in ipairs({ Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu }) do\n    pcall(function() StarterGui:SetCoreGuiEnabled(kind, false) end)\nend\n\nlocal function park(character)\n    local humanoid = character:WaitForChild(\"Humanoid\")\n    humanoid.WalkSpeed = 0     -- (your keys still say where you want to go: MoveDirection)\n    humanoid.JumpPower = 0\nend\nif me.Character then park(me.Character) end\nme.CharacterAdded:Connect(park)\n\nlocal lastMove, lastJump, lastSent = Vector3.new(0, 0, 0), false, 0\nRunService.RenderStepped:Connect(function()\n    local marble = myMarble()\n    if marble and camera.CameraSubject ~= marble then camera.CameraSubject = marble end\n    local humanoid = me.Character and me.Character:FindFirstChildOfClass(\"Humanoid\")\n    if not humanoid then return end\n    local move, jump = humanoid.MoveDirection, humanoid.Jump\n    local now = os.clock()\n    -- Send what you're pushing when it changes (and now and then anyway).\n    if (move - lastMove).Magnitude > 0.05 or jump ~= lastJump or now - lastSent > 0.25 then\n        if now - lastSent > 0.04 or jump ~= lastJump then\n            Input:FireServer(move, jump)\n            lastMove, lastJump, lastSent = move, jump, now\n        end\n    end\nend)\n",
+                "enabled": true,
+                "local": true
+              }
+            ],
+            "visible": false,
+            "attrs": [
+              {
+                "n": "RobloxClass",
+                "t": 2,
+                "v": "StarterPlayerScripts"
+              }
+            ]
+          }
+        ],
+        "visible": false
+      }
+    ]
+  }
+}
