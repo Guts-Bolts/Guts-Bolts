@@ -6,6 +6,7 @@
 #include "ServerUtil.h"
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
+#include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -2207,6 +2208,56 @@ void GbServer::addStarterEmotes() {
     }
 }
 
+// Event items made in code (assets/christmas/christmas-2026.gbitems, tools/make_christmas_2026.py;
+// worker/server.js addChristmasItems does the same): the textures as Decals, the mesh
+// accessories (Exclusive: only from gift boxes) and the gift boxes (on sale until Christmas
+// Day, then they open). Added once, owned by the staff account; price, the off-sale time and
+// Exclusive are only set the first time, so staff can change them afterwards.
+void GbServer::addChristmasItems() {
+    if (Account::officialId().empty()) return;
+    const json file = json::parse(std::string((const char*)kChristmas2026Data, kChristmas2026DataSize), nullptr, false);
+    if (!file.is_object() || file.value("format", std::string()) != "gbitems") return;
+    bool added = false;
+    for (const json& d : file.value("decals", json::array())) {
+        if (!d.is_object()) continue;
+        const std::string id = d.value("id", std::string());
+        std::string pic;
+        if (id.empty() || !Online::base64Decode(d.value("data", std::string()), pic) || pic.size() < 3) continue;
+        Asset& a = m_assets[id];
+        if (a.id.empty()) {
+            a.id = id; a.kind = "decal"; a.creator = Account::officialId(); a.created = Online::unixNow();
+            a.name = Online::cleanText(d.value("name", id), 50);
+            a.meta = {{"builtin", true}, {"access", "public"}};
+            added = true;
+        }
+        a.meta["ext"] = (unsigned char)pic[0] == 0xff ? "jpg" : "png";
+        a.description = Online::cleanText(d.value("description", std::string()), 1000);
+        // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
+        if (std::string old; !readFile(blobPath(a.id), old) || old != pic) { a.size = pic.size(); writeFile(blobPath(a.id), pic); }
+    }
+    for (const json& it : file.value("items", json::array())) {
+        if (!it.is_object()) continue;
+        const std::string id = it.value("id", std::string()), kind = it.value("kind", std::string());
+        if (id.empty() || !Online::isAccessory(kind) || !it.contains("accessory")) continue;
+        const std::string data = it["accessory"].dump();
+        Asset& a = m_assets[id];
+        if (a.id.empty()) {
+            a.id = id; a.kind = kind; a.creator = Account::officialId(); a.created = Online::unixNow();
+            a.name = Online::cleanText(it.value("name", id), 50);
+            a.price = std::max(0LL, it.value("price", 0LL));
+            a.meta = {{"builtin", true}};
+            if (it.value("exclusive", false)) a.meta["exclusive"] = true;
+            if (const long long off = it.value("offsaleAt", 0LL); off > 0) a.meta["offsaleAt"] = off;
+            if (it.contains("giftItem") && it["giftItem"].is_string()) a.meta["giftItem"] = it["giftItem"];
+            added = true;
+        }
+        a.meta["model"] = true;
+        a.description = Online::cleanText(it.value("description", std::string()), 1000);
+        if (std::string old; !readFile(blobPath(a.id), old) || old != data) { a.size = data.size(); writeFile(blobPath(a.id), data); }
+    }
+    if (added) { numberAssets(); saveIds(); }
+}
+
 void GbServer::addExampleGames() {
     if (Account::officialId().empty()) return;
     std::error_code ec;
@@ -2265,6 +2316,7 @@ void GbServer::addExampleGames() {
         changed = true;
     }
     addStarterEmotes();
+    addChristmasItems();
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

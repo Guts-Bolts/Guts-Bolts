@@ -89,6 +89,9 @@ import obbyOfDoom from '../games/Obby of Doom.gbscene';
 // games: the same file src/server reads, so both servers sell the same ones.
 import emotesText from '../assets/emotes/emotes.gbemotes';
 import emotePicturesText from '../assets/emotes/pictures.gbemotes';
+// The Christmas 2026 accessories and the gift boxes that turn into them (tools/make_christmas_2026.py):
+// real meshes with painted textures. src/server reads the same file.
+import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
 const EXAMPLE_GAMES = [
   { id: 'game-demolition-yard', text: demolitionYard, genres: ['Destruction', 'Sandbox'] },
   { id: 'game-mega-water-slide', text: megaWaterSlide, genres: ['Adventure', 'Showcase'] },
@@ -949,6 +952,13 @@ const CHUNK = 1 << 20;   // files are stored in 1 MB pieces (SQLite rows are at 
 const FYXA_AI_POLICY_VERSION = '2026-11-09-v2';
 const FYXA_AI_NOTICE_VERSION = '2026-11-09-v2';
 
+// A quick fingerprint of some text (FNV-1a): has a built-in item's file changed?
+function fnv(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16);
+}
+
 // --- the server -------------------------------------------------------------------
 export class GbServerObject extends DurableObject {
   constructor(ctx, env) {
@@ -1083,6 +1093,7 @@ export class GbServerObject extends DurableObject {
     this.addVerifiedHat();
     this.addHeadlessHead();
     this.addStarterEmotes();
+    this.addChristmasItems(christmas2026Text);
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
@@ -2291,6 +2302,52 @@ export class GbServerObject extends DurableObject {
         const pic = b64ToBytes(pictures[it.id]);
         if (a.thumbSize !== pic.length) { this.writeFile('thumb:' + a.id, pic); a.thumb = now(); a.thumbSize = pic.length; }
       }
+      this.saveAsset(a);
+    }
+  }
+
+  // Event items made in code (a .gbitems file, like assets/christmas/christmas-2026.gbitems):
+  // their textures as Decals, the accessories (Exclusive: only from gift boxes) and the gift
+  // boxes (on sale until the event day, then they open: see openGiftBoxes). Added once and
+  // owned by the staff account (Guts); the model and texture are kept up to date. Price,
+  // the off-sale time and Exclusive are only set the first time, so staff can change them
+  // on the item's page afterwards. (src/server/Server.cpp addChristmasItems does the same.)
+  addChristmasItems(text) {
+    if (!this.official || !text) return;
+    let file = null;
+    try { file = JSON.parse(text); } catch { file = null; }
+    if (!file || file.format !== 'gbitems') return;
+    for (const d of file.decals || []) {
+      if (!d || typeof d.id !== 'string' || typeof d.data !== 'string') continue;
+      const data = b64ToBytes(d.data);
+      let a = this.assets.get(d.id);
+      if (!a) {
+        a = { id: d.id, kind: 'decal', name: cleanText(d.name || d.id, 50), creator: this.official, price: 0, created: now(),
+          sales: 0, plays: 0, size: 0, meta: {}, builtin: true, likes: 0, dislikes: 0, access: 'public' };
+        this.assets.set(a.id, a);
+      }
+      a.meta = Object.assign(a.meta || {}, { ext: data[0] === 0xff ? 'jpg' : 'png' });
+      a.description = cleanText(d.description || '', 1000, true);
+      if (a.srcHash !== fnv(d.data)) { a.srcHash = fnv(d.data); a.size = data.length; a.updated = now(); this.writeFile(a.id, data); }
+      this.saveAsset(a);
+    }
+    for (const it of file.items || []) {
+      if (!it || typeof it.id !== 'string' || !isAccessory(it.kind) || !it.accessory) continue;
+      const data = new TextEncoder().encode(JSON.stringify(it.accessory));
+      let a = this.assets.get(it.id);
+      if (!a) {
+        a = { id: it.id, kind: it.kind, name: cleanText(it.name, 50), creator: this.official, price: Math.max(0, it.price | 0),
+          created: now(), sales: 0, plays: 0, size: 0, meta: { model: true }, builtin: true, likes: 0, dislikes: 0 };
+        if (it.exclusive) a.exclusive = true;
+        if (it.offsaleAt) a.offsaleAt = Math.max(0, Number(it.offsaleAt) || 0);
+        if (typeof it.giftItem === 'string') a.giftItem = it.giftItem;
+        this.assets.set(a.id, a);
+      }
+      a.meta = Object.assign(a.meta || {}, { model: true });
+      a.description = cleanText(it.description || '', 1000, true);
+      // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
+      const src = JSON.stringify(it.accessory);
+      if (a.srcHash !== fnv(src)) { a.srcHash = fnv(src); a.size = data.length; a.updated = now(); this.writeFile(a.id, data); }
       this.saveAsset(a);
     }
   }

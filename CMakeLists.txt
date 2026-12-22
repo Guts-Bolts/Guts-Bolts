@@ -108,6 +108,10 @@ if(GB_SERVER_ONLY)
     # engine plays the built-in ones, and both servers put the starter ones in the catalog.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/emotes.gbemotes" kEmotesData "${GB_GENERATED}/EmotesData.h")
     gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "${GB_GENERATED}/EmotePictures.h")
+# The Christmas 2026 items (tools/make_christmas_2026.py): both servers put them in the catalog.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
+    # The Christmas 2026 items (tools/make_christmas_2026.py): both servers put them in the catalog.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
