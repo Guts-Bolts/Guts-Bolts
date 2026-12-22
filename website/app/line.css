@@ -44,3 +44,26 @@
 .al-edit-lane input { width: 100%; max-width: 160px; }
 .al-edit-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 640px) { .al-edit-list > li { grid-template-columns: 1fr; } }
+
+/* The profile rewards gallery (#/line/rewards, galleryHtml in cosmetics.js). */
+.cosg-part .boxhead { margin-bottom: 2px; }
+.cosg-bgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 10px; }
+.cosg-decos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 10px; }
+.cosg-emos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 10px 0 12px; }
+.cosg figure { margin: 0; }
+.cosg figcaption { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; text-align: center; }
+.cosg-bg .cos-page { margin: 0; min-height: 150px; }
+.cosg-bg .profile-head { margin: 0 0 10px; }
+.cosg-bg .profile { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.cosg-bg .profile .box { margin: 0; }
+.cosg-av { display: inline-flex; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: var(--panel2); }
+.cosg-av svg { width: 100%; height: 100%; }
+.cosg-fake { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+.cosg-fake i { display: block; height: 8px; border-radius: 4px; background: var(--panel2); }
+.cosg-fake i:last-child { width: 60%; }
+.cosg-stage { display: flex; justify-content: center; align-items: center; height: 150px; background: var(--panel2); border-radius: 10px; }
+.cosg-frame { display: inline-block; line-height: 0; }
+.cosg-frame svg { width: 110px; height: auto; }
+.cosg-emo { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 10px; background: var(--panel2); }
+.cosg-emo .cos-emoji.big { width: 56px; height: 56px; }
+.cosg-post { margin: 0; }
