@@ -2235,11 +2235,40 @@ void GbServer::addChristmasItems() {
         // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
         if (std::string old; !readFile(blobPath(a.id), old) || old != pic) { a.size = pic.size(); writeFile(blobPath(a.id), pic); }
     }
-    for (const json& it : file.value("items", json::array())) {
-        if (!it.is_object()) continue;
+    // (Bundles last: what's in them has to be there first.)
+    std::vector<json> order;
+    for (const json& it : file.value("items", json::array())) if (it.is_object() && it.value("kind", std::string()) != "bundle") order.push_back(it);
+    for (const json& it : file.value("items", json::array())) if (it.is_object() && it.value("kind", std::string()) == "bundle") order.push_back(it);
+    for (const json& it : order) {
         const std::string id = it.value("id", std::string()), kind = it.value("kind", std::string());
-        if (id.empty() || !Online::isAccessory(kind) || !it.contains("accessory")) continue;
-        const std::string data = it["accessory"].dump();
+        if (id.empty()) continue;
+        // What the item's file is, by kind: an accessory (a mesh and its texture), a clothing
+        // picture (the shirt and pants templates), or a bundle (its items and a new body).
+        std::string data;
+        json meta;
+        if (Online::isAccessory(kind) && it.contains("accessory")) {
+            data = it["accessory"].dump();
+            meta = {{"model", true}};
+        } else if ((kind == "shirt" || kind == "pants") && it.contains("image")) {
+            if (!Online::base64Decode(it.value("image", std::string()), data) || data.size() < 24 || data.compare(1, 3, "PNG") != 0) continue;
+            auto be32 = [&](size_t at) { return ((unsigned)(unsigned char)data[at] << 24) | ((unsigned)(unsigned char)data[at + 1] << 16) |
+                                                ((unsigned)(unsigned char)data[at + 2] << 8) | (unsigned)(unsigned char)data[at + 3]; };
+            if (be32(16) != 585 || be32(20) != 559) continue;   // the clothing template's size
+            meta = {{"image", true}, {"ext", "png"}};
+        } else if (kind == "bundle" && it.contains("bundle") && it["bundle"].is_object()) {
+            const json& b = it["bundle"];
+            std::vector<std::string> items;
+            if (!bundleItems(b.contains("items") ? b["items"] : json(), items).empty()) continue;
+            json fileJ = {{"format", "gbbundle"}, {"items", items}, {"headless", false}};
+            meta = {{"items", items}};
+            if (b.contains("body")) {
+                json body;
+                if (!Online::bundleBody(b["body"], body).empty()) continue;
+                fileJ["body"] = body;
+                meta["body"] = true;
+            }
+            data = fileJ.dump();
+        } else continue;
         Asset& a = m_assets[id];
         if (a.id.empty()) {
             a.id = id; a.kind = kind; a.creator = Account::officialId(); a.created = Online::unixNow();
@@ -2251,8 +2280,9 @@ void GbServer::addChristmasItems() {
             if (it.contains("giftItem") && it["giftItem"].is_string()) a.meta["giftItem"] = it["giftItem"];
             added = true;
         }
-        a.meta["model"] = true;
+        for (auto& [k, v] : meta.items()) a.meta[k] = v;
         a.description = Online::cleanText(it.value("description", std::string()), 1000);
+        // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
         if (std::string old; !readFile(blobPath(a.id), old) || old != data) { a.size = data.size(); writeFile(blobPath(a.id), data); }
     }
     if (added) { numberAssets(); saveIds(); }

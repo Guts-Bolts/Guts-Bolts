@@ -31,6 +31,8 @@ OUT = ROOT / "assets/christmas/christmas-2026.gbitems"
 # Christmas Day 2026, midnight UTC: the boxes go off sale and open (staff can move it on
 # each box's page; the servers only set it when they first add a box).
 CHRISTMAS_DAY = 1798156800
+# The Santa bundle stays on sale over the holidays, until New Year's Day 2027 (midnight UTC).
+NEW_YEAR = 1798761600
 assert CHRISTMAS_DAY == int(__import__("datetime").datetime(2026, 12, 25, tzinfo=__import__("datetime").timezone.utc).timestamp())
 
 TAU = math.pi * 2
@@ -342,10 +344,10 @@ def finish(mesh, atlas, item_id, kind, name, desc, decal_name, quality=88):
     return item
 
 
-def santa_hat():
+def santa_hat(item_id="item-xmas26-santa-hat", name="Santa Hat 2026", desc=None, red_hex="#c4161c", droop=1.0):
     m, a = Mesh(), Atlas()
     R_CLOTH, R_FUR = (0, 0, 512, 320), (0, 320, 512, 192)
-    red = rgb("#c4161c")
+    red = rgb(red_hex)
     a.paint(R_CLOTH, velvet(red, 11))
     a.paint(R_FUR, fur(rgb("#fbf8f2"), 12))
     # the floppy cone: up from the head, then bending back and drooping down
@@ -354,7 +356,7 @@ def santa_hat():
         t = k / 24
         y = 2.56 + 0.62 * math.sin(t * math.pi * 0.62)
         z = -0.04 - 0.62 * t ** 2.2
-        y -= 0.30 * max(0, t - 0.6) ** 1.6 * 2.5
+        y -= 0.30 * max(0, t - 0.6) ** 1.6 * 2.5 * droop
         spine.append((0.02 * math.sin(t * 3), y, z))
     tube(m, spine, lambda t: 0.385 * (1 - t) ** 0.85 + 0.025, 32, region(R_CLOTH), shape=(1.0, 0.96))
     # the fluffy band round the head, and the pompom on the tip
@@ -363,9 +365,9 @@ def santa_hat():
     lathe(m, prof, 40, region((0, 320, 384, 192)), center=(0, 2.56, -0.02), bumps=band)
     tip = spine[-1]
     sphere(m, (tip[0], tip[1] - 0.03, tip[2] - 0.03), 0.11, 18, region((384, 320, 128, 192)), bumps=lumps(4, 0.1, 6))
-    return finish(m, a, "item-xmas26-santa-hat", "hat", "Santa Hat 2026",
-                  "A big floppy red Santa hat with a fluffy white trim and pompom. From the Ruby Wrap gift box, Christmas 2026.",
-                  "Santa Hat 2026 Texture")
+    return finish(m, a, item_id, "hat", name,
+                  desc or "A big floppy red Santa hat with a fluffy white trim and pompom. From the Ruby Wrap gift box, Christmas 2026.",
+                  name + " Texture")
 
 
 def reindeer_antlers():
@@ -566,6 +568,212 @@ def gingerbread_buddy():
                   "Gingerbread Buddy 2026 Texture")
 
 
+# --- the Santa bundle: a new body (round belly, chunky boots), a suit (shirt + pants on the
+# clothing template), a beard and Santa's own hat -------------------------------------------
+TEMPLATE_W, TEMPLATE_H = 585, 559
+T_TORSO = {"FRONT": (231, 74, 128, 128), "BACK": (427, 74, 128, 128), "R": (165, 74, 64, 128),
+           "L": (361, 74, 64, 128), "UP": (231, 8, 128, 64), "DOWN": (231, 204, 128, 64)}
+T_RIGHT = {"FRONT": (217, 355, 64, 128), "BACK": (85, 355, 64, 128), "R": (151, 355, 64, 128),
+           "L": (19, 355, 64, 128), "UP": (217, 289, 64, 64), "DOWN": (217, 485, 64, 64)}
+T_LEFT = {"FRONT": (308, 355, 64, 128), "BACK": (440, 355, 64, 128), "R": (506, 355, 64, 128),
+          "L": (374, 355, 64, 128), "UP": (308, 289, 64, 64), "DOWN": (308, 485, 64, 64)}
+SUIT_RED, FUR_WHITE, BELT_BLACK, GOLD = rgb("#c3121b"), rgb("#fbf8f2"), rgb("#1c1a1d"), rgb("#e9b949")
+
+
+class Template:
+    """A shirt or pants picture (585 x 559, see-through where nothing is painted)."""
+
+    def __init__(self):
+        self.px = np.zeros((TEMPLATE_H, TEMPLATE_W, 4), float)
+
+    def paint(self, rect, fn):
+        x, y, w, h = rect
+        t, s = np.mgrid[0:h, 0:w].astype(float)
+        s = (s + 0.5) / w; t = (t + 0.5) / h
+        self.px[y:y + h, x:x + w, :3] = np.clip(fn(s, t), 0, 1)
+        self.px[y:y + h, x:x + w, 3] = 1
+
+    def png(self):
+        buf = io.BytesIO()
+        Image.fromarray((self.px * 255 + 0.5).astype(np.uint8), "RGBA").save(buf, "PNG", optimize=True)
+        return buf.getvalue()
+
+
+def suit_cloth(seed):
+    return velvet(SUIT_RED, seed, streaks=False)
+
+
+def santa_shirt():
+    tp = Template()
+    red = suit_cloth(71)
+    furf = fur(FUR_WHITE, 72)
+
+    def torso(side):
+        def f(s, t):
+            col = red(s, t)
+            belt = (t > 0.6) & (t < 0.75)
+            hem = t > 0.86
+            col[hem] = furf(s, t)[hem]
+            if side == "FRONT":
+                strip = (np.abs(s - 0.5) < 0.09) & (t < 0.6)
+                col[strip] = furf(s, t)[strip]
+            col[belt] = (BELT_BLACK * (1 + 0.15 * np.cos((t - 0.675) / 0.075 * math.pi / 2))[..., None])[belt]
+            if side == "FRONT":   # the gold buckle
+                bx, by = np.abs(s - 0.5), np.abs(t - 0.675)
+                ring = (bx < 0.13) & (by < 0.09) & ~((bx < 0.08) & (by < 0.045))
+                col[ring] = GOLD * 1.05
+            return col
+        return f
+    for side, rect in T_TORSO.items():
+        tp.paint(rect, torso(side) if side not in ("UP", "DOWN") else red)
+
+    def arm(side):
+        def f(s, t):
+            col = red(s, t)
+            cuff = (t > 0.64) & (t < 0.8)
+            col[cuff] = furf(s, t)[cuff]
+            glove = t >= 0.8
+            col[glove] = (BELT_BLACK * 1.4 * (0.9 + vnoise(s, t, 12, 73, 2) * 0.1)[..., None])[glove]
+            return col
+        return f
+    for boxes in (T_RIGHT, T_LEFT):
+        for side, rect in boxes.items():
+            if side == "UP": tp.paint(rect, red)
+            elif side == "DOWN": tp.paint(rect, lambda s, t: BELT_BLACK * 1.4 + 0 * s[..., None])
+            else: tp.paint(rect, arm(side))
+    return tp
+
+
+def santa_pants():
+    tp = Template()
+    red = suit_cloth(81)
+
+    def leg(side):
+        def f(s, t):
+            col = red(s, t)
+            boot = t > 0.55
+            shine = 1 + 0.25 * np.exp(-((s - 0.35) / 0.12) ** 2)
+            col[boot] = (BELT_BLACK * 1.2 * shine[..., None])[boot]
+            fold = (t > 0.55) & (t < 0.63)   # the boot's turned-down top
+            col[fold] = BELT_BLACK * 1.9
+            return col
+        return f
+    for boxes in (T_RIGHT, T_LEFT):
+        for side, rect in boxes.items():
+            if side == "UP": tp.paint(rect, red)
+            elif side == "DOWN": tp.paint(rect, lambda s, t: BELT_BLACK + 0 * s[..., None])
+            else: tp.paint(rect, leg(side))
+    return tp
+
+
+def rounded_part(size, center, seg=28, rings=20, power=0.35, shape=None):
+    """A rounded box (a squarish blob) of this size; shape(x, y, z) -> (x, y, z) can push its
+    points (a belly, a boot's toe). Returns points and faces in real studs."""
+    pts, faces = [], []
+    hx, hy, hz = (v / 2 for v in size)
+    sg = lambda v: math.copysign(abs(v) ** power, v)
+    for j in range(rings + 1):
+        ph = math.pi * j / rings          # 0 at the top
+        for i in range(seg):
+            th = TAU * i / seg
+            dx, dy, dz = math.sin(ph) * math.sin(th), math.cos(ph), math.sin(ph) * math.cos(th)
+            x, y, z = sg(dx) * hx, sg(dy) * hy, sg(dz) * hz
+            if shape: x, y, z = shape(x, y, z)
+            pts.append((center[0] + x, center[1] + y, center[2] + z))
+    k = lambda i, j: j * seg + (i % seg)
+    for j in range(rings):
+        for i in range(seg):
+            faces.append([k(i, j), k(i, j + 1), k(i + 1, j + 1), k(i + 1, j)])
+    # fold the poles' rings of points into one point each
+    top = [k(i, 0) for i in range(seg)]; bot = [k(i, rings) for i in range(seg)]
+    remap = {}
+    for g in (top, bot):
+        for q in g[1:]: remap[q] = g[0]
+    faces = [[remap.get(q, q) for q in f] for f in faces]
+    clean = []
+    for f in faces:
+        g = []
+        for q in f:
+            if not g or g[-1] != q: g.append(q)
+        if len(g) > 1 and g[0] == g[-1]: g.pop()
+        if len(g) >= 3: clean.append(g)
+    used = sorted({q for f in clean for q in f})
+    newi = {q: n for n, q in enumerate(used)}
+    pts = [pts[q] for q in used]
+    clean = [[newi[q] for q in f] for f in clean]
+    # outwards
+    c = np.mean(np.array(pts), 0); score = 0.0
+    for f in clean:
+        a, b, d = (np.array(pts[q]) for q in f[:3])
+        score += float(np.dot(np.cross(b - a, d - a), np.mean([pts[q] for q in f], 0) - c))
+    if score < 0: clean = [list(reversed(f)) for f in clean]
+    return pts, clean
+
+
+def body_part(pts, faces):
+    v = np.array(pts); lo, hi = v.min(0), v.max(0)
+    size = hi - lo; center = (lo + hi) / 2
+    unit = (v - center) / size
+    r3 = lambda x: round(float(x), 4)
+    return {"v": [r3(x) for p in unit for x in p], "f": faces, "size": [r3(x) for x in size],
+            "pos": [r3(x) for x in center], "smooth": True}
+
+
+def santa_body():
+    def belly(x, y, z):   # a round tummy in front, lowest and biggest just above the belt
+        if z > 0:
+            k = math.exp(-((y + 0.08) / 0.38) ** 2) * math.cos(min(abs(x) / 0.5, 1) * math.pi / 2) ** 0.7
+            z += 0.36 * k
+        return x * (1 + 0.06 * math.exp(-((y + 0.1) / 0.4) ** 2)), y, z
+
+    def boot(x, y, z):    # a chunky toe out in front at the bottom
+        if y < -0.3 and z > 0:
+            z += 0.17 * min(1, (-0.3 - y) / 0.12)
+        return x, y, z
+    body = {
+        "Torso": body_part(*rounded_part((1.0, 1.0, 0.58), (0, 1.5, 0.0), power=0.3, shape=belly)),
+        "Left Arm": body_part(*rounded_part((0.5, 1.0, 0.52), (-0.75, 1.5, 0), power=0.4)),
+        "Right Arm": body_part(*rounded_part((0.5, 1.0, 0.52), (0.75, 1.5, 0), power=0.4)),
+        "Left Leg": body_part(*rounded_part((0.5, 1.0, 0.52), (-0.25, 0.5, 0), power=0.3, shape=boot)),
+        "Right Leg": body_part(*rounded_part((0.5, 1.0, 0.52), (0.25, 0.5, 0), power=0.3, shape=boot)),
+    }
+    return body
+
+
+def santa_beard():
+    m, a = Mesh(), Atlas(256)
+    R_BEARD, R_MOUS = (0, 0, 256, 192), (0, 192, 256, 64)
+    a.paint(R_BEARD, fur(FUR_WHITE, 91))
+    a.paint(R_MOUS, fur(FUR_WHITE * 0.97, 92))
+    # round the lower face, from cheek to cheek: each slice a loop (outside down, inside back up)
+    cols, loop = 34, 16
+    lump = lumps(9, 0.07, 9)
+
+    def P(i, j):
+        u = i / cols
+        th = math.radians(-105 + 210 * u)
+        side = abs(th) / math.radians(105)
+        top = 2.27 + 0.2 * side ** 1.5
+        bottom = 1.86 + 0.2 * side ** 1.2
+        half = loop // 2
+        if j <= half:   # outside, top to bottom
+            t = j / half
+            r = 0.375 + 0.11 * math.sin(math.pi * t) ** 0.8 * (1 - 0.6 * side) + 0.04 * t
+            r *= lump(th % TAU, j)
+        else:           # inside, bottom back to top
+            t = 1 - (j - half) / half
+            r = 0.355
+        y = top + (bottom - top) * t
+        zc = -0.02 + 0.08 * max(0, (2.0 - y)) / 0.2   # below the chin it comes forward over the chest
+        return (r * math.sin(th), y, zc + r * math.cos(th) * 1.0)
+    grid(m, P, cols, loop, region(R_BEARD, 256))
+    for sx in (1, -1):   # the moustache: two curly sweeps from the middle
+        pts = [(sx * (0.01 + 0.19 * t), 2.265 + 0.015 * math.sin(t * math.pi) + 0.025 * t ** 3, 0.415 - 0.11 * t ** 2) for t in np.linspace(0, 1, 10)]
+        tube(m, pts, lambda t: 0.055 * (1 - t) + 0.025, 10, region(R_MOUS, 256), shape=(1.0, 0.75), caps=True)
+    return finish(m, a, "item-xmas26-santa-beard", "faceacc", "Santa's Beard 2026",
+                  "A big fluffy white beard and moustache. Comes with the Santa bundle, Christmas 2026.", "Santa's Beard 2026 Texture")
+
+
 # Gift boxes: worn on the head like the classic ones, each wrapped differently. Each gives one accessory.
 WRAPS = [
     ("ruby", "Ruby Wrap", "#b5121b", "#e9b949", "stars", "item-xmas26-santa-hat",
@@ -658,7 +866,24 @@ def build():
     for b in boxes:
         b["price"] = 50
         b["offsaleAt"] = CHRISTMAS_DAY
-    return hats, boxes
+    # The Santa bundle: its own hat (darker and less floppy than the gift box one), a beard,
+    # the suit, and a new body. Its pieces only come with it (Exclusive).
+    hat = santa_hat("item-xmas26-santa-suit-hat", "Santa's Hat 2026",
+                    "Santa's own hat, deep red with a white trim. Comes with the Santa bundle, Christmas 2026.", "#a50f18", 0.6)
+    beard = santa_beard()
+    shirt = {"id": "item-xmas26-santa-suit-shirt", "kind": "shirt", "name": "Santa Suit Shirt 2026",
+             "description": "Santa's red coat with white fur, a black belt and gold buckle, and black gloves. Comes with the Santa bundle, Christmas 2026.",
+             "image": base64.b64encode(santa_shirt().png()).decode()}
+    pants = {"id": "item-xmas26-santa-suit-pants", "kind": "pants", "name": "Santa Suit Pants 2026",
+             "description": "Santa's red trousers and shiny black boots. Comes with the Santa bundle, Christmas 2026.",
+             "image": base64.b64encode(santa_pants().png()).decode()}
+    parts = [hat, beard, shirt, pants]
+    for x in parts: x["exclusive"] = True
+    bundle = {"id": "item-xmas26-santa-bundle", "kind": "bundle", "name": "Santa Claus 2026",
+              "description": "Be Santa! A new body with a big round belly and chunky boots, Santa's red suit, his fluffy beard and his hat. Christmas 2026.",
+              "price": 250, "offsaleAt": NEW_YEAR,
+              "bundle": {"items": [x["id"] for x in parts], "body": santa_body()}}
+    return hats, boxes, parts, bundle
 
 
 # --- pictures (a small software renderer: the real mesh and texture, lit) ---------------
@@ -740,15 +965,16 @@ def render(item, size=512, ss=2):
 
 
 def main():
-    hats, boxes = build()
+    hats, boxes, parts, bundle = build()
     out = {"format": "gbitems", "version": 1, "event": "Christmas 2026",
            "note": "Made by tools/make_christmas_2026.py (meshes and textures made in code). Don't edit by hand.",
            "decals": DECALS, "items": []}
-    for it in hats + boxes:
-        e = {k: it[k] for k in ("id", "kind", "name", "description", "accessory")}
+    for it in hats + boxes + parts + [bundle]:
+        e = {k: it[k] for k in ("id", "kind", "name", "description", "accessory", "image", "bundle") if k in it}
         for k in ("exclusive", "giftItem", "price", "offsaleAt"):
             if k in it: e[k] = it[k]
         out["items"].append(e)
+    hats = hats + [x for x in parts if "mesh" in x]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(out, separators=(",", ":"))
     OUT.write_text(text)
@@ -761,6 +987,8 @@ def main():
         for it in hats + boxes:
             render(it).save(d / (it["id"][len("item-xmas26-"):] + ".png"))
             it["atlas"].image().save(d / (it["id"][len("item-xmas26-"):] + "-texture.png"))
+        for x in parts:
+            if "image" in x: Path(d / (x["id"][len("item-xmas26-"):] + ".png")).write_bytes(base64.b64decode(x["image"]))
         print("pictures in", d)
 
 

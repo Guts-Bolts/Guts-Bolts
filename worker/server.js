@@ -2331,22 +2331,44 @@ export class GbServerObject extends DurableObject {
       if (a.srcHash !== fnv(d.data)) { a.srcHash = fnv(d.data); a.size = data.length; a.updated = now(); this.writeFile(a.id, data); }
       this.saveAsset(a);
     }
-    for (const it of file.items || []) {
-      if (!it || typeof it.id !== 'string' || !isAccessory(it.kind) || !it.accessory) continue;
-      const data = new TextEncoder().encode(JSON.stringify(it.accessory));
+    // (Bundles last: what's in them has to be there first.)
+    const items = (file.items || []).filter((it) => it && typeof it.id === 'string');
+    for (const it of [...items.filter((x) => x.kind !== 'bundle'), ...items.filter((x) => x.kind === 'bundle')]) {
+      // What the item's file is, by kind: an accessory (a mesh and its texture), a clothing
+      // picture (the shirt and pants templates), or a bundle (its items and a new body).
+      let src = null, data = null, meta = null;
+      if (isAccessory(it.kind) && it.accessory) {
+        src = JSON.stringify(it.accessory);
+        data = new TextEncoder().encode(src);
+        meta = { model: true };
+      } else if ((it.kind === 'shirt' || it.kind === 'pants') && typeof it.image === 'string') {
+        src = it.image;
+        data = b64ToBytes(it.image);
+        const size = pngSize(data);
+        if (!size || size[0] !== kTemplateW || size[1] !== kTemplateH) continue;
+        meta = { image: true, ext: 'png' };
+      } else if (it.kind === 'bundle' && it.bundle) {
+        const list = this.bundleItems(it.bundle.items);
+        const body = it.bundle.body ? bundleBody(it.bundle.body) : null;
+        if (typeof list === 'string' || typeof body === 'string') { console.log('Event bundle ' + it.id + ': ' + (typeof list === 'string' ? list : body)); continue; }
+        const file = { format: 'gbbundle', items: list, headless: false };
+        if (body) file.body = body;
+        src = JSON.stringify(file);
+        data = new TextEncoder().encode(src);
+        meta = body ? { items: list, body: true } : { items: list };
+      } else continue;
       let a = this.assets.get(it.id);
       if (!a) {
         a = { id: it.id, kind: it.kind, name: cleanText(it.name, 50), creator: this.official, price: Math.max(0, it.price | 0),
-          created: now(), sales: 0, plays: 0, size: 0, meta: { model: true }, builtin: true, likes: 0, dislikes: 0 };
+          created: now(), sales: 0, plays: 0, size: 0, meta: {}, builtin: true, likes: 0, dislikes: 0 };
         if (it.exclusive) a.exclusive = true;
         if (it.offsaleAt) a.offsaleAt = Math.max(0, Number(it.offsaleAt) || 0);
         if (typeof it.giftItem === 'string') a.giftItem = it.giftItem;
         this.assets.set(a.id, a);
       }
-      a.meta = Object.assign(a.meta || {}, { model: true });
+      a.meta = Object.assign(a.meta || {}, meta);
       a.description = cleanText(it.description || '', 1000, true);
       // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
-      const src = JSON.stringify(it.accessory);
       if (a.srcHash !== fnv(src)) { a.srcHash = fnv(src); a.size = data.length; a.updated = now(); this.writeFile(a.id, data); }
       this.saveAsset(a);
     }
