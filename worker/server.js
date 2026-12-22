@@ -44,6 +44,12 @@ import { installPaste, PASTE_LOOK_ONLY, PASTE_COSTLY } from './paste.js';   // G
 import { makePoll, pollJson, pollVote, pollWords } from './polls.js';   // polls on forum threads and group wall posts
 import { installCalendar, CALENDAR_LOOK_ONLY, CALENDAR_COSTLY } from './calendar.js';   // the events calendar
 import { installJams, JAM_LOOK_ONLY, JAM_COSTLY } from './jams.js';   // Game Jams (on the calendar)
+// The community roadmap batch: missions, tournaments, watch parties, personal spaces, conventions.
+import { installMissions, MISSIONS_COSTLY } from './missions.js';   // daily and weekly missions
+import { installTournaments, TOURNEY_LOOK_ONLY, TOURNEY_COSTLY } from './tournaments.js';   // tournaments and ranked seasons
+import { installWatchParties, WATCH_COSTLY } from './watch-parties.js';   // watch videos together
+import { installSpaces, SPACE_LOOK_ONLY, SPACE_COSTLY } from './personal-spaces.js';   // personal spaces
+import { installConvention, CON_LOOK_ONLY, CON_COSTLY } from './convention.js';   // G&B Convention (on the calendar)
 import { installDiscover, DISCOVER_LOOK_ONLY, DISCOVER_COSTLY } from './discover.js';   // Game of the Day, hidden gems, friends' games, game lists
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
@@ -52,10 +58,13 @@ import { installDiscordPress } from './discord-press.js';   // Discord channel p
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
+import { installAssemblyLine, LINE_LOOK_ONLY, LINE_COSTLY } from './assembly-line.js';   // the Assembly Line: monthly rewards track, with a Boltworks Club lane
+import { installCosmetics, COSMETICS_COSTLY, EMOJI_IDS } from './cosmetics.js';   // profile rewards from the Assembly Line (Showcase backgrounds)
 import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
 import { installVideos, VIDEO_LOOK_ONLY, VIDEO_COSTLY } from './videos.js';   // G&B Videos: upload and watch videos
+import { installLicenses, LICENSE_LOOK_ONLY } from './licenses.js';   // licenses + "how to use this" notes on Library uploads
 import { installStreams, STREAM_LOOK_ONLY, STREAM_COSTLY } from './streams.js';   // G&B Live: live streams in Videos
 import { installAcademy, ACADEMY_LOOK_ONLY, ACADEMY_COSTLY } from './academy.js';   // G&B Academy: courses anyone can write
 import { installFyxaCloud } from './fyxa-cloud.js';
@@ -432,24 +441,29 @@ const FORUM_BOARDS = [
 const kForumTitle = 80, kForumText = 3000, kForumPage = 20, kMaxForumPosts = 500, kMaxBoardThreads = 1000;
 const kThreadCooldown = 60, kReplyCooldown = 15;
 // Emoji reactions on forum posts and chat messages (ServerForum.cpp / ServerSocial.cpp have the
-// same list). Only these, so nobody can stuff words or links into a "reaction".
+// same list). Only these, so nobody can stuff words or links into a "reaction". After them come
+// the Guts&Bolts emojis people earn on the Assembly Line (EMOJI_IDS in cosmetics.js, like 'emo-bolt'):
+// only someone who earned one can add it.
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🎉', '👀'];
 const kMaxReactors = 500;   // people per emoji on one post or message
-// {emoji: [account ids]} -> [{emoji, count, mine}] in REACTIONS order (empty ones left out).
+// {emoji: [account ids]} -> [{emoji, count, mine}] in REACTIONS order, then the earned emojis (empty ones left out).
 export function reactionList(reacts, meId) {
   const out = [];
-  for (const e of REACTIONS) {
+  for (const e of [...REACTIONS, ...EMOJI_IDS]) {
     const who = reacts && Array.isArray(reacts[e]) ? reacts[e] : [];
     if (who.length) out.push({ emoji: e, count: who.length, mine: !!meId && who.includes(meId) });
   }
   return out;
 }
 // Turns `emoji` on or off for `meId` in holder.reacts. Returns an error, or '' when it worked.
-export function toggleReaction(holder, emoji, meId) {
-  if (!REACTIONS.includes(emoji)) return 'Pick one of the reactions.';
+// `earned`: they earned that Guts&Bolts emoji (anyone can take back one they already put on).
+export function toggleReaction(holder, emoji, meId, earned = false) {
+  const custom = EMOJI_IDS.includes(emoji);
+  if (!REACTIONS.includes(emoji) && !custom) return 'Pick one of the reactions.';
   const reacts = holder.reacts && typeof holder.reacts === 'object' ? holder.reacts : {};
   const who = Array.isArray(reacts[emoji]) ? reacts[emoji] : [];
   const i = who.indexOf(meId);
+  if (custom && i < 0 && !earned) return 'Earn that emoji on the Assembly Line first.';
   if (i >= 0) who.splice(i, 1);
   else { if (who.length >= kMaxReactors) return 'That reaction is full.'; who.push(meId); }
   if (who.length) reacts[emoji] = who; else delete reacts[emoji];
@@ -593,6 +607,7 @@ Object.assign(COSTLY, SUB_COSTLY);   // creator-subs.js
 Object.assign(COSTLY, JOB_COSTLY);   // jobs.js
 Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
+for (const c of [MISSIONS_COSTLY, TOURNEY_COSTLY, WATCH_COSTLY, SPACE_COSTLY, CON_COSTLY]) Object.assign(COSTLY, c);   // missions.js, tournaments.js, watch-parties.js, personal-spaces.js, convention.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
 Object.assign(COSTLY, GROUP_PAGE_COSTLY);   // group-pages.js
 Object.assign(COSTLY, CHANNEL_COSTLY);   // group-channels.js
@@ -600,6 +615,8 @@ Object.assign(COSTLY, PRESS_COSTLY);   // press.js
 Object.assign(COSTLY, IMAGE_COSTLY);   // image.js
 Object.assign(COSTLY, BOARDS_COSTLY);   // boards.js
 Object.assign(COSTLY, LEVELS_COSTLY);   // levels.js
+Object.assign(COSTLY, LINE_COSTLY);   // assembly-line.js
+Object.assign(COSTLY, COSMETICS_COSTLY);   // cosmetics.js
 Object.assign(COSTLY, VIDEO_COSTLY);   // videos.js
 Object.assign(COSTLY, STREAM_COSTLY);   // streams.js
 Object.assign(COSTLY, ACADEMY_COSTLY);   // academy.js
@@ -649,10 +666,12 @@ const kAuctionExtend = 300;   // seconds: a late bid makes sure at least this mu
 export const GUEST_OK = new Set([...LOOK_ONLY, 'get', 'support.send', 'support.mine', 'servers.play', 'servers.private', 'relay.host', 'relay.join', 'product.pending', 'product.grant',
   'msg.publish', 'msg.poll', 'chat.translate', 'http.request',
   'mem.get', 'mem.set', 'mem.remove', 'mem.range', 'mem.qadd', 'mem.qread', 'mem.qremove']);
-for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at public pictures and boards (image.js, boards.js)
+for (const op of [...IMAGE_LOOK_ONLY, ...BOARDS_LOOK_ONLY, ...LICENSE_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at public pictures and boards (image.js, boards.js)
 for (const op of LEVELS_LOOK_ONLY) GUEST_OK.add(op);   // guests can read profile walls (levels.js)
+for (const op of LINE_LOOK_ONLY) GUEST_OK.add(op);   // guests can look at the Assembly Line (assembly-line.js)
 for (const op of [...ART_LOOK_ONLY, ...AUDIO_LOOK_ONLY, ...PASTE_LOOK_ONLY, ...LEADER_LOOK_ONLY, ...CALENDAR_LOOK_ONLY, ...GROUP_PAGE_LOOK_ONLY, ...PRESS_LOOK_ONLY, ...ACADEMY_LOOK_ONLY, ...VIDEO_LOOK_ONLY, ...STREAM_LOOK_ONLY]) GUEST_OK.add(op);   // guests can look at art (art.js)   // (product.*, msg.* and mem.*: guests can host games too; guests can't chat, but can read it)
 for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look at a jam)
+for (const op of [...TOURNEY_LOOK_ONLY, ...SPACE_LOOK_ONLY, ...CON_LOOK_ONLY]) GUEST_OK.add(op);   // tournaments.js, personal-spaces.js, convention.js
 for (const op of [...SUB_LOOK_ONLY, ...JOB_LOOK_ONLY]) GUEST_OK.add(op);   // creator-subs.js, jobs.js (anyone can look)
 for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
@@ -2499,7 +2518,7 @@ export class GbServerObject extends DurableObject {
       privatePrice: a.kind === 'game' ? (a.privatePrice || 0) : undefined,
       lyreto: a.kind === 'game' ? this.lyretoJson(a) : undefined,
       shots: a.kind === 'game' ? (a.shots || []).map((x) => x.id) : undefined,
-      group: a.kind === 'game' ? this.groupJson(a.group) : undefined };
+      group: a.kind === 'game' ? this.groupJson(a.group) : undefined, ...this.licenseJson(a) };   // (license, howto: licenses.js)
   }
   giftJson(a) { const g = this.assets.get(a.giftItem); return { id: a.giftItem, num: g ? g.num || 0 : 0, name: g ? g.name : '?' }; }
   groupJson(id) { const g = id ? this.groups.get(id) : null; return g ? { id: g.id, name: g.name, color: g.color } : undefined; }
@@ -3726,6 +3745,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('share.')) return this.shareOp(name, me, args);   // sharelinks.js
     if (name.startsWith('launchpad.')) return this.launchpadOp(name, me, args);   // launchpad.js
     if (name === 'game.rating' || name === 'game.rate' || name === 'rating.limit') return this.ratingOp(name, me, args);   // ratings.js
+    if (name === 'asset.license' || name === 'asset.licenses') return this.licenseOp(name, me, args);   // licenses.js
     if (name === 'notes.prefs' || name === 'notes.mute') return this.notifyPrefsOp(name, me, args);   // notify-prefs.js
     if (['game.testers', 'game.addTester', 'game.removeTester', 'game.testerNote', 'game.amTester'].includes(name)) return this.testerOp(name, me, args);   // testers.js
     if (name.startsWith('art.')) return this.artOp(name, me, args);   // art.js
@@ -3736,11 +3756,17 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('job.')) return this.jobOp(name, me, args);   // jobs.js
     if (name.startsWith('calendar.')) return this.calendarOp(name, me, args);   // calendar.js
     if (name.startsWith('jam.')) return this.jamOp(name, me, args);   // jams.js
+    if (name.startsWith('missions.')) return this.missionsOp(name, me, args);   // missions.js
+    if (name.startsWith('tourney.')) return this.tourneyOp(name, me, args);   // tournaments.js
+    if (name.startsWith('watch.')) return this.watchOp(name, me, args);   // watch-parties.js
+    if (name.startsWith('space.')) return this.spaceOp(name, me, args);   // personal-spaces.js
+    if (name.startsWith('con.')) return this.conOp(name, me, args);   // convention.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
     if (name.startsWith('press.')) return this.pressOp(name, me, args);   // press.js
     if (name.startsWith('image.')) return this.imageOp(name, me, args);   // image.js
     if (name.startsWith('board.')) return this.boardOp(name, me, args);   // boards.js
     if (name.startsWith('wall.') || name === 'levels.me' || name === 'showcase.set') return this.levelsOp(name, me, args);   // levels.js
+    if (name === 'line.get' || name === 'line.collect') return this.lineOp(name, me, args);   // assembly-line.js
     if (name.startsWith('leaders.')) return this.leadersOp(name, me, args);   // leaderboards.js
     if (name.startsWith('video.')) return this.videoOp(name, me, args);   // videos.js
     if (name.startsWith('stream.')) return this.streamOp(name, me, args);   // streams.js
@@ -4174,7 +4200,7 @@ export class GbServerObject extends DurableObject {
       if (name === 'party.react') {   // emoji on one message, on or off (everyone in the chat sees it)
         const m = (chat.messages || []).find((x) => x.id === str(args, 'message'));
         if (!m || m.system) return fail('That message is gone.');
-        const bad = toggleReaction(m, str(args, 'emoji'), me.id);
+        const bad = toggleReaction(m, str(args, 'emoji'), me.id, this.ownsCosmetic(me, str(args, 'emoji')));
         if (bad) return fail(bad);
         syncChat(chat); this.chatPing(chat);
         return okay({ chat, me: this.meJson(me) });
@@ -4680,6 +4706,8 @@ export class GbServerObject extends DurableObject {
         meta.ext = 'png';
       }
       const fee = verified || (kind === 'decal' && meta.drawing === true) ? 0 : FEE[kind];
+      const licenseWhy = this.licenseSet({ kind }, args);   // a license that isn't on the list (licenses.js), before anything is spent
+      if (licenseWhy) return fail(licenseWhy);
       if (fee > 0 && this.balance(me) < fee)
         return fail('Uploading costs ' + fee + ' Bolts, and you have ' + this.balance(me) + '. (It\'s free for Verified creators.)');
       const assetNo = this.nextAssetNum++;
@@ -4688,6 +4716,7 @@ export class GbServerObject extends DurableObject {
         sales: 0, plays: 0, size: data.length, meta };
       if (access) { a.access = access; if (access === 'public' && kind === 'model') this.countPublicModel(me); }
       if (REVIEWED_KINDS.includes(kind) && !verified && !this.isStaff(me)) a.review = 'pending';
+      this.licenseSet(a, args);   // license + how-to note (licenses.js; checked above)
       this.writeFile(a.id, data);
       if (kind === 'game') this.addVersion(a, data, me.id, null);   // version 1 of its history
       if ((kind === 'face' || kind === 'tshirt') && data.length <= 400 * 1024) { this.writeFile('thumb:' + a.id, data); a.thumb = t; }   // its own picture
@@ -6479,7 +6508,7 @@ export class GbServerObject extends DurableObject {
         .map((x) => ({ id: x.id, text: x.text, at: x.at, edited: x.edited || 0, by: who(x.by), first: x.id === th.posts[0].id,
           canDelete: me.userId !== 0 && (x.by === me.id || staff), reactions: reactionList(x.reacts, me.id) }));
       return okay({ thread: Object.assign(summary(th), { board: th.board, boardName: b.name, poll: pollJson(th.poll, me.userId !== 0 ? me.id : '', t) }), posts, page: p, pages,
-        canReply: me.userId !== 0 && (!th.locked || staff), canModerate: staff, canReact: me.userId !== 0, reactions: REACTIONS });
+        canReply: me.userId !== 0 && (!th.locked || staff), canModerate: staff, canReact: me.userId !== 0, reactions: [...REACTIONS, ...this.emojisOf(me)] });
     };
     if (name === 'forum.boards') {
       return okay({ boards: FORUM_BOARDS.map((b) => {
@@ -6589,7 +6618,7 @@ export class GbServerObject extends DurableObject {
       if (!p) return fail('That post is already gone.');
       const author = this.users.get(p.by);
       if (author && (this.blocks(me, author) || this.blocks(author, me))) return fail('You can\'t react to this post.');
-      const bad = toggleReaction(p, str(args, 'emoji'), me.id);
+      const bad = toggleReaction(p, str(args, 'emoji'), me.id, this.ownsCosmetic(me, str(args, 'emoji')));
       if (bad) return fail(bad);
       this.dirty.forum.add(th.id);
       return okay({ post: p.id, reactions: reactionList(p.reacts, me.id) });
@@ -7670,6 +7699,7 @@ installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);
 installRatings(GbServerObject);
+installLicenses(GbServerObject);
 installLaunchpad(GbServerObject);
 installBackgrounds(GbServerObject);
 installExperiments(GbServerObject);
@@ -7681,6 +7711,10 @@ installAudio(GbServerObject);
 installPaste(GbServerObject);
 installCalendar(GbServerObject);
 installJams(GbServerObject);   // jams.js (after the calendar: it wraps calendarJson/calendarOp)
+installConvention(GbServerObject);   // convention.js (after the calendar too)
+installTournaments(GbServerObject);   // tournaments.js
+installWatchParties(GbServerObject);   // watch-parties.js
+installSpaces(GbServerObject);   // personal-spaces.js
 installDiscover(GbServerObject);   // discover.js
 installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
@@ -7693,5 +7727,8 @@ installSeo(GbServerObject);
 installVideos(GbServerObject);
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
-installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last)
+installMissions(GbServerObject);   // missions.js (wraps op() to count missions)
+installLevels(GbServerObject);   // levels.js (wraps op() and meJson(): keep it last, apart from the Assembly Line)
+installAssemblyLine(GbServerObject);   // assembly-line.js (wraps giveXp() from levels.js, so it comes right after)
+installCosmetics(GbServerObject);   // cosmetics.js (profile rewards the Assembly Line gives)
 installFarmGuard(GbServerObject, hashHex);   // farmguard.js (wraps add(), op() and handle() around everything, levels.js too)

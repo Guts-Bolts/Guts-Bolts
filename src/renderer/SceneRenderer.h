@@ -73,6 +73,22 @@ private:
     // Draws everything that casts a shadow into `target` (already bound by the caller when
     // `tile` is true). `extent` > 0: parts that can't land in a map that wide are skipped.
     void renderShadowPass(Scene& scene, const glm::mat4& lightSpace, ShadowMap& target, bool tile = false, float extent = 0.0f);
+    // What can cast a shadow this frame, worked out once and shared by the sun's maps and
+    // the lamps (instead of walking every part again for each map), in mesh order so the
+    // copies of one mesh can be drawn in one go.
+    struct ShadowCaster {
+        SceneNode* node;
+        const Mesh* mesh;
+        glm::mat4 model;
+        glm::vec3 centre;
+        float radius;
+        int lod;          // the detail level the camera sees (so a shadow fits its part)
+        bool water;       // (water lets the sun through)
+    };
+    std::vector<ShadowCaster> m_casters;
+    bool m_castersReady = false;   // m_casters is this frame's
+    void gatherShadowCasters(Scene& scene);
+    unsigned int m_shadowVbo = 0;  // the copies drawn into a shadow map in one go
     // Lamp shadows: the nearest few lights with Shadows on, six sides each, into
     // m_lampShadows. Fills m_lampShadowNodes (slot -> light).
     void renderLampShadows(Scene& scene, const glm::vec3& camPos, int most);

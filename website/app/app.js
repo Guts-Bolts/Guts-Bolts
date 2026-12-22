@@ -29,7 +29,11 @@ import { pastePages } from './paste.js';   // G&B Paste's pages
 import { imagePages } from './image.js';   // G&B Image's pages (and its picture editor)
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
+import { linePages, plaquesBox } from './line.js';   // the Assembly Line page (#/line): monthly rewards track
+import { applyProfileBackground, applyAvatarDecoration, mountCosmeticsPicker, emojiFace, emojiName, reactionChoices, setMyEmojis } from './cosmetics.js';   // profile rewards from the Assembly Line
 import { videoPages, videoTime } from './videos.js';   // G&B Videos' pages
+import { shortsPages } from './shorts.js';   // G&B Videos' Shorts feed (#/shorts)
+import { licensePicker, licenseArgs, licenseBox, mountLicenseBox } from './licenses.js';   // licenses + how-to notes on Library uploads
 import { streamPages } from './streams.js';   // G&B Live's pages (inside Videos)
 import { academyPages, TOPIC_NAMES } from './academy.js';   // G&B Academy's pages
 import { portfolioPage } from './portfolio.js';   // creator portfolios (#/user/<number>/portfolio)
@@ -37,6 +41,7 @@ import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
+import { togetherPages } from './together.js';   // missions, tournaments, watch parties, spaces, G&B Convention
 import { creatorPages, mountSupportBox } from './creators.js';   // Supporters (#/supporters) and the hiring board (#/jobs, #/job/<id>, #/jobnew)
 import { groupPages } from './groups.js';
 import { radioPages } from './radio.js';   // G&B Radio (#/radio): stations built from Audio, no server part
@@ -603,6 +608,7 @@ let liveTopic = '';   // your account's live topic (Supabase Realtime), while si
 let chatSignedIn = false;
 function setMe(m) {
   me = m;
+  setMyEmojis(m && m.emojis);   // the emojis you earned on the Assembly Line (cosmetics.js)
   if (signedIn() !== chatSignedIn) { chatSignedIn = signedIn(); setTimeout(() => refreshChat(), 0); }   // (the chat panel)
   const topic = signedIn() && typeof me.live === 'string' ? me.live : '';
   if (topic !== liveTopic) { stopListening(liveTopic); liveTopic = topic; listen(topic); }
@@ -969,6 +975,8 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+const together = togetherPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, itemCard, headshot, popup, me: () => me });   // together.js
+Object.assign(pages, together.pages);
 Object.assign(pages, creatorPages({ html, show, call, pageCall, signedIn, toast, needSignIn, ago, bolts, reportLink, me: () => me }));   // creators.js
 pages.radio = radioPages({ html, show, pageCall, toast }).radio;   // G&B Radio (radio.js)
 pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
@@ -981,11 +989,14 @@ Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, a
 Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
 Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, headshot, gameIcon, me: () => me }));
+// The Assembly Line (#/line): its page lives in line.js.
+Object.assign(pages, linePages({ html, raw, show, call, pageCall, signedIn, toast, clubSvg }));
 // G&B Videos (#/videos, #/watch/<id>, #/videoupload): its pages live in videos.js.
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
-const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me });
+const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, watchTogether: together.startParty });
 Object.assign(pages, liveParts.pages);
-Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, liveRow: liveParts.liveRow }));
+Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, liveRow: liveParts.liveRow, watchTogether: together.startParty }));
+Object.assign(pages, shortsPages({ html, show, call, pageCall, signedIn, toast, verified }));   // (shorts.js)
 // G&B Academy (#/academy, #/course/<id>, #/lesson/<course>/<lesson>, #/coursewrite): its pages live in academy.js.
 Object.assign(pages, academyPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, richText, me: () => me }));
 
@@ -1111,9 +1122,9 @@ const forumVotes = (t) => html`<div class="fx-vote${t.myVote > 0 ? ' up' : t.myV
 // The emoji people put on a post (yours coloured in), and the button that opens the emoji row.
 const forumReacts = (thread, p, canReact) => html`<div class="fx-reacts" data-reacts-for="${p.id}">
   ${(p.reactions || []).map((x) => html`<button type="button" class="fx-react${x.mine ? ' mine' : ''}" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${x.emoji}"
-    title="${x.mine ? 'Take your reaction back' : 'React with ' + x.emoji}">${x.emoji}<span>${x.count}</span></button>`)}
+    title="${x.mine ? 'Take your reaction back' : 'React with ' + emojiName(x.emoji)}">${raw(emojiFace(x.emoji))}<span>${x.count}</span></button>`)}
   ${canReact ? html`<span class="fx-react-add"><button type="button" class="fx-react-open" data-act="forumReactOpen" aria-label="Add a reaction" title="Add a reaction">☺<small>+</small></button>
-    <span class="fx-react-pick" hidden>${REACTIONS.map((e) => html`<button type="button" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${e}" aria-label="React with ${e}">${e}</button>`)}</span></span>` : ''}</div>`;
+    <span class="fx-react-pick" hidden>${reactionChoices(REACTIONS).map((e) => html`<button type="button" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${e}" aria-label="React with ${emojiName(e)}">${raw(emojiFace(e))}</button>`)}</span></span>` : ''}</div>`;
 // One post in a feed: votes on the left, then the board, who and when, the title, a preview
 // (or its first GIF), and comments / reactions / share along the bottom.
 const forumCard = (t, showBoard) => html`<article class="fx-card${t.pinned ? ' pinned' : ''}">
@@ -1127,7 +1138,7 @@ const forumCard = (t, showBoard) => html`<article class="fx-card${t.pinned ? ' p
     ${t.preview ? html`<a class="fx-preview" href="#/forum/t/${t.id}">${t.preview}</a>` : ''}
     <div class="fx-actions">
       <a class="fx-pill" href="#/forum/t/${t.id}/9999">💬 ${plural(t.replies, 'comment', 'comments')}</a>
-      ${(t.reactions || []).slice(0, 4).map((x) => html`<span class="fx-pill quiet" title="${x.count} × ${x.emoji}">${x.emoji} ${x.count}</span>`)}
+      ${(t.reactions || []).slice(0, 4).map((x) => html`<span class="fx-pill quiet" title="${x.count} × ${emojiName(x.emoji)}">${raw(emojiFace(x.emoji))} ${x.count}</span>`)}
       <span class="fx-pill quiet" title="Views">👁 ${t.views}</span>
       <button type="button" class="fx-pill" data-act="copyText" data-text="${location.origin + location.pathname}#/forum/t/${t.id}">↗ Share</button>
     </div>
@@ -1606,8 +1617,10 @@ pages.library = async (id = '') => {
           ${canDelete ? html`<p><button class="btn small red" data-act="deleteAsset" data-id="${a.id}" data-name="${a.name}">Delete</button></p>` : ''}
         </div>
       </div>
+      ${licenseBox({ html, mine: canDelete }, a)}
       ${signedIn() && a.creator === me.id ? html`<div class="box" id="assetVersions"></div>` : ''}
     </div>`);
+  mountLicenseBox({ call, toast }, a, () => pages.library(id));   // (licenses.js)
   loadThumbs();
   mountAssetVersions($('#assetVersions'), a, call, toast, (f) => gb.fileBase64(f));   // versions.js
   $('.asset-id').addEventListener('focus', (e) => e.target.select());
@@ -2596,6 +2609,7 @@ pages.create = async (tab = 'games') => {
       ${['decal', 'audio'].includes(kind) ? html`<label style="font-weight:normal"><input type="checkbox" name="public"> Public: show it in the Library so anyone can find and use it</label>
         <p class="small muted">Left unticked, it's private: only you see it in the Library, and your own games can still use it. You can change this later. ${kind === 'decal' ? 'Decals' : 'Sounds'} are always free.</p>`
         : (me.verified || face || bundle) && kind !== 'game' ? html`<label>Price (Bolts)</label><input type="number" name="price" min="0" value="0">` : ''}
+      ${licensePicker(html, kind)}
       ${kind === 'decal' || face || tee ? html`<img class="thumb" id="preview" alt="Preview" hidden style="width:120px;height:120px;margin-top:10px">` : ''}
       <p><button class="btn green">${FEES[kind] && !me.verified ? 'Upload for ' + FEES[kind] + ' Bolts' : 'Upload (free)'}</button>
         <span id="uploadMsg"></span></p></form>`;
@@ -3080,6 +3094,8 @@ pages.user = async (id, tab, page, more) => {
               <div class="pic">${itemIcon(it)}</div><div class="name small">${it.name}</div></a>`)}</div>`
             : html`<p class="muted small">Nothing from the catalog${u.avatar && u.avatar.hat ? ' (just a hat)' : ''}.</p>`}</div>
         ${raw(levelBox(r.levels, f === 'self'))}
+        ${raw(plaquesBox(r.plaques))}
+        ${f === 'self' ? html`<div id="cosmeticsBox"></div>` : ''}
         <div class="box"><h2 class="boxhead">Statistics</h2>
           <table class="stats"><tr><td>Joined</td><td>${new Date(u.created * 1000).toLocaleDateString()} (${ago(u.created)})</td></tr>
             <tr><td>User number</td><td>#${u.userId}</td></tr>
@@ -3107,7 +3123,7 @@ pages.user = async (id, tab, page, more) => {
             : html`<p class="muted small">No badges from games yet.</p>`}</div>
       </div>
       <div class="profile-right">
-        <div class="box about"><h2 class="boxhead">About ${u.username || u.name}</h2>
+        <div class="box about"><h2 class="boxhead">About ${u.username || u.name} <a class="small" href="#/space/${u.userId}" style="float:right">${f === 'self' ? 'My space' : 'Visit their space'}</a></h2>
           ${r.playtime && r.playtime.milestone ? html`<p class="playtime-badge" title="Has played ${r.playtime.hours} hours on Guts&amp;Bolts"><span aria-hidden="true">⏱</span> ${r.playtime.milestone}+ hours played</p>` : ''}
           ${r.status ? html`<p class="status-line"><b>Right now:</b> <i>"${r.status.text}"</i> <span class="muted small">${ago(r.status.at)}</span></p>` : ''}
           ${r.blurb ? html`<p class="blurb">${r.blurb}</p>` : html`<p class="muted small">${f === 'self' ? 'Tell people about yourself below.' : 'Nothing here yet.'}</p>`}
@@ -3140,6 +3156,9 @@ pages.user = async (id, tab, page, more) => {
   mountAvatar($('#profileAvatar'), u.avatar, worn, { width: 220 }).catch(() => {});
   if (f === 'self' && signedIn()) addShareBox(view, 'profile', u.id, call, toast);   // share links to your profile (sharelinks.js)
   if (f === 'self') mountBackgroundPicker($('#backgroundPicker'), r.background, call, toast);   // backgrounds.js
+  applyProfileBackground(view, r.cosmetics && r.cosmetics.background);   // cosmetics.js (older servers don't send it)
+  applyAvatarDecoration($('#profileAvatar'), r.cosmetics && r.cosmetics.decoration);
+  if (f === 'self' && signedIn()) mountCosmeticsPicker($('#cosmeticsBox'), call, toast, view);
   if (r.levels) {   // levels.js (older servers don't send it)
     mountShowcase($('#showcaseBox'), u, r.levels, { self: f === 'self', call, toast,
       things: [...r.creations, ...(r.inventory && r.inventory.items || [])].filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i),
@@ -3988,6 +4007,7 @@ function noteLink(n) {
   if (n.kind === 'party') return '#/chat';
   if (n.kind === 'friend' || n.kind === 'follow' || n.kind === 'milestone') return '#/user/' + n.about;
   if (n.kind === 'trade') return '#/trades';
+  if (n.kind === 'line') return '#/line';   // the Assembly Line (line.js)
   if (n.kind === 'banlist') return '#/create/bans?list=' + n.about;   // banlists.js
   if (n.kind === 'banappeal') return '#/game/' + n.about;
   if (n.kind === 'launchpad') return '#/create/launchpad';   // launchpad.js
@@ -4007,6 +4027,10 @@ function noteLink(n) {
   if (n.kind === 'mention') return /^(forum\/t|game|user)\/[A-Za-z0-9_-]{1,40}$/.test(n.about || '') ? '#/' + n.about : '';   // mentions.js
   if (n.kind === 'calendar') return '#/calevent/' + n.about;   // calendar.js
   if (n.kind === 'jam') return '#/jam/' + n.about;   // jams.js
+  if (n.kind === 'tournament') return '#/tournament/' + n.about;   // together.js
+  if (n.kind === 'watchparty') return '#/watchparty/' + n.about;
+  if (n.kind === 'space') return '#/space/' + n.about;
+  if (n.kind === 'convention') return '#/con/' + n.about;
   if (n.kind === 'job') return /^[0-9a-f]{6,40}$/.test(n.about || '') ? '#/job/' + n.about : '#/jobs';   // jobs.js
   if (n.kind === 'supporter') return /^\d{1,12}$/.test(n.about || '') ? '#/user/' + n.about : '#/supporters';   // creator-subs.js
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
@@ -4141,6 +4165,7 @@ pages.bolts = async () => {
           <div><span aria-hidden="true">⚡</span><b>Show up daily</b><small>25 Bolts a day, up to 60 on a streak</small></div>
           <div><span aria-hidden="true">🎮</span><b>Play games</b><small>5 Bolts every 5 minutes, up to 50 a day</small></div>
           <div><span aria-hidden="true">🛠️</span><b>Make stuff</b><small>Earn when people buy your creations</small></div>
+          <div><span aria-hidden="true">🏭</span><b><a href="#/line">Assembly Line</a></b><small>Extra Bolts every month for everything you do</small></div>
         </div></div>
       <div class="bolts-balance"><span class="bw-label">YOUR BALANCE</span><strong class="bw-balance">${boltIcon}${Number(signedIn() ? me.bolts : 0).toLocaleString()}</strong>
         ${!signedIn() || me.canDaily ? html`<button class="btn green bw-claim" data-act="daily">Claim today's ${daily} Bolts</button>` : html`<span class="bw-claimed">✓ Daily reward claimed. Come back tomorrow!</span>`}
@@ -6152,6 +6177,7 @@ const forms = {
       if (kind === 'audio' || kind === 'decal') args.access = f.public && f.public.checked ? 'public' : 'private';   // private unless ticked
       if (kind === 'plugin' && f.version) args.version = f.version.value;
     }
+    Object.assign(args, licenseArgs(f));   // license + how-to note (licenses.js)
     msg.className = 'muted'; msg.textContent = ' Uploading...';
     f.querySelector('button').disabled = true;
     const r = await call('upload', args);

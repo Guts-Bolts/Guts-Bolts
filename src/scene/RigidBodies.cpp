@@ -18,6 +18,7 @@
 #include "SceneNode.h"
 #include "Water.h"
 #include "Movers.h"
+#include "ConvexShapes.h"
 #include "../core/IdMap.h"
 
 #include <glm/gtc/quaternion.hpp>
@@ -35,6 +36,7 @@ struct Body {
     bool       dynamic = false;
     bool       sphere = false;
     bool       cylinder = false; // round around its own Y axis: radius `radius`, half as tall as 2 * half.y
+    std::shared_ptr<const Hull> hull;   // a mesh part's real shape (ConvexShapes.h); null = its box
     bool       solid = true;
     int        group = 0;       // collision group slot (the terrain is Default's)
     glm::vec3  pos{0.0f};
@@ -66,6 +68,17 @@ struct Body {
     }
     glm::vec3 velocityAt(const glm::vec3& p) const { return v + glm::cross(w, p - pos); }
     glm::vec3 axisY() const { return R()[1]; }   // a cylinder's middle line
+    Convex convex() const {
+        Convex c;
+        c.center = pos;
+        c.axes = R();
+        c.half = half;
+        c.radius = radius;
+        if (hull)          { c.kind = Convex::HullShape; c.hull = hull.get(); }
+        else if (sphere)   c.kind = Convex::Ball;
+        else if (cylinder) c.kind = Convex::Cylinder;
+        return c;
+    }
 };
 
 struct Contact {
@@ -497,6 +510,18 @@ void sphereCylinder(int is, int ic, const Body& S, const Body& C, std::vector<Co
     else           out.push_back({ic, is, closest, -n, depth});
 }
 
+// A mesh part (its real shape) against anything: GJK/EPA for the push, then the
+// touching patch's corners (ConvexShapes.h).
+void hullPair(int ia, int ib, const Body& A, const Body& B, std::vector<Contact>& out) {
+    const Convex a = A.convex(), b = B.convex();
+    glm::vec3 n; float depth;
+    if (!ConvexMath::penetrate(a, b, n, depth) || depth <= 0.0f) return;
+    static thread_local std::vector<ConvexMath::Point> pts;
+    pts.clear();
+    ConvexMath::contactPoints(a, b, n, depth, pts);
+    for (const auto& p : pts) out.push_back({ia, ib, p.p, n, p.depth});
+}
+
 // --- building bodies from the scene ---------------------------------------------
 
 void localBoundsFor(PrimitiveType t, glm::vec3& mn, glm::vec3& mx) {
@@ -526,6 +551,7 @@ Body makeBody(SceneNode* n, bool dynamic) {
     b.radius = b.sphere ? (b.half.x + b.half.y + b.half.z) / 3.0f : 0.0f;
     b.cylinder = n->primitiveType == PrimitiveType::Cylinder;
     if (b.cylinder) b.radius = (b.half.x + b.half.z) * 0.5f;   // (round across X and Z, tall along Y)
+    b.hull = Hulls::of(n);   // (a mesh: its real shape, unless it's as good as a box)
 
     b.friction   = Physics::frictionOf(n);
     b.elasticity = Physics::elasticityOf(n);
@@ -544,7 +570,7 @@ Body makeBody(SceneNode* n, bool dynamic) {
             iy = 0.5f * mass * r2;
             ix = iz = mass / 12.0f * (3.0f * r2 + len * len);
         } else {
-            mass = density * std::max(1e-4f, e.x * e.y * e.z);
+            mass = density * std::max(1e-4f, e.x * e.y * e.z) * (b.hull ? b.hull->fill : 1.0f);
             ix = mass / 12.0f * (e.y * e.y + e.z * e.z);
             iy = mass / 12.0f * (e.x * e.x + e.z * e.z);
             iz = mass / 12.0f * (e.x * e.x + e.y * e.y);
@@ -619,12 +645,17 @@ void floatIn(Body& b, WaterSystem& water, float g, float h, Scene& scene) {
                 } else if (b.cylinder) {
                     if (glm::length(glm::vec2(f.x, f.z)) > 1.0f) continue;
                     pts[count++] = glm::vec3(f.x * b.radius, f.y * b.half.y, f.z * b.radius);
+                } else if (b.hull) {   // a mesh: only the points inside its real shape
+                    if (!b.hull->contains(f * 0.5f)) continue;
+                    pts[count++] = f * b.half;
                 } else {
                     pts[count++] = f * b.half;
                 }
             }
+    if (count == 0) pts[count++] = glm::vec3(0.0f);
     const float volume = b.sphere ? 4.18879f * b.radius * b.radius * b.radius
-                       : b.cylinder ? 6.28318f * b.radius * b.radius * b.half.y : 8.0f * b.half.x * b.half.y * b.half.z;
+                       : b.cylinder ? 6.28318f * b.radius * b.radius * b.half.y
+                       : 8.0f * b.half.x * b.half.y * b.half.z * (b.hull ? b.hull->fill : 1.0f);
     const float mass = 1.0f / b.invMass;
     const float layer = std::max(0.05f, (b.aabbMax.y - b.aabbMin.y) / N);   // how thick each point's slice is
     const glm::mat3 R = b.R();
@@ -1516,7 +1547,8 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
                     continue;
                 if (noCollision(noCollide, i, k)) continue;
                 if (useGroups && !groups.collides(A.group, B.group)) continue;   // collision groups that pass through
-                if (A.sphere && B.sphere)      sphereSphere(i, k, A, B, contacts);
+                if (A.hull || B.hull)          hullPair(i, k, A, B, contacts);
+                else if (A.sphere && B.sphere) sphereSphere(i, k, A, B, contacts);
                 else if (A.sphere && B.cylinder) sphereCylinder(i, k, A, B, contacts, true);
                 else if (B.sphere && A.cylinder) sphereCylinder(k, i, B, A, contacts, false);
                 else if (A.sphere)             sphereBox(i, k, A, B, contacts, true);
@@ -1565,6 +1597,13 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
                             touch(end + (u * std::cos(ang) + v * std::sin(ang)) * A.radius);
                         }
                     }
+                    continue;
+                }
+                if (A.hull) {   // a mesh: its real corners
+                    static thread_local std::vector<glm::vec3> pts;
+                    pts.clear();
+                    A.convex().points(pts);
+                    for (const glm::vec3& p : pts) touch(p);
                     continue;
                 }
                 glm::vec3 corners[8];

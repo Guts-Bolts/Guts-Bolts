@@ -1,5 +1,6 @@
 #include "Application.h"
 #include "core/AppWindow.h"
+#include "core/FrameProfile.h"
 #include "scene/Scene.h"
 #include "editor/Editor.h"
 #include "game/Profile.h"
@@ -182,11 +183,11 @@ void Application::run() {
         if (!m_opts.testMultiplayer.empty()) testMultiplayer(frame);
         if (!m_opts.emotePictures.empty() && frame == 3) { makeEmotePictures(); m_window->close(); }
 
-        m_editor->render(dt);
+        { FrameProfile::Scope s("studio: whole frame"); m_editor->render(dt); }
 
         bool shoot = !m_opts.screenshot.empty() && frame == m_opts.frames;
         m_window->endFrame(shoot ? m_opts.screenshot : std::string());
-        if (shoot) m_window->close();
+        if (shoot) { FrameProfile::report(); m_window->close(); }   // (GB_FRAME_PROFILE=1: Studio's times)
     }
 }
 

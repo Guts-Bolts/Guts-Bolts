@@ -47,7 +47,7 @@ const kHeldMax = 200;             // held entries kept per account
 
 // Which Bolts are "free" (the ledger ref says where they came from).
 export const isFreeRef = (ref) => typeof ref === 'string' &&
-  (ref === 'welcome' || ref.startsWith('daily:') || ref.startsWith('play:') || ref.startsWith('level:') || ref.startsWith('promo:'));
+  (ref === 'welcome' || ref.startsWith('daily:') || ref.startsWith('play:') || ref.startsWith('level:') || ref.startsWith('promo:') || ref.startsWith('line:') || ref.startsWith('mission:'));   // line: Assembly Line Main Line Bolts; mission: missions.js rewards
 
 // The network part of an IP: a whole IPv4 address, or the first half (/64) of an IPv6 one
 // (phones and homes get a whole /64, and change the rest all the time).

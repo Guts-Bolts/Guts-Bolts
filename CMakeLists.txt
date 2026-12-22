@@ -40,7 +40,9 @@ set(GB_SERVER_SOURCES
     src/server/ServerPromoText.cpp
     src/server/ServerShareLinks.cpp
     src/server/ServerRatings.cpp
+    src/server/ServerLicenses.cpp
     src/server/ServerBackgrounds.cpp
+    src/server/ServerCosmetics.cpp
     src/server/ServerGroupPages.cpp
     src/server/ServerGroupChannels.cpp
     src/server/ServerArt.cpp
@@ -48,11 +50,17 @@ set(GB_SERVER_SOURCES
     src/server/ServerPaste.cpp
     src/server/ServerCalendar.cpp
     src/server/ServerJams.cpp
+    src/server/ServerMissions.cpp
+    src/server/ServerTournaments.cpp
+    src/server/ServerWatchParties.cpp
+    src/server/ServerSpaces.cpp
+    src/server/ServerConvention.cpp
     src/server/ServerDiscover.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
     src/server/ServerLevels.cpp
+    src/server/ServerAssemblyLine.cpp
     src/server/ServerFarm.cpp
     src/server/ServerLeaderboards.cpp
     src/server/ServerVideo.cpp
@@ -575,6 +583,7 @@ add_library(gb_engine STATIC
     src/renderer/Framebuffer.cpp
     src/renderer/ShadowMap.cpp
     src/renderer/SceneRenderer.cpp
+    src/renderer/PathTracer.cpp
     src/renderer/SceneRendererTemporal.cpp
     src/renderer/SceneRendererFog.cpp
     src/renderer/Benchmark.cpp
@@ -590,6 +599,7 @@ add_library(gb_engine STATIC
     src/scene/PlayerVrBody.cpp
     src/scene/Emotes.cpp
     src/scene/Physics.cpp
+    src/scene/ConvexShapes.cpp
     src/scene/LegacyJoints.cpp
     src/scene/JointRagdoll.cpp
     src/scene/NavMesh.cpp
@@ -671,6 +681,7 @@ add_library(gb_engine STATIC
     src/game/Hud.cpp
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
+    src/game/GuiDesign.cpp
     src/game/RichText.cpp
     src/game/Prompts.cpp
     src/game/ClickDetectors.cpp
@@ -1011,6 +1022,7 @@ set(EDITOR_SOURCES
     src/editor/panels/AssistantPanel.cpp
     src/editor/EditorRibbon.cpp
     src/editor/Icons.cpp
+    src/editor/ChangeWatch.cpp
     src/editor/panels/ViewportModeling.cpp
     src/editor/panels/ViewportObjectModal.cpp
     src/editor/panels/ViewportHeader.cpp
@@ -1050,6 +1062,8 @@ set(EDITOR_SOURCES
     src/editor/EditorStressTest.cpp
     src/editor/EditorGameCheck.cpp
     src/editor/EditorNetSim.cpp
+    src/editor/EditorPathTrace.cpp
+    src/editor/EditorUiDesigner.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
     src/editor/Plugins.cpp
@@ -1264,6 +1278,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerLevelsTests gb_version)
     target_link_libraries(ServerLevelsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerLevelsTests COMMAND ServerLevelsTests)
+    # The Assembly Line, the monthly rewards track (ServerAssemblyLine.cpp).
+    add_executable(ServerAssemblyLineTests tests/ServerAssemblyLineTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerAssemblyLineTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerAssemblyLineTests gb_version)
+    target_link_libraries(ServerAssemblyLineTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerAssemblyLineTests COMMAND ServerAssemblyLineTests)
 
     # Game Jams: entries, votes (one counted per device), results (ServerJams.cpp).
     add_executable(ServerJamsTests tests/ServerJamsTests.cpp ${GB_SERVER_TEST_SOURCES})
@@ -1271,6 +1291,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerJamsTests gb_version)
     target_link_libraries(ServerJamsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerJamsTests COMMAND ServerJamsTests)
+
+    # The community batch: missions, tournaments, watch parties, personal spaces, conventions.
+    add_executable(ServerCommunityTests tests/ServerCommunityTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCommunityTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCommunityTests gb_version)
+    target_link_libraries(ServerCommunityTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCommunityTests COMMAND ServerCommunityTests)
 
     # Finding games: Game of the Day, hidden gems, friends' games, game lists (ServerDiscover.cpp).
     add_executable(ServerDiscoverTests tests/ServerDiscoverTests.cpp ${GB_SERVER_TEST_SOURCES})
@@ -1396,12 +1423,24 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerRatingsTests gb_version)
     target_link_libraries(ServerRatingsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerRatingsTests COMMAND ServerRatingsTests)
+    # Licenses + how-to notes on Library uploads (ServerLicenses.cpp) and Shorts (ServerVideo.cpp).
+    add_executable(ServerLicensesShortsTests tests/ServerLicensesShortsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerLicensesShortsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerLicensesShortsTests gb_version)
+    target_link_libraries(ServerLicensesShortsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerLicensesShortsTests COMMAND ServerLicensesShortsTests)
     # Profile backgrounds: a passed decal behind your avatar (ServerBackgrounds.cpp).
     add_executable(ServerBackgroundsTests tests/ServerBackgroundsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerBackgroundsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerBackgroundsTests gb_version)
     target_link_libraries(ServerBackgroundsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBackgroundsTests COMMAND ServerBackgroundsTests)
+    # Profile rewards from the Assembly Line: Showcase backgrounds (ServerCosmetics.cpp).
+    add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCosmeticsTests gb_version)
+    target_link_libraries(ServerCosmeticsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCosmeticsTests COMMAND ServerCosmeticsTests)
     # Group pages: icons and banners, announcements, members by rank, people cards (ServerGroupPages.cpp).
     add_executable(ServerGroupPagesTests tests/ServerGroupPagesTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerGroupPagesTests PRIVATE src/ ${GB_GENERATED})
@@ -1763,6 +1802,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(FrustumTests PRIVATE gb_engine)
     add_test(NAME FrustumTests COMMAND FrustumTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
+    # Big game speed check: Studio with a whole imported game (20,000 parts) stays quick.
+    add_executable(BigGameSpeedTests tests/BigGameSpeedTests.cpp
+        src/editor/panels/OutlinerPanel.cpp src/editor/Icons.cpp src/editor/ChangeWatch.cpp)
+    target_include_directories(BigGameSpeedTests PRIVATE src/)
+    target_link_libraries(BigGameSpeedTests PRIVATE gb_engine)
+    add_test(NAME BigGameSpeedTests COMMAND BigGameSpeedTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+
     # Lighting.Weather: scripts, saving, and rain stopping on roofs.
     add_executable(WeatherTests tests/WeatherTests.cpp)
     target_link_libraries(WeatherTests PRIVATE gb_engine)
@@ -1818,6 +1864,18 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # workspace:Spherecast / Blockcast / Shapecast with margins, size gradients and overrides.
+    # Studio's Path Traced view: rays, shadows, glowing Neon, cleaner with more samples.
+    add_executable(PathTracerTests tests/PathTracerTests.cpp)
+    target_link_libraries(PathTracerTests PRIVATE gb_engine)
+    add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's UI Designer: snapping, resize handles, scale vs pixels.
+    add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
+    target_link_libraries(UiDesignerTests PRIVATE gb_engine)
+    add_test(NAME UiDesignerTests COMMAND UiDesignerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Exact mesh collision: mesh parts bump, roll and get hit with their real (hull) shape.
+    add_executable(MeshCollisionTests tests/MeshCollisionTests.cpp)
+    target_link_libraries(MeshCollisionTests PRIVATE gb_engine)
+    add_test(NAME MeshCollisionTests COMMAND MeshCollisionTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(ShapecastTests tests/ShapecastTests.cpp)
     target_link_libraries(ShapecastTests PRIVATE gb_engine)
     add_test(NAME ShapecastTests COMMAND ShapecastTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"

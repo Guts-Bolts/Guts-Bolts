@@ -188,12 +188,12 @@ void Editor::renderSearch() {
     // File
     add("New Game", "File", "Ctrl+N", true, [this] {
         m_pending = Pending::New;
-        if (m_dirty) m_openDiscard = true; else { newScene(); m_pending = Pending::None; }
+        if (unsavedChanges()) m_openDiscard = true; else { newScene(); m_pending = Pending::None; }
     });
     add("New from Template...", "File", "", true, [this] { m_showTemplates = true; });
     add("Open...", "File", "Ctrl+O", true, [this] {
         m_pending = Pending::Open;
-        if (m_dirty) m_openDiscard = true; else m_openOpen = true;
+        if (unsavedChanges()) m_openDiscard = true; else m_openOpen = true;
     });
     add("Save", "File", "Ctrl+S", true, [this] { save(); });
     add("Save As...", "File", "Ctrl+Shift+S", true, [this] { m_nameInput = m_scene->info().title; m_openSaveAs = true; });
@@ -226,6 +226,8 @@ void Editor::renderSearch() {
     window("Performance Doctor", &m_showPerformanceDoctor);
     window("Test like a phone", &m_showPhoneTest);
     window("Stress test (memory and physics)", &m_showStressTest);
+    window("Path Traced picture (key art, trailers)", &m_showPathTracer);
+    window("UI Designer (drag-and-drop game UI)", &m_showUiDesigner);
     window("Network simulator (lag, 3G, 4G, Wi-Fi)", &m_showNetSim);
     window("Lua Debugger", &m_showLuaDebugger);
     window("Check my game (find problems, fix them)", &m_showGameCheck);

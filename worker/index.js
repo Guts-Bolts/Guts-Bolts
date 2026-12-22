@@ -27,6 +27,7 @@ import { handleMcp } from './mcp.js';
 import { handleAds, withAdsMeta } from './ads.js';
 import { handleLegal } from './legal.js';
 import { handleSeo, withSeoHead } from './seo.js';
+import { handlePublicApi, isPublicApiPath } from './public-api.js';   // GET /api/public/<op>: read-only JSON for anyone's app
 import { handleStripe } from './stripe.js';
 import { handleBitcoin } from './bitcoin.js';
 import { check, passCheck, tagged, cachedPicture, deviceOf, withDevice } from './shield.js';
@@ -277,6 +278,12 @@ async function route(request, env, ctx) {
     const seo = await handleSeo(request, env, url, env.GB_SERVER ? null
       : (req) => env.GB_SERVER_OBJECT.get(env.GB_SERVER_OBJECT.idFromName('main')).seoAsk(req), ctx);   // pages for search engines + sitemap.xml (seo.js)
     if (seo) return seo;
+    if (isPublicApiPath(url.pathname)) {   // the public read-only API (public-api.js): only the flood limit, then the cache
+      const gate = await check(request, env, url, 'mcp');
+      if (gate.stop) return gate.stop;
+      return handlePublicApi(request, url, env.GB_SERVER ? null
+        : (req) => env.GB_SERVER_OBJECT.get(env.GB_SERVER_OBJECT.idFromName('main')).seoAsk(req), ctx);
+    }
     const legal = handleLegal(request, url);   // robots.txt, sitemap.xml, security.txt, gpc.json, /terms (legal.js)
     if (legal) return legal;
     if (url.pathname === '/api/turnstile') return passCheck(request, env, url);

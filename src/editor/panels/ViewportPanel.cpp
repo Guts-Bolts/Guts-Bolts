@@ -168,7 +168,7 @@ void ViewportPanel::followPlayer(Player& p, float dt) {
 }
 
 bool ViewportPanel::gizmoInUse() const { return ImGuizmo::IsUsingAny() || m_scaleDrag >= 0 || m_sculpting || m_weightPainting || m_modalOn || m_state->modeling.modal != MeshModal::None ||
-                                                m_objOn || m_state->objectModal != ObjectModal::None; }
+                                                m_objOn || m_state->objectModal != ObjectModal::None || m_guiDrag != 0; }   // (dragging game UI: one undo step)
 
 bool ViewportPanel::focusSelected() {
     // The box around every part in the selection (and inside selected models / tools).

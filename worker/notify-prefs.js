@@ -55,6 +55,12 @@ export const NOTIFY_GROUPS = [
     ['academy', 'Someone finished your Academy course'],
     ['press', 'Creator spotlights about you'],
   ] },
+  { id: 'together', name: 'Playing and watching together', kinds: [
+    ['tournament', 'Tournaments you joined (started, results)'],
+    ['watchparty', 'Watch party invites'],
+    ['space', 'Invites to a friend\'s space'],
+    ['convention', 'Your convention booth'],
+  ] },
   { id: 'community', name: 'Groups, forums and more', kinds: [
     ['group', 'Group announcements'],
     ['forum', 'Forum replies'],
@@ -64,6 +70,7 @@ export const NOTIFY_GROUPS = [
     ['banlist', 'Ban lists you edit'],
     ['roadmap', 'Answers to your roadmap ideas'],
     ['level', 'Level ups'],
+    ['line', 'Assembly Line stations reached'],
     ['milestone', 'Playtime milestones'],
     ['job', 'Answers to your hiring board posts'],
   ] },

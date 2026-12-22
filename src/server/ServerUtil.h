@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 #include "../online/Protocol.h"
 #include "../core/TextFilter.h"
+#include "ServerCosmetics.h"
 
 namespace ServerUtil {
 
@@ -38,12 +39,15 @@ inline const std::vector<std::string>& reactions() {
                                                   "\xF0\x9F\x98\xA2", "\xF0\x9F\x94\xA5", "\xF0\x9F\x8E\x89", "\xF0\x9F\x91\x80"};
     return list;
 }
-// {emoji: [account ids]} -> [{emoji, count, mine}] in reactions() order (like reactionList).
+// {emoji: [account ids]} -> [{emoji, count, mine}] in reactions() order, then the earned emojis
+// (Cosmetics::emojiIds(), like 'emo-bolt'), like reactionList.
 inline json reactionList(const json& holder, const std::string& meId) {
     json out = json::array();
     if (!holder.is_object() || !holder.contains("reacts") || !holder["reacts"].is_object()) return out;
     const json& reacts = holder["reacts"];
-    for (const std::string& e : reactions()) {
+    std::vector<std::string> all = reactions();
+    all.insert(all.end(), Cosmetics::emojiIds().begin(), Cosmetics::emojiIds().end());
+    for (const std::string& e : all) {
         if (!reacts.contains(e) || !reacts[e].is_array() || reacts[e].empty()) continue;
         bool mine = false;
         for (const json& id : reacts[e]) if (id.is_string() && id.get<std::string>() == meId) mine = true;
@@ -52,10 +56,18 @@ inline json reactionList(const json& holder, const std::string& meId) {
     return out;
 }
 // Turns `emoji` on or off for meId in holder["reacts"] (like toggleReaction). "" when it worked.
-inline std::string toggleReaction(json& holder, const std::string& emoji, const std::string& meId) {
-    bool known = false;
+// `earned`: they earned that Guts&Bolts emoji (anyone can take back one they already put on).
+inline std::string toggleReaction(json& holder, const std::string& emoji, const std::string& meId, bool earned = false) {
+    bool known = false, custom = false;
     for (const std::string& e : reactions()) if (e == emoji) known = true;
-    if (!known) return "Pick one of the reactions.";
+    for (const std::string& e : Cosmetics::emojiIds()) if (e == emoji) custom = true;
+    if (!known && !custom) return "Pick one of the reactions.";
+    if (custom) {
+        bool already = false;
+        if (holder.contains("reacts") && holder["reacts"].is_object() && holder["reacts"].contains(emoji) && holder["reacts"][emoji].is_array())
+            for (const json& id : holder["reacts"][emoji]) if (id.is_string() && id.get<std::string>() == meId) already = true;
+        if (!already && !earned) return "Earn that emoji on the Assembly Line first.";
+    }
     if (!holder.contains("reacts") || !holder["reacts"].is_object()) holder["reacts"] = json::object();
     json& reacts = holder["reacts"];
     if (!reacts.contains(emoji) || !reacts[emoji].is_array()) reacts[emoji] = json::array();

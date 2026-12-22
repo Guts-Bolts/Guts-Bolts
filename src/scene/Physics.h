@@ -1,6 +1,7 @@
 #pragma once
 #include "../core/IdMap.h"
 #include <functional>
+#include <memory>
 #include <cstdint>
 #include <set>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 class Scene;
 class SceneNode;
 class Terrain;
+struct Hull;
 enum class Material;   // (SceneNode.h)
 
 struct AABB {
@@ -189,7 +191,10 @@ private:
         bool       rotated;   // not lined up with the world axes: use `obb`
         OBB        obb;
         int        group = 0;  // collision group slot
+        std::shared_ptr<const Hull> hull;   // a mesh part's real shape (ConvexShapes.h); null = its box (obb)
     };
+    // Does `box` overlap this collider (its real shape)? `normal` pushes `box` out.
+    static bool overlaps(const OBB& box, const Collider& c, glm::vec3& normal, float& depth);
     bool blocked(const AABB& box) const;
 
     // The ground under a character standing at `feet` (false = no terrain there).

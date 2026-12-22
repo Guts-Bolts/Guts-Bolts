@@ -27,7 +27,7 @@
 //   calendar.going  {id, on}                -> {event}
 import { clean } from './banlists.js';
 
-export const CALENDAR_KINDS = { jam: 'Game jam', art: 'Art contest', live: 'Live show', meetup: 'Meetup', launch: 'Launch', other: 'Other' };
+export const CALENDAR_KINDS = { jam: 'Game jam', art: 'Art contest', live: 'Live show', meetup: 'Meetup', launch: 'Launch', con: 'Convention', other: 'Other' };
 export const kTitle = 80, kText = 3000, kLink = 200, kShortest = 15 * 60, kLongest = 31 * 86400, kAhead = 366 * 86400, kLate = 3600;
 export const kPerDay = 5, kPerDayVerified = 20, kMostUpcoming = 20, kMostGoing = 5000, kKeepOver = 365 * 86400, kMostInList = 300;
 export const CALENDAR_LOOK_ONLY = ['calendar.list', 'calendar.get'];

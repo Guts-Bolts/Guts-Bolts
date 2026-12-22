@@ -1,0 +1,67 @@
+/* "Together" pages (together.js): missions, tournaments, watch parties, personal spaces, G&B Convention */
+
+/* Missions */
+.mission { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.mission:last-of-type { border-bottom: 0; }
+.mission-words { flex: 1; min-width: 0; }
+.mission-bar { height: 10px; border-radius: 5px; background: var(--panel2); border: 1px solid var(--line); margin: 6px 0 3px; overflow: hidden; max-width: 420px; }
+.mission-bar span { display: block; height: 100%; background: var(--red); }
+.mission.done .mission-bar span, .mission.claimed .mission-bar span { background: var(--green); }
+.mission.claimed { opacity: .6; }
+
+/* Tournaments */
+.bracket { display: flex; gap: 18px; overflow-x: auto; padding-bottom: 6px; }
+.bk-round { display: flex; flex-direction: column; justify-content: space-around; gap: 12px; min-width: 190px; }
+.bk-round h3 { font-size: 13px; margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.bk-match { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
+.bk-slot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 8px; min-height: 30px; }
+.bk-slot + .bk-slot { border-top: 1px solid var(--line); }
+.bk-slot.won { background: #16a34a22; font-weight: 700; }
+.bk-slot.lost { color: var(--muted); text-decoration: line-through; }
+.bk-slot.empty { color: var(--muted); font-style: italic; }
+.tourney-champ { font-size: 1.2em; }
+table.ranks { width: 100%; border-collapse: collapse; }
+table.ranks th, table.ranks td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+
+/* Watch parties */
+.party video { width: 100%; background: #000; border-radius: 6px; max-height: 70vh; }
+.party-person { display: inline-flex; align-items: center; gap: 5px; margin: 0 10px 6px 0; opacity: .55; }
+.party-person.here { opacity: 1; }
+.invite-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+
+/* Personal spaces: each look is a different room */
+.space { border-radius: 10px; overflow: hidden; margin: 10px 0; border: 1px solid var(--line); color: #fff; }
+.space-top { display: flex; gap: 14px; align-items: center; padding: 18px; background: rgba(0, 0, 0, .35); }
+.space-top h1 { margin: 0; color: #fff; }
+.space-top a:not(.btn) { color: #fff; }
+.space-motto { font-style: italic; margin: 4px 0; }
+.space-room { padding: 6px 18px 18px; }
+.space-room h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .05em; margin: 16px 0 8px; color: #fff; }
+.space-room .card, .space-room .muted { color: var(--text); }
+.space-room p.muted { color: #ffffffcc; }
+.space-shelf .inv-item { background: var(--panel); border-radius: 6px; padding: 4px; }
+.space-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.space-game { background: var(--panel); color: var(--text); border-radius: 6px; padding: 6px; text-decoration: none; }
+.space-game .pic { height: 90px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
+.space-badge { display: inline-block; background: rgba(255, 255, 255, .15); border-radius: 12px; padding: 3px 10px; margin: 0 6px 6px 0; }
+.space-workshop { background: linear-gradient(160deg, #7a4b2a, #3f2615); }
+.space-arcade { background: linear-gradient(160deg, #3b0a6b, #10002b); }
+.space-garage { background: linear-gradient(160deg, #4b5563, #1f2937); }
+.space-cosmos { background: radial-gradient(circle at 20% 20%, #ffffff22 1px, transparent 2px) 0 0 / 40px 40px, linear-gradient(160deg, #0b1d51, #000814); }
+.space-beach { background: linear-gradient(180deg, #38bdf8, #f4d58d); }
+.space-winter { background: linear-gradient(160deg, #93c5fd, #1e3a5f); }
+.space-neon { background: linear-gradient(160deg, #c81e1e, #111); }
+.space-library { background: linear-gradient(160deg, #14532d, #052e16); }
+.space-looks { display: flex; flex-wrap: wrap; gap: 8px; }
+.space-look { color: #fff; padding: 10px 12px; border-radius: 6px; min-width: 120px; cursor: pointer; }
+.space-pick { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 220px; overflow-y: auto; }
+
+/* G&B Convention */
+.con-booths { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.con-booth { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
+.con-booth .pic { height: 120px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
+.con-booth.stamped { border-color: var(--green); }
+.con-stamp { color: var(--green); font-weight: 700; }
+.con-passport { font-size: 1.1em; }
+.con-talks { padding-left: 18px; }
+.con-talks li { margin: 4px 0; }

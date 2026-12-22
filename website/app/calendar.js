@@ -116,9 +116,10 @@ export function calendarPages(ctx) {
           ${ev.state !== 'over' && signedIn() ? html`<button class="btn ${ev.amGoing ? '' : 'green'}" data-cal="going">${ev.amGoing ? 'Not going any more' : 'I\'m going'}</button>` : ''}
           ${ev.state !== 'over' && !signedIn() ? html`<a class="btn green" href="#/login">Sign up to say you're going</a>` : ''}
           ${ev.jam ? html`<a class="btn green" href="#/jam/${ev.id}">Open the jam: enter and vote</a>` : ''}
+          ${ev.con ? html`<a class="btn green" href="#/con/${ev.id}">Open the convention: booths, talks, stamps</a>` : ''}
           ${ev.link ? html`<a class="btn" href="${ev.link}">Go there</a>` : ''}
           <button class="btn small" data-cal="link">Copy link</button>
-          ${ev.canEdit ? html`<a class="btn small" href="${ev.jam ? '#/jamnew?id=' + ev.id : '#/calnew?id=' + ev.id}">Change it</a> <button class="btn small red" data-cal="delete">Delete</button>` : ''}
+          ${ev.canEdit ? html`<a class="btn small" href="${ev.jam ? '#/jamnew?id=' + ev.id : ev.con ? '#/connew?id=' + ev.id : '#/calnew?id=' + ev.id}">Change it</a> <button class="btn small red" data-cal="delete">Delete</button>` : ''}
           ${signedIn() && !ev.mine ? html`<span class="small">${reportLink('calendar', ev.id, 'the event "' + ev.title + '"')}</span>` : ''}</p>
       </div>`;
     const wire = (ev) => document.querySelectorAll('[data-cal]').forEach((b) => b.addEventListener('click', async (x) => {
