@@ -488,6 +488,8 @@ private:
     bool m_conEditing = false;   // con.edit is changing it (calendar.edit refuses conventions otherwise)
     // ServerDiscover.cpp: Game of the Day, hidden gems, friends' games, game lists (discover.json), same rules as worker/discover.js.
     nlohmann::json discoverOp(const std::string& name, User& me, const nlohmann::json& args);
+    // ServerSiteSearch.cpp: the search box at the top of every page (search.all), same rules as worker/sitesearch.js.
+    nlohmann::json siteSearchOp(const std::string& name, User& me, const nlohmann::json& args);
     static double likedOf(const Asset& a);
     static bool openToAll(const Asset& a);
     static bool isGem(const Asset& a);

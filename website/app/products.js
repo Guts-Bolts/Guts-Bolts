@@ -35,8 +35,8 @@ export const PRODUCTS = [
   },
   {
     id: 'videos', name: 'Videos', status: 'open', href: '#/videos',
-    blurb: 'Upload videos about anything, follow channels, like and comment.',
-    pages: ['videos', 'watch', 'videoupload', 'playlists', 'playlist', 'videostats'],
+    blurb: 'Upload videos about anything, follow channels, like and comment, or go live from your browser.',
+    pages: ['videos', 'watch', 'videoupload', 'playlists', 'playlist', 'videostats', 'live', 'golive'],   // (Live is part of Videos)
     links: [
       ['Home', '#/videos', 'videos'],
       ['Trending', '#/videos?sort=week', 'videos-week'],
@@ -45,7 +45,8 @@ export const PRODUCTS = [
       ['Playlists', '#/playlists?by=me', 'videos-playlists'],
       ['Stats', '#/videostats', 'videos-stats'],
       ['Upload', '#/videoupload', 'videoupload'],
-      ['Live', '#/live', ''],
+      ['Live now', '#/live', 'live'],
+      ['Go live', '#/golive', 'golive'],
     ],
   },
   {
@@ -60,16 +61,6 @@ export const PRODUCTS = [
       ['Sound effects', '#/audio?cat=sfx', 'audio-sfx'],
       ['My audio', '#/audio?by=me', 'audio-mine'],
       ['Upload', '#/audioupload', 'audioupload'],
-    ],
-  },
-  {
-    id: 'radio', name: 'Radio', status: 'open', href: '#/radio',
-    blurb: 'Press play and listen: stations that shuffle music made by the G&B crowd, nonstop and free.',
-    pages: ['radio'],
-    links: [
-      ['Stations', '#/radio', 'radio'],
-      ['All audio', '#/audio', ''],
-      ['Upload music', '#/audioupload', ''],
     ],
   },
   {
@@ -105,16 +96,6 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'image', name: 'Image', status: 'open', href: '#/image',
-    blurb: 'Put a picture online and share a link. Crop, turn and resize it first, free.',
-    pages: ['image', 'imageview', 'imagenew'],
-    links: [
-      ['Recent', '#/image', 'image'],
-      ['My pictures', '#/image?by=me', 'image-mine'],
-      ['Upload and edit', '#/imagenew', 'imagenew'],
-    ],
-  },
-  {
     id: 'boards', name: 'Boards', status: 'open', href: '#/boards',
     blurb: 'Plan a game, track bugs or run an event with cards in columns, alone or with friends.',
     pages: ['boards', 'board'],
@@ -132,16 +113,6 @@ export const PRODUCTS = [
       ['Studio Learn', '#/create/learn', 'studio-learn'],
       ['My courses', '#/academy?mine=1', 'academy-mine'],
       ['Write a course', '#/coursewrite', 'coursewrite'],
-    ],
-  },
-  {
-    id: 'live', name: 'Live', status: 'open', href: '#/live',
-    blurb: 'Go live from your browser and hang out in chat: games, art, talk shows, anything allowed.',
-    pages: ['live', 'golive'],
-    links: [
-      ['Live now', '#/live', 'live'],
-      ['Go live', '#/golive', 'golive'],
-      ['Videos', '#/videos', ''],
     ],
   },
   {
@@ -220,8 +191,8 @@ export const APPS = [
 // way"), so adding a product to a group later means adding its id to `products`.
 export const GROUPS = [
   { id: 'games', name: 'Games', products: ['games'], later: [] },
-  { id: 'media', name: 'Media', products: ['videos', 'live', 'audio', 'radio'], later: [] },
-  { id: 'creation', name: 'Creation', products: ['art', 'image', 'wallpapers'], later: ['Modeler', 'Capture'] },
+  { id: 'media', name: 'Media', products: ['videos', 'audio'], later: [] },
+  { id: 'creation', name: 'Creation', products: ['art', 'wallpapers'], later: ['Modeler', 'Capture'] },
   { id: 'community', name: 'Community', products: ['communities', 'chat', 'press'], later: [] },
   { id: 'ai', name: 'AI', products: ['fyxa'], later: ['Fyxa Desktop', 'AI Lab'] },
   { id: 'learning', name: 'Learning', products: ['academy'], later: [] },
@@ -266,8 +237,6 @@ export function activeLink(page, hash) {
   if (page === 'videostats') return 'videos-stats';
   if (page === 'paste') return /[?&]by=me/.test(String(hash || '')) ? 'paste-mine' : 'paste';
   if (page === 'pasteview') return 'paste';
-  if (page === 'image') return /[?&]by=me/.test(String(hash || '')) ? 'image-mine' : 'image';   // image.js
-  if (page === 'imageview') return 'image';
   if (page === 'boards') return /[?&]public=/.test(String(hash || '')) ? 'boards-public' : 'boards';   // boards.js
   if (page === 'board') return 'boards';
   if (page === 'academy') return /[?&]mine=/.test(String(hash || '')) ? 'academy-mine' : 'academy';

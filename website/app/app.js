@@ -43,7 +43,7 @@ import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earn
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
 import { togetherPages } from './together.js';   // missions, tournaments, watch parties, spaces, G&B Convention
 import { groupPages } from './groups.js';
-import { radioPages } from './radio.js';   // G&B Radio (#/radio): stations built from Audio, no server part
+import { setupSiteSearch, searchPage } from './sitesearch.js';   // the search box at the top (and #/search)
 import { wallpaperPages } from './wallpapers.js';   // G&B Wallpapers (#/wallpapers): Art pieces tagged "wallpaper"
 import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups, plus Allow cards (fyxaask.js)   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
@@ -618,14 +618,19 @@ function setMe(m) {
   }
   const staffLink = $('#nav a[data-page=staff]');
   if (staffLink) staffLink.hidden = !(signedIn() && me.staff);
-  const box = $('#me');
+  const dot = $('#acctMenu .acct-dot');   // unread messages: a dot on the menu button too
+  if (dot) dot.hidden = !(signedIn() && me.unreadMessages);
+  const box = $('#me'), head = $('#acctHead');
   if (signedIn()) {
     const notes = me.unreadNotes || 0;
     box.innerHTML = html`<a class="bell" href="#/notifications" title="Notifications" aria-label="Notifications">${raw(BELL_SVG)}${notes ? html`<span class="unread">${notes > 99 ? '99+' : notes}</span>` : ''}</a>
-      Hi, <a href="#/user/${me.userId}">${me.username}</a>${verified(me.verified)}${club(me)}
-      | <a href="#/bolts">${bolts(me.bolts)}</a> | <a href="#/settings">Settings</a> | <button class="btn small logout-button" type="button" data-act="logout">Log out</button>`.s;
+      <a class="me-bolts" href="#/bolts" title="Your Bolts">${bolts(me.bolts)}</a>
+      <a class="me-name" href="#/user/${me.userId}">${me.username}</a>${verified(me.verified)}${club(me)}`.s;
+    if (head) head.innerHTML = html`<a class="acct-who" href="#/user/${me.userId}"><b>${me.username}</b><span class="small">See your profile</span></a>
+      <button class="btn small logout-button" type="button" data-act="logout">Log out</button>`.s;
   } else {
-    box.innerHTML = html`<a href="#/signup">Sign Up</a> | <a href="#/login">Login</a>`.s;
+    box.innerHTML = html`<a class="btn small me-signup" href="#/signup">Sign Up</a> <a class="me-login" href="#/login">Log in</a>`.s;
+    if (head) head.innerHTML = html`<span class="acct-who"><b>Not logged in</b><span class="small"><a href="#/signup">Sign up</a> or <a href="#/login">log in</a> to use these</span></span>`.s;
   }
   removeUndefinedPlaceholders(box);
   showWarning();
@@ -976,13 +981,21 @@ Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
 const together = togetherPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, itemCard, headshot, popup, me: () => me });   // together.js
 Object.assign(pages, together.pages);
-pages.radio = radioPages({ html, show, pageCall, toast }).radio;   // G&B Radio (radio.js)
+// G&B Radio was taken down (2026-12): old links go to Audio, where the same music is.
+pages.radio = async () => { location.replace('#/audio'); };
+// The full search results page (sitesearch.js draws it).
+pages.search = () => searchPage({ show, pageCall, isStaff: () => signedIn() && !!me.staff });
 pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
 pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me, setMe: (m) => { me = m; } }).fyxa;   // Fyxa on the website (fyxaweb.js)
 const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
 Object.assign(pages, discover.pages);
-// G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
+// G&B Image was closed (2026-12, decals in Create do the same job). Old picture links
+// (#/imageview/<id> and /imgpic/<id>) keep working so nobody's posts break, and the uploader
+// can still delete theirs; the list and the uploader are gone.
 Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
+pages.image = pages.imagenew = async () => show(html`<h1>G&amp;B Image is closed</h1>
+  <p>To use a picture in a game, upload it as a <b>Decal</b> in <a href="#/create">Create</a>. Old picture links still work.</p>
+  <p><a class="btn blue" href="#/create">Go to Create</a> <a class="btn" href="#/art">Post art instead</a></p>`);
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
 Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
@@ -1080,6 +1093,8 @@ function updateCard(u, fresh) {
 function setUpdatesLink(latest) {
   const link = $('#nav a[data-page=updates]');
   if (link) link.innerHTML = 'Updates' + (latest && latest !== seenUpdate() ? ' <span class="badge">NEW</span>' : '');
+  const more = $('#nav .nav-more');   // (Updates sits in the More menu: a dot on it says there's news)
+  if (more) more.classList.toggle('has-new', !!(latest && latest !== seenUpdate()));
 }
 async function checkUpdates() {
   const r = await gb.call('updates.list', { limit: 1 });
@@ -6051,7 +6066,7 @@ const forms = {
     toast('Saved!');
     render();
   },
-  topSearch(f) { location.hash = '#/games?' + new URLSearchParams({ q: f.q.value }); },
+  topSearch(f) { if (f.q.value.trim()) location.hash = '#/search?' + new URLSearchParams({ q: f.q.value.trim() }); },   // (sitesearch.js usually gets there first)
   assetGo(f) { const id = f.id.value.trim().replace(/^gb:/, ''); if (id) location.hash = '#/library/' + encodeURIComponent(id); },
   browseSearch(f) { location.hash = browseLink({ q: f.q.value.trim(), cat: f.cat.value }); },
   browseCreator(f) { location.hash = browseLink({ creator: f.name.value.trim() }); },
@@ -6584,7 +6599,13 @@ async function render() {
 }
 actions.retry = async () => { await hello(); render(); };
 
+// The top bar's drop-down menus (the account menu and "More") close when you go somewhere,
+// click outside them, or press Esc.
+const closeNavMenus = (except) => document.querySelectorAll('#nav details[open]').forEach((d) => { if (d !== except) d.open = false; });
+document.addEventListener('click', (e) => closeNavMenus(e.target.closest && e.target.closest('#nav details')));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNavMenus(); });
 window.addEventListener('hashchange', () => {
+  closeNavMenus();
   document.querySelectorAll('.modal').forEach((m) => m.remove());
   window.scrollTo(0, 0);
   render();
@@ -6594,6 +6615,7 @@ document.querySelector('.foot').append(languagePicker());
 (async () => {
   await hello();
   setupChat({ call, me: () => me, toast, onLive });
+  setupSiteSearch({ call, isStaff: () => signedIn() && !!me.staff });   // the search box at the top (sitesearch.js)
   mountDock();
   await langReady;
   render();

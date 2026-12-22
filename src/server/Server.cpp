@@ -192,7 +192,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
-                                                    "experiments.forGame", "analytics.log", "share.open"};   // (guests can host games too, and read chat)
+                                                    "experiments.forGame", "analytics.log", "share.open", "search.all"};   // (guests can host games too, and read chat)
     // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
     static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
     if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
@@ -825,6 +825,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("space.", 0) == 0) return spaceOp(name, &me, args);   // ServerSpaces.cpp
     if (name.rfind("con.", 0) == 0) return conOp(name, &me, args);   // ServerConvention.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
+    if (name == "search.all") return siteSearchOp(name, me, args);   // ServerSiteSearch.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp

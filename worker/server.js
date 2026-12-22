@@ -49,6 +49,7 @@ import { installWatchParties, WATCH_COSTLY } from './watch-parties.js';   // wat
 import { installSpaces, SPACE_LOOK_ONLY, SPACE_COSTLY } from './personal-spaces.js';   // personal spaces
 import { installConvention, CON_LOOK_ONLY, CON_COSTLY } from './convention.js';   // G&B Convention (on the calendar)
 import { installDiscover, DISCOVER_LOOK_ONLY, DISCOVER_COSTLY } from './discover.js';   // Game of the Day, hidden gems, friends' games, game lists
+import { installSiteSearch, SEARCH_LOOK_ONLY, SEARCH_COSTLY } from './sitesearch.js';   // the search box at the top of every page
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
@@ -608,6 +609,7 @@ Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
 for (const c of [MISSIONS_COSTLY, TOURNEY_COSTLY, WATCH_COSTLY, SPACE_COSTLY, CON_COSTLY]) Object.assign(COSTLY, c);   // missions.js, tournaments.js, watch-parties.js, personal-spaces.js, convention.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
+Object.assign(COSTLY, SEARCH_COSTLY);   // sitesearch.js
 Object.assign(COSTLY, GROUP_PAGE_COSTLY);   // group-pages.js
 Object.assign(COSTLY, CHANNEL_COSTLY);   // group-channels.js
 Object.assign(COSTLY, PRESS_COSTLY);   // press.js
@@ -672,6 +674,7 @@ for (const op of [...ART_LOOK_ONLY, ...AUDIO_LOOK_ONLY, ...PASTE_LOOK_ONLY, ...L
 for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look at a jam)
 for (const op of [...TOURNEY_LOOK_ONLY, ...SPACE_LOOK_ONLY, ...CON_LOOK_ONLY]) GUEST_OK.add(op);   // tournaments.js, personal-spaces.js, convention.js
 for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
+for (const op of SEARCH_LOOK_ONLY) GUEST_OK.add(op);   // sitesearch.js (the search box)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
 for (const op of SHARE_GUEST_OK) GUEST_OK.add(op);   // sharelinks.js (anyone can open a link)
 
@@ -3833,6 +3836,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('space.')) return this.spaceOp(name, me, args);   // personal-spaces.js
     if (name.startsWith('con.')) return this.conOp(name, me, args);   // convention.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
+    if (name === 'search.all') return this.siteSearchOp(name, me, args);   // sitesearch.js
     if (name.startsWith('press.')) return this.pressOp(name, me, args);   // press.js
     if (name.startsWith('image.')) return this.imageOp(name, me, args);   // image.js
     if (name.startsWith('board.')) return this.boardOp(name, me, args);   // boards.js
@@ -7785,6 +7789,7 @@ installTournaments(GbServerObject);   // tournaments.js
 installWatchParties(GbServerObject);   // watch-parties.js
 installSpaces(GbServerObject);   // personal-spaces.js
 installDiscover(GbServerObject);   // discover.js
+installSiteSearch(GbServerObject, isCatalogItem);   // sitesearch.js
 installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);

@@ -36,7 +36,7 @@ test('game-only pages are under Games; site-wide pages belong to no product', ()
     assert.equal(productOf(name), null, name);
   assert.equal(productOf('forum').id, 'communities');
   assert.equal(productById('videos').status, 'open');   // (worker/test/videos.test.mjs)
-  assert.equal(productById('live').status, 'open');   // (worker/test/streams.test.mjs)
+  assert.equal(productOf('live').id, 'videos', 'Live is part of Videos');   // (worker/test/streams.test.mjs)
   assert.equal(productById('nope'), null);
 });
 
