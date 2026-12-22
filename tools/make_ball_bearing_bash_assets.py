@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Makes Ball Bearing Bash's pictures and sounds (run from the repository root):
+    python3 tools/make_ball_bearing_bash_assets.py
+
+Everything here is drawn and synthesised by this script (maths, no AI, nothing
+downloaded), so Guts and Bolts owns all of it. Output goes to games/Ball Bearing Bash/:
+
+  marble_<name>.png   swirly glass-marble pictures for the balls (laid round a sphere:
+                      left to right is round the middle, top to bottom is pole to pole)
+  floor.png, hill.png, ramp.png, lobby.png   tile pictures for the arena
+  roll.wav            a seamless rolling rumble (a script loops it, faster = higher)
+  land.wav, jump.wav, gem.wav, bumper.wav, pad.wav, fall.wav, vote.wav
+
+The same seed always gives the same files.
+"""
+import math
+import wave
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "games" / "Ball Bearing Bash"
+RATE = 44100
+rng = np.random.default_rng(20261222)
+
+
+# ---------------------------------------------------------------- noise helpers
+def smooth_noise(h, w, cells, seed, wrap_x=True):
+    """Value noise that tiles left-right (so it wraps round a sphere with no seam)."""
+    r = np.random.default_rng(seed)
+    gy, gx = cells
+    grid = r.random((gy + 1, gx + (0 if wrap_x else 1)))
+    ys = np.linspace(0, gy, h, endpoint=False)
+    xs = np.linspace(0, gx, w, endpoint=False)
+    y0 = np.floor(ys).astype(int)
+    x0 = np.floor(xs).astype(int)
+    fy = ys - y0
+    fx = xs - x0
+    fy = fy * fy * (3 - 2 * fy)
+    fx = fx * fx * (3 - 2 * fx)
+    x1 = (x0 + 1) % grid.shape[1]
+    y1 = np.minimum(y0 + 1, gy)
+    a = grid[y0][:, x0 % grid.shape[1]]
+    b = grid[y0][:, x1]
+    c = grid[y1][:, x0 % grid.shape[1]]
+    d = grid[y1][:, x1]
+    top = a + (b - a) * fx[None, :]
+    bot = c + (d - c) * fx[None, :]
+    return top + (bot - top) * fy[:, None]
+
+
+def fbm(h, w, seed, octaves=4, base=(3, 6)):
+    out = np.zeros((h, w))
+    amp, total = 1.0, 0.0
+    for o in range(octaves):
+        cells = (base[0] * 2 ** o, base[1] * 2 ** o)
+        out += amp * smooth_noise(h, w, cells, seed + o * 17)
+        total += amp
+        amp *= 0.5
+    return out / total
+
+
+def save_png(img, name):
+    arr = np.clip(img * 255, 0, 255).astype(np.uint8)
+    Image.fromarray(arr, "RGB").save(OUT / name, optimize=True)
+    print("wrote", (OUT / name).relative_to(ROOT))
+
+
+# ---------------------------------------------------------------- marbles
+W, H = 512, 256
+
+
+def marble(name, base, ribbons, seed, ribbon_count=3, sparkle=0.0, spots=None):
+    """A glass marble: a tinted body with twisting coloured ribbons inside."""
+    v = np.linspace(0, 1, H)[:, None]           # 0 top pole .. 1 bottom pole
+    u = np.linspace(0, 1, W, endpoint=False)[None, :]
+    lat = (v - 0.5) * math.pi
+    warp = fbm(H, W, seed, octaves=4, base=(2, 4)) - 0.5
+    img = np.ones((H, W, 3)) * np.array(base)
+    # soft depth: darker towards the poles, like looking into glass
+    img *= (0.78 + 0.22 * np.cos(lat))[..., None]
+    for k in range(ribbon_count):
+        col = np.array(ribbons[k % len(ribbons)])
+        # a ribbon is a band that twists round the marble as it goes pole to pole
+        phase = k / ribbon_count + 0.9 * np.sin(lat * 1.3 + k) + 1.1 * warp
+        band = np.abs(((u * 2 + phase) % 1.0) - 0.5)
+        width = 0.06 + 0.05 * (k % 2)
+        a = np.clip(1 - band / width, 0, 1) ** 1.5
+        img = img * (1 - a[..., None]) + col * a[..., None]
+        # thin bright edge on each ribbon
+        edge = np.clip(1 - np.abs(band - width) / 0.012, 0, 1) * 0.35
+        img = img + edge[..., None]
+    if spots is not None:
+        s = fbm(H, W, seed + 99, octaves=3, base=(4, 8))
+        mask = np.clip((s - 0.6) * 8, 0, 1)
+        img = img * (1 - mask[..., None]) + np.array(spots) * mask[..., None]
+    if sparkle:
+        dots = rng.random((H, W)) > 1 - sparkle
+        img[dots] = np.minimum(1, img[dots] + 0.6)
+    save_png(img, f"marble_{name}.png")
+
+
+def marbles():
+    marble("ruby", (0.75, 0.08, 0.12), [(1, 0.85, 0.85), (1, 0.55, 0.2)], 11)
+    marble("ocean", (0.08, 0.32, 0.8), [(0.85, 0.95, 1), (0.2, 0.85, 0.9)], 12)
+    marble("sunburst", (0.95, 0.6, 0.08), [(1, 1, 0.7), (0.85, 0.2, 0.1)], 13)
+    marble("amethyst", (0.45, 0.15, 0.75), [(0.95, 0.8, 1), (0.25, 0.9, 0.85)], 14, ribbon_count=4)
+    marble("mint", (0.15, 0.72, 0.55), [(0.95, 1, 0.95), (0.1, 0.3, 0.6)], 15)
+    marble("bubblegum", (0.95, 0.45, 0.7), [(1, 1, 1), (0.6, 0.2, 0.8)], 16, ribbon_count=4)
+    marble("galaxy", (0.06, 0.05, 0.18), [(0.5, 0.3, 1), (0.2, 0.8, 1)], 17, sparkle=0.004)
+    marble("lemon", (0.95, 0.88, 0.2), [(0.2, 0.55, 0.15), (1, 1, 1)], 18)
+    marble("zombie", (0.2, 0.62, 0.12), [(0.55, 1, 0.3), (0.1, 0.25, 0.05)], 19, spots=(0.35, 0.18, 0.08))
+    marble("hot", (0.95, 0.12, 0.05), [(1, 0.85, 0.15), (1, 0.45, 0.05)], 20, ribbon_count=5)
+
+
+# ---------------------------------------------------------------- tiles
+def tiles(name, size, count, a, b, line=(0.05, 0.05, 0.08), bevel=0.18, rings=False):
+    """A grid of bevelled tiles in two colours (checked), seen straight down."""
+    n = size
+    y, x = np.mgrid[0:n, 0:n] / n
+    cx, cy = (x * count) % 1.0, (y * count) % 1.0
+    ix, iy = np.floor(x * count).astype(int), np.floor(y * count).astype(int)
+    check = ((ix + iy) % 2)[..., None]
+    img = np.array(a) * (1 - check) + np.array(b) * check
+    # bevel: lighter on the top-left edge of each tile, darker bottom-right
+    d = np.minimum.reduce([cx, cy, 1 - cx, 1 - cy])
+    bev = np.clip(1 - d / (bevel * 0.5), 0, 1)
+    light = np.where((cx < cy) & (cx + cy < 1) | (cy < cx) & (cx + cy < 1), 1, -1)
+    img = img * (1 + (0.18 * bev * light)[..., None])
+    groove = np.clip(1 - d / 0.03, 0, 1)[..., None]
+    img = img * (1 - groove) + np.array(line) * groove
+    if rings:
+        r = np.hypot(x - 0.5, y - 0.5)
+        band = (np.abs(((r * 10) % 1) - 0.5) < 0.04) & (r < 0.5)
+        img[band] = img[band] * 0.7 + np.array([1, 0.85, 0.3]) * 0.3
+    grain = (fbm(n, n, len(name), octaves=3, base=(8, 8)) - 0.5)[..., None] * 0.06
+    save_png(img + grain, name)
+
+
+def arena_tiles():
+    tiles("floor.png", 1024, 24, (0.86, 0.88, 0.94), (0.34, 0.52, 0.86))
+    tiles("hill.png", 512, 8, (1.0, 0.82, 0.3), (0.95, 0.55, 0.15), rings=True)
+    tiles("ramp.png", 512, 6, (0.92, 0.92, 0.96), (0.78, 0.8, 0.86))
+    tiles("lobby.png", 1024, 12, (0.95, 0.95, 0.97), (0.85, 0.2, 0.2))
+
+
+# ---------------------------------------------------------------- sounds
+def save_wav(samples, name):
+    s = np.clip(samples, -1, 1)
+    data = (s * 32000).astype(np.int16).tobytes()
+    with wave.open(str(OUT / name), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(RATE)
+        f.writeframes(data)
+    print("wrote", (OUT / name).relative_to(ROOT))
+
+
+def t(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+def lowpass(x, cutoff):
+    a = math.exp(-2 * math.pi * cutoff / RATE)
+    y = np.empty_like(x)
+    acc = 0.0
+    for i, v in enumerate(x):
+        acc = (1 - a) * v + a * acc
+        y[i] = acc
+    return y
+
+
+def env(n, attack, decay):
+    tt = np.arange(n) / RATE
+    return np.minimum(1, tt / max(attack, 1e-4)) * np.exp(-tt / decay)
+
+
+def sounds():
+    # Rolling: low rumble + gritty texture, made to loop with no click.
+    n = int(2.0 * RATE)
+    noise = rng.standard_normal(n)
+    rumble = lowpass(lowpass(noise, 220), 220) * 6
+    grit = lowpass(noise, 1800) - lowpass(noise, 600)
+    wob = 0.8 + 0.2 * np.sin(2 * math.pi * 3 * t(2.0))
+    roll = (rumble * 0.8 + grit * 0.6) * wob
+    fade = int(0.25 * RATE)   # crossfade the ends so it loops smoothly
+    roll[:fade] = roll[:fade] * np.linspace(0, 1, fade) + roll[-fade:] * np.linspace(1, 0, fade)
+    roll = roll[:-fade]
+    save_wav(roll / np.max(np.abs(roll)) * 0.7, "roll.wav")
+
+    # Landing: a short low thump with a glassy tick on top.
+    n = int(0.35 * RATE)
+    thump = np.sin(2 * math.pi * 70 * t(0.35) * (1 - 0.5 * t(0.35))) * env(n, 0.002, 0.08)
+    tick = rng.standard_normal(n) * env(n, 0.0005, 0.01) * 0.5
+    save_wav((thump + tick) * 0.9, "land.wav")
+
+    # Jump: a quick rising "fwip".
+    n = int(0.25 * RATE)
+    tt = t(0.25)
+    f = 300 + 900 * tt / 0.25
+    jump = np.sin(2 * math.pi * np.cumsum(f) / RATE) * env(n, 0.005, 0.08) * 0.5
+    jump += lowpass(rng.standard_normal(n), 3000) * env(n, 0.002, 0.05) * 0.4
+    save_wav(jump, "jump.wav")
+
+    # Gem: two bright bell notes.
+    def bell(freq, length):
+        n = int(length * RATE)
+        tt = t(length)
+        s = (np.sin(2 * math.pi * freq * tt) + 0.5 * np.sin(2 * math.pi * freq * 2.76 * tt) * np.exp(-tt * 8)
+             + 0.25 * np.sin(2 * math.pi * freq * 5.4 * tt) * np.exp(-tt * 14))
+        return s * env(n, 0.002, length / 3)
+    g = np.zeros(int(0.6 * RATE))
+    a = bell(1320, 0.5)
+    b = bell(1760, 0.5)
+    g[:len(a)] += a
+    g[int(0.08 * RATE):int(0.08 * RATE) + len(b)] += b
+    save_wav(g * 0.35, "gem.wav")
+
+    # Bumper: a springy "boyoyoing".
+    n = int(0.5 * RATE)
+    tt = t(0.5)
+    f = 180 + 60 * np.sin(2 * math.pi * 14 * tt) * np.exp(-tt * 5)
+    bump = np.sin(2 * math.pi * np.cumsum(f) / RATE) * env(n, 0.002, 0.18)
+    save_wav(bump * 0.8, "bumper.wav")
+
+    # Jump pad: a big rising whoosh with a pop.
+    n = int(0.6 * RATE)
+    tt = t(0.6)
+    f = 150 + 1400 * (tt / 0.6) ** 1.5
+    pad = np.sin(2 * math.pi * np.cumsum(f) / RATE) * env(n, 0.01, 0.25) * 0.4
+    pad += lowpass(rng.standard_normal(n), 2500) * env(n, 0.05, 0.2) * 0.5
+    save_wav(pad, "pad.wav")
+
+    # Falling off: a long falling whistle.
+    n = int(1.0 * RATE)
+    tt = t(1.0)
+    f = 1400 * np.exp(-tt * 1.6) + 200
+    fall = np.sin(2 * math.pi * np.cumsum(f) / RATE) * np.minimum(1, tt / 0.05) * np.exp(-tt * 1.5) * 0.4
+    save_wav(fall, "fall.wav")
+
+    # Vote / round start: a soft two-note chime.
+    v = np.zeros(int(0.5 * RATE))
+    a = bell(880, 0.4)
+    b = bell(1175, 0.4)
+    v[:len(a)] += a
+    v[int(0.1 * RATE):int(0.1 * RATE) + len(b)] += b
+    save_wav(v * 0.3, "vote.wav")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    marbles()
+    arena_tiles()
+    sounds()

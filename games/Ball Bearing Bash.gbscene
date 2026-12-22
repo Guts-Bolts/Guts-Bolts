@@ -62,7 +62,7 @@
     ],
     "children": [
       {
-        "id": 129,
+        "id": 135,
         "name": "Arena",
         "kind": "Model",
         "pos": [
@@ -82,7 +82,7 @@
         ],
         "children": [
           {
-            "id": 101,
+            "id": 102,
             "name": "Floor",
             "kind": "Part",
             "pos": [
@@ -102,18 +102,47 @@
             ],
             "shape": "Cylinder",
             "color": [
-              0.22,
-              0.24,
-              0.3
+              1,
+              1,
+              1
             ],
-            "material": "DiamondPlate",
+            "material": "SmoothPlastic",
             "anchored": true,
             "canCollide": true,
             "transparency": 0.0,
-            "castShadow": true
+            "castShadow": true,
+            "children": [
+              {
+                "id": 101,
+                "name": "SurfaceAppearance",
+                "kind": "SurfaceAppearance",
+                "pos": [
+                  0,
+                  0,
+                  0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "variant": {
+                  "base": "Plastic",
+                  "studsPerTile": 8,
+                  "roughness": 0.25,
+                  "metalness": 0.0,
+                  "colorMap": "Ball Bearing Bash/floor.png"
+                }
+              }
+            ]
           },
           {
-            "id": 102,
+            "id": 103,
             "name": "Rim",
             "kind": "Part",
             "pos": [
@@ -144,7 +173,7 @@
             "castShadow": true
           },
           {
-            "id": 103,
+            "id": 105,
             "name": "Hill",
             "kind": "Part",
             "pos": [
@@ -164,18 +193,47 @@
             ],
             "shape": "Cylinder",
             "color": [
-              0.62,
-              0.64,
-              0.7
+              1,
+              1,
+              1
             ],
-            "material": "Metal",
+            "material": "SmoothPlastic",
             "anchored": true,
             "canCollide": true,
             "transparency": 0.0,
-            "castShadow": true
+            "castShadow": true,
+            "children": [
+              {
+                "id": 104,
+                "name": "SurfaceAppearance",
+                "kind": "SurfaceAppearance",
+                "pos": [
+                  0,
+                  0,
+                  0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "variant": {
+                  "base": "Plastic",
+                  "studsPerTile": 8,
+                  "roughness": 0.3,
+                  "metalness": 0.0,
+                  "colorMap": "Ball Bearing Bash/hill.png"
+                }
+              }
+            ]
           },
           {
-            "id": 104,
+            "id": 106,
             "name": "HillZone",
             "kind": "Part",
             "pos": [
@@ -206,7 +264,7 @@
             "castShadow": true
           },
           {
-            "id": 125,
+            "id": 131,
             "name": "Ramps",
             "kind": "Model",
             "pos": [
@@ -226,7 +284,7 @@
             ],
             "children": [
               {
-                "id": 105,
+                "id": 108,
                 "name": "Ramp1",
                 "kind": "Part",
                 "pos": [
@@ -246,18 +304,47 @@
                 ],
                 "shape": "Cube",
                 "color": [
-                  0.9,
-                  0.9,
-                  0.92
+                  1,
+                  1,
+                  1
                 ],
-                "material": "DiamondPlate",
+                "material": "SmoothPlastic",
                 "anchored": true,
                 "canCollide": true,
                 "transparency": 0.0,
-                "castShadow": true
+                "castShadow": true,
+                "children": [
+                  {
+                    "id": 107,
+                    "name": "SurfaceAppearance",
+                    "kind": "SurfaceAppearance",
+                    "pos": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "rot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "variant": {
+                      "base": "Plastic",
+                      "studsPerTile": 8,
+                      "roughness": 0.3,
+                      "metalness": 0.0,
+                      "colorMap": "Ball Bearing Bash/ramp.png"
+                    }
+                  }
+                ]
               },
               {
-                "id": 106,
+                "id": 110,
                 "name": "Ramp2",
                 "kind": "Part",
                 "pos": [
@@ -277,18 +364,47 @@
                 ],
                 "shape": "Cube",
                 "color": [
-                  0.9,
-                  0.9,
-                  0.92
+                  1,
+                  1,
+                  1
                 ],
-                "material": "DiamondPlate",
+                "material": "SmoothPlastic",
                 "anchored": true,
                 "canCollide": true,
                 "transparency": 0.0,
-                "castShadow": true
+                "castShadow": true,
+                "children": [
+                  {
+                    "id": 109,
+                    "name": "SurfaceAppearance",
+                    "kind": "SurfaceAppearance",
+                    "pos": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "rot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "variant": {
+                      "base": "Plastic",
+                      "studsPerTile": 8,
+                      "roughness": 0.3,
+                      "metalness": 0.0,
+                      "colorMap": "Ball Bearing Bash/ramp.png"
+                    }
+                  }
+                ]
               },
               {
-                "id": 107,
+                "id": 112,
                 "name": "Ramp3",
                 "kind": "Part",
                 "pos": [
@@ -308,18 +424,47 @@
                 ],
                 "shape": "Cube",
                 "color": [
-                  0.9,
-                  0.9,
-                  0.92
+                  1,
+                  1,
+                  1
                 ],
-                "material": "DiamondPlate",
+                "material": "SmoothPlastic",
                 "anchored": true,
                 "canCollide": true,
                 "transparency": 0.0,
-                "castShadow": true
+                "castShadow": true,
+                "children": [
+                  {
+                    "id": 111,
+                    "name": "SurfaceAppearance",
+                    "kind": "SurfaceAppearance",
+                    "pos": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "rot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "variant": {
+                      "base": "Plastic",
+                      "studsPerTile": 8,
+                      "roughness": 0.3,
+                      "metalness": 0.0,
+                      "colorMap": "Ball Bearing Bash/ramp.png"
+                    }
+                  }
+                ]
               },
               {
-                "id": 108,
+                "id": 114,
                 "name": "Ramp4",
                 "kind": "Part",
                 "pos": [
@@ -339,20 +484,49 @@
                 ],
                 "shape": "Cube",
                 "color": [
-                  0.9,
-                  0.9,
-                  0.92
+                  1,
+                  1,
+                  1
                 ],
-                "material": "DiamondPlate",
+                "material": "SmoothPlastic",
                 "anchored": true,
                 "canCollide": true,
                 "transparency": 0.0,
-                "castShadow": true
+                "castShadow": true,
+                "children": [
+                  {
+                    "id": 113,
+                    "name": "SurfaceAppearance",
+                    "kind": "SurfaceAppearance",
+                    "pos": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "rot": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "size": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "variant": {
+                      "base": "Plastic",
+                      "studsPerTile": 8,
+                      "roughness": 0.3,
+                      "metalness": 0.0,
+                      "colorMap": "Ball Bearing Bash/ramp.png"
+                    }
+                  }
+                ]
               }
             ]
           },
           {
-            "id": 126,
+            "id": 132,
             "name": "Bumpers",
             "kind": "Model",
             "pos": [
@@ -372,7 +546,7 @@
             ],
             "children": [
               {
-                "id": 109,
+                "id": 115,
                 "name": "Bumper1",
                 "kind": "Part",
                 "pos": [
@@ -404,7 +578,7 @@
                 "elasticity": 1.0
               },
               {
-                "id": 110,
+                "id": 116,
                 "name": "Bumper2",
                 "kind": "Part",
                 "pos": [
@@ -436,7 +610,7 @@
                 "elasticity": 1.0
               },
               {
-                "id": 111,
+                "id": 117,
                 "name": "Bumper3",
                 "kind": "Part",
                 "pos": [
@@ -468,7 +642,7 @@
                 "elasticity": 1.0
               },
               {
-                "id": 112,
+                "id": 118,
                 "name": "Bumper4",
                 "kind": "Part",
                 "pos": [
@@ -502,7 +676,7 @@
             ]
           },
           {
-            "id": 127,
+            "id": 133,
             "name": "JumpPads",
             "kind": "Model",
             "pos": [
@@ -522,7 +696,7 @@
             ],
             "children": [
               {
-                "id": 113,
+                "id": 119,
                 "name": "JumpPad1",
                 "kind": "Part",
                 "pos": [
@@ -553,7 +727,7 @@
                 "castShadow": true
               },
               {
-                "id": 114,
+                "id": 120,
                 "name": "JumpPad2",
                 "kind": "Part",
                 "pos": [
@@ -584,7 +758,7 @@
                 "castShadow": true
               },
               {
-                "id": 115,
+                "id": 121,
                 "name": "JumpPad3",
                 "kind": "Part",
                 "pos": [
@@ -615,7 +789,7 @@
                 "castShadow": true
               },
               {
-                "id": 116,
+                "id": 122,
                 "name": "JumpPad4",
                 "kind": "Part",
                 "pos": [
@@ -648,7 +822,7 @@
             ]
           },
           {
-            "id": 128,
+            "id": 134,
             "name": "EdgeWalls",
             "kind": "Model",
             "pos": [
@@ -668,7 +842,7 @@
             ],
             "children": [
               {
-                "id": 117,
+                "id": 123,
                 "name": "EdgeWall1",
                 "kind": "Part",
                 "pos": [
@@ -699,7 +873,7 @@
                 "castShadow": true
               },
               {
-                "id": 118,
+                "id": 124,
                 "name": "EdgeWall2",
                 "kind": "Part",
                 "pos": [
@@ -730,7 +904,7 @@
                 "castShadow": true
               },
               {
-                "id": 119,
+                "id": 125,
                 "name": "EdgeWall3",
                 "kind": "Part",
                 "pos": [
@@ -761,7 +935,7 @@
                 "castShadow": true
               },
               {
-                "id": 120,
+                "id": 126,
                 "name": "EdgeWall4",
                 "kind": "Part",
                 "pos": [
@@ -792,7 +966,7 @@
                 "castShadow": true
               },
               {
-                "id": 121,
+                "id": 127,
                 "name": "EdgeWall5",
                 "kind": "Part",
                 "pos": [
@@ -823,7 +997,7 @@
                 "castShadow": true
               },
               {
-                "id": 122,
+                "id": 128,
                 "name": "EdgeWall6",
                 "kind": "Part",
                 "pos": [
@@ -854,7 +1028,7 @@
                 "castShadow": true
               },
               {
-                "id": 123,
+                "id": 129,
                 "name": "EdgeWall7",
                 "kind": "Part",
                 "pos": [
@@ -885,7 +1059,7 @@
                 "castShadow": true
               },
               {
-                "id": 124,
+                "id": 130,
                 "name": "EdgeWall8",
                 "kind": "Part",
                 "pos": [
@@ -920,7 +1094,7 @@
         ]
       },
       {
-        "id": 154,
+        "id": 161,
         "name": "Lobby",
         "kind": "Model",
         "pos": [
@@ -940,7 +1114,7 @@
         ],
         "children": [
           {
-            "id": 130,
+            "id": 137,
             "name": "Floor",
             "kind": "Part",
             "pos": [
@@ -960,18 +1134,47 @@
             ],
             "shape": "Cylinder",
             "color": [
-              0.9,
-              0.9,
-              0.92
+              1,
+              1,
+              1
             ],
-            "material": "Metal",
+            "material": "SmoothPlastic",
             "anchored": true,
             "canCollide": true,
             "transparency": 0.0,
-            "castShadow": true
+            "castShadow": true,
+            "children": [
+              {
+                "id": 136,
+                "name": "SurfaceAppearance",
+                "kind": "SurfaceAppearance",
+                "pos": [
+                  0,
+                  0,
+                  0
+                ],
+                "rot": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "variant": {
+                  "base": "Plastic",
+                  "studsPerTile": 8,
+                  "roughness": 0.3,
+                  "metalness": 0.0,
+                  "colorMap": "Ball Bearing Bash/lobby.png"
+                }
+              }
+            ]
           },
           {
-            "id": 152,
+            "id": 159,
             "name": "Lobby walls",
             "kind": "Model",
             "pos": [
@@ -991,7 +1194,7 @@
             ],
             "children": [
               {
-                "id": 131,
+                "id": 138,
                 "name": "Wall1",
                 "kind": "Part",
                 "pos": [
@@ -1022,7 +1225,7 @@
                 "castShadow": true
               },
               {
-                "id": 132,
+                "id": 139,
                 "name": "Wall2",
                 "kind": "Part",
                 "pos": [
@@ -1053,7 +1256,7 @@
                 "castShadow": true
               },
               {
-                "id": 133,
+                "id": 140,
                 "name": "Wall3",
                 "kind": "Part",
                 "pos": [
@@ -1084,7 +1287,7 @@
                 "castShadow": true
               },
               {
-                "id": 134,
+                "id": 141,
                 "name": "Wall4",
                 "kind": "Part",
                 "pos": [
@@ -1115,7 +1318,7 @@
                 "castShadow": true
               },
               {
-                "id": 135,
+                "id": 142,
                 "name": "Wall5",
                 "kind": "Part",
                 "pos": [
@@ -1146,7 +1349,7 @@
                 "castShadow": true
               },
               {
-                "id": 136,
+                "id": 143,
                 "name": "Wall6",
                 "kind": "Part",
                 "pos": [
@@ -1177,7 +1380,7 @@
                 "castShadow": true
               },
               {
-                "id": 137,
+                "id": 144,
                 "name": "Wall7",
                 "kind": "Part",
                 "pos": [
@@ -1208,7 +1411,7 @@
                 "castShadow": true
               },
               {
-                "id": 138,
+                "id": 145,
                 "name": "Wall8",
                 "kind": "Part",
                 "pos": [
@@ -1239,7 +1442,7 @@
                 "castShadow": true
               },
               {
-                "id": 139,
+                "id": 146,
                 "name": "Wall9",
                 "kind": "Part",
                 "pos": [
@@ -1270,7 +1473,7 @@
                 "castShadow": true
               },
               {
-                "id": 140,
+                "id": 147,
                 "name": "Wall10",
                 "kind": "Part",
                 "pos": [
@@ -1301,7 +1504,7 @@
                 "castShadow": true
               },
               {
-                "id": 141,
+                "id": 148,
                 "name": "Wall11",
                 "kind": "Part",
                 "pos": [
@@ -1332,7 +1535,7 @@
                 "castShadow": true
               },
               {
-                "id": 142,
+                "id": 149,
                 "name": "Wall12",
                 "kind": "Part",
                 "pos": [
@@ -1363,7 +1566,7 @@
                 "castShadow": true
               },
               {
-                "id": 143,
+                "id": 150,
                 "name": "Wall13",
                 "kind": "Part",
                 "pos": [
@@ -1394,7 +1597,7 @@
                 "castShadow": true
               },
               {
-                "id": 144,
+                "id": 151,
                 "name": "Wall14",
                 "kind": "Part",
                 "pos": [
@@ -1425,7 +1628,7 @@
                 "castShadow": true
               },
               {
-                "id": 145,
+                "id": 152,
                 "name": "Wall15",
                 "kind": "Part",
                 "pos": [
@@ -1456,7 +1659,7 @@
                 "castShadow": true
               },
               {
-                "id": 146,
+                "id": 153,
                 "name": "Wall16",
                 "kind": "Part",
                 "pos": [
@@ -1489,7 +1692,7 @@
             ]
           },
           {
-            "id": 153,
+            "id": 160,
             "name": "VotePads",
             "kind": "Model",
             "pos": [
@@ -1509,7 +1712,7 @@
             ],
             "children": [
               {
-                "id": 147,
+                "id": 154,
                 "name": "GemRush",
                 "kind": "Part",
                 "pos": [
@@ -1540,7 +1743,7 @@
                 "castShadow": true
               },
               {
-                "id": 148,
+                "id": 155,
                 "name": "Zombies",
                 "kind": "Part",
                 "pos": [
@@ -1571,7 +1774,7 @@
                 "castShadow": true
               },
               {
-                "id": 149,
+                "id": 156,
                 "name": "Tag",
                 "kind": "Part",
                 "pos": [
@@ -1602,7 +1805,7 @@
                 "castShadow": true
               },
               {
-                "id": 150,
+                "id": 157,
                 "name": "King",
                 "kind": "Part",
                 "pos": [
@@ -1633,7 +1836,7 @@
                 "castShadow": true
               },
               {
-                "id": 151,
+                "id": 158,
                 "name": "LastRolling",
                 "kind": "Part",
                 "pos": [
@@ -1668,7 +1871,7 @@
         ]
       },
       {
-        "id": 161,
+        "id": 168,
         "name": "Bench",
         "kind": "Model",
         "pos": [
@@ -1688,7 +1891,7 @@
         ],
         "children": [
           {
-            "id": 155,
+            "id": 162,
             "name": "BenchFloor",
             "kind": "Part",
             "pos": [
@@ -1719,7 +1922,7 @@
             "castShadow": true
           },
           {
-            "id": 156,
+            "id": 163,
             "name": "SpawnLocation",
             "kind": "Part",
             "pos": [
@@ -1750,7 +1953,7 @@
             "castShadow": true
           },
           {
-            "id": 157,
+            "id": 164,
             "name": "BenchWall1",
             "kind": "Part",
             "pos": [
@@ -1781,7 +1984,7 @@
             "castShadow": true
           },
           {
-            "id": 158,
+            "id": 165,
             "name": "BenchWall2",
             "kind": "Part",
             "pos": [
@@ -1812,7 +2015,7 @@
             "castShadow": true
           },
           {
-            "id": 159,
+            "id": 166,
             "name": "BenchWall3",
             "kind": "Part",
             "pos": [
@@ -1843,7 +2046,7 @@
             "castShadow": true
           },
           {
-            "id": 160,
+            "id": 167,
             "name": "BenchWall4",
             "kind": "Part",
             "pos": [
@@ -1876,7 +2079,7 @@
         ]
       },
       {
-        "id": 172,
+        "id": 179,
         "name": "Scenery",
         "kind": "Model",
         "pos": [
@@ -1896,7 +2099,7 @@
         ],
         "children": [
           {
-            "id": 162,
+            "id": 169,
             "name": "Nut1",
             "kind": "Part",
             "pos": [
@@ -1927,7 +2130,7 @@
             "castShadow": true
           },
           {
-            "id": 163,
+            "id": 170,
             "name": "Nut2",
             "kind": "Part",
             "pos": [
@@ -1958,7 +2161,7 @@
             "castShadow": true
           },
           {
-            "id": 164,
+            "id": 171,
             "name": "Nut3",
             "kind": "Part",
             "pos": [
@@ -1989,7 +2192,7 @@
             "castShadow": true
           },
           {
-            "id": 165,
+            "id": 172,
             "name": "Nut4",
             "kind": "Part",
             "pos": [
@@ -2020,7 +2223,7 @@
             "castShadow": true
           },
           {
-            "id": 166,
+            "id": 173,
             "name": "Nut5",
             "kind": "Part",
             "pos": [
@@ -2051,7 +2254,7 @@
             "castShadow": true
           },
           {
-            "id": 167,
+            "id": 174,
             "name": "Nut6",
             "kind": "Part",
             "pos": [
@@ -2082,7 +2285,7 @@
             "castShadow": true
           },
           {
-            "id": 168,
+            "id": 175,
             "name": "Nut7",
             "kind": "Part",
             "pos": [
@@ -2113,7 +2316,7 @@
             "castShadow": true
           },
           {
-            "id": 169,
+            "id": 176,
             "name": "Nut8",
             "kind": "Part",
             "pos": [
@@ -2144,7 +2347,7 @@
             "castShadow": true
           },
           {
-            "id": 170,
+            "id": 177,
             "name": "Nut9",
             "kind": "Part",
             "pos": [
@@ -2175,7 +2378,7 @@
             "castShadow": true
           },
           {
-            "id": 171,
+            "id": 178,
             "name": "Nut10",
             "kind": "Part",
             "pos": [
@@ -2208,7 +2411,7 @@
         ]
       },
       {
-        "id": 173,
+        "id": 180,
         "name": "BearingBash",
         "kind": "Script",
         "pos": [
@@ -2226,11 +2429,11 @@
           1,
           1
         ],
-        "source": "-- Ball Bearing Bash: everyone rolls around as a steel ball bearing.\n-- Between rounds you wait in the lobby and roll onto a pad to vote for the next mode.\n-- Bots fill the game up so there's always someone to bump into.\n--\n-- Change the numbers here to tune the game. Each mode is a table further down\n-- (MODES): copy one to make your own.\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal Input = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"MarbleInput\")\n\nlocal ROUND_SECONDS = 75\nlocal LOBBY_SECONDS = 15\nlocal BOTS_UP_TO = 6       -- bots fill the game up to this many marbles (0 = no bots)\nlocal RADIUS = 1.25        -- marble size\nlocal PUSH = 75            -- how fast you speed up on the ground (studs/s each second)\nlocal AIR_PUSH = 28        -- ...and in the air\nlocal TOP_SPEED = 36       -- your own rolling can't go faster than this (bumps can!)\nlocal JUMP = 27            -- jump speed\nlocal BUMPER_KICK = 48     -- how hard the pink bumpers throw you\nlocal PAD_LAUNCH = 58      -- how high the green jump pads throw you\n\nlocal arena = workspace.Arena\nlocal lobby = workspace.Lobby\nlocal CENTER = arena.Floor.Position + Vector3.new(0, arena.Floor.Size.Y / 2, 0)   -- middle of the floor's top\nlocal ARENA_R = arena.Floor.Size.X / 2\nlocal LOBBY = lobby.Floor.Position + Vector3.new(0, lobby.Floor.Size.Y / 2, 0)\nlocal LOBBY_R = lobby.Floor.Size.X / 2 - 2\nlocal HILL = arena.Hill\nlocal HILL_TOP = HILL.Position.Y + HILL.Size.Y / 2\nlocal HILL_R = HILL.Size.X / 2\nlocal zone = arena.HillZone\n\nlocal folder = Instance.new(\"Folder\")\nfolder.Name = \"Marbles\"\nfolder.Parent = workspace\nlocal gemFolder = Instance.new(\"Folder\")\ngemFolder.Name = \"Gems\"\ngemFolder.Parent = workspace\n\nlocal COLORS = {\n    Color3.fromRGB(230, 230, 236), Color3.fromRGB(80, 160, 255), Color3.fromRGB(255, 170, 40),\n    Color3.fromRGB(170, 90, 255), Color3.fromRGB(60, 220, 200), Color3.fromRGB(255, 120, 170),\n    Color3.fromRGB(250, 230, 70), Color3.fromRGB(140, 255, 90),\n}\nlocal BOT_NAMES = { \"Bolt\", \"Nut\", \"Sprocket\", \"Rivet\", \"Piston\", \"Washer\", \"Gear\", \"Cog\" }\nlocal ZOMBIE = Color3.fromRGB(70, 200, 60)\nlocal IT = Color3.fromRGB(240, 40, 40)\n\nlocal marbles = {}     -- every marble: { part, name, player, bot, move, jump, score, ... }\nlocal phase = \"lobby\"  -- \"lobby\" or \"round\"\nlocal mode = nil       -- the mode being played\nlocal roundLeft = 0\n\n-- ------------------------------------------------------------------ helpers\nlocal function flat(v) return Vector3.new(v.X, 0, v.Z) end\nlocal function randomSpot(center, r)\n    local a, d = math.random() * math.pi * 2, math.sqrt(math.random()) * r\n    return center + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)\nend\nlocal function arenaSpot()\n    -- Somewhere on the floor, not on the hill.\n    local a, d = math.random() * math.pi * 2, HILL_R + 4 + math.random() * (ARENA_R - HILL_R - 10)\n    return CENTER + Vector3.new(math.cos(a) * d, RADIUS + 0.5, math.sin(a) * d)\nend\nlocal function alive(m) return m.part and m.part.Parent ~= nil end\nlocal function list()\n    local out = {}\n    for _, m in pairs(marbles) do if alive(m) then table.insert(out, m) end end\n    return out\nend\nlocal function inGame(m) return not m.out end\n\nlocal function stats(player)\n    local s = player:FindFirstChild(\"leaderstats\")\n    if not s then\n        s = Instance.new(\"Folder\")\n        s.Name = \"leaderstats\"\n        local wins = Instance.new(\"IntValue\")\n        wins.Name = \"Wins\"\n        wins.Parent = s\n        local score = Instance.new(\"IntValue\")\n        score.Name = \"Score\"\n        score.Parent = s\n        s.Parent = player\n    end\n    return s\nend\nlocal function setScore(m, value)\n    m.score = value\n    if m.player then stats(m.player).Score.Value = math.floor(value) end\n    if m.tag then m.tag.Text = m.name .. (phase == \"round\" and (\"  \" .. math.floor(value)) or \"\") end\nend\n\nlocal function paint(m, color, glow)\n    m.part.Color = color\n    m.part.Material = glow and Enum.Material.Neon or Enum.Material.Metal\nend\n\nlocal function place(m, at)\n    m.part.CFrame = CFrame.new(at + Vector3.new(0, RADIUS + 0.5, 0))\n    m.part.AssemblyLinearVelocity = Vector3.new(0, 0, 0)\n    m.part.AssemblyAngularVelocity = Vector3.new(0, 0, 0)\nend\n\nlocal function makePart(m, at)\n    local p = Instance.new(\"Part\")\n    p.Name = m.name\n    p.Shape = Enum.PartType.Ball\n    p.Size = Vector3.new(RADIUS * 2, RADIUS * 2, RADIUS * 2)\n    p.Anchored = false\n    p.CanCollide = true\n    p.Material = Enum.Material.Metal\n    p.Color = m.color\n    p.CustomPhysicalProperties = PhysicalProperties.new(2, 0.6, 0.5)\n    p.CFrame = CFrame.new(at)\n    p.Parent = folder\n    local bb = Instance.new(\"BillboardGui\")\n    bb.Size = UDim2.fromOffset(200, 28)\n    bb.StudsOffset = Vector3.new(0, RADIUS + 1.6, 0)\n    bb.AlwaysOnTop = true\n    bb.Parent = p\n    local t = Instance.new(\"TextLabel\")\n    t.Size = UDim2.fromScale(1, 1)\n    t.BackgroundTransparency = 1\n    t.TextColor3 = Color3.new(1, 1, 1)\n    t.TextStrokeTransparency = 0.3\n    t.TextScaled = true\n    t.Font = Enum.Font.GothamBold\n    t.Text = m.name\n    t.Parent = bb\n    m.part, m.tag = p, t\n    -- Players find their own marble by this (MarbleControls follows it with the camera).\n    if m.player then p:SetAttribute(\"UserId\", m.player.UserId) end\nend\n\nlocal nextColor = 0\nlocal function addMarble(key, name, player)\n    nextColor = nextColor % #COLORS + 1\n    local m = { key = key, name = name, player = player, bot = player == nil, color = COLORS[nextColor],\n                move = Vector3.new(0, 0, 0), jump = false, jumpCool = 0, score = 0, speed = 1,\n                lastHit = nil, lastHitTime = 0, wobble = math.random() * 10, think = 0 }\n    makePart(m, randomSpot(LOBBY, LOBBY_R) + Vector3.new(0, RADIUS + 1, 0))\n    marbles[key] = m\n    if player then stats(player) end\n    return m\nend\n\nlocal function removeMarble(key)\n    local m = marbles[key]\n    if not m then return end\n    if m.part then m.part:Destroy() end\n    marbles[key] = nil\nend\n\n-- Bots come and go so there are always about BOTS_UP_TO marbles.\nlocal function fillBots()\n    local people, bots = 0, {}\n    for key, m in pairs(marbles) do\n        if m.bot then table.insert(bots, key) else people = people + 1 end\n    end\n    local want = math.max(0, BOTS_UP_TO - people)\n    for i = #bots + 1, want do\n        local name = BOT_NAMES[(i - 1) % #BOT_NAMES + 1] .. \" (bot)\"\n        local m = addMarble(\"bot\" .. i .. \"_\" .. math.random(1000, 9999), name, nil)\n        if phase == \"round\" then m.out = true end   -- (joins in at the next round)\n    end\n    for i = want + 1, #bots do removeMarble(bots[i]) end\nend\n\nPlayers.PlayerAdded:Connect(function(player)\n    local m = addMarble(player.UserId, player.Name, player)\n    if phase == \"round\" then\n        if mode and mode.lateJoin then mode.lateJoin(m) else m.out = true end\n    end\n    fillBots()\nend)\nfor _, player in ipairs(Players:GetPlayers()) do addMarble(player.UserId, player.Name, player) end\nPlayers.PlayerRemoving:Connect(function(player)\n    removeMarble(player.UserId)\n    fillBots()\nend)\nfillBots()\n\n-- What each player is pushing (MarbleControls sends it about 20 times a second).\nInput.OnServerEvent:Connect(function(player, move, jump)\n    local m = marbles[player.UserId]\n    if not m or typeof(move) ~= \"Vector3\" then return end\n    move = flat(move)\n    if move.Magnitude > 1 then move = move.Unit end\n    m.move = move\n    m.jump = jump == true\nend)\n\n-- ------------------------------------------------------------------ bots\nlocal function nearest(m, filter)\n    local best, bestD = nil, math.huge\n    for _, o in ipairs(list()) do\n        if o ~= m and inGame(o) and (not filter or filter(o)) then\n            local d = (o.part.Position - m.part.Position).Magnitude\n            if d < bestD then best, bestD = o, d end\n        end\n    end\n    return best, bestD\nend\nlocal function toward(m, at)\n    local d = flat(at - m.part.Position)\n    return d.Magnitude > 0.5 and d.Unit or Vector3.new(0, 0, 0)\nend\n\nlocal function botThink(m, dt)\n    m.think = m.think - dt\n    if m.think > 0 then return end\n    m.think = 0.15 + math.random() * 0.15   -- bots react a little slowly, like people\n    local want = Vector3.new(0, 0, 0)\n    if phase == \"lobby\" or m.out then\n        if not m.wander or (flat(m.wander - m.part.Position)).Magnitude < 3 then\n            m.wander = randomSpot(phase == \"lobby\" and LOBBY or LOBBY, LOBBY_R - 3)\n        end\n        want = toward(m, m.wander) * 0.6\n    elseif mode and mode.bot then\n        want = mode.bot(m) or want\n    end\n    -- Don't roll off the edge (bots that are chasing forget sometimes, which is funny).\n    local off = flat(m.part.Position - (phase == \"round\" and not m.out and CENTER or LOBBY))\n    local edge = (phase == \"round\" and not m.out and ARENA_R or LOBBY_R) - 9\n    if off.Magnitude > edge and math.random() < 0.9 then\n        want = want - off.Unit * ((off.Magnitude - edge) / 3)\n    end\n    want = want + Vector3.new(math.sin(m.wobble + os.clock()), 0, math.cos(m.wobble * 1.3 + os.clock())) * 0.15\n    m.move = want.Magnitude > 1 and want.Unit or want\n    -- Stuck against something (the hill's side): hop.\n    local v = flat(m.part.AssemblyLinearVelocity)\n    m.jump = (want.Magnitude > 0.5 and v.Magnitude < 4) or math.random() < 0.01\nend\n\n-- ------------------------------------------------------------------ gems (Gem Rush)\nlocal function spawnGem()\n    local gold = math.random() < 0.12\n    local g = Instance.new(\"Part\")\n    g.Name = gold and \"GoldGem\" or \"Gem\"\n    g.Anchored = true\n    g.CanCollide = false\n    g.Material = Enum.Material.Neon\n    g.Color = gold and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(80, 230, 255)\n    g.Size = gold and Vector3.new(1.8, 1.8, 1.8) or Vector3.new(1.2, 1.2, 1.2)\n    local spot = math.random() < 0.15 and (CENTER + Vector3.new(0, HILL_TOP - CENTER.Y, 0) + Vector3.new(math.random(-5, 5), 0, math.random(-5, 5)))\n        or arenaSpot()\n    g:SetAttribute(\"Base\", Vector3.new(spot.X, (spot.Y > CENTER.Y + 1 and spot.Y or CENTER.Y) + 1.6, spot.Z))\n    g.CFrame = CFrame.new(g:GetAttribute(\"Base\"))\n    g.Parent = gemFolder\nend\n\n-- ------------------------------------------------------------------ the modes\n-- Each mode: name, how to play (shown at the start), start(), tick(dt), touch(a, b) when\n-- two marbles bump, fell(m) when one falls off, bot(m) where a bot wants to go, and\n-- finish() which returns the winners' names and a line to show.\nlocal function topScorers()\n    local best, names = -1, {}\n    for _, m in ipairs(list()) do\n        if m.score > best then best, names = m.score, { m.name }\n        elseif m.score == best then table.insert(names, m.name) end\n    end\n    return names, best\nend\n\nlocal MODES = {}\n\nMODES.GemRush = {\n    name = \"Gem Rush\",\n    how = \"Roll over the gems! Blue = 1 point, gold = 5. Most gems wins.\",\n    pad = Color3.fromRGB(80, 230, 255),\n    start = function()\n        for _ = 1, 14 do spawnGem() end\n    end,\n    tick = function(dt)\n        local t = os.clock()\n        for _, g in ipairs(gemFolder:GetChildren()) do\n            local base = g:GetAttribute(\"Base\")\n            if base then g.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 3 + base.X) * 0.3, 0)) * CFrame.Angles(0.6, t * 2, 0.6) end\n            for _, m in ipairs(list()) do\n                if inGame(m) and (m.part.Position - g.Position).Magnitude < RADIUS + 1.2 then\n                    setScore(m, m.score + (g.Name == \"GoldGem\" and 5 or 1))\n                    Sounds.Play(\"coin\", g.Position)\n                    g:Destroy()\n                    spawnGem()\n                    break\n                end\n            end\n        end\n    end,\n    fell = function(m)   -- falling off costs you 2 gems\n        setScore(m, math.max(0, m.score - 2))\n    end,\n    bot = function(m)\n        local best, bestD = nil, math.huge\n        for _, g in ipairs(gemFolder:GetChildren()) do\n            local d = (g.Position - m.part.Position).Magnitude * (g.Name == \"GoldGem\" and 0.5 or 1)\n            if d < bestD then best, bestD = g, d end\n        end\n        return best and toward(m, best.Position) or nil\n    end,\n    finish = function()\n        gemFolder:ClearAllChildren()\n        local names, best = topScorers()\n        return names, table.concat(names, \" & \") .. \" collected the most gems (\" .. best .. \")!\"\n    end,\n}\n\nlocal function survivors()\n    local s = {}\n    for _, m in ipairs(list()) do if inGame(m) and not m.zombie then table.insert(s, m) end end\n    return s\nend\nMODES.Zombies = {\n    name = \"Zombie Marbles\",\n    how = \"One marble is a ZOMBIE (green). If it touches you, you turn too! Survive to the end.\",\n    pad = ZOMBIE,\n    start = function()\n        local all = list()\n        local first = all[math.random(1, #all)]\n        first.zombie = true\n        paint(first, ZOMBIE, true)\n        first.speed = 1.15\n        Gui.Message(first.name .. \" is the first ZOMBIE! Roll away!\", 4)\n    end,\n    lateJoin = function(m) m.zombie = true paint(m, ZOMBIE, true) m.speed = 1.15 end,\n    tick = function(dt)\n        for _, m in ipairs(survivors()) do setScore(m, m.score + dt) end   -- a point a second for staying alive\n        if #survivors() == 0 then roundLeft = 0 end\n        Gui.Label(\"Who\", \"Survivors left: \" .. #survivors())\n    end,\n    touch = function(a, b)\n        if a.zombie == b.zombie then return end\n        local z, h = a.zombie and a or b, a.zombie and b or a\n        h.zombie = true\n        h.speed = 1.15\n        paint(h, ZOMBIE, true)\n        setScore(z, z.score + 5)\n        Sounds.Play(\"splat\", h.part.Position)\n        Gui.Message(z.name .. \" turned \" .. h.name .. \" into a zombie!\", 2)\n    end,\n    bot = function(m)\n        if m.zombie then\n            local prey = nearest(m, function(o) return not o.zombie end)\n            if prey then return toward(m, prey.part.Position + prey.part.AssemblyLinearVelocity * 0.3) end\n        else\n            local z, d = nearest(m, function(o) return o.zombie end)\n            if z and d < 26 then\n                local away = flat(m.part.Position - z.part.Position).Unit\n                -- (and away from the edge, sideways if it has to)\n                return (away + toward(m, CENTER) * 0.35).Unit\n            end\n            return toward(m, arenaSpot()) * 0.4\n        end\n    end,\n    finish = function()\n        local s = survivors()\n        if #s == 0 then\n            return {}, \"The zombies got everyone!\"\n        end\n        local names = {}\n        for _, m in ipairs(s) do setScore(m, m.score + 10) table.insert(names, m.name) end\n        return names, table.concat(names, \", \") .. \" survived the zombies!\"\n    end,\n}\n\nlocal function itMarble()\n    for _, m in ipairs(list()) do if m.it then return m end end\nend\nlocal function makeIt(m, from)\n    local old = itMarble()\n    if old then old.it = false paint(old, old.color, false) old.speed = 1 end\n    m.it = true\n    m.itSince = os.clock()\n    m.speed = 1.1    -- It is a little faster, so it can catch people\n    paint(m, IT, true)\n    if from then Gui.Message(from.name .. \" tagged \" .. m.name .. \"! \" .. m.name .. \" is IT!\", 2) end\nend\nMODES.Tag = {\n    name = \"Marble Tag\",\n    how = \"The red marble is IT. Bump someone to pass it on! You score for every second you're not IT.\",\n    pad = IT,\n    start = function()\n        local all = list()\n        makeIt(all[math.random(1, #all)])\n        Gui.Message(itMarble().name .. \" is IT! Roll away!\", 4)\n    end,\n    tick = function(dt)\n        for _, m in ipairs(list()) do\n            if inGame(m) and not m.it then setScore(m, m.score + dt) end\n        end\n        local it = itMarble()\n        if not it or not alive(it) then\n            local all = list()\n            if #all > 0 then makeIt(all[math.random(1, #all)]) end\n            it = itMarble()\n        end\n        if it then Gui.Label(\"Who\", it.name .. \" is IT\") end\n    end,\n    touch = function(a, b)\n        local it, other = a.it and a or (b.it and b or nil), nil\n        if not it then return end\n        other = it == a and b or a\n        if os.clock() - (it.itSince or 0) < 1.5 then return end   -- no tag-backs straight away\n        makeIt(other, it)\n        Sounds.Play(\"hit\", other.part.Position)\n    end,\n    bot = function(m)\n        local it = itMarble()\n        if m.it then\n            local prey = nearest(m)\n            if prey then return toward(m, prey.part.Position + prey.part.AssemblyLinearVelocity * 0.3) end\n        elseif it then\n            local d = (it.part.Position - m.part.Position).Magnitude\n            if d < 24 then return (flat(m.part.Position - it.part.Position).Unit + toward(m, CENTER) * 0.35).Unit end\n            return toward(m, arenaSpot()) * 0.4\n        end\n    end,\n    finish = function()\n        local it = itMarble()\n        local loser = it and it.name or \"nobody\"\n        if it then it.it = false paint(it, it.color, false) it.speed = 1 setScore(it, 0) end\n        local names, best = topScorers()\n        return names, loser .. \" was IT at the end! \" .. table.concat(names, \" & \") .. \" wins.\"\n    end,\n}\n\nlocal function onHill(m)\n    local p = m.part.Position\n    return flat(p - CENTER).Magnitude < HILL_R - 0.5 and p.Y > HILL_TOP\nend\nMODES.King = {\n    name = \"King of the Hill\",\n    how = \"Stay on top of the hill in the middle to score. Bump everyone else off it!\",\n    pad = Color3.fromRGB(255, 200, 40),\n    start = function()\n        zone.Transparency = 0.35\n    end,\n    tick = function(dt)\n        local kings = {}\n        for _, m in ipairs(list()) do\n            if inGame(m) and onHill(m) then table.insert(kings, m) end\n        end\n        -- Alone on the hill scores double.\n        for _, m in ipairs(kings) do setScore(m, m.score + dt * (#kings == 1 and 2 or 1)) end\n        if #kings == 1 then\n            Gui.Label(\"Who\", kings[1].name .. \" is KING (double points)\")\n            zone.Color = Color3.fromRGB(255, 200, 40)\n        else\n            Gui.Label(\"Who\", #kings == 0 and \"The hill is empty!\" or (#kings .. \" marbles on the hill\"))\n            zone.Color = Color3.fromRGB(255, 255, 255)\n        end\n    end,\n    bot = function(m)\n        local top = Vector3.new(CENTER.X, m.part.Position.Y, CENTER.Z)\n        if onHill(m) then\n            -- Up here: shove whoever is closest.\n            local o, d = nearest(m, onHill)\n            if o and d < 10 then return toward(m, o.part.Position) end\n            return toward(m, top) * 0.5\n        end\n        -- Down below: head for the nearest ramp, then up it.\n        local off = flat(m.part.Position - CENTER)\n        if off.Magnitude > HILL_R + 6 then\n            local best, bestD = nil, math.huge\n            for _, r in ipairs(arena.Ramps:GetChildren()) do\n                local foot = r.Position + flat(r.Position - CENTER).Unit * 6\n                local d = (foot - m.part.Position).Magnitude\n                if d < bestD then best, bestD = foot, d end\n            end\n            if best and bestD > 4 then return toward(m, best) end\n        end\n        return toward(m, top)\n    end,\n    finish = function()\n        zone.Transparency = 1\n        local names, best = topScorers()\n        return names, table.concat(names, \" & \") .. \" ruled the hill (\" .. math.floor(best) .. \")!\"\n    end,\n}\n\nlocal function stillIn()\n    local s = {}\n    for _, m in ipairs(list()) do if inGame(m) then table.insert(s, m) end end\n    return s\nend\nMODES.LastRolling = {\n    name = \"Last Marble Rolling\",\n    how = \"Knock everyone off the arena! Fall off and you're out. Last one rolling wins.\",\n    pad = Color3.fromRGB(255, 90, 200),\n    tick = function(dt)\n        local left = stillIn()\n        if #left <= 1 then roundLeft = math.min(roundLeft, 0) end\n        Gui.Label(\"Who\", \"Still rolling: \" .. #left)\n    end,\n    fell = function(m)\n        m.out = true\n        return true   -- (stays out: back to the lobby to watch)\n    end,\n    bot = function(m)\n        local o = nearest(m)\n        -- Push them toward the edge: aim a bit past them, away from the middle.\n        if o then return toward(m, o.part.Position + flat(o.part.Position - CENTER).Unit * 2) end\n    end,\n    finish = function()\n        local names = {}\n        for _, m in ipairs(stillIn()) do setScore(m, m.score + 10) table.insert(names, m.name) end\n        if #names == 0 then return {}, \"Everybody fell off!\" end\n        return names, table.concat(names, \" & \") .. (#names == 1 and \" is the last marble rolling!\" or \" are still rolling!\")\n    end,\n}\n\nlocal ORDER = { \"GemRush\", \"Zombies\", \"Tag\", \"King\", \"LastRolling\" }\n\n-- ------------------------------------------------------------------ vote pads\nlocal pads = {}\nfor i, key in ipairs(ORDER) do\n    local pad = lobby.VotePads:FindFirstChild(key)\n    if pad then\n        pad.Color = MODES[key].pad\n        local bb = Instance.new(\"BillboardGui\")\n        bb.Size = UDim2.fromOffset(220, 48)\n        bb.StudsOffset = Vector3.new(0, 3.2, 0)\n        bb.Parent = pad\n        local t = Instance.new(\"TextLabel\")\n        t.Size = UDim2.fromScale(1, 1)\n        t.BackgroundTransparency = 1\n        t.TextColor3 = Color3.new(1, 1, 1)\n        t.TextStrokeTransparency = 0.2\n        t.TextScaled = true\n        t.Font = Enum.Font.GothamBold\n        t.Text = MODES[key].name\n        t.Parent = bb\n        pads[key] = { part = pad, label = t }\n    end\nend\nlocal function countVotes()\n    local votes = {}\n    for key, pad in pairs(pads) do\n        votes[key] = 0\n        for _, m in ipairs(list()) do\n            if not m.bot and flat(m.part.Position - pad.part.Position).Magnitude < pad.part.Size.X / 2 + 0.5 then\n                votes[key] = votes[key] + 1\n            end\n        end\n        pad.label.Text = MODES[key].name .. (votes[key] > 0 and (\"  (\" .. votes[key] .. \")\") or \"\")\n    end\n    return votes\nend\n\n-- ------------------------------------------------------------------ physics, every frame\nlocal rayParams = RaycastParams.new()\nrayParams.FilterType = Enum.RaycastFilterType.Exclude\nrayParams.FilterDescendantsInstances = { folder, gemFolder }\n\nlocal function grounded(m)\n    return workspace:Raycast(m.part.Position, Vector3.new(0, -(RADIUS + 0.45), 0), rayParams) ~= nil\nend\n\nlocal function fellOff(m)\n    local stayOut = mode and mode.fell and phase == \"round\" and not m.out and mode.fell(m)\n    if m.lastHit and os.clock() - m.lastHitTime < 4 and m.lastHit ~= m and alive(m.lastHit) then\n        Gui.Message(m.lastHit.name .. \" knocked \" .. m.name .. \" off!\", 2)\n        if phase == \"round\" and mode ~= MODES.Zombies then setScore(m.lastHit, m.lastHit.score + 3) end\n    end\n    m.lastHit = nil\n    Sounds.Play(\"oof\", m.part.Position)\n    if phase == \"round\" and not m.out and not stayOut then\n        place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0) + Vector3.new(0, 3, 0))\n    else\n        place(m, randomSpot(LOBBY, LOBBY_R - 4))\n    end\nend\n\nlocal function step(m, dt)\n    local p = m.part\n    if not alive(m) then makePart(m, randomSpot(LOBBY, LOBBY_R)) p = m.part end\n    if m.bot then botThink(m, dt) end\n    local onGround = grounded(m)\n    local v = p.AssemblyLinearVelocity\n    local f = flat(v)\n    local dir = m.move\n    if dir.Magnitude > 0.05 then\n        local accel = (onGround and PUSH or AIR_PUSH) * m.speed\n        local top = TOP_SPEED * m.speed\n        local along = f:Dot(dir.Unit)\n        if along < top then\n            v = v + dir * math.min(accel * dt, top - along)\n        end\n    elseif onGround then\n        v = Vector3.new(v.X * (1 - 0.6 * dt), v.Y, v.Z * (1 - 0.6 * dt))   -- rolling slows down by itself\n    end\n    m.jumpCool = m.jumpCool - dt\n    if m.jump and onGround and m.jumpCool <= 0 then\n        v = Vector3.new(v.X, JUMP, v.Z)\n        m.jumpCool = 0.45\n        if not m.bot then Sounds.Play(\"jump\", p.Position, 0.4) end\n    end\n    p.AssemblyLinearVelocity = v\n    -- Spin like it's rolling (so you can see which way it's going).\n    if onGround then\n        local fv = flat(v)\n        p.AssemblyAngularVelocity = Vector3.new(fv.Z, 0, -fv.X) / RADIUS\n    end\n    -- Bumpers and jump pads.\n    for _, b in ipairs(arena.Bumpers:GetChildren()) do\n        local off = flat(p.Position - b.Position)\n        if off.Magnitude < b.Size.X / 2 + RADIUS + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + RADIUS then\n            p.AssemblyLinearVelocity = off.Unit * BUMPER_KICK + Vector3.new(0, 8, 0)\n            Sounds.Play(\"boing\", p.Position)\n        end\n    end\n    for _, pad in ipairs(arena.JumpPads:GetChildren()) do\n        if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < RADIUS + 0.6\n            and p.AssemblyLinearVelocity.Y < 20 then\n            p.AssemblyLinearVelocity = Vector3.new(p.AssemblyLinearVelocity.X, PAD_LAUNCH, p.AssemblyLinearVelocity.Z)\n            Sounds.Play(\"boing\", p.Position)\n        end\n    end\n    -- Fell off?\n    local floorY = (phase == \"round\" and not m.out) and CENTER.Y or LOBBY.Y\n    if p.Position.Y < floorY - 25 then fellOff(m) end\nend\n\n-- Two marbles bumping: remember who pushed whom (for \"knocked off!\") and tell the mode.\nlocal touching = {}\nlocal function bumps()\n    local all = list()\n    for i = 1, #all do\n        for j = i + 1, #all do\n            local a, b = all[i], all[j]\n            local key = tostring(a.key) .. \"|\" .. tostring(b.key)\n            local close = (a.part.Position - b.part.Position).Magnitude < RADIUS * 2 + 0.35\n            if close and not touching[key] then\n                local now = os.clock()\n                a.lastHit, a.lastHitTime = b, now\n                b.lastHit, b.lastHitTime = a, now\n                if phase == \"round\" and mode and mode.touch and inGame(a) and inGame(b) then mode.touch(a, b) end\n            end\n            touching[key] = close or nil\n        end\n    end\nend\n\nRunService.Heartbeat:Connect(function(dt)\n    dt = math.min(dt, 0.1)\n    for _, m in ipairs(list()) do step(m, dt) end\n    bumps()\n    if phase == \"round\" and mode and mode.tick then mode.tick(dt) end\nend)\n\n-- ------------------------------------------------------------------ rounds\nlocal function clock(s)\n    s = math.max(0, math.ceil(s))\n    return string.format(\"%d:%02d\", math.floor(s / 60), s % 60)\nend\n\nlocal function toLobby()\n    for _, m in ipairs(list()) do\n        m.out, m.zombie, m.it, m.speed = false, false, false, 1\n        paint(m, m.color, false)\n        place(m, randomSpot(LOBBY, LOBBY_R - 4))\n    end\nend\n\nlocal lastMode = nil\nwhile true do\n    -- Lobby: vote by rolling onto a pad.\n    phase = \"lobby\"\n    toLobby()\n    for _, m in ipairs(list()) do setScore(m, 0) end\n    Gui.Label(\"Who\")\n    Gui.Message(\"Roll onto a pad to vote for the next game!\", 4)\n    local left = LOBBY_SECONDS\n    local votes = {}\n    while left > 0 do\n        votes = countVotes()\n        Gui.Label(\"Mode\", \"Next game in \" .. clock(left) .. \"  (roll onto a pad to vote)\")\n        task.wait(0.25)\n        left = left - 0.25\n    end\n    local pick, most, tied = nil, 0, {}\n    for _, key in ipairs(ORDER) do\n        local n = votes[key] or 0\n        if n > most then pick, most, tied = key, n, { key }\n        elseif n == most then table.insert(tied, key) end\n    end\n    if most == 0 or #tied > 1 then\n        -- No votes (or a tie): pick one at random, not the same as last time.\n        local options = (most == 0) and ORDER or tied\n        repeat pick = options[math.random(1, #options)] until pick ~= lastMode or #options == 1\n    end\n    lastMode = pick\n    for key, pad in pairs(pads) do pad.label.Text = MODES[key].name end\n\n    -- The round.\n    mode = MODES[pick]\n    phase = \"round\"\n    for _, m in ipairs(list()) do\n        m.out = false\n        setScore(m, 0)\n        place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0))\n    end\n    Gui.Message(mode.name .. \"!  \" .. mode.how, 6)\n    if mode.start then mode.start() end\n    roundLeft = ROUND_SECONDS\n    while roundLeft > 0 do\n        Gui.Label(\"Mode\", mode.name .. \"   \" .. clock(roundLeft))\n        task.wait(0.25)\n        roundLeft = roundLeft - 0.25\n    end\n    local winners, line = mode.finish()\n    for _, name in ipairs(winners) do\n        for _, m in pairs(marbles) do\n            if m.name == name and m.player then\n                local s = stats(m.player)\n                s.Wins.Value = s.Wins.Value + 1\n            end\n        end\n    end\n    Gui.Label(\"Mode\", mode.name .. \"   finished!\")\n    Gui.Label(\"Who\")\n    Gui.Message(line, 6)\n    Sounds.Play(\"win\")\n    mode = nil\n    task.wait(6)\nend\n",
+        "source": "-- Ball Bearing Bash: everyone rolls around as a steel ball bearing.\n-- Between rounds you wait in the lobby and roll onto a pad to vote for the next mode.\n-- Bots fill the game up so there's always someone to bump into.\n--\n-- Change the numbers here to tune the game. Each mode is a table further down\n-- (MODES): copy one to make your own.\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal Input = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"MarbleInput\")\n\nlocal ROUND_SECONDS = 75\nlocal LOBBY_SECONDS = 15\nlocal BOTS_UP_TO = 6       -- bots fill the game up to this many marbles (0 = no bots)\nlocal RADIUS = 1.25        -- marble size\nlocal PUSH = 75            -- how fast you speed up on the ground (studs/s each second)\nlocal AIR_PUSH = 28        -- ...and in the air\nlocal TOP_SPEED = 36       -- your own rolling can't go faster than this (bumps can!)\nlocal JUMP = 27            -- jump speed\nlocal BUMPER_KICK = 48     -- how hard the pink bumpers throw you\nlocal PAD_LAUNCH = 58      -- how high the green jump pads throw you\n\nlocal arena = workspace.Arena\nlocal lobby = workspace.Lobby\nlocal CENTER = arena.Floor.Position + Vector3.new(0, arena.Floor.Size.Y / 2, 0)   -- middle of the floor's top\nlocal ARENA_R = arena.Floor.Size.X / 2\nlocal LOBBY = lobby.Floor.Position + Vector3.new(0, lobby.Floor.Size.Y / 2, 0)\nlocal LOBBY_R = lobby.Floor.Size.X / 2 - 2\nlocal HILL = arena.Hill\nlocal HILL_TOP = HILL.Position.Y + HILL.Size.Y / 2\nlocal HILL_R = HILL.Size.X / 2\nlocal zone = arena.HillZone\n\nlocal folder = Instance.new(\"Folder\")\nfolder.Name = \"Marbles\"\nfolder.Parent = workspace\nlocal gemFolder = Instance.new(\"Folder\")\ngemFolder.Name = \"Gems\"\ngemFolder.Parent = workspace\n\n-- Each marble gets one of these swirly glass looks (pictures in the \"Ball Bearing Bash\" folder\n-- next to the game, made by tools/make_ball_bearing_bash_assets.py).\nlocal ART = \"Ball Bearing Bash/\"\nlocal DESIGNS = { \"ruby\", \"ocean\", \"sunburst\", \"amethyst\", \"mint\", \"bubblegum\", \"galaxy\", \"lemon\" }\nlocal function sound(name, at, volume) Sounds.Play(ART .. name .. \".wav\", at, volume) end\nlocal BOT_NAMES = { \"Bolt\", \"Nut\", \"Sprocket\", \"Rivet\", \"Piston\", \"Washer\", \"Gear\", \"Cog\" }\nlocal ZOMBIE = Color3.fromRGB(70, 200, 60)\nlocal IT = Color3.fromRGB(240, 40, 40)\n\nlocal marbles = {}     -- every marble: { part, name, player, bot, move, jump, score, ... }\nlocal phase = \"lobby\"  -- \"lobby\" or \"round\"\nlocal mode = nil       -- the mode being played\nlocal roundLeft = 0\n\n-- ------------------------------------------------------------------ helpers\nlocal function flat(v) return Vector3.new(v.X, 0, v.Z) end\nlocal function randomSpot(center, r)\n    local a, d = math.random() * math.pi * 2, math.sqrt(math.random()) * r\n    return center + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)\nend\nlocal function arenaSpot()\n    -- Somewhere on the floor, not on the hill.\n    local a, d = math.random() * math.pi * 2, HILL_R + 4 + math.random() * (ARENA_R - HILL_R - 10)\n    return CENTER + Vector3.new(math.cos(a) * d, RADIUS + 0.5, math.sin(a) * d)\nend\nlocal function alive(m) return m.part and m.part.Parent ~= nil end\nlocal function list()\n    local out = {}\n    for _, m in pairs(marbles) do if alive(m) then table.insert(out, m) end end\n    return out\nend\nlocal function inGame(m) return not m.out end\n\nlocal function stats(player)\n    local s = player:FindFirstChild(\"leaderstats\")\n    if not s then\n        s = Instance.new(\"Folder\")\n        s.Name = \"leaderstats\"\n        local wins = Instance.new(\"IntValue\")\n        wins.Name = \"Wins\"\n        wins.Parent = s\n        local score = Instance.new(\"IntValue\")\n        score.Name = \"Score\"\n        score.Parent = s\n        s.Parent = player\n    end\n    return s\nend\nlocal function setScore(m, value)\n    m.score = value\n    if m.player then stats(m.player).Score.Value = math.floor(value) end\n    if m.tag then m.tag.Text = m.name .. (phase == \"round\" and (\"  \" .. math.floor(value)) or \"\") end\nend\n\n-- A marble's look: its own design, or the zombie / IT one while it has that role.\nlocal function paint(m, design)\n    local sa = m.part:FindFirstChildOfClass(\"SurfaceAppearance\")\n    if sa then sa.ColorMap = ART .. \"marble_\" .. (design or m.design) .. \".png\" end\nend\n\nlocal function place(m, at)\n    m.part.CFrame = CFrame.new(at + Vector3.new(0, RADIUS + 0.5, 0))\n    m.part.AssemblyLinearVelocity = Vector3.new(0, 0, 0)\n    m.part.AssemblyAngularVelocity = Vector3.new(0, 0, 0)\nend\n\nlocal function makePart(m, at)\n    local p = Instance.new(\"Part\")\n    p.Name = m.name\n    p.Shape = Enum.PartType.Ball\n    p.Size = Vector3.new(RADIUS * 2, RADIUS * 2, RADIUS * 2)\n    p.Anchored = false\n    p.CanCollide = true\n    p.Material = Enum.Material.SmoothPlastic\n    p.Color = Color3.new(1, 1, 1)\n    p.CustomPhysicalProperties = PhysicalProperties.new(2, 0.6, 0.5)\n    p.CFrame = CFrame.new(at)\n    local sa = Instance.new(\"SurfaceAppearance\")\n    sa.ColorMap = ART .. \"marble_\" .. m.design .. \".png\"\n    sa.Parent = p\n    p.Parent = folder\n    local bb = Instance.new(\"BillboardGui\")\n    bb.Size = UDim2.fromOffset(200, 28)\n    bb.StudsOffset = Vector3.new(0, RADIUS + 1.6, 0)\n    bb.AlwaysOnTop = true\n    bb.Parent = p\n    local t = Instance.new(\"TextLabel\")\n    t.Size = UDim2.fromScale(1, 1)\n    t.BackgroundTransparency = 1\n    t.TextColor3 = Color3.new(1, 1, 1)\n    t.TextStrokeTransparency = 0.3\n    t.TextScaled = true\n    t.Font = Enum.Font.GothamBold\n    t.Text = m.name\n    t.Parent = bb\n    m.part, m.tag = p, t\n    -- Players find their own marble by this (MarbleControls follows it with the camera).\n    if m.player then p:SetAttribute(\"UserId\", m.player.UserId) end\nend\n\nlocal nextDesign = math.random(0, #DESIGNS - 1)\nlocal function addMarble(key, name, player)\n    nextDesign = nextDesign % #DESIGNS + 1\n    local m = { key = key, name = name, player = player, bot = player == nil, design = DESIGNS[nextDesign],\n                move = Vector3.new(0, 0, 0), jump = false, jumpCool = 0, score = 0, speed = 1,\n                lastHit = nil, lastHitTime = 0, wobble = math.random() * 10, think = 0 }\n    makePart(m, randomSpot(LOBBY, LOBBY_R) + Vector3.new(0, RADIUS + 1, 0))\n    marbles[key] = m\n    if player then stats(player) end\n    return m\nend\n\nlocal function removeMarble(key)\n    local m = marbles[key]\n    if not m then return end\n    if m.part then m.part:Destroy() end\n    marbles[key] = nil\nend\n\n-- Bots come and go so there are always about BOTS_UP_TO marbles.\nlocal function fillBots()\n    local people, bots = 0, {}\n    for key, m in pairs(marbles) do\n        if m.bot then table.insert(bots, key) else people = people + 1 end\n    end\n    local want = math.max(0, BOTS_UP_TO - people)\n    for i = #bots + 1, want do\n        local name = BOT_NAMES[(i - 1) % #BOT_NAMES + 1] .. \" (bot)\"\n        local m = addMarble(\"bot\" .. i .. \"_\" .. math.random(1000, 9999), name, nil)\n        if phase == \"round\" then m.out = true end   -- (joins in at the next round)\n    end\n    for i = want + 1, #bots do removeMarble(bots[i]) end\nend\n\nPlayers.PlayerAdded:Connect(function(player)\n    local m = addMarble(player.UserId, player.Name, player)\n    if phase == \"round\" then\n        if mode and mode.lateJoin then mode.lateJoin(m) else m.out = true end\n    end\n    fillBots()\nend)\nfor _, player in ipairs(Players:GetPlayers()) do addMarble(player.UserId, player.Name, player) end\nPlayers.PlayerRemoving:Connect(function(player)\n    removeMarble(player.UserId)\n    fillBots()\nend)\nfillBots()\n\n-- What each player is pushing (MarbleControls sends it about 20 times a second).\nInput.OnServerEvent:Connect(function(player, move, jump)\n    local m = marbles[player.UserId]\n    if not m or typeof(move) ~= \"Vector3\" then return end\n    move = flat(move)\n    if move.Magnitude > 1 then move = move.Unit end\n    m.move = move\n    m.jump = jump == true\nend)\n\n-- ------------------------------------------------------------------ bots\nlocal function nearest(m, filter)\n    local best, bestD = nil, math.huge\n    for _, o in ipairs(list()) do\n        if o ~= m and inGame(o) and (not filter or filter(o)) then\n            local d = (o.part.Position - m.part.Position).Magnitude\n            if d < bestD then best, bestD = o, d end\n        end\n    end\n    return best, bestD\nend\nlocal function toward(m, at)\n    local d = flat(at - m.part.Position)\n    return d.Magnitude > 0.5 and d.Unit or Vector3.new(0, 0, 0)\nend\n\nlocal function botThink(m, dt)\n    m.think = m.think - dt\n    if m.think > 0 then return end\n    m.think = 0.15 + math.random() * 0.15   -- bots react a little slowly, like people\n    local want = Vector3.new(0, 0, 0)\n    if phase == \"lobby\" or m.out then\n        if not m.wander or (flat(m.wander - m.part.Position)).Magnitude < 3 then\n            m.wander = randomSpot(phase == \"lobby\" and LOBBY or LOBBY, LOBBY_R - 3)\n        end\n        want = toward(m, m.wander) * 0.6\n    elseif mode and mode.bot then\n        want = mode.bot(m) or want\n    end\n    -- Don't roll off the edge (bots that are chasing forget sometimes, which is funny).\n    local off = flat(m.part.Position - (phase == \"round\" and not m.out and CENTER or LOBBY))\n    local edge = (phase == \"round\" and not m.out and ARENA_R or LOBBY_R) - 9\n    if off.Magnitude > edge and math.random() < 0.9 then\n        want = want - off.Unit * ((off.Magnitude - edge) / 3)\n    end\n    want = want + Vector3.new(math.sin(m.wobble + os.clock()), 0, math.cos(m.wobble * 1.3 + os.clock())) * 0.15\n    m.move = want.Magnitude > 1 and want.Unit or want\n    -- Stuck against something (the hill's side): hop.\n    local v = flat(m.part.AssemblyLinearVelocity)\n    m.jump = (want.Magnitude > 0.5 and v.Magnitude < 4) or math.random() < 0.01\nend\n\n-- ------------------------------------------------------------------ gems (Gem Rush)\nlocal function spawnGem()\n    local gold = math.random() < 0.12\n    local g = Instance.new(\"Part\")\n    g.Name = gold and \"GoldGem\" or \"Gem\"\n    g.Anchored = true\n    g.CanCollide = false\n    g.Material = Enum.Material.Neon\n    g.Color = gold and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(80, 230, 255)\n    g.Size = gold and Vector3.new(1.8, 1.8, 1.8) or Vector3.new(1.2, 1.2, 1.2)\n    local spot = math.random() < 0.15 and (CENTER + Vector3.new(0, HILL_TOP - CENTER.Y, 0) + Vector3.new(math.random(-5, 5), 0, math.random(-5, 5)))\n        or arenaSpot()\n    g:SetAttribute(\"Base\", Vector3.new(spot.X, (spot.Y > CENTER.Y + 1 and spot.Y or CENTER.Y) + 1.6, spot.Z))\n    g.CFrame = CFrame.new(g:GetAttribute(\"Base\"))\n    g.Parent = gemFolder\nend\n\n-- ------------------------------------------------------------------ the modes\n-- Each mode: name, how to play (shown at the start), start(), tick(dt), touch(a, b) when\n-- two marbles bump, fell(m) when one falls off, bot(m) where a bot wants to go, and\n-- finish() which returns the winners' names and a line to show.\nlocal function topScorers()\n    local best, names = -1, {}\n    for _, m in ipairs(list()) do\n        if m.score > best then best, names = m.score, { m.name }\n        elseif m.score == best then table.insert(names, m.name) end\n    end\n    return names, best\nend\n\nlocal MODES = {}\n\nMODES.GemRush = {\n    name = \"Gem Rush\",\n    how = \"Roll over the gems! Blue = 1 point, gold = 5. Most gems wins.\",\n    pad = Color3.fromRGB(80, 230, 255),\n    start = function()\n        for _ = 1, 14 do spawnGem() end\n    end,\n    tick = function(dt)\n        local t = os.clock()\n        for _, g in ipairs(gemFolder:GetChildren()) do\n            local base = g:GetAttribute(\"Base\")\n            if base then g.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 3 + base.X) * 0.3, 0)) * CFrame.Angles(0.6, t * 2, 0.6) end\n            for _, m in ipairs(list()) do\n                if inGame(m) and (m.part.Position - g.Position).Magnitude < RADIUS + 1.2 then\n                    setScore(m, m.score + (g.Name == \"GoldGem\" and 5 or 1))\n                    sound(\"gem\", g.Position)\n                    g:Destroy()\n                    spawnGem()\n                    break\n                end\n            end\n        end\n    end,\n    fell = function(m)   -- falling off costs you 2 gems\n        setScore(m, math.max(0, m.score - 2))\n    end,\n    bot = function(m)\n        local best, bestD = nil, math.huge\n        for _, g in ipairs(gemFolder:GetChildren()) do\n            local d = (g.Position - m.part.Position).Magnitude * (g.Name == \"GoldGem\" and 0.5 or 1)\n            if d < bestD then best, bestD = g, d end\n        end\n        return best and toward(m, best.Position) or nil\n    end,\n    finish = function()\n        gemFolder:ClearAllChildren()\n        local names, best = topScorers()\n        return names, table.concat(names, \" & \") .. \" collected the most gems (\" .. best .. \")!\"\n    end,\n}\n\nlocal function survivors()\n    local s = {}\n    for _, m in ipairs(list()) do if inGame(m) and not m.zombie then table.insert(s, m) end end\n    return s\nend\nMODES.Zombies = {\n    name = \"Zombie Marbles\",\n    how = \"One marble is a ZOMBIE (green). If it touches you, you turn too! Survive to the end.\",\n    pad = ZOMBIE,\n    start = function()\n        local all = list()\n        local first = all[math.random(1, #all)]\n        first.zombie = true\n        paint(first, \"zombie\")\n        first.speed = 1.15\n        Gui.Message(first.name .. \" is the first ZOMBIE! Roll away!\", 4)\n    end,\n    lateJoin = function(m) m.zombie = true paint(m, \"zombie\") m.speed = 1.15 end,\n    tick = function(dt)\n        for _, m in ipairs(survivors()) do setScore(m, m.score + dt) end   -- a point a second for staying alive\n        if #survivors() == 0 then roundLeft = 0 end\n        Gui.Label(\"Who\", \"Survivors left: \" .. #survivors())\n    end,\n    touch = function(a, b)\n        if a.zombie == b.zombie then return end\n        local z, h = a.zombie and a or b, a.zombie and b or a\n        h.zombie = true\n        h.speed = 1.15\n        paint(h, \"zombie\")\n        setScore(z, z.score + 5)\n        Sounds.Play(\"hit_flesh\", h.part.Position) sound(\"vote\", h.part.Position, 0.6)\n        Gui.Message(z.name .. \" turned \" .. h.name .. \" into a zombie!\", 2)\n    end,\n    bot = function(m)\n        if m.zombie then\n            local prey = nearest(m, function(o) return not o.zombie end)\n            if prey then return toward(m, prey.part.Position + prey.part.AssemblyLinearVelocity * 0.3) end\n        else\n            local z, d = nearest(m, function(o) return o.zombie end)\n            if z and d < 26 then\n                local away = flat(m.part.Position - z.part.Position).Unit\n                -- (and away from the edge, sideways if it has to)\n                return (away + toward(m, CENTER) * 0.35).Unit\n            end\n            return toward(m, arenaSpot()) * 0.4\n        end\n    end,\n    finish = function()\n        local s = survivors()\n        if #s == 0 then\n            return {}, \"The zombies got everyone!\"\n        end\n        local names = {}\n        for _, m in ipairs(s) do setScore(m, m.score + 10) table.insert(names, m.name) end\n        return names, table.concat(names, \", \") .. \" survived the zombies!\"\n    end,\n}\n\nlocal function itMarble()\n    for _, m in ipairs(list()) do if m.it then return m end end\nend\nlocal function makeIt(m, from)\n    local old = itMarble()\n    if old then old.it = false paint(old) old.speed = 1 end\n    m.it = true\n    m.itSince = os.clock()\n    m.speed = 1.1    -- It is a little faster, so it can catch people\n    paint(m, \"hot\")\n    if from then Gui.Message(from.name .. \" tagged \" .. m.name .. \"! \" .. m.name .. \" is IT!\", 2) end\nend\nMODES.Tag = {\n    name = \"Marble Tag\",\n    how = \"The red marble is IT. Bump someone to pass it on! You score for every second you're not IT.\",\n    pad = IT,\n    start = function()\n        local all = list()\n        makeIt(all[math.random(1, #all)])\n        Gui.Message(itMarble().name .. \" is IT! Roll away!\", 4)\n    end,\n    tick = function(dt)\n        for _, m in ipairs(list()) do\n            if inGame(m) and not m.it then setScore(m, m.score + dt) end\n        end\n        local it = itMarble()\n        if not it or not alive(it) then\n            local all = list()\n            if #all > 0 then makeIt(all[math.random(1, #all)]) end\n            it = itMarble()\n        end\n        if it then Gui.Label(\"Who\", it.name .. \" is IT\") end\n    end,\n    touch = function(a, b)\n        local it, other = a.it and a or (b.it and b or nil), nil\n        if not it then return end\n        other = it == a and b or a\n        if os.clock() - (it.itSince or 0) < 1.5 then return end   -- no tag-backs straight away\n        makeIt(other, it)\n        sound(\"vote\", other.part.Position)\n    end,\n    bot = function(m)\n        local it = itMarble()\n        if m.it then\n            local prey = nearest(m)\n            if prey then return toward(m, prey.part.Position + prey.part.AssemblyLinearVelocity * 0.3) end\n        elseif it then\n            local d = (it.part.Position - m.part.Position).Magnitude\n            if d < 24 then return (flat(m.part.Position - it.part.Position).Unit + toward(m, CENTER) * 0.35).Unit end\n            return toward(m, arenaSpot()) * 0.4\n        end\n    end,\n    finish = function()\n        local it = itMarble()\n        local loser = it and it.name or \"nobody\"\n        if it then it.it = false paint(it) it.speed = 1 setScore(it, 0) end\n        local names, best = topScorers()\n        return names, loser .. \" was IT at the end! \" .. table.concat(names, \" & \") .. \" wins.\"\n    end,\n}\n\nlocal function onHill(m)\n    local p = m.part.Position\n    return flat(p - CENTER).Magnitude < HILL_R - 0.5 and p.Y > HILL_TOP\nend\nMODES.King = {\n    name = \"King of the Hill\",\n    how = \"Stay on top of the hill in the middle to score. Bump everyone else off it!\",\n    pad = Color3.fromRGB(255, 200, 40),\n    start = function()\n        zone.Transparency = 0.35\n    end,\n    tick = function(dt)\n        local kings = {}\n        for _, m in ipairs(list()) do\n            if inGame(m) and onHill(m) then table.insert(kings, m) end\n        end\n        -- Alone on the hill scores double.\n        for _, m in ipairs(kings) do setScore(m, m.score + dt * (#kings == 1 and 2 or 1)) end\n        if #kings == 1 then\n            Gui.Label(\"Who\", kings[1].name .. \" is KING (double points)\")\n            zone.Color = Color3.fromRGB(255, 200, 40)\n        else\n            Gui.Label(\"Who\", #kings == 0 and \"The hill is empty!\" or (#kings .. \" marbles on the hill\"))\n            zone.Color = Color3.fromRGB(255, 255, 255)\n        end\n    end,\n    bot = function(m)\n        local top = Vector3.new(CENTER.X, m.part.Position.Y, CENTER.Z)\n        if onHill(m) then\n            -- Up here: shove whoever is closest.\n            local o, d = nearest(m, onHill)\n            if o and d < 10 then return toward(m, o.part.Position) end\n            return toward(m, top) * 0.5\n        end\n        -- Down below: head for the nearest ramp, then up it.\n        local off = flat(m.part.Position - CENTER)\n        if off.Magnitude > HILL_R + 6 then\n            local best, bestD = nil, math.huge\n            for _, r in ipairs(arena.Ramps:GetChildren()) do\n                local foot = r.Position + flat(r.Position - CENTER).Unit * 6\n                local d = (foot - m.part.Position).Magnitude\n                if d < bestD then best, bestD = foot, d end\n            end\n            if best and bestD > 4 then return toward(m, best) end\n        end\n        return toward(m, top)\n    end,\n    finish = function()\n        zone.Transparency = 1\n        local names, best = topScorers()\n        return names, table.concat(names, \" & \") .. \" ruled the hill (\" .. math.floor(best) .. \")!\"\n    end,\n}\n\nlocal function stillIn()\n    local s = {}\n    for _, m in ipairs(list()) do if inGame(m) then table.insert(s, m) end end\n    return s\nend\nMODES.LastRolling = {\n    name = \"Last Marble Rolling\",\n    how = \"Knock everyone off the arena! Fall off and you're out. Last one rolling wins.\",\n    pad = Color3.fromRGB(255, 90, 200),\n    tick = function(dt)\n        local left = stillIn()\n        if #left <= 1 then roundLeft = math.min(roundLeft, 0) end\n        Gui.Label(\"Who\", \"Still rolling: \" .. #left)\n    end,\n    fell = function(m)\n        m.out = true\n        return true   -- (stays out: back to the lobby to watch)\n    end,\n    bot = function(m)\n        local o = nearest(m)\n        -- Push them toward the edge: aim a bit past them, away from the middle.\n        if o then return toward(m, o.part.Position + flat(o.part.Position - CENTER).Unit * 2) end\n    end,\n    finish = function()\n        local names = {}\n        for _, m in ipairs(stillIn()) do setScore(m, m.score + 10) table.insert(names, m.name) end\n        if #names == 0 then return {}, \"Everybody fell off!\" end\n        return names, table.concat(names, \" & \") .. (#names == 1 and \" is the last marble rolling!\" or \" are still rolling!\")\n    end,\n}\n\nlocal ORDER = { \"GemRush\", \"Zombies\", \"Tag\", \"King\", \"LastRolling\" }\n\n-- ------------------------------------------------------------------ vote pads\nlocal pads = {}\nfor i, key in ipairs(ORDER) do\n    local pad = lobby.VotePads:FindFirstChild(key)\n    if pad then\n        pad.Color = MODES[key].pad\n        local bb = Instance.new(\"BillboardGui\")\n        bb.Size = UDim2.fromOffset(220, 48)\n        bb.StudsOffset = Vector3.new(0, 3.2, 0)\n        bb.Parent = pad\n        local t = Instance.new(\"TextLabel\")\n        t.Size = UDim2.fromScale(1, 1)\n        t.BackgroundTransparency = 1\n        t.TextColor3 = Color3.new(1, 1, 1)\n        t.TextStrokeTransparency = 0.2\n        t.TextScaled = true\n        t.Font = Enum.Font.GothamBold\n        t.Text = MODES[key].name\n        t.Parent = bb\n        pads[key] = { part = pad, label = t }\n    end\nend\nlocal function countVotes()\n    local votes = {}\n    for key, pad in pairs(pads) do\n        votes[key] = 0\n        for _, m in ipairs(list()) do\n            if not m.bot and flat(m.part.Position - pad.part.Position).Magnitude < pad.part.Size.X / 2 + 0.5 then\n                votes[key] = votes[key] + 1\n            end\n        end\n        pad.label.Text = MODES[key].name .. (votes[key] > 0 and (\"  (\" .. votes[key] .. \")\") or \"\")\n    end\n    return votes\nend\n\n-- ------------------------------------------------------------------ physics, every frame\nlocal rayParams = RaycastParams.new()\nrayParams.FilterType = Enum.RaycastFilterType.Exclude\nrayParams.FilterDescendantsInstances = { folder, gemFolder }\n\nlocal function grounded(m)\n    return workspace:Raycast(m.part.Position, Vector3.new(0, -(RADIUS + 0.45), 0), rayParams) ~= nil\nend\n\nlocal function fellOff(m)\n    local stayOut = mode and mode.fell and phase == \"round\" and not m.out and mode.fell(m)\n    if m.lastHit and os.clock() - m.lastHitTime < 4 and m.lastHit ~= m and alive(m.lastHit) then\n        Gui.Message(m.lastHit.name .. \" knocked \" .. m.name .. \" off!\", 2)\n        if phase == \"round\" and mode ~= MODES.Zombies then setScore(m.lastHit, m.lastHit.score + 3) end\n    end\n    m.lastHit = nil\n    sound(\"fall\", m.part.Position)\n    if phase == \"round\" and not m.out and not stayOut then\n        place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0) + Vector3.new(0, 3, 0))\n    else\n        place(m, randomSpot(LOBBY, LOBBY_R - 4))\n    end\nend\n\nlocal function step(m, dt)\n    local p = m.part\n    if not alive(m) then makePart(m, randomSpot(LOBBY, LOBBY_R)) p = m.part end\n    if m.bot then botThink(m, dt) end\n    local onGround = grounded(m)\n    local v = p.AssemblyLinearVelocity\n    -- Landing after a fall: a thud, louder the harder you hit.\n    if onGround and not m.wasGrounded and (m.fallSpeed or 0) > 14 then\n        sound(\"land\", p.Position, math.min(1, m.fallSpeed / 45))\n    end\n    m.wasGrounded = onGround\n    m.fallSpeed = onGround and 0 or math.max(m.fallSpeed or 0, -v.Y)\n    local f = flat(v)\n    local dir = m.move\n    if dir.Magnitude > 0.05 then\n        local accel = (onGround and PUSH or AIR_PUSH) * m.speed\n        local top = TOP_SPEED * m.speed\n        local along = f:Dot(dir.Unit)\n        if along < top then\n            v = v + dir * math.min(accel * dt, top - along)\n        end\n    elseif onGround then\n        v = Vector3.new(v.X * (1 - 0.6 * dt), v.Y, v.Z * (1 - 0.6 * dt))   -- rolling slows down by itself\n    end\n    m.jumpCool = m.jumpCool - dt\n    if m.jump and onGround and m.jumpCool <= 0 then\n        v = Vector3.new(v.X, JUMP, v.Z)\n        m.jumpCool = 0.45\n        sound(\"jump\", p.Position, m.bot and 0.25 or 0.5)\n    end\n    p.AssemblyLinearVelocity = v\n    -- Spin like it's rolling (so you can see which way it's going).\n    if onGround then\n        local fv = flat(v)\n        p.AssemblyAngularVelocity = Vector3.new(fv.Z, 0, -fv.X) / RADIUS\n    end\n    -- Bumpers and jump pads.\n    for _, b in ipairs(arena.Bumpers:GetChildren()) do\n        local off = flat(p.Position - b.Position)\n        if off.Magnitude < b.Size.X / 2 + RADIUS + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + RADIUS then\n            p.AssemblyLinearVelocity = off.Unit * BUMPER_KICK + Vector3.new(0, 8, 0)\n            sound(\"bumper\", p.Position)\n        end\n    end\n    for _, pad in ipairs(arena.JumpPads:GetChildren()) do\n        if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < RADIUS + 0.6\n            and p.AssemblyLinearVelocity.Y < 20 then\n            p.AssemblyLinearVelocity = Vector3.new(p.AssemblyLinearVelocity.X, PAD_LAUNCH, p.AssemblyLinearVelocity.Z)\n            sound(\"pad\", p.Position)\n        end\n    end\n    -- Fell off?\n    local floorY = (phase == \"round\" and not m.out) and CENTER.Y or LOBBY.Y\n    if p.Position.Y < floorY - 25 then fellOff(m) end\nend\n\n-- Two marbles bumping: remember who pushed whom (for \"knocked off!\") and tell the mode.\nlocal touching = {}\nlocal function bumps()\n    local all = list()\n    for i = 1, #all do\n        for j = i + 1, #all do\n            local a, b = all[i], all[j]\n            local key = tostring(a.key) .. \"|\" .. tostring(b.key)\n            local close = (a.part.Position - b.part.Position).Magnitude < RADIUS * 2 + 0.35\n            if close and not touching[key] then\n                local now = os.clock()\n                local hit = (a.part.AssemblyLinearVelocity - b.part.AssemblyLinearVelocity).Magnitude\n                if hit > 6 then Sounds.Play(\"hit_glass\", (a.part.Position + b.part.Position) / 2, math.min(1, hit / 40)) end\n                a.lastHit, a.lastHitTime = b, now\n                b.lastHit, b.lastHitTime = a, now\n                if phase == \"round\" and mode and mode.touch and inGame(a) and inGame(b) then mode.touch(a, b) end\n            end\n            touching[key] = close or nil\n        end\n    end\nend\n\nRunService.Heartbeat:Connect(function(dt)\n    dt = math.min(dt, 0.1)\n    for _, m in ipairs(list()) do step(m, dt) end\n    bumps()\n    if phase == \"round\" and mode and mode.tick then mode.tick(dt) end\nend)\n\n-- ------------------------------------------------------------------ rounds\nlocal function clock(s)\n    s = math.max(0, math.ceil(s))\n    return string.format(\"%d:%02d\", math.floor(s / 60), s % 60)\nend\n\nlocal function toLobby()\n    for _, m in ipairs(list()) do\n        m.out, m.zombie, m.it, m.speed = false, false, false, 1\n        paint(m)\n        place(m, randomSpot(LOBBY, LOBBY_R - 4))\n    end\nend\n\nlocal lastMode = nil\nwhile true do\n    -- Lobby: vote by rolling onto a pad.\n    phase = \"lobby\"\n    toLobby()\n    for _, m in ipairs(list()) do setScore(m, 0) end\n    Gui.Label(\"Who\")\n    Gui.Message(\"Roll onto a pad to vote for the next game!\", 4)\n    local left = LOBBY_SECONDS\n    local votes = {}\n    while left > 0 do\n        votes = countVotes()\n        Gui.Label(\"Mode\", \"Next game in \" .. clock(left) .. \"  (roll onto a pad to vote)\")\n        task.wait(0.25)\n        left = left - 0.25\n    end\n    local pick, most, tied = nil, 0, {}\n    for _, key in ipairs(ORDER) do\n        local n = votes[key] or 0\n        if n > most then pick, most, tied = key, n, { key }\n        elseif n == most then table.insert(tied, key) end\n    end\n    if most == 0 or #tied > 1 then\n        -- No votes (or a tie): pick one at random, not the same as last time.\n        local options = (most == 0) and ORDER or tied\n        repeat pick = options[math.random(1, #options)] until pick ~= lastMode or #options == 1\n    end\n    lastMode = pick\n    for key, pad in pairs(pads) do pad.label.Text = MODES[key].name end\n\n    -- The round.\n    mode = MODES[pick]\n    phase = \"round\"\n    for _, m in ipairs(list()) do\n        m.out = false\n        setScore(m, 0)\n        place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0))\n    end\n    Gui.Message(mode.name .. \"!  \" .. mode.how, 6)\n    sound(\"vote\")\n    if mode.start then mode.start() end\n    roundLeft = ROUND_SECONDS\n    while roundLeft > 0 do\n        Gui.Label(\"Mode\", mode.name .. \"   \" .. clock(roundLeft))\n        task.wait(0.25)\n        roundLeft = roundLeft - 0.25\n    end\n    local winners, line = mode.finish()\n    for _, name in ipairs(winners) do\n        for _, m in pairs(marbles) do\n            if m.name == name and m.player then\n                local s = stats(m.player)\n                s.Wins.Value = s.Wins.Value + 1\n            end\n        end\n    end\n    Gui.Label(\"Mode\", mode.name .. \"   finished!\")\n    Gui.Label(\"Who\")\n    Gui.Message(line, 6)\n    Sounds.Play(\"win\")\n    mode = nil\n    task.wait(6)\nend\n",
         "enabled": true
       },
       {
-        "id": 175,
+        "id": 182,
         "name": "ReplicatedStorage",
         "kind": "Model",
         "pos": [
@@ -2250,7 +2453,7 @@
         ],
         "children": [
           {
-            "id": 174,
+            "id": 181,
             "name": "MarbleInput",
             "kind": "Remote",
             "pos": [
@@ -2273,7 +2476,7 @@
         "visible": false
       },
       {
-        "id": 178,
+        "id": 185,
         "name": "StarterPlayer",
         "kind": "Model",
         "pos": [
@@ -2293,7 +2496,7 @@
         ],
         "children": [
           {
-            "id": 177,
+            "id": 184,
             "name": "StarterPlayerScripts",
             "kind": "Model",
             "pos": [
@@ -2313,7 +2516,7 @@
             ],
             "children": [
               {
-                "id": 176,
+                "id": 183,
                 "name": "MarbleControls",
                 "kind": "Script",
                 "pos": [
@@ -2331,7 +2534,7 @@
                   1,
                   1
                 ],
-                "source": "-- Marble controls: your character waits up on the bench (out of sight) while you\n-- steer your marble with the usual move keys, the touch stick or a controller.\n-- The camera follows your marble; drag to look around like normal.\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal Input = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"MarbleInput\")\nlocal me = Players.LocalPlayer\nlocal camera = workspace.CurrentCamera\n\nlocal function myMarble()\n    local folder = workspace:FindFirstChild(\"Marbles\")\n    if not folder then return nil end\n    for _, m in ipairs(folder:GetChildren()) do\n        if m:GetAttribute(\"UserId\") == me.UserId then return m end\n    end\nend\n\n-- Marbles don't need the health bar, the hotbar or emotes.\nlocal StarterGui = game:GetService(\"StarterGui\")\nfor _, kind in ipairs({ Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu }) do\n    pcall(function() StarterGui:SetCoreGuiEnabled(kind, false) end)\nend\n\nlocal function park(character)\n    local humanoid = character:WaitForChild(\"Humanoid\")\n    humanoid.WalkSpeed = 0     -- (your keys still say where you want to go: MoveDirection)\n    humanoid.JumpPower = 0\nend\nif me.Character then park(me.Character) end\nme.CharacterAdded:Connect(park)\n\nlocal lastMove, lastJump, lastSent = Vector3.new(0, 0, 0), false, 0\nRunService.RenderStepped:Connect(function()\n    local marble = myMarble()\n    if marble and camera.CameraSubject ~= marble then camera.CameraSubject = marble end\n    local humanoid = me.Character and me.Character:FindFirstChildOfClass(\"Humanoid\")\n    if not humanoid then return end\n    local move, jump = humanoid.MoveDirection, humanoid.Jump\n    local now = os.clock()\n    -- Send what you're pushing when it changes (and now and then anyway).\n    if (move - lastMove).Magnitude > 0.05 or jump ~= lastJump or now - lastSent > 0.25 then\n        if now - lastSent > 0.04 or jump ~= lastJump then\n            Input:FireServer(move, jump)\n            lastMove, lastJump, lastSent = move, jump, now\n        end\n    end\nend)\n",
+                "source": "-- Marble controls: your character waits up on the bench (out of sight) while you\n-- steer your marble with the usual move keys, the touch stick or a controller.\n-- The camera follows your marble; drag to look around like normal.\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal Input = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"MarbleInput\")\nlocal me = Players.LocalPlayer\nlocal camera = workspace.CurrentCamera\n\nlocal function myMarble()\n    local folder = workspace:FindFirstChild(\"Marbles\")\n    if not folder then return nil end\n    for _, m in ipairs(folder:GetChildren()) do\n        if m:GetAttribute(\"UserId\") == me.UserId then return m end\n    end\nend\n\n-- Marbles don't need the health bar, the hotbar or emotes.\nlocal StarterGui = game:GetService(\"StarterGui\")\nfor _, kind in ipairs({ Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu }) do\n    pcall(function() StarterGui:SetCoreGuiEnabled(kind, false) end)\nend\n\nlocal function park(character)\n    local humanoid = character:WaitForChild(\"Humanoid\")\n    humanoid.WalkSpeed = 0     -- (your keys still say where you want to go: MoveDirection)\n    humanoid.JumpPower = 0\nend\nif me.Character then park(me.Character) end\nme.CharacterAdded:Connect(park)\n\n-- Rolling sounds: every marble near you rumbles, louder and higher the faster it rolls.\n-- (Only on your computer: nothing is sent, and each player hears it from where they are.)\nlocal ROLL = \"Ball Bearing Bash/roll.wav\"\nlocal down = RaycastParams.new()\ndown.FilterType = Enum.RaycastFilterType.Exclude\nlocal function rollSounds()\n    local folder = workspace:FindFirstChild(\"Marbles\")\n    if not folder then return end\n    down.FilterDescendantsInstances = { folder }\n    for _, m in ipairs(folder:GetChildren()) do\n        local s = m:FindFirstChild(\"Roll\")\n        if not s then\n            s = Instance.new(\"Sound\")\n            s.Name = \"Roll\"\n            s.SoundId = ROLL\n            s.Looped = true\n            s.Volume = 0\n            s.Parent = m\n            s:Play()\n        end\n        local v = m.AssemblyLinearVelocity\n        local speed = Vector3.new(v.X, 0, v.Z).Magnitude\n        local onGround = workspace:Raycast(m.Position, Vector3.new(0, -(m.Size.Y / 2 + 0.5), 0), down) ~= nil\n        local want = onGround and math.clamp(speed / 30, 0, 1) * 0.8 or 0\n        s.Volume = s.Volume + (want - s.Volume) * 0.25\n        s.PlaybackSpeed = 0.6 + math.clamp(speed / 36, 0, 1) * 0.9\n    end\nend\n\nlocal lastMove, lastJump, lastSent = Vector3.new(0, 0, 0), false, 0\nRunService.RenderStepped:Connect(function()\n    rollSounds()\n    local marble = myMarble()\n    if marble and camera.CameraSubject ~= marble then camera.CameraSubject = marble end\n    local humanoid = me.Character and me.Character:FindFirstChildOfClass(\"Humanoid\")\n    if not humanoid then return end\n    local move, jump = humanoid.MoveDirection, humanoid.Jump\n    local now = os.clock()\n    -- Send what you're pushing when it changes (and now and then anyway).\n    if (move - lastMove).Magnitude > 0.05 or jump ~= lastJump or now - lastSent > 0.25 then\n        if now - lastSent > 0.04 or jump ~= lastJump then\n            Input:FireServer(move, jump)\n            lastMove, lastJump, lastSent = move, jump, now\n        end\n    end\nend)\n",
                 "enabled": true,
                 "local": true
               }

@@ -51,6 +51,14 @@ class Builder:
         return n
 
 
+def skin(b, picture, roughness=0.35):
+    """A SurfaceAppearance: lays one of our tile pictures over the part."""
+    sa = b.node("SurfaceAppearance", kind="SurfaceAppearance")
+    sa["variant"] = {"base": "Plastic", "studsPerTile": 8, "roughness": roughness, "metalness": 0.0,
+                     "colorMap": "Ball Bearing Bash/" + picture}
+    return sa
+
+
 def attr_s(name, value):
     return {"n": name, "t": 2, "v": value}
 
@@ -97,11 +105,11 @@ local gemFolder = Instance.new("Folder")
 gemFolder.Name = "Gems"
 gemFolder.Parent = workspace
 
-local COLORS = {
-    Color3.fromRGB(230, 230, 236), Color3.fromRGB(80, 160, 255), Color3.fromRGB(255, 170, 40),
-    Color3.fromRGB(170, 90, 255), Color3.fromRGB(60, 220, 200), Color3.fromRGB(255, 120, 170),
-    Color3.fromRGB(250, 230, 70), Color3.fromRGB(140, 255, 90),
-}
+-- Each marble gets one of these swirly glass looks (pictures in the "Ball Bearing Bash" folder
+-- next to the game, made by tools/make_ball_bearing_bash_assets.py).
+local ART = "Ball Bearing Bash/"
+local DESIGNS = { "ruby", "ocean", "sunburst", "amethyst", "mint", "bubblegum", "galaxy", "lemon" }
+local function sound(name, at, volume) Sounds.Play(ART .. name .. ".wav", at, volume) end
 local BOT_NAMES = { "Bolt", "Nut", "Sprocket", "Rivet", "Piston", "Washer", "Gear", "Cog" }
 local ZOMBIE = Color3.fromRGB(70, 200, 60)
 local IT = Color3.fromRGB(240, 40, 40)
@@ -151,9 +159,10 @@ local function setScore(m, value)
     if m.tag then m.tag.Text = m.name .. (phase == "round" and ("  " .. math.floor(value)) or "") end
 end
 
-local function paint(m, color, glow)
-    m.part.Color = color
-    m.part.Material = glow and Enum.Material.Neon or Enum.Material.Metal
+-- A marble's look: its own design, or the zombie / IT one while it has that role.
+local function paint(m, design)
+    local sa = m.part:FindFirstChildOfClass("SurfaceAppearance")
+    if sa then sa.ColorMap = ART .. "marble_" .. (design or m.design) .. ".png" end
 end
 
 local function place(m, at)
@@ -169,10 +178,13 @@ local function makePart(m, at)
     p.Size = Vector3.new(RADIUS * 2, RADIUS * 2, RADIUS * 2)
     p.Anchored = false
     p.CanCollide = true
-    p.Material = Enum.Material.Metal
-    p.Color = m.color
+    p.Material = Enum.Material.SmoothPlastic
+    p.Color = Color3.new(1, 1, 1)
     p.CustomPhysicalProperties = PhysicalProperties.new(2, 0.6, 0.5)
     p.CFrame = CFrame.new(at)
+    local sa = Instance.new("SurfaceAppearance")
+    sa.ColorMap = ART .. "marble_" .. m.design .. ".png"
+    sa.Parent = p
     p.Parent = folder
     local bb = Instance.new("BillboardGui")
     bb.Size = UDim2.fromOffset(200, 28)
@@ -193,10 +205,10 @@ local function makePart(m, at)
     if m.player then p:SetAttribute("UserId", m.player.UserId) end
 end
 
-local nextColor = 0
+local nextDesign = math.random(0, #DESIGNS - 1)
 local function addMarble(key, name, player)
-    nextColor = nextColor % #COLORS + 1
-    local m = { key = key, name = name, player = player, bot = player == nil, color = COLORS[nextColor],
+    nextDesign = nextDesign % #DESIGNS + 1
+    local m = { key = key, name = name, player = player, bot = player == nil, design = DESIGNS[nextDesign],
                 move = Vector3.new(0, 0, 0), jump = false, jumpCool = 0, score = 0, speed = 1,
                 lastHit = nil, lastHitTime = 0, wobble = math.random() * 10, think = 0 }
     makePart(m, randomSpot(LOBBY, LOBBY_R) + Vector3.new(0, RADIUS + 1, 0))
@@ -340,7 +352,7 @@ MODES.GemRush = {
             for _, m in ipairs(list()) do
                 if inGame(m) and (m.part.Position - g.Position).Magnitude < RADIUS + 1.2 then
                     setScore(m, m.score + (g.Name == "GoldGem" and 5 or 1))
-                    Sounds.Play("coin", g.Position)
+                    sound("gem", g.Position)
                     g:Destroy()
                     spawnGem()
                     break
@@ -379,11 +391,11 @@ MODES.Zombies = {
         local all = list()
         local first = all[math.random(1, #all)]
         first.zombie = true
-        paint(first, ZOMBIE, true)
+        paint(first, "zombie")
         first.speed = 1.15
         Gui.Message(first.name .. " is the first ZOMBIE! Roll away!", 4)
     end,
-    lateJoin = function(m) m.zombie = true paint(m, ZOMBIE, true) m.speed = 1.15 end,
+    lateJoin = function(m) m.zombie = true paint(m, "zombie") m.speed = 1.15 end,
     tick = function(dt)
         for _, m in ipairs(survivors()) do setScore(m, m.score + dt) end   -- a point a second for staying alive
         if #survivors() == 0 then roundLeft = 0 end
@@ -394,9 +406,9 @@ MODES.Zombies = {
         local z, h = a.zombie and a or b, a.zombie and b or a
         h.zombie = true
         h.speed = 1.15
-        paint(h, ZOMBIE, true)
+        paint(h, "zombie")
         setScore(z, z.score + 5)
-        Sounds.Play("splat", h.part.Position)
+        Sounds.Play("hit_flesh", h.part.Position) sound("vote", h.part.Position, 0.6)
         Gui.Message(z.name .. " turned " .. h.name .. " into a zombie!", 2)
     end,
     bot = function(m)
@@ -429,11 +441,11 @@ local function itMarble()
 end
 local function makeIt(m, from)
     local old = itMarble()
-    if old then old.it = false paint(old, old.color, false) old.speed = 1 end
+    if old then old.it = false paint(old) old.speed = 1 end
     m.it = true
     m.itSince = os.clock()
     m.speed = 1.1    -- It is a little faster, so it can catch people
-    paint(m, IT, true)
+    paint(m, "hot")
     if from then Gui.Message(from.name .. " tagged " .. m.name .. "! " .. m.name .. " is IT!", 2) end
 end
 MODES.Tag = {
@@ -463,7 +475,7 @@ MODES.Tag = {
         other = it == a and b or a
         if os.clock() - (it.itSince or 0) < 1.5 then return end   -- no tag-backs straight away
         makeIt(other, it)
-        Sounds.Play("hit", other.part.Position)
+        sound("vote", other.part.Position)
     end,
     bot = function(m)
         local it = itMarble()
@@ -479,7 +491,7 @@ MODES.Tag = {
     finish = function()
         local it = itMarble()
         local loser = it and it.name or "nobody"
-        if it then it.it = false paint(it, it.color, false) it.speed = 1 setScore(it, 0) end
+        if it then it.it = false paint(it) it.speed = 1 setScore(it, 0) end
         local names, best = topScorers()
         return names, loser .. " was IT at the end! " .. table.concat(names, " & ") .. " wins."
     end,
@@ -624,7 +636,7 @@ local function fellOff(m)
         if phase == "round" and mode ~= MODES.Zombies then setScore(m.lastHit, m.lastHit.score + 3) end
     end
     m.lastHit = nil
-    Sounds.Play("oof", m.part.Position)
+    sound("fall", m.part.Position)
     if phase == "round" and not m.out and not stayOut then
         place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0) + Vector3.new(0, 3, 0))
     else
@@ -638,6 +650,12 @@ local function step(m, dt)
     if m.bot then botThink(m, dt) end
     local onGround = grounded(m)
     local v = p.AssemblyLinearVelocity
+    -- Landing after a fall: a thud, louder the harder you hit.
+    if onGround and not m.wasGrounded and (m.fallSpeed or 0) > 14 then
+        sound("land", p.Position, math.min(1, m.fallSpeed / 45))
+    end
+    m.wasGrounded = onGround
+    m.fallSpeed = onGround and 0 or math.max(m.fallSpeed or 0, -v.Y)
     local f = flat(v)
     local dir = m.move
     if dir.Magnitude > 0.05 then
@@ -654,7 +672,7 @@ local function step(m, dt)
     if m.jump and onGround and m.jumpCool <= 0 then
         v = Vector3.new(v.X, JUMP, v.Z)
         m.jumpCool = 0.45
-        if not m.bot then Sounds.Play("jump", p.Position, 0.4) end
+        sound("jump", p.Position, m.bot and 0.25 or 0.5)
     end
     p.AssemblyLinearVelocity = v
     -- Spin like it's rolling (so you can see which way it's going).
@@ -667,14 +685,14 @@ local function step(m, dt)
         local off = flat(p.Position - b.Position)
         if off.Magnitude < b.Size.X / 2 + RADIUS + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + RADIUS then
             p.AssemblyLinearVelocity = off.Unit * BUMPER_KICK + Vector3.new(0, 8, 0)
-            Sounds.Play("boing", p.Position)
+            sound("bumper", p.Position)
         end
     end
     for _, pad in ipairs(arena.JumpPads:GetChildren()) do
         if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < RADIUS + 0.6
             and p.AssemblyLinearVelocity.Y < 20 then
             p.AssemblyLinearVelocity = Vector3.new(p.AssemblyLinearVelocity.X, PAD_LAUNCH, p.AssemblyLinearVelocity.Z)
-            Sounds.Play("boing", p.Position)
+            sound("pad", p.Position)
         end
     end
     -- Fell off?
@@ -693,6 +711,8 @@ local function bumps()
             local close = (a.part.Position - b.part.Position).Magnitude < RADIUS * 2 + 0.35
             if close and not touching[key] then
                 local now = os.clock()
+                local hit = (a.part.AssemblyLinearVelocity - b.part.AssemblyLinearVelocity).Magnitude
+                if hit > 6 then Sounds.Play("hit_glass", (a.part.Position + b.part.Position) / 2, math.min(1, hit / 40)) end
                 a.lastHit, a.lastHitTime = b, now
                 b.lastHit, b.lastHitTime = a, now
                 if phase == "round" and mode and mode.touch and inGame(a) and inGame(b) then mode.touch(a, b) end
@@ -718,7 +738,7 @@ end
 local function toLobby()
     for _, m in ipairs(list()) do
         m.out, m.zombie, m.it, m.speed = false, false, false, 1
-        paint(m, m.color, false)
+        paint(m)
         place(m, randomSpot(LOBBY, LOBBY_R - 4))
     end
 end
@@ -762,6 +782,7 @@ while true do
         place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0))
     end
     Gui.Message(mode.name .. "!  " .. mode.how, 6)
+    sound("vote")
     if mode.start then mode.start() end
     roundLeft = ROUND_SECONDS
     while roundLeft > 0 do
@@ -821,8 +842,38 @@ end
 if me.Character then park(me.Character) end
 me.CharacterAdded:Connect(park)
 
+-- Rolling sounds: every marble near you rumbles, louder and higher the faster it rolls.
+-- (Only on your computer: nothing is sent, and each player hears it from where they are.)
+local ROLL = "Ball Bearing Bash/roll.wav"
+local down = RaycastParams.new()
+down.FilterType = Enum.RaycastFilterType.Exclude
+local function rollSounds()
+    local folder = workspace:FindFirstChild("Marbles")
+    if not folder then return end
+    down.FilterDescendantsInstances = { folder }
+    for _, m in ipairs(folder:GetChildren()) do
+        local s = m:FindFirstChild("Roll")
+        if not s then
+            s = Instance.new("Sound")
+            s.Name = "Roll"
+            s.SoundId = ROLL
+            s.Looped = true
+            s.Volume = 0
+            s.Parent = m
+            s:Play()
+        end
+        local v = m.AssemblyLinearVelocity
+        local speed = Vector3.new(v.X, 0, v.Z).Magnitude
+        local onGround = workspace:Raycast(m.Position, Vector3.new(0, -(m.Size.Y / 2 + 0.5), 0), down) ~= nil
+        local want = onGround and math.clamp(speed / 30, 0, 1) * 0.8 or 0
+        s.Volume = s.Volume + (want - s.Volume) * 0.25
+        s.PlaybackSpeed = 0.6 + math.clamp(speed / 36, 0, 1) * 0.9
+    end
+end
+
 local lastMove, lastJump, lastSent = Vector3.new(0, 0, 0), false, 0
 RunService.RenderStepped:Connect(function()
+    rollSounds()
     local marble = myMarble()
     if marble and camera.CameraSubject ~= marble then camera.CameraSubject = marble end
     local humanoid = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
@@ -846,11 +897,12 @@ def build():
 
     # ---- Arena: a round floor floating in the sky, a hill with ramps, bumpers and jump pads.
     steel = (0.62, 0.64, 0.7)
-    floor = b.node("Floor", shape="Cylinder", pos=(0, -1, 0), size=(96, 2, 96), color=(0.22, 0.24, 0.3),
-                   material="DiamondPlate")
+    floor = b.node("Floor", shape="Cylinder", pos=(0, -1, 0), size=(96, 2, 96), color=(1, 1, 1),
+                   material="SmoothPlastic", children=[skin(b, "floor.png", 0.25)])
     rim = b.node("Rim", shape="Cylinder", pos=(0, -1.6, 0), size=(98, 1.4, 98), color=(0.85, 0.12, 0.12),
                  material="Metal")
-    hill = b.node("Hill", shape="Cylinder", pos=(0, 1.25, 0), size=(20, 2.5, 20), color=steel, material="Metal")
+    hill = b.node("Hill", shape="Cylinder", pos=(0, 1.25, 0), size=(20, 2.5, 20), color=(1, 1, 1),
+                  material="SmoothPlastic", children=[skin(b, "hill.png", 0.3)])
     zone = b.node("HillZone", shape="Cylinder", pos=(0, 2.56, 0), size=(18, 0.08, 18), color=(1, 1, 1),
                   material="Neon", collide=False, transparency=1.0)
     ramps = []
@@ -865,7 +917,7 @@ def build():
         else:
             rot, size = (tilt * dz, 0, 0), (7, 0.6, length)
         ramps.append(b.node(f"Ramp{i + 1}", pos=(dx * mid, rise / 2 - 0.3, dz * mid), size=size, rot=rot,
-                            color=(0.9, 0.9, 0.92), material="DiamondPlate"))
+                            color=(1, 1, 1), material="SmoothPlastic", children=[skin(b, "ramp.png", 0.3)]))
     bumpers = []
     for i in range(4):
         a = math.radians(45 + 90 * i)
@@ -889,8 +941,8 @@ def build():
 
     # ---- Lobby: a walled round platform behind the arena, with a vote pad per mode.
     lz = 130
-    lfloor = b.node("Floor", shape="Cylinder", pos=(0, -1, lz), size=(44, 2, 44), color=(0.9, 0.9, 0.92),
-                    material="Metal")
+    lfloor = b.node("Floor", shape="Cylinder", pos=(0, -1, lz), size=(44, 2, 44), color=(1, 1, 1),
+                    material="SmoothPlastic", children=[skin(b, "lobby.png", 0.3)])
     lwalls = []
     for i in range(16):
         a = math.radians(i * 22.5)
