@@ -993,7 +993,7 @@ Object.assign(pages, linePages({ html, raw, show, call, pageCall, signedIn, toas
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, watchTogether: together.startParty });
 Object.assign(pages, liveParts.pages);
-Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, liveRow: liveParts.liveRow, watchTogether: together.startParty }));
+Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, headshot, me: () => me, liveRow: liveParts.liveRow, watchTogether: together.startParty }));
 Object.assign(pages, shortsPages({ html, show, call, pageCall, signedIn, toast, verified }));   // (shorts.js)
 // G&B Academy (#/academy, #/course/<id>, #/lesson/<course>/<lesson>, #/coursewrite): its pages live in academy.js.
 Object.assign(pages, academyPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, richText, me: () => me }));

@@ -158,8 +158,9 @@ export function installVideos(Cls) {
   };
   P.videoPerson = function (id) {
     const u = this.users.get(id);
-    return u ? { id: u.id, name: u.name, username: u.username || '', userId: u.userId, verified: this.isVerified(u), followers: (u.followers || []).length }
-      : { id, name: '?', username: '', userId: 0, verified: false, followers: 0 };
+    // (avatar: for the round face beside each video, headshots.js)
+    return u ? { id: u.id, name: u.name, username: u.username || '', userId: u.userId, verified: this.isVerified(u), followers: (u.followers || []).length, avatar: u.avatar || null }
+      : { id, name: '?', username: '', userId: 0, verified: false, followers: 0, avatar: null };
   };
   // Its addresses: public ones are plain; the rest need the video's key.
   P.videoLinks = function (v) {

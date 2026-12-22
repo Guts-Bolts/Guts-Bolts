@@ -152,9 +152,10 @@ bool GbServer::videoCanSee(const json& v, const User* me) const {
 json GbServer::videoJson(const json& v, const User* me, bool full) const {
     auto person = [&](const std::string& id) {
         auto u = m_users.find(id);
-        if (u == m_users.end()) return json{{"id", id}, {"name", "?"}, {"username", ""}, {"userId", 0}, {"verified", false}, {"followers", 0}};
+        // (avatar: for the round face beside each video on the website, like worker/videos.js)
+        if (u == m_users.end()) return json{{"id", id}, {"name", "?"}, {"username", ""}, {"userId", 0}, {"verified", false}, {"followers", 0}, {"avatar", nullptr}};
         return json{{"id", id}, {"name", u->second.name}, {"username", u->second.username}, {"userId", u->second.userId},
-                    {"verified", isVerified(u->second)}, {"followers", u->second.followers.size()}};
+                    {"verified", isVerified(u->second)}, {"followers", u->second.followers.size()}, {"avatar", u->second.avatar}};
     };
     const std::string id = sv(v, "id");
     const std::string k = isPublic(v) ? "" : "?k=" + sv(v, "key");
