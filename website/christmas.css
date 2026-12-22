@@ -50,7 +50,9 @@ html.gb-xmas .topbar, html.gb-xmas .co-top, html.gb-xmas body > header { positio
 .xm-ribbon b { color: var(--xm-gold); font-family: var(--gb-display, var(--gb-font)); font-size: 14px; letter-spacing: .3px; }
 .xm-star { display: inline-block; width: 15px; height: 15px; background: var(--xm-gold); flex: none;
   clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
-@media (max-width: 600px) { .xm-ribbon .xm-more { display: none; } }
+.xm-santa { flex: none; align-self: flex-end; width: auto; height: 60px; margin: -4px 2px -7px 0;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+@media (max-width: 600px) { .xm-ribbon .xm-more { display: none; } .xm-santa { height: 46px; } }
 html:not(.gb-xmas) .xm-ribbon, html:not(.gb-xmas) .xm-lights { display: none; }
 
 /* --- Snow on the page box, with a sprig of holly on its corner --- */
@@ -77,8 +79,9 @@ html.gb-xmas nav a:hover, html.gb-xmas .nav a:hover, html.gb-xmas .subnav a:hove
 html.gb-xmas .btn:hover { box-shadow: 0 0 0 3px rgba(255, 207, 74, .55); }
 html.gb-xmas .logo:hover { transform: scale(1.03) rotate(-2deg); }
 
-/* --- Snowfall (drawn by seasons.js on one canvas that never catches clicks) --- */
-.xm-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
+/* --- Snowfall (drawn by seasons.js on one canvas that never catches clicks). It sits behind
+   the page (z-index -1), so flakes fall on the background and never over the page's boxes. --- */
+.xm-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 
 /* Less motion: no snow (seasons.js skips it) and steady lights. */
 @media (prefers-reduced-motion: reduce) {
