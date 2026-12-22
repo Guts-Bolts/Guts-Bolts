@@ -42,6 +42,7 @@ import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
 import { togetherPages } from './together.js';   // missions, tournaments, watch parties, spaces, G&B Convention
+import { creatorPages, mountSupportBox } from './creators.js';   // Supporters (#/supporters) and the hiring board (#/jobs, #/job/<id>, #/jobnew)
 import { groupPages } from './groups.js';
 import { setupSiteSearch, searchPage } from './sitesearch.js';   // the search box at the top (and #/search)
 import { wallpaperPages } from './wallpapers.js';   // G&B Wallpapers (#/wallpapers): Art pieces tagged "wallpaper"
@@ -985,6 +986,7 @@ Object.assign(pages, together.pages);
 pages.radio = async () => { location.replace('#/audio'); };
 // The full search results page (sitesearch.js draws it).
 pages.search = () => searchPage({ show, pageCall, isStaff: () => signedIn() && !!me.staff });
+Object.assign(pages, creatorPages({ html, show, call, pageCall, signedIn, toast, needSignIn, ago, bolts, reportLink, me: () => me }));   // creators.js
 pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
 pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me, setMe: (m) => { me = m; } }).fyxa;   // Fyxa on the website (fyxaweb.js)
 const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
@@ -3145,6 +3147,7 @@ pages.user = async (id, tab, page, more) => {
               <div class="row"><input type="text" name="status" maxlength="140" placeholder="building a castle"><button class="btn blue small">Update</button></div></form>
             <form class="form" data-form="blurbSet"><label>About me</label><textarea name="blurb" maxlength="1000" rows="4">${r.blurb}</textarea>
               <p><button class="btn green small">Save</button></p></form></details>` : ''}</div>
+        <div id="supportBox"></div>
         <div id="showcaseBox"></div>
         <div id="wallBox"></div>
         <div class="box"><h2 class="boxhead">Friends (${r.friendCount}) <a class="small" href="#/user/${u.userId}/friends" style="float:right">See all</a></h2>
@@ -3177,6 +3180,7 @@ pages.user = async (id, tab, page, more) => {
       card: (a) => (a.kind === 'game' ? gameCard(a) : itemCard(a)).s });
     mountWall($('#wallBox'), u, r.levels, { self: f === 'self', signedIn: signedIn(), call, toast });
   }
+  mountSupportBox($('#supportBox'), u, { html, call, pageCall, signedIn, toast, bolts }).catch(() => {});   // creators.js: Supporters
   for (const p of friends) {
     avatarPicture(p.avatar, p.wearing || [], 60).then((url) => {
       const box = view.querySelector(`[data-friend-avatar="${p.id}"]`);
@@ -4042,6 +4046,8 @@ function noteLink(n) {
   if (n.kind === 'watchparty') return '#/watchparty/' + n.about;
   if (n.kind === 'space') return '#/space/' + n.about;
   if (n.kind === 'convention') return '#/con/' + n.about;
+  if (n.kind === 'job') return /^[0-9a-f]{6,40}$/.test(n.about || '') ? '#/job/' + n.about : '#/jobs';   // jobs.js
+  if (n.kind === 'supporter') return /^\d{1,12}$/.test(n.about || '') ? '#/user/' + n.about : '#/supporters';   // creator-subs.js
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
   if (n.kind === 'sale' || n.kind === 'upload') return '#/library/' + n.about;
   if (n.kind === 'gift' || n.kind === 'auction' || n.kind === 'wishlist') return '#/item/' + n.about;
@@ -4055,7 +4061,7 @@ pages.notifications = async () => {
   if (!signedIn()) { show(html`<h1>Notifications</h1>${needSignIn('see your notifications')}`); return; }
   const r = await pageCall('notes.list', {});
   if (!r.ok) { show(html`<h1>Notifications</h1><p class="error">${r.error}</p>`); return; }
-  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱', feedback: '📮' };
+  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱', feedback: '📮', supporter: '💖', job: '🧰' };
   show(html`<h1>Notifications</h1><p class="small muted">New notifications are archived securely, so your history can grow beyond the 50-entry account preview.</p>
     <div class="list notes">${r.notes.length ? r.notes.map((n) => {
       const link = noteLink(n);
