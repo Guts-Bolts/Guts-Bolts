@@ -220,7 +220,9 @@ int main() {
               num(ua->transform.rotation.x) + " degrees)");
         const float elbow = elbowGap(rig, "LeftUpperArm", "LeftLowerArm");
         check(std::abs(elbow - elbow0) < 0.02f, "and the lower arm comes along on its elbow (" + num(elbow) + ")");
-        check(std::abs(rig->findChild("LeftHand")->transform.rotation.x + 90.0f) < 1.0f, "and the hand too");
+        const float fore = rig->findChild("LeftLowerArm")->transform.rotation.x;
+        check(fore < -100.0f && fore > -130.0f, "and the elbow gives a little as the arm lifts (" + num(fore) + " degrees)");
+        check(std::abs(rig->findChild("LeftHand")->transform.rotation.x - fore) < 1.0f, "and the hand stays on the lower arm");
         Anim::restore(rig, rest);
 
         // The walk swings the whole arm (all three pieces), then an emote turns the upper arm:

@@ -402,6 +402,20 @@ void fitBodyNames(std::map<std::string, Sample>& poses, std::map<std::string, fl
             if (auto w = weights->find(from); w != weights->end()) { (*weights)[to] = w->second; weights->erase(w); }
     };
     if (b15) {
+        // A B6 arm is one straight block; on a B15 body the elbow gives a little as the arm
+        // lifts (more the higher it goes), so a wave or a cheer bends like a real arm.
+        for (auto [arm, lower] : {std::pair<const char*, const char*>{"Left Arm", "LeftLowerArm"}, {"Right Arm", "RightLowerArm"}}) {
+            auto it = poses.find(arm);
+            if (it == poses.end() || poses.count(lower) || !has(lower)) continue;
+            const float lift = glm::degrees(2.0f * std::acos(std::clamp(std::abs(it->second.rot.w), 0.0f, 1.0f)));
+            const float bend = std::min(35.0f, 0.3f * lift);
+            if (bend < 1.0f) continue;
+            Sample elbow;
+            elbow.rot = glm::angleAxis(glm::radians(-bend), glm::vec3(1, 0, 0));
+            poses[lower] = elbow;
+            if (weights)
+                if (auto w = weights->find(arm); w != weights->end()) (*weights)[lower] = w->second;
+        }
         for (auto [b6name, b15name] : kB6toB15) move(b6name, b15name);
         return;
     }
@@ -680,13 +694,11 @@ SceneNode* findPart(SceneNode* rig, const std::string& name) {
     collectBones(rig, bones);
     for (SceneNode* n : bones) if (n->name == name) return n;
     // The other body's name for it ("Left Arm" on a B15 body is its LeftUpperArm).
-    std::map<std::string, Sample> one{{name, Sample{}}};
-    fitBodyNames(one, nullptr, [&](const std::string& n) {
-        for (SceneNode* p : all) if (p->name == n) return true;
-        return false;
-    });
-    if (one.size() == 1 && one.begin()->first != name)
-        for (SceneNode* n : all) if (n->name == one.begin()->first) return n;
+    for (auto [b6name, b15name] : kB6toB15) {
+        const char* other = name == b6name ? b15name : name == b15name ? b6name : nullptr;
+        if (other) for (SceneNode* n : all) if (n->name == other) return n;
+    }
+    if (name == "UpperTorso") for (SceneNode* n : all) if (n->name == "Torso") return n;
     return nullptr;
 }
 
