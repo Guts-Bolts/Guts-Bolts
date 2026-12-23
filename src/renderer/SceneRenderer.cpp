@@ -1922,7 +1922,7 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
             continue;
         }
         if (e.kind == 1) { decals.push_back({node, e.model, 0.0f}); continue; }
-        if (e.ff && (!node->internal || node->name == SmoothBody::kSkinName) && node->shownTransparency() < 0.99f) shielded.push_back({node, e.model, 0.0f});
+        if (e.ff && (!node->internal || SmoothBody::isSkin(node)) && node->shownTransparency() < 0.99f) shielded.push_back({node, e.model, 0.0f});
         float alpha = 1.0f - node->shownTransparency();
         if (alpha <= 0.001f) continue;   // fully transparent — nothing to draw
         if (Player::isWater(node)) { waters.push_back({node, e.model}); continue; }   // drawn on their own (drawWater)

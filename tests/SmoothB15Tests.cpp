@@ -12,6 +12,7 @@
 #include "renderer/Mesh.h"
 #include "renderer/MeshLibrary.h"
 #include "scene/Animation.h"
+#include "scene/EditMesh.h"
 #include "scene/Emotes.h"
 #include "scene/Physics.h"
 #include "scene/Player.h"
@@ -135,6 +136,56 @@ int main() {
         int red = 0;
         for (const glm::vec3& c : SmoothBody::cornerColours(skin)) if (c == glm::vec3(1, 0, 0)) ++red;
         check(red > 20, "a part's colour shows on its stretch of the skin (" + std::to_string(red) + " red corners)");
+    }
+
+    // --- 1b. Clothes on the smooth skin (the "Dressed to Bend" follow-up) --------------
+    {
+        Scene s;
+        SceneNode* rig = b15(s);
+        std::vector<SceneNode*> pieces = SmoothBody::skins(rig);
+        check(pieces.size() == 5, "the skin is five pieces meeting edge to edge (torso, arms, legs)");
+        check(pieces.size() == 5 && pieces[0] == SmoothBody::skinOf(rig), "the torso piece is the skin scripts and tests find");
+        bool allSkins = true;
+        for (SceneNode* p : pieces) allSkins = allSkins && SmoothBody::isSkin(p) && p->internal;
+        check(allSkins, "every piece is a hidden skin part");
+        Player::applyClothing(rig, "shirt.png", "pants.png", "tee.png");
+        SmoothBody::update(s);
+        if (pieces.size() == 5) {
+            check(pieces[0]->texture == "shirt.png" && pieces[0]->tshirt == "tee.png", "the shirt and T-shirt go on the torso");
+            check(pieces[1]->texture == "shirt.png" && pieces[2]->texture == "shirt.png", "the shirt goes on both arms");
+            check(pieces[3]->texture == "pants.png" && pieces[4]->texture == "pants.png", "the pants go on both legs");
+            bool laid = true;
+            for (SceneNode* p : pieces) {
+                const EditMesh& m = *p->editMesh;
+                laid = laid && m.uvs.size() == m.faces.size();
+                for (size_t f = 0; laid && f < m.uvs.size(); ++f) {
+                    laid = m.uvs[f].size() == m.faces[f].size();
+                    for (const glm::vec2& uv : m.uvs[f]) laid = laid && uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1;
+                }
+            }
+            check(laid, "every piece is laid out on the classic shirt / pants picture");
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            for (const glm::vec3& v : pieces[0]->editMesh->verts) { lo = glm::min(lo, v); hi = glm::max(hi, v); }
+            check(lo.x < -0.45f && hi.x > 0.45f && lo.y < -0.45f && hi.y > 0.45f && hi.x < 0.51f && hi.y < 0.51f,
+                  "the torso piece fills its own box, so a T-shirt covers the chest");
+        }
+        bool bare = true;
+        for (const std::string& n : SmoothBody::coveredParts()) bare = bare && rig->findChild(n)->texture.empty();
+        check(bare && SmoothBody::active(SmoothBody::skinOf(rig)), "dressed, the parts stay bare and the skin stays on");
+        // Lean the chest: the torso piece (and its T-shirt) turn with it.
+        SceneNode* ut = rig->findChild("UpperTorso");
+        ut->transform.rotation = {20, 0, 0};
+        SmoothBody::update(s);
+        check(pieces.size() == 5 && glm::length(pieces[0]->transform.rotation - ut->transform.rotation) < 1e-4f,
+              "the T-shirt turns with the chest");
+        check(worstCorner(rig, pieces[0]) < 0.15f, "leaning, the dressed skin stays on the parts (" + num(worstCorner(rig, pieces[0])) + ")");
+        // A body without a smooth skin is left alone.
+        Scene b6s;
+        b6s.world().smoothB15 = false;
+        SceneNode* plain = b15(b6s);
+        Player::applyClothing(plain, "shirt.png", "pants.png", "");
+        check(!SmoothBody::dress(plain, "shirt.png", "pants.png", "") && plain->findChild("LeftUpperArm")->texture.empty(),
+              "with smooth bending off, the fifteen blocks are left as they were");
     }
 
     // --- 2. The skin steps aside when the parts stop looking like a body ----------------

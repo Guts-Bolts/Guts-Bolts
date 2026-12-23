@@ -1,5 +1,6 @@
 #include "SmoothBody.h"
 #include "EditMesh.h"
+#include "PlayerModel.h"
 #include "Scene.h"
 #include "SceneNode.h"
 
@@ -46,16 +47,27 @@ struct Joint { int parent = 0, child = 0; glm::vec3 inParent{0.0f}, inChild{0.0f
 // A corner of the skin: pulled by part a, and by part b by `t` (0 = all a).
 struct Pull { uint8_t a = 0, b = 0; float t = 0.0f; };
 
+// One piece of the skin (the torso, or one arm or leg), drawn as its own part so it can
+// wear its own clothing picture (shirt on the torso and arms, pants on the legs). The
+// pieces meet edge to edge, so together they still look like one seamless body.
+struct Layer {
+    uint64_t               id = 0;
+    int                    anchor = 0;        // the part it turns with (its top part)
+    glm::vec3              restCentre{0.0f};  // the middle of its box, as built (rig space)
+    glm::vec3              size{1.0f};        // its box (the torso's is exactly the torso, for T-shirts)
+    std::vector<glm::vec3> rest;              // the corners as built, in rig space
+    std::vector<Pull>      pulls;
+    std::vector<uint8_t>   colourOf;          // which part's colour each corner takes
+    std::vector<glm::vec3> placed;            // where the corners went last time (rig space)
+};
+
 struct Body {
     Scene*                 scene = nullptr;
-    uint64_t               rig = 0, skin = 0;
+    uint64_t               rig = 0, skin = 0;   // skin: the torso piece (what skinOf gives)
     std::vector<Piece>     pieces;
     std::vector<Joint>     joints;
-    std::vector<glm::vec3> rest;      // the corners as built, in rig space
-    std::vector<Pull>      pulls;
-    std::vector<uint8_t>   colourOf;  // which part's colour each corner takes
+    std::vector<Layer>     layers;
     std::vector<float>     sig;       // what the parts looked like last time (skip when unchanged)
-    std::vector<glm::vec3> placed;    // where the corners went last time (rig space)
     float                  gap = 0.35f;
     bool                   shown = false;
 };
@@ -73,6 +85,9 @@ const char* const kChains[5][3] = {
     {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"},
     {"RightUpperLeg", "RightLowerLeg", "RightFoot"},
 };
+// Each tube's own part name (after kSkinName), and which clothing template boxes it uses.
+const char* const kLayerSuffix[5] = {"", "LeftArm", "RightArm", "LeftLeg", "RightLeg"};
+const char* const kClothingPart[5] = {"Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"};
 
 // A ring of the tube at one height.
 struct Ring {
@@ -270,13 +285,16 @@ SceneNode* add(Scene& scene, SceneNode* rig) {
     const float scale = std::max(0.2f, nodes[index["UpperTorso"]]->transform.scale.y / 0.8f);   // (bodies made bigger or smaller)
     body.gap = 0.35f * scale;
 
-    auto em = std::make_shared<EditMesh>();
-    em->smooth = true;
+    std::shared_ptr<EditMesh> meshes[5];
+    body.layers.resize(5);
     for (int c = 0; c < 5; ++c) {
         std::vector<const SceneNode*> chain;
         std::vector<int> idx;
         for (const char* n : kChains[c]) if (n) { chain.push_back(nodes[index[n]]); idx.push_back(index[n]); }
-        addTube(*em, body.pulls, body.colourOf, chain, idx, c == 0 ? 0.28f : 0.5f, scale);
+        meshes[c] = std::make_shared<EditMesh>();
+        meshes[c]->smooth = true;
+        body.layers[c].anchor = idx[0];
+        addTube(*meshes[c], body.layers[c].pulls, body.layers[c].colourOf, chain, idx, c == 0 ? 0.28f : 0.5f, scale);
         for (size_t k = 0; k + 1 < chain.size(); ++k) {   // the joints along it (where the parts touch)
             const glm::vec3 meet = glm::vec3(chain[k + 1]->transform.position.x,
                                              chain[k + 1]->transform.position.y + chain[k + 1]->transform.scale.y * 0.5f,
@@ -301,26 +319,42 @@ SceneNode* add(Scene& scene, SceneNode* rig) {
         j.inChild = glm::vec3(body.pieces[j.child].restInv * glm::vec4(meet, 1.0f));
         body.joints.push_back(j);
     }
-    body.rest = em->verts;
-    em->colors.assign(em->verts.size(), glm::vec4(1.0f));
+    SceneNode* first = nullptr;
+    for (int c = 0; c < 5; ++c) {
+        const EditMesh& em = *meshes[c];
+        Layer& L = body.layers[c];
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const glm::vec3& v : em.verts) { lo = glm::min(lo, v); hi = glm::max(hi, v); }
+        L.restCentre = (lo + hi) * 0.5f;
+        // The torso's box is the torso itself (a T-shirt is painted across its front, in its
+        // own -0.5..0.5 space). An arm or leg gets a much bigger box than itself, so raised
+        // or kicked out it still fits (the box is what culling looks at).
+        L.size = c == 0 ? glm::max(hi - lo, glm::vec3(1e-3f)) : glm::vec3(kBox * scale);
+        L.rest = em.verts;
+        meshes[c]->colors.assign(em.verts.size(), glm::vec4(1.0f));
+        for (glm::vec3& v : meshes[c]->verts) v = (v - L.restCentre) / L.size;
+        PlayerModel::clothingUVs(*meshes[c], kClothingPart[c]);   // laid out on the shirt / pants picture
 
-    auto skin = std::make_unique<SceneNode>(kSkinName);
-    skin->internal = true;        // (not in the Explorer, scripts, physics or raycasts)
-    skin->anchored = true;
-    skin->canCollide = false;
-    skin->canTouch = false;
-    skin->canQuery = false;
-    skin->color = glm::vec3(1.0f);  // (each corner has its part's colour)
-    skin->material = nodes[0]->material;
-    skin->transform.scale = glm::vec3(kBox * scale);
-    for (glm::vec3& v : em->verts) v = v / skin->transform.scale;
-    skin->primitiveType = PrimitiveType::Mesh;
-    skin->editMesh = em;
-    SceneNode* s = rig->addChild(std::move(skin));
-    body.skin = s->id;
-    bodies()[s->id] = std::move(body);
+        auto skin = std::make_unique<SceneNode>(std::string(kSkinName) + kLayerSuffix[c]);
+        skin->internal = true;        // (not in the Explorer, scripts, physics or raycasts)
+        skin->anchored = true;
+        skin->canCollide = false;
+        skin->canTouch = false;
+        skin->canQuery = false;
+        skin->color = glm::vec3(1.0f);  // (each corner has its part's colour)
+        skin->material = nodes[0]->material;
+        skin->transform.position = L.restCentre;
+        skin->transform.scale = L.size;
+        skin->primitiveType = PrimitiveType::Mesh;
+        skin->editMesh = meshes[c];
+        SceneNode* s = rig->addChild(std::move(skin));
+        L.id = s->id;
+        if (c == 0) first = s;
+    }
+    body.skin = first->id;
+    bodies()[first->id] = std::move(body);
     update(scene);
-    return s;
+    return first;
 }
 
 bool active(const SceneNode* skin) {
@@ -334,20 +368,53 @@ int blendedCorners(const SceneNode* skin) {
     auto it = bodies().find(skin->id);
     if (it == bodies().end()) return 0;
     int n = 0;
-    for (const Pull& p : it->second.pulls) if (p.a != p.b && p.t > 0.02f && p.t < 0.98f) ++n;
+    for (const Layer& L : it->second.layers)
+        for (const Pull& p : L.pulls) if (p.a != p.b && p.t > 0.02f && p.t < 0.98f) ++n;
     return n;
 }
 
 std::vector<glm::vec3> corners(const SceneNode* skin) {
+    std::vector<glm::vec3> out;
     auto it = skin ? bodies().find(skin->id) : bodies().end();
-    return it == bodies().end() ? std::vector<glm::vec3>{} : it->second.placed;
+    if (it != bodies().end())
+        for (const Layer& L : it->second.layers) out.insert(out.end(), L.placed.begin(), L.placed.end());
+    return out;
 }
 
 std::vector<glm::vec3> cornerColours(const SceneNode* skin) {
     std::vector<glm::vec3> out;
-    if (skin && skin->editMesh)
-        for (const glm::vec4& c : skin->editMesh->colors) out.push_back(glm::vec3(c));
+    auto it = skin ? bodies().find(skin->id) : bodies().end();
+    if (it == bodies().end() || !it->second.scene) return out;
+    for (const Layer& L : it->second.layers)
+        if (const SceneNode* n = it->second.scene->findById(L.id); n && n->editMesh)
+            for (const glm::vec4& c : n->editMesh->colors) out.push_back(glm::vec3(c));
     return out;
+}
+
+std::vector<SceneNode*> skins(SceneNode* rig) {
+    std::vector<SceneNode*> out;
+    SceneNode* first = skinOf(rig);
+    auto it = first ? bodies().find(first->id) : bodies().end();
+    if (it == bodies().end() || !it->second.scene) return out;
+    for (const Layer& L : it->second.layers)
+        if (SceneNode* n = it->second.scene->findById(L.id)) out.push_back(n);
+    return out;
+}
+
+bool isSkin(const SceneNode* n) {
+    return n && n->internal && n->name.rfind(kSkinName, 0) == 0;
+}
+
+bool dress(SceneNode* rig, const std::string& shirt, const std::string& pants, const std::string& tshirt) {
+    std::vector<SceneNode*> s = skins(rig);
+    if (s.size() != 5) return false;
+    // Like a B6 body: the shirt on the torso and arms (pants on the torso if there's no
+    // shirt), pants on the legs, the T-shirt on the front of the torso.
+    s[0]->texture = shirt.empty() ? pants : shirt;
+    s[0]->tshirt = tshirt;
+    s[1]->texture = shirt; s[2]->texture = shirt;
+    s[3]->texture = pants; s[4]->texture = pants;
+    return true;
 }
 
 void update(Scene& scene) {
@@ -355,13 +422,21 @@ void update(Scene& scene) {
     std::vector<SceneNode*> nodes;
     std::vector<glm::mat4> moves;
     std::vector<glm::vec3> posed;
+    std::vector<SceneNode*> layerNodes;
     for (auto it = all.begin(); it != all.end();) {
         Body& b = it->second;
         if (b.scene != &scene) { ++it; continue; }
-        SceneNode* skin = scene.findById(b.skin);
         SceneNode* rig = scene.findById(b.rig);
-        if (!skin || !rig || skin->parent != rig) {   // the character went away
+        bool gone = !rig;
+        layerNodes.clear();
+        for (const Layer& L : b.layers) {
+            SceneNode* n = scene.findById(L.id);
+            if (!n || n->parent != rig) gone = true;
+            layerNodes.push_back(n);
+        }
+        if (gone) {   // the character (or its skin) went away
             if (rig) showPieces(scene, b, false);
+            for (SceneNode* n : layerNodes) if (n && n->parent == rig) n->visible = false;
             it = all.erase(it);
             continue;
         }
@@ -370,16 +445,18 @@ void update(Scene& scene) {
             b.shown = ok;
             showPieces(scene, b, ok);
         }
-        skin->visible = ok;
+        for (SceneNode* n : layerNodes) n->visible = ok;
         if (!ok) { ++it; continue; }
         // It looks like its parts: the torso's see-through-ness (and the camera's fade on
         // your own character), material and shadow setting.
         const SceneNode* torso = nodes[0];
-        skin->transparency = torso->transparency;
-        skin->localTransparency = torso->localTransparency;
-        skin->material = torso->material;
-        skin->materialVariant = torso->materialVariant;
-        skin->castShadow = torso->castShadow;
+        for (SceneNode* n : layerNodes) {
+            n->transparency = torso->transparency;
+            n->localTransparency = torso->localTransparency;
+            n->material = torso->material;
+            n->materialVariant = torso->materialVariant;
+            n->castShadow = torso->castShadow;
+        }
 
         // Only bend it again when a part moved or changed colour.
         std::vector<float> sig;
@@ -391,7 +468,9 @@ void update(Scene& scene) {
         }
         bool same = sig.size() == b.sig.size();
         for (size_t i = 0; same && i < sig.size(); ++i) same = std::abs(sig[i] - b.sig[i]) < 1e-5f;
-        if (same && skin->mesh) { ++it; continue; }
+        bool built = true;
+        for (SceneNode* n : layerNodes) built = built && n->mesh;
+        if (same && built) { ++it; continue; }
         const bool recolour = b.sig.size() != sig.size() || [&] {
             for (size_t k = 0; k < nodes.size(); ++k)
                 for (int i = 0; i < 3; ++i) if (std::abs(sig[k * 9 + 6 + i] - b.sig[k * 9 + 6 + i]) > 1e-5f) return true;
@@ -400,42 +479,45 @@ void update(Scene& scene) {
         b.sig = std::move(sig);
 
         moves.resize(nodes.size());
-        glm::vec3 centre(0.0f);
-        for (size_t k = 0; k < nodes.size(); ++k) {
-            moves[k] = rigid(nodes[k]->transform) * b.pieces[k].restInv;
-            centre += nodes[k]->transform.position;
+        for (size_t k = 0; k < nodes.size(); ++k) moves[k] = rigid(nodes[k]->transform) * b.pieces[k].restInv;
+        for (size_t l = 0; l < b.layers.size(); ++l) {
+            Layer& L = b.layers[l];
+            SceneNode* skin = layerNodes[l];
+            // Each piece of skin turns with its top part (so a T-shirt stays on the chest);
+            // its corners are where the parts pull them.
+            skin->transform.position = glm::vec3(moves[L.anchor] * glm::vec4(L.restCentre, 1.0f));
+            skin->transform.rotation = nodes[L.anchor]->transform.rotation;
+            const glm::mat4 toLocal = glm::inverse(rigid(skin->transform));
+            posed.resize(L.rest.size());
+            L.placed.resize(L.rest.size());
+            for (size_t v = 0; v < L.rest.size(); ++v) {
+                const Pull& p = L.pulls[v];
+                const glm::vec4 r(L.rest[v], 1.0f);
+                glm::vec3 at(moves[p.a] * r);
+                if (p.t > 0.0f && p.b != p.a) at = glm::mix(at, glm::vec3(moves[p.b] * r), p.t);
+                L.placed[v] = at;
+                posed[v] = glm::vec3(toLocal * glm::vec4(at, 1.0f)) / L.size;
+            }
+            if (recolour || !skin->mesh) {
+                EditMesh& m = MeshEdit::own(*skin);
+                m.colors.resize(m.verts.size());
+                for (size_t v = 0; v < m.verts.size() && v < L.colourOf.size(); ++v)
+                    m.colors[v] = glm::vec4(colourOf(nodes[L.colourOf[v]]), 1.0f);
+            }
+            MeshEdit::refresh(*skin, &posed);
         }
-        centre /= (float)nodes.size();
-        // The skin part sits in the middle of the body; its corners are where the parts pull them.
-        skin->transform.position = centre;
-        skin->transform.rotation = glm::vec3(0.0f);
-        const glm::vec3 S = skin->transform.scale;
-        posed.resize(b.rest.size());
-        for (size_t v = 0; v < b.rest.size(); ++v) {
-            const Pull& p = b.pulls[v];
-            const glm::vec4 r(b.rest[v], 1.0f);
-            glm::vec3 at(moves[p.a] * r);
-            if (p.t > 0.0f && p.b != p.a) at = glm::mix(at, glm::vec3(moves[p.b] * r), p.t);
-            posed[v] = (at - centre) / S;
-        }
-        b.placed.resize(posed.size());
-        for (size_t v = 0; v < posed.size(); ++v) b.placed[v] = posed[v] * S + centre;
-        if (recolour) {
-            EditMesh& m = MeshEdit::own(*skin);
-            m.colors.resize(m.verts.size());
-            for (size_t v = 0; v < m.verts.size() && v < b.colourOf.size(); ++v)
-                m.colors[v] = glm::vec4(colourOf(nodes[b.colourOf[v]]), 1.0f);
-        }
-        MeshEdit::refresh(*skin, &posed);
         ++it;
     }
     // A copy of a character (a script's Clone) carries a copy of the skin that nothing bends:
     // it's taken away, and that copy is drawn in its parts.
     static int sweep = 0;
     if (++sweep % 30 == 0) {
+        std::unordered_map<uint64_t, bool> owned;
+        for (auto& [id, b] : all)
+            for (const Layer& L : b.layers) owned[L.id] = true;
         std::vector<SceneNode*> lost;
         scene.forEach([&](SceneNode* n) {
-            if (n->internal && n->name == kSkinName && !all.count(n->id)) lost.push_back(n);
+            if (isSkin(n) && !owned.count(n->id)) lost.push_back(n);
         });
         for (SceneNode* n : lost) scene.removeNode(n);
     }

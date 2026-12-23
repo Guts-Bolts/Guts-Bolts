@@ -24,7 +24,8 @@ class SceneNode;
 
 namespace SmoothBody {
 
-// The name of the (hidden from the Explorer and scripts) skin part inside the character.
+// The name of the (hidden from the Explorer and scripts) skin part inside the character
+// (the torso piece; the arm and leg pieces are named after it, "SmoothSkinLeftArm"...).
 inline constexpr const char* kSkinName = "SmoothSkin";
 
 // The B15 body parts the skin covers (everything but the Head and HumanoidRootPart).
@@ -34,8 +35,18 @@ const std::vector<std::string>& coveredParts();
 // or null when the rig isn't a B15 body standing as built (missing parts, turned parts).
 SceneNode* add(Scene& scene, SceneNode* rig);
 
-// The skin part on a rig (null if it has none).
+// The skin part on a rig (null if it has none): its torso piece. The skin is drawn as five
+// pieces that meet edge to edge (torso, two arms, two legs), so each can wear its own
+// clothing picture like a B6 body's parts; skins() gives all five (torso first, then left
+// arm, right arm, left leg, right leg).
 SceneNode* skinOf(SceneNode* rig);
+std::vector<SceneNode*> skins(SceneNode* rig);
+bool isSkin(const SceneNode* node);   // one of the skin pieces (or a stray copy of one)
+
+// Put clothing on the skin, the same way a B6 body wears it: the shirt on the torso and
+// arms, pants on the legs (and on the torso when there's no shirt), the T-shirt on the
+// front of the torso. Returns false if the rig has no smooth skin.
+bool dress(SceneNode* rig, const std::string& shirt, const std::string& pants, const std::string& tshirt);
 
 // Every frame, before drawing: bend each skin to where its parts are now (only redone when
 // they moved), or step aside when its parts no longer look like a body.

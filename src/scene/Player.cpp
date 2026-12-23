@@ -1,5 +1,6 @@
 #include "Storms.h"
 #include "Player.h"
+#include "SmoothBody.h"
 #include "BundleRig.h"
 #include "Gore.h"
 #include "SoftTissue.h"
@@ -363,6 +364,9 @@ void Player::applyClothing(SceneNode* r, const std::string& shirt, const std::st
     if (SceneNode* torso = r->findChild("Torso")) torso->tshirt = tshirt;
     set("Left Arm", shirt); set("Right Arm", shirt);
     set("Left Leg", pants); set("Right Leg", pants);
+    // A smooth B15 body wears them on its skin (SmoothBody.h): the same pictures, laid out
+    // over its torso, arms and legs.
+    SmoothBody::dress(r, shirt, pants, tshirt);
 }
 
 SceneNode* Player::buildRig(Scene& scene, const std::string& name, const glm::vec3& feet) {
@@ -511,8 +515,9 @@ void Player::useRig(SceneNode* rig, bool dress) {
         for (SceneNode* c : carry) m_scene->reparent(c, rig);
         m_scene->removeNode(old);
         m_rootId = rig->id;
-        if (dress) {   // your look on the new body (clothing pictures and body bundles are made for B6)
+        if (dress) {   // your look on the new body (body bundles are made for B6)
             applyColors(rig, colors);
+            if (SmoothBody::skinOf(rig)) SmoothBody::dress(rig, m_shirt, m_pants, m_tshirt);   // clothes on a smooth B15 skin
             setHat(m_hat, m_hatTint);
             applyAccessories(*m_scene, rig, m_accessories);
             applyFace(*m_scene, rig, m_face);
