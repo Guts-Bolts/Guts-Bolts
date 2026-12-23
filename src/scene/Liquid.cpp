@@ -131,6 +131,7 @@ bool Liquid::isSource(const SceneNode* n) {
 void Liquid::begin(Scene& scene) {
     end();
     m_active = true;
+    m_quietScans = kQuietScans + 1;   // nothing poured yet: no shapes until some liquid turns up
     // The density of liquid at rest: drops packed kSpacing apart.
     m_rest = 0.0f;
     const int k = (int)std::ceil(kH / kSpacing);
@@ -177,6 +178,8 @@ void Liquid::end() {
 void Liquid::scan(Scene& scene) {
     m_colliders.clear();
     std::vector<Source> sources;
+    static thread_local std::vector<SceneNode*> solids;   // (parts the liquid could bump into)
+    solids.clear();
     size_t triangles = 0;
     // The kinds of liquid first (emitters point at them).
     m_fluids.assign(1, Fluid{});
@@ -236,8 +239,8 @@ void Liquid::scan(Scene& scene) {
             return;
         }
         if (!n->isPart() || !shown(n)) return;
-        const glm::mat4 m = n->worldMatrix();
         if (isSource(n)) {
+            const glm::mat4 m = n->worldMatrix();
             Source s;
             s.id = n->id;
             s.pos = glm::vec3(m[3]);
@@ -253,13 +256,25 @@ void Liquid::scan(Scene& scene) {
             sources.push_back(s);
             return;
         }
-        if (!n->canCollide || scene.isCharacterPart(n) || Player::isWater(n)) return;
+        if (!n->canCollide || Player::isWater(n) || scene.isCharacterPart(n)) return;
+        solids.push_back(n);
+    });
+    // What the liquid bumps into: only needed while there's liquid about (a pouring source,
+    // drops in the air, or some lately). A game with no liquid, like most maps, skips
+    // working out a shape for every part it has, every frame.
+    const bool liquid = !sources.empty() || count() > 0 || !m_spray.empty();
+    m_quietScans = liquid ? 0 : m_quietScans + 1;
+    if (m_quietScans > kQuietScans) solids.clear();
+    for (SceneNode* n : solids) {
+        const glm::mat4 m = n->worldMatrix();
         // A custom mesh (Modeling mode): its real triangles.
         if (n->primitiveType == PrimitiveType::Mesh && n->editMesh && !n->editMesh->faces.empty()) {
             const EditMesh& em = *n->editMesh;
+            bool full = false;
             for (const auto& f : em.faces) {
+                if (full) break;
                 for (size_t k = 1; k + 1 < f.size(); ++k) {
-                    if (triangles >= kMaxTriangles) return;
+                    if (triangles >= kMaxTriangles) { full = true; break; }
                     if (f[0] >= em.verts.size() || f[k] >= em.verts.size() || f[k + 1] >= em.verts.size()) continue;
                     const glm::vec3 a = glm::vec3(m * glm::vec4(em.verts[f[0]], 1.0f));
                     const glm::vec3 b = glm::vec3(m * glm::vec4(em.verts[f[k]], 1.0f));
@@ -279,7 +294,7 @@ void Liquid::scan(Scene& scene) {
                     ++triangles;
                 }
             }
-            return;
+            continue;
         }
         Collider c;
         c.id = n->id;
@@ -292,10 +307,10 @@ void Liquid::scan(Scene& scene) {
         }
         if (n->primitiveType == PrimitiveType::Plane) c.half.y = 0.02f;
         if (!n->anchored) c.velocity = n->velocity;
-        AABB b = Physics::worldBounds(n);
+        AABB b = Physics::boundsAt(n->primitiveType, m);
         c.min = b.min; c.max = b.max;
         m_colliders.push_back(c);
-    });
+    }
     // People are solid too: the stream parts around them.
     auto person = [&](uint64_t id, const glm::vec3& feet, const glm::vec3& vel) {
         const glm::vec3 body = Physics::bodyOf(scene.findById(id));

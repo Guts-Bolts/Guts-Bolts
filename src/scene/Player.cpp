@@ -1,5 +1,6 @@
 #include "Storms.h"
 #include "Player.h"
+#include "SmoothBody.h"
 #include "BundleRig.h"
 #include "Gore.h"
 #include "SoftTissue.h"
@@ -368,6 +369,9 @@ void Player::applyClothing(SceneNode* r, const std::string& shirt, const std::st
     if (SceneNode* torso = r->findChild("Torso")) torso->tshirt = tshirt;
     set("Left Arm", shirt); set("Right Arm", shirt);
     set("Left Leg", pants); set("Right Leg", pants);
+    // A smooth B15 body wears them on its skin (SmoothBody.h): the same pictures, laid out
+    // over its torso, arms and legs.
+    SmoothBody::dress(r, shirt, pants, tshirt);
 }
 
 SceneNode* Player::buildRig(Scene& scene, const std::string& name, const glm::vec3& feet) {
@@ -519,8 +523,9 @@ void Player::useRig(SceneNode* rig, bool dress) {
         for (SceneNode* c : carry) m_scene->reparent(c, rig);
         m_scene->removeNode(old);
         m_rootId = rig->id;
-        if (dress) {   // your look on the new body (clothing pictures and body bundles are made for B6)
+        if (dress) {   // your look on the new body (body bundles are made for B6)
             applyColors(rig, colors);
+            if (SmoothBody::skinOf(rig)) SmoothBody::dress(rig, m_shirt, m_pants, m_tshirt);   // clothes on a smooth B15 skin
             setHat(m_hat, m_hatTint);
             applyAccessories(*m_scene, rig, m_accessories);
             applyFace(*m_scene, rig, m_face);
@@ -1638,8 +1643,8 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     const CollisionGroups& groups = m_scene->world().collisionGroups;
     const std::string& myGroup = Physics::characterGroup(r);
     m_scene->forEach([&](SceneNode* n) {
-        if (truss || !n->isPart() || m_scene->isCharacterPart(n)) return;
-        if (m_climbCooldown > 0.0f || !isClimbable(n)) return;
+        if (truss || !n->isPart() || m_climbCooldown > 0.0f || !isClimbable(n)) return;
+        if (m_scene->isCharacterPart(n)) return;   // (after the quick checks: it walks up the tree)
         if (!groups.collides(myGroup, n->collisionGroup)) return;   // (a ladder our collision group passes through)
         AABB b = Physics::worldBounds(n);
         for (float h : {0.4f, 1.3f, 2.2f})
@@ -2590,12 +2595,27 @@ void Player::animate(float dt, float groundSpeed, bool grounded) {
             const glm::vec3 pivot = ur->second.position + glm::vec3(0.0f, ur->second.scale.y * 0.5f, 0.0f);
             const glm::mat4 turn = glm::rotate(glm::mat4(1.0f), glm::radians(pose[i].out * side), glm::vec3(0, 0, 1)) *
                                    glm::rotate(glm::mat4(1.0f), glm::radians(pose[i].pitch), glm::vec3(1, 0, 0));
-            for (const char* n : kB15Limbs[i]) {
-                SceneNode* p = part(n);
-                auto pr = p ? m_rest.find(p->id) : m_rest.end();
+            // B15 limbs bend in the middle as they swing: knees fold back (most as the leg
+            // comes through from behind), elbows a little forward. (Not while knocked stiff.)
+            const float p = pose[i].pitch, calm = 1.0f - down;
+            const float bend = i >= 2 ? std::min(60.0f, 0.3f * std::abs(p) + 0.5f * std::max(0.0f, p)) * calm
+                                      : -std::min(40.0f, 6.0f + 0.15f * std::abs(p) + 0.35f * std::max(0.0f, -p)) * calm;
+            SceneNode* lowerPiece = part(kB15Limbs[i][1]);
+            auto lr = lowerPiece ? m_rest.find(lowerPiece->id) : m_rest.end();
+            glm::mat4 fold(1.0f);   // the bend, about the elbow / knee (the top of the lower piece)
+            if (lr != m_rest.end()) {
+                const glm::vec3 joint = lr->second.position + glm::vec3(0.0f, lr->second.scale.y * 0.5f, 0.0f);
+                fold = glm::translate(glm::mat4(1.0f), joint) * glm::rotate(glm::mat4(1.0f), glm::radians(bend), glm::vec3(1, 0, 0)) *
+                       glm::translate(glm::mat4(1.0f), -joint);
+            }
+            for (int k = 0; k < 3; ++k) {
+                SceneNode* piece = part(kB15Limbs[i][k]);
+                auto pr = piece ? m_rest.find(piece->id) : m_rest.end();
                 if (pr == m_rest.end()) continue;
-                p->transform.position = pivot + glm::vec3(turn * glm::vec4(pr->second.position - pivot, 0.0f));
-                p->transform.rotation = pr->second.rotation + glm::vec3(pose[i].pitch, 0.0f, pose[i].out * side);
+                const bool below = k > 0 && lr != m_rest.end();
+                const glm::vec3 at = below ? glm::vec3(fold * glm::vec4(pr->second.position, 1.0f)) : pr->second.position;
+                piece->transform.position = pivot + glm::vec3(turn * glm::vec4(at - pivot, 0.0f));
+                piece->transform.rotation = pr->second.rotation + glm::vec3(p + (below ? bend : 0.0f), 0.0f, pose[i].out * side);
             }
             continue;
         }

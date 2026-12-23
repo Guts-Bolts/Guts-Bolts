@@ -105,15 +105,12 @@ test('the editor\'s sums: colour filters and crop boxes', () => {
   assert.ok(Math.abs(wide.w / wide.h - 16 / 9) < 0.05 && wide.w <= 160 && wide.h <= 90);
 });
 
-test('Image is its own product on the site, in the Creation group', () => {
-  const p = PRODUCTS.find((x) => x.id === 'image');
-  assert.equal(p.status, 'open');
-  assert.equal(productOf('imageview').id, 'image');
-  assert.equal(activeLink('image', '#/image?by=me'), 'image-mine');
-  assert.equal(activeLink('imageview', '#/imageview/x'), 'image');
-  const g = GROUPS.find((x) => x.id === 'creation');
-  assert.ok(g.products.includes('image'));
-  assert.ok(!g.later.includes('Image'), 'not "on the way" any more');
+test('Image is closed on the website (2026-12), but old picture links still open', () => {
+  assert.equal(PRODUCTS.find((x) => x.id === 'image'), undefined, 'no Image tab or product any more');
+  assert.equal(productOf('imageview'), null);
+  for (const g of GROUPS) assert.ok(!g.products.includes('image'));
+  const app = readFileSync(new URL('../../website/app/app.js', import.meta.url), 'utf8');
+  assert.match(app, /pages\.image = pages\.imagenew = /, 'the list and uploader say it closed');
   const page = readFileSync(new URL('../../website/app/index.html', import.meta.url), 'utf8');
   assert.match(page, /href="image\.css"/);
   const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');

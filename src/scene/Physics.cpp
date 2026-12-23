@@ -43,6 +43,27 @@ bool rayAABB(const glm::vec3& ro, const glm::vec3& rd,
     return tHit >= 0.0f;
 }
 
+// Could the line through `ro` along `rd` (both ways, any length) pass through the box?
+// Only a quick "no" for parts far off the ray: the box is grown a little first, so a
+// part the exact test would hit is never turned away by rounding.
+bool lineNearBox(const glm::vec3& ro, const glm::vec3& rd, const AABB& box) {
+    const glm::vec3 pad = (box.max - box.min) * 1e-3f + glm::vec3(1e-3f);
+    const glm::vec3 lo = box.min - pad, hi = box.max + pad;
+    if (!(lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z)) return true;   // (not a number: let the full test decide)
+    float t0 = -INFINITY, t1 = INFINITY;
+    for (int i = 0; i < 3; ++i) {
+        if (rd[i] == 0.0f) {
+            if (ro[i] < lo[i] || ro[i] > hi[i]) return false;
+            continue;
+        }
+        float ta = (lo[i] - ro[i]) / rd[i], tb = (hi[i] - ro[i]) / rd[i];
+        if (ta > tb) std::swap(ta, tb);
+        t0 = std::max(t0, ta);
+        t1 = std::min(t1, tb);
+    }
+    return !(t0 > t1);
+}
+
 // Round parts are round: a ray against a Ball (radius 0.5) or a Cylinder (radius 0.5
 // across X and Z, 1 long along Y) in the part's own -0.5..0.5 space. Without this they
 // were hit like the box round them: bullets hit the empty corners next to a ball, and a
@@ -128,18 +149,13 @@ bool insideRound(PrimitiveType type, const glm::vec3& half, const glm::vec3& loc
     return std::abs(local.y) < half.y && local.x * local.x + local.z * local.z < R * R;
 }
 
-bool hasDynamicAncestor(const SceneNode* n) {
-    for (const SceneNode* p = n->parent; p; p = p->parent)
-        if (p->isPart() && !p->anchored) return true;
-    return false;
-}
-
 } // namespace
 
-AABB Physics::worldBounds(const SceneNode* node) {
+AABB Physics::worldBounds(const SceneNode* node) { return boundsAt(node->primitiveType, node->worldMatrix()); }
+
+AABB Physics::boundsAt(PrimitiveType type, const glm::mat4& m) {
     glm::vec3 bmin, bmax;
-    localBounds(node->primitiveType, bmin, bmax);
-    glm::mat4 m = node->worldMatrix();
+    localBounds(type, bmin, bmax);
     AABB box{glm::vec3(1e30f), glm::vec3(-1e30f)};
     for (int i = 0; i < 8; ++i) {
         glm::vec3 c{(i & 1) ? bmax.x : bmin.x, (i & 2) ? bmax.y : bmin.y, (i & 4) ? bmax.z : bmin.z};
@@ -157,49 +173,76 @@ SceneNode* Physics::raycast(Scene& scene, const glm::vec3& ro, const glm::vec3& 
 
 SceneNode* Physics::raycastIf(Scene& scene, const glm::vec3& ro, const glm::vec3& rd, float* distance,
                               const std::function<bool(const SceneNode*)>& counts) {
-    SceneNode* best = nullptr;
-    float bestDist = 1e30f;
-    Scratch<SceneNode*> todo;   // (a list kept for reuse: rays are cast many times a frame)
-    std::vector<SceneNode*>& stack = *todo;
-    stack.push_back(scene.root());
+    SceneNode* hit = nullptr;
+    float dist = 1e30f;
+    raycastManyIf(scene, ro, &rd, 1, &hit, &dist, counts);
+    if (distance) *distance = dist;
+    return hit;
+}
+
+void Physics::raycastManyIf(Scene& scene, const glm::vec3& ro, const glm::vec3* dirs, int count,
+                            SceneNode** hits, float* distances,
+                            const std::function<bool(const SceneNode*)>& counts) {
+    for (int r = 0; r < count; ++r) { hits[r] = nullptr; distances[r] = 1e30f; }
+    if (count <= 0) return;
+    // Each entry: an object and its parent's world matrix (worked out on the way down, so
+    // nothing walks back up through the parents: with a big game that was most of the cost).
+    struct Todo { SceneNode* node; glm::mat4 parentWorld; };
+    Scratch<Todo> todo;   // (a list kept for reuse: rays are cast many times a frame)
+    std::vector<Todo>& stack = *todo;
+    if (SceneNode* root = scene.root()) stack.push_back({root, root->parent ? root->parentFrame() : glm::mat4(1.0f)});
     while (!stack.empty()) {
-        SceneNode* node = stack.back();
+        const Todo here = stack.back();
         stack.pop_back();
+        SceneNode* node = here.node;
         if (!node->shown() || !counts(node)) continue;
         if (node->isViewportFrame()) continue;   // (its parts are only a picture)
-        for (auto& c : node->children) stack.push_back(c.get());
+        const glm::mat4 world = node->parent ? node->worldMatrixUnder(here.parentWorld) : node->worldMatrix();
+        for (auto& c : node->children) stack.push_back({c.get(), world});
         if (!node->isPart() || node->internal) continue;
 
-        glm::mat4 world = node->worldMatrix();
-        glm::mat4 inv   = glm::inverse(world);
-        glm::vec3 lro   = glm::vec3(inv * glm::vec4(ro, 1.0f));
-        glm::vec3 lrd   = glm::vec3(inv * glm::vec4(rd, 0.0f));
+        const AABB box = boundsAt(node->primitiveType, world);
+        glm::mat4 inv;
+        bool inverted = false;
         glm::vec3 bmin, bmax;
         localBounds(node->primitiveType, bmin, bmax);
+        std::shared_ptr<const Hull> hull;
+        bool hullLooked = false;
+        for (int r = 0; r < count; ++r) {
+            const glm::vec3& rd = dirs[r];
+            // Nowhere near the line of the ray: skip the costly inverse (most parts of a big game).
+            if (!lineNearBox(ro, rd, box)) continue;
+            if (!inverted) { inv = glm::inverse(world); inverted = true; }
+            glm::vec3 lro   = glm::vec3(inv * glm::vec4(ro, 1.0f));
+            glm::vec3 lrd   = glm::vec3(inv * glm::vec4(rd, 0.0f));
 
-        float tLocal;
-        bool hitIt = rayAABB(lro, lrd, bmin, bmax, tLocal) && (!isRound(node) || rayRound(node->primitiveType, lro, lrd, tLocal));
-        if (hitIt && node->primitiveType == PrimitiveType::Mesh)   // a mesh: its real shape (ConvexShapes.h)
-            if (auto hull = Hulls::of(node)) hitIt = hull->ray(lro, lrd, tLocal);
-        if (hitIt) {
-            // Compare in world space so objects of different scales are fair.
-            glm::vec3 hit = glm::vec3(world * glm::vec4(lro + lrd * tLocal, 1.0f));
-            float d = glm::dot(hit - ro, rd);
-            if (d > 0.0f && d < bestDist) { bestDist = d; best = node; }
+            float tLocal;
+            bool hitIt = rayAABB(lro, lrd, bmin, bmax, tLocal) && (!isRound(node) || rayRound(node->primitiveType, lro, lrd, tLocal));
+            if (hitIt && node->primitiveType == PrimitiveType::Mesh) {   // a mesh: its real shape (ConvexShapes.h)
+                if (!hullLooked) { hull = Hulls::of(node); hullLooked = true; }
+                if (hull) hitIt = hull->ray(lro, lrd, tLocal);
+            }
+            if (hitIt) {
+                // Compare in world space so objects of different scales are fair.
+                glm::vec3 hit = glm::vec3(world * glm::vec4(lro + lrd * tLocal, 1.0f));
+                float d = glm::dot(hit - ro, rd);
+                if (d > 0.0f && d < distances[r]) { distances[r] = d; hits[r] = node; }
+            }
         }
     }
     // The terrain (hills sculpted in Studio).
     const Terrain& terrain = scene.terrain();
     if (!terrain.empty() && counts(scene.terrainNode())) {
-        const float len = glm::length(rd);
-        float t;
-        if (len > 1e-9f && terrain.raycast(ro, rd / len, std::min(bestDist * len, 1e5f), t)) {
-            float d = glm::dot(rd / len * t, rd);
-            if (d > 0.0f && d < bestDist) { bestDist = d; best = scene.terrainNode(); }
+        for (int r = 0; r < count; ++r) {
+            const glm::vec3& rd = dirs[r];
+            const float len = glm::length(rd);
+            float t;
+            if (len > 1e-9f && terrain.raycast(ro, rd / len, std::min(distances[r] * len, 1e5f), t)) {
+                float d = glm::dot(rd / len * t, rd);
+                if (d > 0.0f && d < distances[r]) { distances[r] = d; hits[r] = scene.terrainNode(); }
+            }
         }
     }
-    if (distance) *distance = bestDist;
-    return best;
 }
 
 namespace {
@@ -216,10 +259,11 @@ bool isRotated(const glm::mat4& m) {
 }
 } // namespace
 
-OBB Physics::worldOBB(const SceneNode* node) {
+OBB Physics::worldOBB(const SceneNode* node) { return obbAt(node->primitiveType, node->worldMatrix()); }
+
+OBB Physics::obbAt(PrimitiveType type, const glm::mat4& m) {
     glm::vec3 bmin, bmax;
-    localBounds(node->primitiveType, bmin, bmax);
-    glm::mat4 m = node->worldMatrix();
+    localBounds(type, bmin, bmax);
     OBB o;
     o.center = glm::vec3(m * glm::vec4((bmin + bmax) * 0.5f, 1.0f));
     for (int i = 0; i < 3; ++i) {
@@ -342,23 +386,28 @@ void Physics::gather(Scene& scene) {
     const bool groups = !m_groups.onlyDefault();
     uint64_t hash = 1469598103934665603ull;
     // Manual walk so whole subtrees (hidden models, the character) can be skipped.
-    Scratch<SceneNode*> todo;   // (kept for reuse: this runs every frame)
-    std::vector<SceneNode*>& stack = *todo;
-    stack.push_back(scene.root());
+    // Each entry: an object, its parent's world matrix and whether a loose (unanchored) part
+    // is above it, all worked out on the way down: with tens of thousands of parts, walking
+    // back up through the parents for each one took most of the step.
+    struct Todo { SceneNode* node; glm::mat4 parentWorld; bool looseAbove; };
+    Scratch<Todo> todo;   // (kept for reuse: this runs every frame)
+    std::vector<Todo>& stack = *todo;
+    if (SceneNode* root = scene.root()) stack.push_back({root, glm::mat4(1.0f), false});
     while (!stack.empty()) {
-        SceneNode* n = stack.back();
+        const Todo here = stack.back();
         stack.pop_back();
+        SceneNode* n = here.node;
         if (!n->visible || n->isViewportFrame()) continue;   // (a ViewportFrame's parts are only a picture)
-        if (scene.isCharacterPart(n)) continue;
+        if (scene.isCharacterRoot(n->id)) continue;           // (the character: none of it is walked)
+        const glm::mat4 m = n->parent ? n->worldMatrixUnder(here.parentWorld) : n->worldMatrix();
         if (n->isPart() && !n->internal)
         {
-            glm::mat4 m = n->worldMatrix();
             bool rot = isRotated(m);
             std::shared_ptr<const Hull> hull = n->primitiveType == PrimitiveType::Mesh ? Hulls::of(n) : nullptr;
             if (hull) rot = true;   // (so everything goes through the exact test)
-            m_colliders.push_back({n, worldBounds(n), n->canCollide,
-                                   !n->anchored && !hasDynamicAncestor(n), rot,
-                                   rot || isRound(n) ? worldOBB(n) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0,
+            m_colliders.push_back({n, boundsAt(n->primitiveType, m), n->canCollide,
+                                   !n->anchored && !here.looseAbove, rot,
+                                   rot || isRound(n) ? obbAt(n->primitiveType, m) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0,
                                    std::move(hull)});
             const Collider& c = m_colliders.back();
             if (c.solid && !c.dynamic) {   // the navmesh only cares about these
@@ -367,7 +416,8 @@ void Physics::gather(Scene& scene) {
                 hash = (hash ^ n->id) * 1099511628211ull;
             }
         }
-        for (auto& c : n->children) stack.push_back(c.get());
+        const bool loose = here.looseAbove || (n->isPart() && !n->anchored);
+        for (auto& c : n->children) stack.push_back({c.get(), m, loose});
     }
     if (m_terrain) hash = (hash ^ m_terrain->version()) * 1099511628211ull;   // (reshaping the terrain rebakes it too)
     m_staticHash = hash;
@@ -583,21 +633,57 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     glm::vec3 pos = feet;
     // Parts, then the other characters' bodies (never our own); only the ones our
     // collision group bumps into. The terrain is in the Default group.
-    std::vector<const Collider*> solids;
-    solids.reserve(m_colliders.size() + m_bodies.size());
-    for (const auto& c : m_colliders) if (c.solid && m_groups.collides(group, c.group)) solids.push_back(&c);
-    for (const auto& c : m_bodies) if (c.node->id != self && m_groups.collides(group, c.group)) solids.push_back(&c);
+    // Numbered in that order: the parts first, then the bodies. (nullptr = not solid to us)
+    const size_t partCount = m_colliders.size(), total = partCount + m_bodies.size();
+    auto solid = [&](size_t i) -> const Collider* {
+        if (i < partCount) {
+            const Collider& c = m_colliders[i];
+            return c.solid && m_groups.collides(group, c.group) ? &c : nullptr;
+        }
+        const Collider& c = m_bodies[i - partCount];
+        return c.node->id != self && m_groups.collides(group, c.group) ? &c : nullptr;
+    };
+    // A big game has thousands of parts, nearly all far away. The ones near this move
+    // (where it starts and ends, plus room to step up, slide along and drop down) are
+    // picked out once, in the same order; while the body stays inside that space only
+    // they are looked at. Should it get pushed out of it, everything is looked at again
+    // from where it got to, so the result is the same as checking every part.
+    const float stepRoom = std::max(0.4f, foot.stepHeight);
+    AABB around = bounds(charOBB(feet, yaw));
+    {
+        const AABB to = bounds(charOBB(feet + delta, yaw));
+        around = AABB{glm::min(around.min, to.min), glm::max(around.max, to.max)}.inflated(1.0f + 2.0f * stepRoom);
+    }
+    static thread_local std::vector<uint32_t> nearby;
+    nearby.clear();
+    for (size_t i = 0; i < total; ++i)
+        if (const Collider* c = solid(i); c && c->box.overlaps(around)) nearby.push_back((uint32_t)i);
+    const std::vector<uint32_t>& near = nearby;
+    auto within = [&](const AABB& b) {
+        return b.min.x >= around.min.x && b.min.y >= around.min.y && b.min.z >= around.min.z &&
+               b.max.x <= around.max.x && b.max.y <= around.max.y && b.max.z <= around.max.z;
+    };
+    // Every solid that a body box `mine` could touch, in order, until `f` says stop.
+    auto each = [&](const AABB& mine, auto&& f) {
+        if (within(mine)) {
+            for (uint32_t i : near) if (!f(*solid(i))) return;
+            return;
+        }
+        for (size_t i = 0; i < total; ++i)
+            if (const Collider* c = solid(i); c && !f(*c)) return;
+    };
     const bool useTerrain = m_terrain && m_groups.collides(group, 0);
     auto fits = [&](const glm::vec3& p) {
         OBB me = charOBB(p, yaw, foot.body);
         AABB mine = bounds(me);
-        for (const Collider* cp : solids) {
-            const Collider& c = *cp;
-            if (!mine.overlaps(c.box)) continue;
+        bool ok = true;
+        each(mine, [&](const Collider& c) {
+            if (!mine.overlaps(c.box)) return true;
             glm::vec3 n; float d;
-            if (overlaps(me, c, n, d)) return false;
-        }
-        return true;
+            if (overlaps(me, c, n, d)) { ok = false; return false; }
+            return true;
+        });
+        return ok;
     };
 
     const float minY = std::clamp(foot.minGroundY, 0.0f, 1.0f);
@@ -605,13 +691,14 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     auto standable = [&](const glm::vec3& p) {
         OBB me = charOBB(p - glm::vec3(0.0f, 0.04f, 0.0f), yaw, foot.body);
         AABB mine = bounds(me);
-        for (const Collider* cp : solids) {
-            const Collider& c = *cp;
-            if (!mine.overlaps(c.box)) continue;
+        bool found = false;
+        each(mine, [&](const Collider& c) {
+            if (!mine.overlaps(c.box)) return true;
             glm::vec3 n; float d;
-            if (overlaps(me, c, n, d) && n.y > minY) return true;
-        }
-        return false;
+            if (overlaps(me, c, n, d) && n.y > minY) { found = true; return false; }
+            return true;
+        });
+        return found;
     };
     // The legs pass through whatever we walked into: if it's lower than the step height
     // (and flat enough on top to stand on), the body rides up onto it, like a Roblox
@@ -640,12 +727,11 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     auto resolve = [&](bool stepUp, bool falling) {
         for (int iter = 0; iter < 4; ++iter) {
             bool any = false;
-            for (const Collider* cp : solids) {
-                const Collider& c = *cp;
+            auto push = [&](const Collider& c) {
                 OBB me = charOBB(pos, yaw, foot.body);
-                if (!bounds(me).overlaps(c.box)) continue;
+                if (!bounds(me).overlaps(c.box)) return;
                 glm::vec3 n; float d;
-                if (!overlaps(me, c, n, d)) continue;
+                if (!overlaps(me, c, n, d)) return;
                 any = true;
                 if (stepUp && n.y <= minY && n.y >= -minY) {   // a wall... or just a step?
                     float to;
@@ -653,7 +739,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
                         r.stepped += to - pos.y;
                         pos.y = to;
                         if (!wasGrounded) { r.grounded = true; r.groundId = c.node->id; }
-                        continue;
+                        return;
                     }
                 }
                 if (n.y > minY) {                        // something to stand on
@@ -669,7 +755,19 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
                     if (l > 1e-4f) pos += h / l * std::min(d / l, 1.0f);
                     if (c.dynamic && !falling) r.pushed.push_back({c.node, -h / std::max(l, 1e-4f)});
                 }
+            };
+            // The nearby parts in order; pushed out of their space, every part from there on.
+            auto restFrom = [&](size_t from) {
+                for (size_t i = from; i < total; ++i) if (const Collider* c = solid(i)) push(*c);
+            };
+            size_t next = 0;   // (the first part not yet looked at)
+            bool spilled = false;
+            for (uint32_t i : near) {
+                if (!within(bounds(charOBB(pos, yaw)))) { restFrom(next); spilled = true; break; }
+                push(*solid(i));
+                next = (size_t)i + 1;
             }
+            if (!spilled && !within(bounds(charOBB(pos, yaw)))) restFrom(next);
             if (!any) break;
         }
     };
@@ -733,13 +831,13 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
         OBB me = charOBB(probe, yaw, foot.body);
         float bestY = -1e30f;
         uint64_t bestId = 0;
-        for (const Collider* cp : solids) {
-            const Collider& c = *cp;
+        each(bounds(me), [&](const Collider& c) {
             glm::vec3 n; float d;
-            if (!bounds(me).overlaps(c.box) || !overlaps(me, c, n, d) || n.y <= minY) continue;
+            if (!bounds(me).overlaps(c.box) || !overlaps(me, c, n, d) || n.y <= minY) return true;
             float y = probe.y + d / n.y;
             if (y <= pos.y + 0.01f && y > bestY) { bestY = y; bestId = c.node->id; }
-        }
+            return true;
+        });
         float g;
         if (useTerrain && terrainGround(pos, yaw, foot.body, g) && g <= pos.y + 0.01f && g >= pos.y - std::max(0.6f, reach) && g > bestY) { bestY = g; bestId = 0; }
         if (bestY > -1e29f) {

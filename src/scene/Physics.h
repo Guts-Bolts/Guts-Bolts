@@ -13,6 +13,7 @@
 
 class Scene;
 class SceneNode;
+enum class PrimitiveType;   // (SceneNode.h)
 class Terrain;
 struct Hull;
 enum class Material;   // (SceneNode.h)
@@ -87,6 +88,9 @@ public:
 
     static AABB worldBounds(const SceneNode* node);
     static OBB  worldOBB(const SceneNode* node);
+    // The same, from a part's shape and its world matrix (when that's already worked out).
+    static AABB boundsAt(PrimitiveType type, const glm::mat4& world);
+    static OBB  obbAt(PrimitiveType type, const glm::mat4& world);
     // Separating-axis test. On overlap, `normal` is the direction to push `a`
     // out of `b` and `depth` how far.
     static bool obbOverlap(const OBB& a, const OBB& b, glm::vec3& normal, float& depth);
@@ -103,6 +107,11 @@ public:
     static constexpr const char* kBodyBox = "CollisionBox";
     static glm::vec3 classicBody() { return {kCharHalfWidth, kCharHeight, kCharHalfDepth}; }
     static glm::vec3 bodyOf(const SceneNode* characterRoot);
+    // Several rays from one place at once (an echo check sends 18): the game is walked
+    // once for all of them. hits[i] and distances[i] are what raycastIf would give ray i.
+    static void raycastManyIf(Scene& scene, const glm::vec3& origin, const glm::vec3* dirs, int count,
+                              SceneNode** hits, float* distances,
+                              const std::function<bool(const SceneNode*)>& counts);
     static AABB characterBox(const glm::vec3& feet, const glm::vec3& body = classicBody());
 
     void reset();                       // forget touch state (on Play / Stop)
