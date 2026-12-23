@@ -6,10 +6,11 @@
 //   autumn: all of November. The autumn logo (orange BOLTS, brown gear, falling leaves).
 //   christmas ("Tinsel Town"): 1 December to 6 January. The Christmas logo (Santa hat,
 //     holly, green gear), twinkling lights under the top bar, a "Merry Christmas"
-//     ribbon, light snowfall, snow and holly on the page box (christmas.css).
+//     ribbon with Santa waving, light snowfall behind the page, snow and holly on the page box (christmas.css).
 //
 // Everything is drawn with CSS, SVG and a small <canvas>: the only pictures are
-// Script's own seasonal logos (img/logo-halloween.png, logo-autumn.png, logo-christmas.png).
+// Script's own seasonal logos (img/logo-halloween.png, logo-autumn.png, logo-christmas.png)
+// and Santa on the ribbon (img/santa-wave.png, a real render of the Santa Claus 2026 bundle).
 //
 // SWITCHES
 //   FORCE below: '' = follow the calendar (normal), or 'halloween' / 'autumn' / 'christmas' /
@@ -124,7 +125,9 @@
     var r = document.createElement('div');
     r.id = 'xm-ribbon';
     r.className = 'xm-ribbon';
-    r.innerHTML = '<div class="wrap"><span class="xm-star" aria-hidden="true"></span><b>Merry Christmas from Guts&amp;Bolts!</b>' +
+    // Santa waving: a real render of the Santa Claus 2026 bundle (img/santa-wave.png), his top half.
+    var santa = me ? '<img class="xm-santa" alt="" aria-hidden="true" width="56" height="60" src="' + me.replace(/seasons\.js(\?.*)?$/, 'img/santa-wave.png') + '">' : '';
+    r.innerHTML = '<div class="wrap">' + santa + '<span class="xm-star" aria-hidden="true"></span><b>Merry Christmas from Guts&amp;Bolts!</b>' +
       ' <span class="xm-more">Happy holidays, and thanks for building and playing with us this year.</span></div>';
     after.parentNode.insertBefore(r, after.nextSibling);
   }
@@ -188,6 +191,8 @@
       last = t;
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#fff';
+      // (a soft blue edge, so flakes still show against the light page background)
+      ctx.shadowColor = 'rgba(70, 100, 140, .55)'; ctx.shadowBlur = 2;
       for (var i = 0; i < flakes.length; i++) {
         var f = flakes[i];
         f.y += f.vy * dt; f.ph += f.sp * dt;

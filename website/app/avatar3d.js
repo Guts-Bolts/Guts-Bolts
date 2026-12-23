@@ -752,6 +752,24 @@ function itemOnlyPieces(model, item) {
   return [];
 }
 
+// The lowest and highest corners of a list of pieces (only meshes count), or null.
+function boundsOf(list) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of list || []) if (p.mesh) for (let i = 0; i < p.mesh.pos.length; i += 3)
+    for (let k = 0; k < 3; ++k) { lo[k] = Math.min(lo[k], p.mesh.pos[i + k]); hi[k] = Math.max(hi[k], p.mesh.pos[i + k]); }
+  return lo[0] <= hi[0] ? { lo, hi } : null;
+}
+// A Studio accessory seen on its own: look at its middle, far enough back to fit all of it
+// (a tall hat or a gift box sticks out above where a plain hat sits, and got cut off).
+function fitItemCamera(item, fallback) {
+  const b = isModelAccessory(item) ? boundsOf(accessories.get(item.id)?.pieces) : null;
+  if (!b) return fallback;
+  // (It turns round the middle of the body, so look there; a shoulder pet sits off to one side.)
+  const wide = (k) => 2 * Math.max(Math.abs(b.lo[k]), Math.abs(b.hi[k]));
+  const span = Math.hypot(wide(0), b.hi[1] - b.lo[1], wide(2)) || 1;
+  return { at: [0, (b.lo[1] + b.hi[1]) / 2, 0], dist: Math.max(span * 2.4, 2.2) };
+}
+
 // --- avatars on the page ---------------------------------------------------------
 
 // A turnable 3D avatar inside `el` (replacing what's there once it's ready).
@@ -791,7 +809,8 @@ export async function mountAvatar(el, avatar, items = [], opts = {}) {
   let yaw = opts.yaw ?? -0.35, pitch = opts.pitch ?? 0.12, spin = 0, dragging = false, lastX = 0, lastY = 0, frame = 0;
   const autoSpin = opts.autoSpin === true;
   const paint = () => {
-    draw(buffer, count, canvas.width, canvas.height, yaw, pitch, face, tee, shirt, pants, opts.cam || null);
+    const cam = opts.itemOnly ? fitItemCamera(curIts[0], opts.cam || null) : opts.cam || null;
+    draw(buffer, count, canvas.width, canvas.height, yaw, pitch, face, tee, shirt, pants, cam);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(glCanvas, 0, 0);
   };
@@ -928,8 +947,14 @@ export async function itemPicture(item, size = 150) {
     const face = faceOf(items), tee = teeOf(items), shirt = clothOf(items, 'shirt'), pants = clothOf(items, 'pants');
     await faceTexture(face).ready;
     for (const id of [tee, shirt, pants]) if (id) await teeTexture(id).ready;
-    const cam = HEAD_KINDS.includes(item.kind) ? { at: [0, 2.4, 0], dist: 3.3 }
+    let cam = HEAD_KINDS.includes(item.kind) ? { at: [0, 2.4, 0], dist: 3.3 }
       : UPPER_KINDS.includes(item.kind) ? { at: [0, 2.0, 0], dist: 4.4 } : { at: [0, 1.45, 0], dist: 7.0 };
+    // A tall Studio hat (a gift box, a top hat): look a bit higher and further back, so its top fits.
+    const b = HEAD_KINDS.includes(item.kind) && isModelAccessory(item) ? boundsOf(accessories.get(item.id)?.pieces) : null;
+    if (b && b.hi[1] > 2.95) {
+      const h = b.hi[1] - 1.95;   // from the chin up
+      cam = { at: [0, 1.95 + h / 2, 0], dist: 3.3 * h / 0.9 };
+    }
     draw(buffer, buffer.length / STRIDE, w, h, item.kind === 'face' ? 0 : -0.35, 0.1, face, tee, shirt, pants, cam);
     url = glCanvas.toDataURL('image/png');
   }

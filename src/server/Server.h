@@ -115,6 +115,7 @@ private:
         nlohmann::json missions = nlohmann::json::object(); // today's and this week's missions (ServerMissions.cpp)
         nlohmann::json space = nlohmann::json::object();    // their personal space (ServerSpaces.cpp)
         nlohmann::json line = nlohmann::json::object();     // this month's Assembly Line and plaques (ServerAssemblyLine.cpp)
+        nlohmann::json cosmetics = nlohmann::json::object(); // profile rewards earned and shown: {own, background?} (ServerCosmetics.cpp)
         nlohmann::json farm = nlohmann::json::object();     // Farm Guard: device/network fingerprints, held free Bolts (ServerFarm.cpp)
         nlohmann::json posts = nlohmann::json::array();     // "Right now I'm..." {text, at}, newest first
         std::string statusDay; int statusesToday = 0;
@@ -404,6 +405,12 @@ private:
     nlohmann::json lineItem(const std::string& id) const;
     void loadLineRewards();
     void saveLineRewards();
+    // ServerCosmetics.cpp: profile rewards from the Assembly Line (worker/cosmetics.js).
+    nlohmann::json cosmeticsOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json giveCosmetic(User& u, const std::string& id, const std::string& where);
+    nlohmann::json shownCosmetics(const User& u) const;
+    bool ownsCosmetic(const User& u, const std::string& id) const;
+    nlohmann::json& cosmeticsOf(User& u);
     // ServerFarm.cpp: Farm Guard, no farming free Bolts with lots of accounts (worker/farmguard.js).
     void farmRecord(User& u, const From& from, bool signingUp);
     std::string farmHold(const User& u) const;           // "" = give free Bolts, else "device" / "network"
@@ -437,6 +444,19 @@ private:
     std::string pasteReportTarget(const std::string& id, const User& me, std::string& target, std::string& about, nlohmann::json& copy);
     std::string pasteReportName(const std::string& target) const;
     void savePastes();
+    // ServerSubs.cpp: Supporters, back a creator with Bolts every month (worker/creator-subs.js).
+    nlohmann::json subOp(const std::string& name, User& me, const nlohmann::json& args);
+    nlohmann::json subsInfo(const User& creator, const User* me);
+    nlohmann::json& subsBox(const std::string& creatorId);
+    std::string subsBlocked(const User& fan, const User* creator) const;
+    long long subsPay(User& fan, User& creator, long long price, long long t, const std::string& why);
+    void subsTick(User& me);   // renew the months that ran out for this person
+    void saveSubs();
+    void loadSubs();
+    // ServerJobs.cpp: the hiring board (worker/jobs.js).
+    nlohmann::json jobOp(const std::string& name, User& me, const nlohmann::json& args);
+    void saveJobs();
+    void loadJobs();
     // ServerGameFeedback.cpp: players send bug reports and ideas to a game's creator.
     nlohmann::json feedbackOp(const std::string& name, User& me, const nlohmann::json& args);
     void saveFeedback();
@@ -681,6 +701,7 @@ private:
     const Asset* bundlePiece(const std::string& id, std::string& part) const;   // the bundle, and the part's rig name
     bool canWear(const User& u, const std::string& id) const;                  // owned, or a piece of an owned bundle
     nlohmann::json wearableJson(const std::string& id) const;                  // as the catalog shows it (null: nothing)
+    void addChristmasItems(); // the Christmas 2026 accessories and gift boxes (assets/christmas), as the staff account's
     void addStarterEmotes();  // the starter emotes and animation packs (assets/emotes), as the staff account's
     void addExampleGames();   // the games folder's example games, as the staff account's
     void saveUsers();
@@ -741,6 +762,9 @@ private:
     nlohmann::json m_experiments = {{"games", nlohmann::json::object()}, {"data", nlohmann::json::object()}, {"journeys", nlohmann::json::object()}, {"jdata", nlohmann::json::object()}};   // ServerExperiments.cpp
     nlohmann::json m_shareLinks = {{"links", nlohmann::json::object()}, {"seen", nlohmann::json::object()}};   // ServerShareLinks.cpp
     nlohmann::json m_feedback = nlohmann::json::object();   // game id -> {items, rang} (ServerGameFeedback.cpp)
+    nlohmann::json m_subs = nlohmann::json::object();   // creator id -> {price, perk, thanks, fans} (ServerSubs.cpp)
+    std::map<std::string, std::set<std::string>> m_subsTo;   // supporter id -> creator ids (worked out from m_subs)
+    nlohmann::json m_jobs = nlohmann::json::array();   // hiring board posts, oldest first (ServerJobs.cpp)
     nlohmann::json m_pastes = {{"pastes", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerPaste.cpp
     nlohmann::json m_calendar = {{"events", nlohmann::json::object()}, {"made", nlohmann::json::object()}};   // ServerCalendar.cpp
     nlohmann::json m_press = {{"posts", nlohmann::json::object()}};   // ServerPress.cpp

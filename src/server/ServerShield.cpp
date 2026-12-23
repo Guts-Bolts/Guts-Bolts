@@ -65,6 +65,10 @@ constexpr Rule kCostly[] = {
     {"stream.snap", 120, 360, 3600},
     {"paste.make", 60, 180, 3600},   // ServerPaste.cpp (worker/paste.js PASTE_COSTLY)
     {"feedback.send", 20, 60, 86400},   // ServerGameFeedback.cpp (worker/game-feedback.js FEEDBACK_COSTLY)
+    {"sub.join", 10, 30, 86400},   // ServerSubs.cpp (worker/creator-subs.js SUB_COSTLY)
+    {"sub.setup", 20, 60, 3600},
+    {"job.post", 10, 30, 86400},   // ServerJobs.cpp (worker/jobs.js JOB_COSTLY)
+    {"job.apply", 20, 60, 86400},
     {"image.upload", 30, 90, 3600},   // ServerImage.cpp (worker/image.js IMAGE_COSTLY)
     {"board.make", 30, 90, 3600},   // ServerBoards.cpp (worker/boards.js BOARDS_COSTLY)
     {"board.card", 600, 1800, 3600},
@@ -72,6 +76,7 @@ constexpr Rule kCostly[] = {
     {"board.member", 60, 180, 3600},
     {"wall.post", 20, 60, 600},   // ServerLevels.cpp (worker/levels.js LEVELS_COSTLY)
     {"line.collect", 30, 90, 600},   // ServerAssemblyLine.cpp (worker/assembly-line.js LINE_COSTLY)
+    {"cosmetics.equip", 60, 180, 600},   // ServerCosmetics.cpp (worker/cosmetics.js COSMETICS_COSTLY)
     {"academy.save", 60, 180, 3600},   // ServerAcademy.cpp (worker/academy.js ACADEMY_COSTLY)
     {"academy.like", 240, 720, 600},
     {"experiments.create", 20, 60, 3600},   // ServerExperiments.cpp (worker/experiments.js EXPERIMENTS_COSTLY)

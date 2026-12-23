@@ -397,15 +397,15 @@ void Editor::render(float dt) {
     applyEditorHidden();   // (the Explorer's eye: still hidden after an undo)
     hideCharacterWhileBuilding();
     const auto viewportStart = std::chrono::steady_clock::now();
-    m_viewport->render(dt);
+    { FrameProfile::Scope s("studio: 3D view"); m_viewport->render(dt); }
     renderMoreViews(dt);   // Viewport 2, 3... (EditorWorkspace.cpp)
     m_perfViewportMs = std::chrono::duration<float, std::milli>(
         std::chrono::steady_clock::now() - viewportStart).count();
     // Files dragged from the computer onto Studio.
     if (auto dropped = AppWindow::takeDroppedFiles(); !dropped.empty()) importFiles(dropped, ImGui::GetMousePos(), true);
-    if (m_showPanel[kPanelExplorer]) m_outliner->render();
+    if (m_showPanel[kPanelExplorer]) { FrameProfile::Scope s("studio: Explorer"); m_outliner->render(); }
     if (m_deferred) { auto f = std::move(m_deferred); m_deferred = nullptr; f(); }
-    if (m_showPanel[kPanelProperties]) m_properties->render();
+    if (m_showPanel[kPanelProperties]) { FrameProfile::Scope s("studio: Properties"); m_properties->render(); }
     if (m_showPanel[kPanelLighting])   m_environment->render();
     m_thumbnailer->newFrame();
     if (m_showPanel[kPanelToolbox])    m_toolbox->render();
@@ -491,7 +491,7 @@ void Editor::render(float dt) {
     // Draw sign-in last so the optional account window stays above Studio's panels.
     if (m_openStudioLogin) renderStudioLogin();
 
-    trackChanges();
+    { FrameProfile::Scope s("studio: undo check"); watchChanges(); }
     updateTitle();
 }
 
@@ -2276,6 +2276,31 @@ void Editor::trackChanges() {
     m_team->localChanged();
 }
 
+// Once a frame. On a small game this is trackChanges() every frame, as it always was; on a
+// big one, only when ChangeWatch's quick fingerprint says something changed, or now and then
+// while you aren't using the mouse or keyboard (ChangeWatch.h).
+void Editor::watchChanges() {
+    const ImGuiIO& io = ImGui::GetIO();
+    bool busy = io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f ||
+                ImGui::IsAnyMouseDown();
+    for (int k = ImGuiKey_NamedKey_BEGIN; !busy && k < ImGuiKey_NamedKey_END; ++k)
+        busy = ImGui::IsKeyDown((ImGuiKey)k);
+    const double now = ImGui::GetTime();
+    if (busy) m_lastInputTime = now;
+    // (The same waits as trackChanges: a drag becomes one undo step when it's finished.)
+    if (m_playing || ImGui::IsAnyItemActive() || m_viewport->gizmoInUse() || m_uv.modal) return;
+    for (auto& v : m_moreViews) if (v->gizmoInUse()) return;
+    if (!m_changeWatch.due(*m_scene, now, now - m_lastInputTime > 0.75)) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    trackChanges();
+    m_changeWatch.checked(*m_scene, now, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+}
+
+bool Editor::unsavedChanges() {
+    trackChanges();   // (a change ChangeWatch hasn't caught up with yet still counts)
+    return m_dirty;
+}
+
 void Editor::restore(const std::string& snapshot) {
     std::vector<uint64_t> sel;
     for (SceneNode* n : m_scene->selection()) sel.push_back(n->id);
@@ -2288,7 +2313,9 @@ void Editor::restore(const std::string& snapshot) {
 }
 
 void Editor::undo() {
-    if (m_playing || m_undo.empty()) return;
+    if (m_playing) return;
+    trackChanges();   // the latest change first becomes a step of its own (big games check less often)
+    if (m_undo.empty()) return;
     m_redo.push_back(m_committed);
     std::string s = std::move(m_undo.back());
     m_undo.pop_back();
@@ -2296,7 +2323,9 @@ void Editor::undo() {
 }
 
 void Editor::redo() {
-    if (m_playing || m_redo.empty()) return;
+    if (m_playing) return;
+    trackChanges();   // (a change since the undo clears Redo, as it always has)
+    if (m_redo.empty()) return;
     m_undo.push_back(m_committed);
     std::string s = std::move(m_redo.back());
     m_redo.pop_back();
@@ -2785,6 +2814,7 @@ void Editor::openFile(const std::string& path) {
 
 void Editor::saveFile(const std::string& path, bool sync) {
     if (m_playing) togglePlay();
+    trackChanges();   // what's saved is also one undo step (big games check for changes less often)
     // A new game is signed by whoever made it (it shows on the site's Create page).
     GameInfo& info = m_scene->info();
     if ((info.author.empty() || info.author == "Builder") && Profile::get().name != "Player")
@@ -2893,9 +2923,9 @@ void Editor::handleShortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_V, false)) { if (io.KeyShift) pasteInto(); else paste(); }
         if (ImGui::IsKeyPressed(ImGuiKey_D, false)) duplicateSelected();
         if (ImGui::IsKeyPressed(ImGuiKey_S, false)) { if (io.KeyShift) { m_nameInput = m_scene->info().title; m_openSaveAs = true; } else save(); }
-        if (ImGui::IsKeyPressed(ImGuiKey_O, false)) { m_pending = Pending::Open; m_openDiscard = m_dirty; if (!m_dirty) m_openOpen = true; }
+        if (ImGui::IsKeyPressed(ImGuiKey_O, false)) { m_pending = Pending::Open; m_openDiscard = unsavedChanges(); if (!m_dirty) m_openOpen = true; }
         if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_N, false)) negateSelected();
-        else if (ImGui::IsKeyPressed(ImGuiKey_N, false)) { m_pending = Pending::New;  m_openDiscard = m_dirty; if (!m_dirty) { newScene(); m_pending = Pending::None; } }
+        else if (ImGui::IsKeyPressed(ImGuiKey_N, false)) { m_pending = Pending::New;  m_openDiscard = unsavedChanges(); if (!m_dirty) { newScene(); m_pending = Pending::None; } }
         if (ImGui::IsKeyPressed(ImGuiKey_A, false)) selectAll();
         if (ImGui::IsKeyPressed(ImGuiKey_G, false)) { if (io.KeyShift) unionSelected(0); else groupSelected(); }
         if (ImGui::IsKeyPressed(ImGuiKey_U, false)) { if (io.KeyShift) separateSelected(); else ungroupSelected(); }
@@ -3905,12 +3935,12 @@ void Editor::renderMenuBar() {
     if (fileMenuOpen) {
         if (ImGui::MenuItem("New Game", "Ctrl+N")) {
             m_pending = Pending::New;
-            if (m_dirty) m_openDiscard = true; else { newScene(); m_pending = Pending::None; }
+            if (unsavedChanges()) m_openDiscard = true; else { newScene(); m_pending = Pending::None; }
         }
         if (ImGui::MenuItem("New from Template...")) m_showTemplates = true;
         if (ImGui::MenuItem("Open...", "Ctrl+O")) {
             m_pending = Pending::Open;
-            if (m_dirty) m_openDiscard = true; else m_openOpen = true;
+            if (unsavedChanges()) m_openDiscard = true; else m_openOpen = true;
         }
         ImGui::Separator();
         const bool saveMenu = ImGui::MenuItem("Save", "Ctrl+S");

@@ -1588,9 +1588,11 @@ void main() {
 
 inline const char* depthVert = R"(#version 410 core
 layout(location=0) in vec3 aPos;
+layout(location=8) in mat4 aIModel;   // (8-11) many copies of one mesh at once (Mesh::drawInstanced)
 uniform mat4 uLightSpace;
 uniform mat4 uModel;
-void main() { gl_Position = uLightSpace * uModel * vec4(aPos, 1.0); }
+uniform bool uInstanced;
+void main() { gl_Position = uLightSpace * (uInstanced ? aIModel : uModel) * vec4(aPos, 1.0); }
 )";
 
 inline const char* depthFrag = R"(#version 410 core

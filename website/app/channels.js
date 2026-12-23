@@ -8,6 +8,7 @@
 // New messages show up by themselves: the server pings open pages, and we look again every few
 // seconds anyway.
 import { openMediaPicker, composeChatMessage, REACTIONS } from './media-picker.js';
+import { EMOJI_KEYS, emojiFace, emojiName, reactionChoices } from './cosmetics.js';   // emojis earned on the Assembly Line
 import { renderInline, embedCards, fillEmbeds } from './embeds.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,7 +125,7 @@ export function mountChannels(root, opts) {
     if (m.mine) tools.push('<button type="button" data-edit-msg="' + m.id + '" title="Edit" aria-label="Edit">' + ICON.pencil + '</button>');
     if (m.mine || st.mod) tools.push('<button type="button" data-del="' + m.id + '" title="Delete" aria-label="Delete" class="danger">' + ICON.trash + '</button>');
     if (st.mod && !m.mine && p.level < ((opts.myRank && opts.myRank.level) || 256)) tools.push('<button type="button" data-mute="' + esc(m.by) + '" data-name="' + esc(p.name) + '" title="Mute ' + esc(p.name) + '" aria-label="Mute ' + esc(p.name) + '" class="danger">' + ICON.mute + '</button>');
-    const reacts = REACTIONS.map((e) => { const who = (m.reacts && m.reacts[e]) || []; return { e, n: who.length, mine: who.includes(meNow.id) }; }).filter((x) => x.n);
+    const reacts = [...REACTIONS, ...EMOJI_KEYS].map((e) => { const who = (m.reacts && m.reacts[e]) || []; return { e, n: who.length, mine: who.includes(meNow.id) }; }).filter((x) => x.n);
     const editing = st.editing === m.id;
     return (st.newFrom && m.id === st.newFrom ? '<div class="ch-new"><span>New</span></div>' : '') +
       '<div class="ch-msg' + (joined ? ' joined' : '') + (m.mine ? ' mine' : '') + (meNow.username && new RegExp('@' + meNow.username + '\\b', 'i').test(m.text) ? ' pinged' : '') + '" data-msg="' + m.id + '">' +
@@ -138,8 +139,8 @@ export function mountChannels(root, opts) {
       (editing ? '<form class="ch-editbox" data-edit-form="' + m.id + '"><textarea maxlength="' + TEXT_MAX + '" rows="2">' + esc(m.text) + '</textarea>' +
           '<div class="small">Enter to save · Esc to cancel</div></form>'
         : '<div class="ch-text">' + body(m.text, meNow.username) + (m.edited ? ' <span class="ch-edited" title="' + esc(stamp(m.edited)) + '">(edited)</span>' : '') + '</div>') +
-      (reacts.length ? '<div class="ch-reacts">' + reacts.map((x) => '<button type="button" class="ch-react' + (x.mine ? ' mine' : '') + '" data-react="' + m.id + '" data-emoji="' + esc(x.e) + '">' + x.e + ' <span>' + x.n + '</span></button>').join('') + '</div>' : '') +
-      '<div class="ch-pick" hidden data-pick="' + m.id + '">' + REACTIONS.map((e) => '<button type="button" data-react="' + m.id + '" data-emoji="' + esc(e) + '" aria-label="React ' + esc(e) + '">' + e + '</button>').join('') + '</div>' +
+      (reacts.length ? '<div class="ch-reacts">' + reacts.map((x) => '<button type="button" class="ch-react' + (x.mine ? ' mine' : '') + '" data-react="' + m.id + '" data-emoji="' + esc(x.e) + '" title="' + esc(emojiName(x.e)) + '">' + emojiFace(x.e) + ' <span>' + x.n + '</span></button>').join('') + '</div>' : '') +
+      '<div class="ch-pick" hidden data-pick="' + m.id + '">' + reactionChoices(REACTIONS).map((e) => '<button type="button" data-react="' + m.id + '" data-emoji="' + esc(e) + '" aria-label="React ' + esc(emojiName(e)) + '">' + emojiFace(e) + '</button>').join('') + '</div>' +
       (tools.length ? '<div class="ch-tools">' + tools.join('') + '</div>' : '') + '</div>';
   }
   function drawMessages(stick) {

@@ -356,7 +356,7 @@ export function installGroupChannels(Cls, say) {
       if (!member) return fail('Join the group to react.');
       const until = (g.muted || {})[me.id] || 0;
       if (until > t) return fail('You\'re muted in this group.');
-      const bad = toggleReaction(m, str(args, 'emoji'), me.id);
+      const bad = toggleReaction(m, str(args, 'emoji'), me.id, this.ownsCosmetic(me, str(args, 'emoji')));
       if (bad) return fail(bad);
       putMsg(this, g, c, m);
       return okay({ message: msgJson(this, m, me) });
