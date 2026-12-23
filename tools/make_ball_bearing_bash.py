@@ -75,6 +75,7 @@ SERVER = r'''-- Ball Bearing Bash: everyone rolls around as a steel ball bearing
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Input = game:GetService("ReplicatedStorage"):WaitForChild("MarbleInput")
+local HudEvent = game:GetService("ReplicatedStorage"):WaitForChild("BashHud")   -- the screen (MarbleControls draws it)
 
 local ROUND_SECONDS = 75
 local LOBBY_SECONDS = 15
@@ -119,6 +120,16 @@ local phase = "lobby"  -- "lobby" or "round"
 local mode = nil       -- the mode being played
 local roundLeft = 0
 
+-- ------------------------------------------------------------------ what's on everyone's screen
+-- The server only sends what to show; each player's MarbleControls script draws it.
+-- (notice: a line in the feed, or a big banner with a smaller line under it)
+local hud = { phase = "lobby", mode = "", accent = Color3.fromRGB(255, 70, 70), time = 0, status = "", votes = {} }
+local function notice(text, sub, big)
+    HudEvent:FireAllClients("notice", text, sub or "", big == true)
+end
+local function banner(text, sub) notice(text, sub, true) end
+local function status(text) hud.status = text or "" end
+
 -- ------------------------------------------------------------------ helpers
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 local function randomSpot(center, r)
@@ -156,7 +167,6 @@ end
 local function setScore(m, value)
     m.score = value
     if m.player then stats(m.player).Score.Value = math.floor(value) end
-    if m.tag then m.tag.Text = m.name .. (phase == "round" and ("  " .. math.floor(value)) or "") end
 end
 
 -- A marble's look: its own design, or the zombie / IT one while it has that role.
@@ -186,21 +196,7 @@ local function makePart(m, at)
     sa.ColorMap = ART .. "marble_" .. m.design .. ".png"
     sa.Parent = p
     p.Parent = folder
-    local bb = Instance.new("BillboardGui")
-    bb.Size = UDim2.fromOffset(200, 28)
-    bb.StudsOffset = Vector3.new(0, RADIUS + 1.6, 0)
-    bb.AlwaysOnTop = true
-    bb.Parent = p
-    local t = Instance.new("TextLabel")
-    t.Size = UDim2.fromScale(1, 1)
-    t.BackgroundTransparency = 1
-    t.TextColor3 = Color3.new(1, 1, 1)
-    t.TextStrokeTransparency = 0.3
-    t.TextScaled = true
-    t.Font = Enum.Font.GothamBold
-    t.Text = m.name
-    t.Parent = bb
-    m.part, m.tag = p, t
+    m.part = p   -- (its name tag is drawn by each player's MarbleControls)
     -- Players find their own marble by this (MarbleControls follows it with the camera).
     if m.player then p:SetAttribute("UserId", m.player.UserId) end
 end
@@ -209,7 +205,7 @@ local nextDesign = math.random(0, #DESIGNS - 1)
 local function addMarble(key, name, player)
     nextDesign = nextDesign % #DESIGNS + 1
     local m = { key = key, name = name, player = player, bot = player == nil, design = DESIGNS[nextDesign],
-                move = Vector3.new(0, 0, 0), jump = false, jumpCool = 0, score = 0, speed = 1,
+                move = Vector3.new(0, 0, 0), jump = false, jumpCool = 0, score = 0, wins = 0, speed = 1,
                 lastHit = nil, lastHitTime = 0, wobble = math.random() * 10, think = 0 }
     makePart(m, randomSpot(LOBBY, LOBBY_R) + Vector3.new(0, RADIUS + 1, 0))
     marbles[key] = m
@@ -393,13 +389,13 @@ MODES.Zombies = {
         first.zombie = true
         paint(first, "zombie")
         first.speed = 1.15
-        Gui.Message(first.name .. " is the first ZOMBIE! Roll away!", 4)
+        notice(first.name .. " is the first ZOMBIE!")
     end,
     lateJoin = function(m) m.zombie = true paint(m, "zombie") m.speed = 1.15 end,
     tick = function(dt)
         for _, m in ipairs(survivors()) do setScore(m, m.score + dt) end   -- a point a second for staying alive
         if #survivors() == 0 then roundLeft = 0 end
-        Gui.Label("Who", "Survivors left: " .. #survivors())
+        status(#survivors() .. " survivors left")
     end,
     touch = function(a, b)
         if a.zombie == b.zombie then return end
@@ -409,7 +405,7 @@ MODES.Zombies = {
         paint(h, "zombie")
         setScore(z, z.score + 5)
         Sounds.Play("hit_flesh", h.part.Position) sound("vote", h.part.Position, 0.6)
-        Gui.Message(z.name .. " turned " .. h.name .. " into a zombie!", 2)
+        notice(z.name .. " infected " .. h.name)
     end,
     bot = function(m)
         if m.zombie then
@@ -446,7 +442,7 @@ local function makeIt(m, from)
     m.itSince = os.clock()
     m.speed = 1.1    -- It is a little faster, so it can catch people
     paint(m, "hot")
-    if from then Gui.Message(from.name .. " tagged " .. m.name .. "! " .. m.name .. " is IT!", 2) end
+    if from then notice(from.name .. " tagged " .. m.name) end
 end
 MODES.Tag = {
     name = "Marble Tag",
@@ -455,7 +451,7 @@ MODES.Tag = {
     start = function()
         local all = list()
         makeIt(all[math.random(1, #all)])
-        Gui.Message(itMarble().name .. " is IT! Roll away!", 4)
+        notice(itMarble().name .. " is IT!")
     end,
     tick = function(dt)
         for _, m in ipairs(list()) do
@@ -467,7 +463,7 @@ MODES.Tag = {
             if #all > 0 then makeIt(all[math.random(1, #all)]) end
             it = itMarble()
         end
-        if it then Gui.Label("Who", it.name .. " is IT") end
+        if it then status(it.name .. " is IT") end
     end,
     touch = function(a, b)
         local it, other = a.it and a or (b.it and b or nil), nil
@@ -516,10 +512,10 @@ MODES.King = {
         -- Alone on the hill scores double.
         for _, m in ipairs(kings) do setScore(m, m.score + dt * (#kings == 1 and 2 or 1)) end
         if #kings == 1 then
-            Gui.Label("Who", kings[1].name .. " is KING (double points)")
+            status(kings[1].name .. " is KING  (double points)")
             zone.Color = Color3.fromRGB(255, 200, 40)
         else
-            Gui.Label("Who", #kings == 0 and "The hill is empty!" or (#kings .. " marbles on the hill"))
+            status(#kings == 0 and "The hill is empty!" or (#kings .. " marbles on the hill"))
             zone.Color = Color3.fromRGB(255, 255, 255)
         end
     end,
@@ -563,7 +559,7 @@ MODES.LastRolling = {
     tick = function(dt)
         local left = stillIn()
         if #left <= 1 then roundLeft = math.min(roundLeft, 0) end
-        Gui.Label("Who", "Still rolling: " .. #left)
+        status(#left .. " still rolling")
     end,
     fell = function(m)
         m.out = true
@@ -590,19 +586,32 @@ for i, key in ipairs(ORDER) do
     local pad = lobby.VotePads:FindFirstChild(key)
     if pad then
         pad.Color = MODES[key].pad
+        -- A sign over the pad (it gets smaller further away, like a real sign).
         local bb = Instance.new("BillboardGui")
-        bb.Size = UDim2.fromOffset(220, 48)
-        bb.StudsOffset = Vector3.new(0, 3.2, 0)
+        bb.Size = UDim2.fromOffset(150, 28)
+        bb.StudsOffset = Vector3.new(0, 2.5, 0)
+        bb.MaxDistance = 80
         bb.Parent = pad
+        local box = Instance.new("Frame")
+        box.Size = UDim2.fromScale(1, 1)
+        box.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+        box.BackgroundTransparency = 0.2
+        box.Parent = bb
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0.5, 0)
+        corner.Parent = box
+        local edge = Instance.new("UIStroke")
+        edge.Color = MODES[key].pad
+        edge.Thickness = 2
+        edge.Parent = box
         local t = Instance.new("TextLabel")
         t.Size = UDim2.fromScale(1, 1)
         t.BackgroundTransparency = 1
         t.TextColor3 = Color3.new(1, 1, 1)
-        t.TextStrokeTransparency = 0.2
-        t.TextScaled = true
+        t.TextSize = 14
         t.Font = Enum.Font.GothamBold
         t.Text = MODES[key].name
-        t.Parent = bb
+        t.Parent = box
         pads[key] = { part = pad, label = t }
     end
 end
@@ -615,7 +624,7 @@ local function countVotes()
                 votes[key] = votes[key] + 1
             end
         end
-        pad.label.Text = MODES[key].name .. (votes[key] > 0 and ("  (" .. votes[key] .. ")") or "")
+        pad.label.Text = MODES[key].name .. (votes[key] > 0 and ("  " .. votes[key]) or "")
     end
     return votes
 end
@@ -632,7 +641,7 @@ end
 local function fellOff(m)
     local stayOut = mode and mode.fell and phase == "round" and not m.out and mode.fell(m)
     if m.lastHit and os.clock() - m.lastHitTime < 4 and m.lastHit ~= m and alive(m.lastHit) then
-        Gui.Message(m.lastHit.name .. " knocked " .. m.name .. " off!", 2)
+        notice(m.lastHit.name .. " knocked " .. m.name .. " off")
         if phase == "round" and mode ~= MODES.Zombies then setScore(m.lastHit, m.lastHit.score + 3) end
     end
     m.lastHit = nil
@@ -743,22 +752,54 @@ local function toLobby()
     end
 end
 
+-- Send the screen to everyone 4 times a second (and the scoreboard with it).
+local function board()
+    local rows = {}
+    for _, m in ipairs(list()) do
+        local role = ""
+        if phase == "round" then
+            if m.out then role = "out" elseif m.zombie then role = "zombie" elseif m.it then role = "it"
+            elseif mode == MODES.King and onHill(m) then role = "king" end
+        end
+        table.insert(rows, { name = m.name, design = m.design, score = math.floor(m.score), wins = m.wins,
+                             role = role, bot = m.bot, id = m.player and m.player.UserId or 0 })
+    end
+    table.sort(rows, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        if a.wins ~= b.wins then return a.wins > b.wins end
+        return a.name < b.name
+    end)
+    return rows
+end
+task.spawn(function()
+    while true do
+        hud.board = board()
+        HudEvent:FireAllClients("state", hud)
+        task.wait(0.25)
+    end
+end)
+
 local lastMode = nil
 while true do
     -- Lobby: vote by rolling onto a pad.
     phase = "lobby"
     toLobby()
     for _, m in ipairs(list()) do setScore(m, 0) end
-    Gui.Label("Who")
-    Gui.Message("Roll onto a pad to vote for the next game!", 4)
+    hud.phase, hud.mode, hud.accent = "lobby", "Lobby", Color3.fromRGB(255, 70, 70)
+    status("Roll onto a pad to vote for the next game")
     local left = LOBBY_SECONDS
     local votes = {}
     while left > 0 do
         votes = countVotes()
-        Gui.Label("Mode", "Next game in " .. clock(left) .. "  (roll onto a pad to vote)")
+        hud.time = left
+        hud.votes = {}
+        for _, key in ipairs(ORDER) do
+            table.insert(hud.votes, { name = MODES[key].name, n = votes[key] or 0, color = MODES[key].pad })
+        end
         task.wait(0.25)
         left = left - 0.25
     end
+    hud.votes = {}
     local pick, most, tied = nil, 0, {}
     for _, key in ipairs(ORDER) do
         local n = votes[key] or 0
@@ -781,27 +822,29 @@ while true do
         setScore(m, 0)
         place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0))
     end
-    Gui.Message(mode.name .. "!  " .. mode.how, 6)
+    hud.phase, hud.mode, hud.accent = "round", mode.name, mode.pad
+    status("")
+    banner(mode.name, mode.how)
     sound("vote")
     if mode.start then mode.start() end
     roundLeft = ROUND_SECONDS
     while roundLeft > 0 do
-        Gui.Label("Mode", mode.name .. "   " .. clock(roundLeft))
+        hud.time = roundLeft
         task.wait(0.25)
         roundLeft = roundLeft - 0.25
     end
     local winners, line = mode.finish()
     for _, name in ipairs(winners) do
         for _, m in pairs(marbles) do
-            if m.name == name and m.player then
-                local s = stats(m.player)
-                s.Wins.Value = s.Wins.Value + 1
+            if m.name == name then
+                m.wins = m.wins + 1
+                if m.player then stats(m.player).Wins.Value = m.wins end
             end
         end
     end
-    Gui.Label("Mode", mode.name .. "   finished!")
-    Gui.Label("Who")
-    Gui.Message(line, 6)
+    hud.phase, hud.time = "finished", 0
+    status("")
+    banner(#winners > 0 and "Round over!" or "Nobody wins!", line)
     Sounds.Play("win")
     mode = nil
     task.wait(6)
@@ -886,6 +929,289 @@ RunService.RenderStepped:Connect(function()
             Input:FireServer(move, jump)
             lastMove, lastJump, lastSent = move, jump, now
         end
+    end
+end)
+
+
+-- ------------------------------------------------------------------ the screen
+-- The server sends what to show (BashHud); this draws it: the mode and timer at the top,
+-- votes in the lobby, a feed of what just happened, big banners, the scoreboard and
+-- name tags over the marbles. Everything is sized for a 1280 x 720 screen and scaled
+-- to fit yours (so it works on phones too).
+local HudEvent = game:GetService("ReplicatedStorage"):WaitForChild("BashHud")
+pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) end)   -- (ours shows bots too)
+
+local ART = "Ball Bearing Bash/"
+local DARK = Color3.fromRGB(16, 18, 26)
+local WHITE = Color3.new(1, 1, 1)
+local GREY = Color3.fromRGB(165, 170, 185)
+local ROLE = {
+    zombie = { "ZOMBIE", Color3.fromRGB(80, 210, 70) },
+    it = { "IT", Color3.fromRGB(245, 55, 50) },
+    king = { "KING", Color3.fromRGB(255, 200, 40) },
+    out = { "OUT", Color3.fromRGB(120, 124, 138) },
+}
+
+local function make(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+local function round(o, px) make("UICorner", { CornerRadius = UDim.new(0, px) }, o) end
+local function text(props, parent)
+    props.BackgroundTransparency = 1
+    props.Font = props.Font or Enum.Font.GothamBold
+    props.TextColor3 = props.TextColor3 or WHITE
+    return make("TextLabel", props, parent)
+end
+
+local gui = make("ScreenGui", { Name = "BashHud", ResetOnSpawn = false, IgnoreGuiInset = true }, me:WaitForChild("PlayerGui"))
+local scales = {}
+local function panel(props)
+    props.BackgroundColor3 = props.BackgroundColor3 or DARK
+    props.BackgroundTransparency = props.BackgroundTransparency or 0.15
+    props.BorderSizePixel = 0
+    local f = make("Frame", props, gui)
+    table.insert(scales, make("UIScale", {}, f))
+    return f
+end
+
+-- Top: which game, and the clock.
+local top = panel({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(320, 58) })
+round(top, 14)
+local topEdge = make("UIStroke", { Thickness = 2, Color = WHITE }, top)
+local caption = text({ Position = UDim2.fromOffset(18, 9), Size = UDim2.new(1, -120, 0, 14), TextSize = 12,
+                       TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, top)
+local modeName = text({ Position = UDim2.fromOffset(18, 24), Size = UDim2.new(1, -120, 0, 26), TextSize = 22,
+                        TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, top)
+local timer = text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 0), Size = UDim2.new(0, 96, 1, 0),
+                     TextSize = 32, TextXAlignment = Enum.TextXAlignment.Right, Text = "" }, top)
+local statusBox = panel({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 76), Size = UDim2.fromOffset(320, 30),
+                          BackgroundTransparency = 0.35, Visible = false })
+round(statusBox, 15)
+local statusText = text({ Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextSize = 15,
+                          Font = Enum.Font.Gotham, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, statusBox)
+
+-- Lobby: a card per game with how many people are standing on its pad.
+local voteRow = panel({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.fromOffset(660, 56),
+                        BackgroundTransparency = 1, Visible = false })
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+                       Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, voteRow)
+local voteCards = {}
+for i = 1, 5 do
+    local c = make("Frame", { Size = UDim2.fromOffset(124, 56), BackgroundColor3 = DARK, BackgroundTransparency = 0.15,
+                              BorderSizePixel = 0, LayoutOrder = i }, voteRow)
+    round(c, 10)
+    local edge = make("UIStroke", { Thickness = 2, Color = WHITE }, c)
+    local name = text({ Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, 16), TextSize = 13,
+                        TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, c)
+    local count = text({ Position = UDim2.fromOffset(6, 22), Size = UDim2.new(1, -12, 0, 28), TextSize = 24, Text = "" }, c)
+    voteCards[i] = { frame = c, edge = edge, name = name, count = count }
+end
+
+-- Scoreboard (top right).
+local ROW_H, MAX_ROWS = 30, 10
+local board = panel({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(280, 44) })
+round(board, 14)
+local boardTitle = text({ Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -28, 0, 34), TextSize = 13,
+                          TextXAlignment = Enum.TextXAlignment.Left, Text = "SCOREBOARD" }, board)
+text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -54, 0, 0), Size = UDim2.fromOffset(44, 34), TextSize = 11,
+       TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "PTS" }, board)
+text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.fromOffset(40, 34), TextSize = 11,
+       TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "WINS" }, board)
+local rows = {}
+for i = 1, MAX_ROWS do
+    local r = make("Frame", { Position = UDim2.fromOffset(6, 34 + (i - 1) * ROW_H), Size = UDim2.new(1, -12, 0, ROW_H - 2),
+                              BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false }, board)
+    round(r, 8)
+    local rank = text({ Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0, 18, 1, 0), TextSize = 13, TextColor3 = GREY, Text = "" }, r)
+    local icon = make("ImageLabel", { Position = UDim2.fromOffset(25, 3), Size = UDim2.fromOffset(22, 22),
+                                      BackgroundTransparency = 1, Image = "" }, r)
+    local name = text({ Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -150, 1, 0), TextSize = 14,
+                        Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, r)
+    local tag = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -92, 0.5, 0), Size = UDim2.fromOffset(46, 16),
+                                BorderSizePixel = 0, Visible = false }, r)
+    round(tag, 8)
+    local tagText = text({ Size = UDim2.fromScale(1, 1), TextSize = 10, TextColor3 = DARK, Text = "" }, tag)
+    local score = text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -42, 0, 0), Size = UDim2.new(0, 44, 1, 0),
+                         TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, Text = "" }, r)
+    local wins = text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 0), Size = UDim2.new(0, 34, 1, 0),
+                        TextSize = 14, TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "" }, r)
+    rows[i] = { frame = r, rank = rank, icon = icon, name = name, tag = tag, tagText = tagText, score = score, wins = wins }
+end
+
+-- What just happened (top left), newest at the top, fading after a few seconds.
+local FEED_MAX, FEED_LIFE = 5, 4.5
+local feedBox = panel({ Position = UDim2.fromOffset(12, 60), Size = UDim2.fromOffset(330, FEED_MAX * 34), BackgroundTransparency = 1 })
+local feed = {}
+local function pushFeed(line)
+    for i = FEED_MAX, 2, -1 do feed[i] = feed[i - 1] end
+    feed[1] = { text = line, born = hudClock }
+end
+local feedRows = {}
+for i = 1, FEED_MAX do
+    local f = make("Frame", { Position = UDim2.fromOffset(0, (i - 1) * 34), Size = UDim2.fromOffset(330, 30), BackgroundColor3 = DARK,
+                              BackgroundTransparency = 0.25, BorderSizePixel = 0, Visible = false }, feedBox)
+    round(f, 8)
+    local bar = make("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(0, 4, 1, 0), BorderSizePixel = 0 }, f)
+    round(bar, 2)
+    local t = text({ Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -22, 1, 0), TextSize = 14, Font = Enum.Font.Gotham,
+                     TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, f)
+    feedRows[i] = { frame = f, bar = bar, text = t }
+end
+
+-- Big banner (a new round starts, someone wins).
+local banner = panel({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.33, 0), Size = UDim2.fromOffset(640, 104),
+                       BackgroundTransparency = 0.1, Visible = false })
+round(banner, 18)
+local bannerEdge = make("UIStroke", { Thickness = 3, Color = WHITE }, banner)
+local bannerTitle = text({ Position = UDim2.fromOffset(20, 12), Size = UDim2.new(1, -40, 0, 42), TextSize = 36, Text = "" }, banner)
+local bannerSub = text({ Position = UDim2.fromOffset(24, 56), Size = UDim2.new(1, -48, 0, 40), TextSize = 17, TextColor3 = GREY,
+                         Font = Enum.Font.Gotham, TextWrapped = true, Text = "" }, banner)
+local bannerBorn, BANNER_LIFE = -100, 5.5
+
+local hudClock = 0   -- seconds of game time (adds up each frame)
+local state = { phase = "lobby", mode = "", accent = WHITE, time = 0, status = "", votes = {}, board = {} }
+local stateAt = hudClock
+
+local function drawBoard()
+    local list = state.board or {}
+    local small = camera.ViewportSize.Y < 560
+    local show = math.min(#list, small and 5 or MAX_ROWS)
+    -- (on a small screen: the top few, and you)
+    local picks = {}
+    local mine = nil
+    for i, r in ipairs(list) do if r.id == me.UserId and r.id ~= 0 then mine = i end end
+    for i = 1, show do picks[i] = i end
+    if mine and mine > show and show > 0 then picks[show] = mine end
+    for i = 1, MAX_ROWS do
+        local row, idx = rows[i], picks[i]
+        local r = idx and list[idx]
+        row.frame.Visible = r ~= nil
+        if r then
+            local you = r.id == me.UserId and r.id ~= 0
+            row.rank.Text = tostring(idx)
+            row.icon.Image = ART .. "icon_" .. (r.role == "zombie" and "zombie" or r.role == "it" and "hot" or r.design) .. ".png"
+            row.name.Text = (r.name:gsub(" %(bot%)", "")) .. (r.bot and "  ·  bot" or "")
+            row.name.TextColor3 = r.role == "out" and GREY or WHITE
+            row.name.Font = you and Enum.Font.GothamBold or Enum.Font.Gotham
+            row.frame.BackgroundColor3 = you and state.accent or WHITE
+            row.frame.BackgroundTransparency = you and 0.55 or (idx % 2 == 0 and 0.94 or 1)
+            local role = ROLE[r.role]
+            row.tag.Visible = role ~= nil
+            if role then row.tagText.Text = role[1] row.tag.BackgroundColor3 = role[2] end
+            row.score.Text = tostring(r.score)
+            row.wins.Text = tostring(r.wins)
+        end
+    end
+    board.Size = UDim2.fromOffset(280, 34 + math.max(1, #picks) * ROW_H + 8)
+    boardTitle.TextColor3 = state.accent
+end
+
+local function drawVotes()
+    local v = state.votes or {}
+    voteRow.Visible = state.phase == "lobby" and #v > 0
+    for i, c in ipairs(voteCards) do
+        local x = v[i]
+        c.frame.Visible = x ~= nil
+        if x then
+            c.name.Text = x.name
+            c.count.Text = x.n > 0 and tostring(x.n) or "-"
+            c.count.TextColor3 = x.n > 0 and x.color or GREY
+            c.edge.Color = x.color
+            c.edge.Thickness = x.n > 0 and 3 or 1.5
+            c.frame.BackgroundTransparency = x.n > 0 and 0.05 or 0.3
+        end
+    end
+end
+
+HudEvent.OnClientEvent:Connect(function(kind, a, b, big)
+    if kind == "state" then
+        state, stateAt = a, hudClock
+        topEdge.Color = state.accent
+        bannerEdge.Color = state.accent
+        caption.TextColor3 = state.accent
+        caption.Text = state.phase == "lobby" and "NEXT GAME IN" or state.phase == "finished" and "ROUND OVER" or "NOW PLAYING"
+        modeName.Text = state.phase == "lobby" and "Vote on a pad!" or state.mode
+        statusText.Text = state.status
+        statusBox.Visible = state.status ~= ""
+        drawBoard()
+        drawVotes()
+    elseif kind == "notice" then
+        if big then
+            bannerTitle.Text = a
+            bannerSub.Text = b
+            bannerBorn = hudClock
+        else
+            pushFeed(a)
+        end
+    end
+end)
+
+-- Name tags: drawn here, so yours can say YOU and show what everyone is (zombie, IT...).
+local tags = {}
+local function nameTags()
+    local folder = workspace:FindFirstChild("Marbles")
+    if not folder then return end
+    local roles = {}
+    for _, r in ipairs(state.board or {}) do roles[r.name] = r end
+    for _, m in ipairs(folder:GetChildren()) do
+        local t = tags[m]
+        if not t or not t.Parent then
+            local bb = make("BillboardGui", { Name = "Tag", Size = UDim2.fromOffset(160, 20), StudsOffset = Vector3.new(0, 2.2, 0),
+                                              AlwaysOnTop = true, MaxDistance = 120 }, m)
+            t = text({ Size = UDim2.fromScale(1, 1), TextSize = 15, TextStrokeTransparency = 0.3, Text = "" }, bb)
+            tags[m] = t
+        end
+        local mine = m:GetAttribute("UserId") == me.UserId
+        local r = roles[m.Name]
+        local role = r and ROLE[r.role]
+        t.Text = mine and "YOU" or (m.Name:gsub(" %(bot%)", ""))
+        t.TextColor3 = (role and r.role ~= "out" and role[2]) or (mine and Color3.fromRGB(255, 225, 60)) or WHITE
+    end
+end
+
+local lastTags = 0
+RunService.RenderStepped:Connect(function(dt)
+    hudClock = hudClock + math.min(dt or 0, 0.25)
+    local now = hudClock
+    -- Fit everything to the screen.
+    local vp = camera.ViewportSize
+    local s = math.clamp(math.min(vp.X / 1100, vp.Y / 620), 0.72, 1.4)
+    for _, sc in ipairs(scales) do sc.Scale = s end
+    -- The clock counts down smoothly between updates.
+    local left = math.max(0, math.ceil((state.time or 0) - (now - stateAt)))
+    timer.Text = state.phase == "finished" and "" or string.format("%d:%02d", math.floor(left / 60), left % 60)
+    timer.TextColor3 = (state.phase == "round" and left <= 10) and Color3.fromRGB(255, 80, 70) or WHITE
+    -- Banner: fades in, stays, fades out.
+    local age = now - bannerBorn
+    banner.Visible = age < BANNER_LIFE
+    if banner.Visible then
+        local a = math.min(1, age / 0.25, (BANNER_LIFE - age) / 0.6)
+        banner.BackgroundTransparency = 1 - 0.9 * a
+        bannerEdge.Transparency = 1 - a
+        bannerTitle.TextTransparency = 1 - a
+        bannerSub.TextTransparency = 1 - a
+    end
+    -- Feed.
+    for i, row in ipairs(feedRows) do
+        local f = feed[i]
+        local fage = f and now - f.born or 99
+        row.frame.Visible = fage < FEED_LIFE
+        if row.frame.Visible then
+            local a = math.min(1, (FEED_LIFE - fage) / 0.6)
+            row.text.Text = f.text
+            row.text.TextTransparency = 1 - a
+            row.frame.BackgroundTransparency = 1 - 0.75 * a
+            row.bar.BackgroundColor3 = state.accent
+            row.bar.BackgroundTransparency = 1 - a
+        end
+    end
+    if now - lastTags > 0.25 then
+        lastTags = now
+        nameTags()
     end
 end)
 '''
@@ -974,7 +1300,8 @@ def build():
     kids.append(b.model("Scenery", deco))
 
     kids.append(b.script(SERVER, "BearingBash"))
-    kids.append(b.model("ReplicatedStorage", [b.node("MarbleInput", kind="Remote")], visible=False))
+    kids.append(b.model("ReplicatedStorage", [b.node("MarbleInput", kind="Remote"), b.node("BashHud", kind="Remote")],
+                        visible=False))
     kids.append(b.model("StarterPlayer", [
         b.model("StarterPlayerScripts", [b.script(CLIENT, "MarbleControls", local=True)], visible=False,
                 attrs=[attr_s("RobloxClass", "StarterPlayerScripts")]),

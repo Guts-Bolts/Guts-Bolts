@@ -100,6 +100,41 @@ def marble(name, base, ribbons, seed, ribbon_count=3, sparkle=0.0, spots=None):
         dots = rng.random((H, W)) > 1 - sparkle
         img[dots] = np.minimum(1, img[dots] + 0.6)
     save_png(img, f"marble_{name}.png")
+    icon(name, img)
+
+
+def icon(name, tex, size=64):
+    """A little round picture of the marble for the scoreboard: the texture wrapped on a
+    lit sphere, with see-through corners."""
+    ss = size * 3                                   # drawn big, then shrunk (smooth edges)
+    y, x = np.mgrid[0:ss, 0:ss]
+    nx, ny = (x + 0.5) / ss * 2 - 1, 1 - (y + 0.5) / ss * 2
+    r2 = nx * nx + ny * ny
+    inside = r2 <= 1
+    nz = np.sqrt(np.clip(1 - r2, 0, 1))
+    # turn it a bit so you see the swirls side-on
+    tilt = 0.35
+    ny2 = ny * math.cos(tilt) + nz * math.sin(tilt)
+    nz2 = -ny * math.sin(tilt) + nz * math.cos(tilt)
+    lon = (np.arctan2(nx, nz2) / (2 * math.pi)) % 1.0
+    lat = np.arcsin(np.clip(ny2, -1, 1))
+    tu = (lon * (W - 1)).astype(int)
+    tv = ((0.5 - lat / math.pi) * (H - 1)).astype(int)
+    col = tex[tv, tu]
+    light = np.array([-0.45, 0.6, 0.65])
+    light /= np.linalg.norm(light)
+    diff = np.clip(nx * light[0] + ny * light[1] + nz * light[2], 0, 1)
+    col = col * (0.45 + 0.6 * diff)[..., None]
+    # a glassy highlight and a darker rim
+    spec = np.clip(1 - np.hypot(nx + 0.35, ny - 0.4) / 0.28, 0, 1) ** 2
+    col = col + spec[..., None] * 0.85
+    col = col * (0.7 + 0.3 * nz)[..., None]
+    rgba = np.zeros((ss, ss, 4))
+    rgba[..., :3] = np.clip(col, 0, 1)
+    rgba[..., 3] = inside
+    big = Image.fromarray((rgba * 255).astype(np.uint8), "RGBA")
+    big.resize((size, size), Image.LANCZOS).save(OUT / f"icon_{name}.png", optimize=True)
+    print("wrote", (OUT / f"icon_{name}.png").relative_to(ROOT))
 
 
 def marbles():
