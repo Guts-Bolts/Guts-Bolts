@@ -125,8 +125,8 @@ void dressNow(Scene& scene, SceneNode* r, const Parsed& p, std::unordered_map<ui
     BodyScale::apply(r, BodyScale{}, rest, rootRest, limp);
     Player::applyColors(r, p.colors);
     Player::applyHat(scene, r, p.hat, p.hatTint);
-    Player::applyClothing(r, p.shirt, p.pants, p.tshirt);
     Player::applyBody(scene, r, p.body, p.bodyParts, rest);
+    Player::applyClothing(r, p.shirt, p.pants, p.tshirt);   // (after the body: on B15 it goes on the bundle's pieces)
     Player::applyAccessories(scene, r, p.accessories);
     if (const float most = scene.world().avatar.biggestAccessory; most > 0.0f && scene.isCharacterRoot(r->id))
         AvatarRules::dropBigAccessories(scene, r, most);

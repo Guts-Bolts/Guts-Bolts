@@ -97,6 +97,7 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 // The Christmas 2026 accessories and the gift boxes that turn into them (tools/make_christmas_2026.py):
 // real meshes with painted textures. src/server reads the same file.
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
+import bodyBundlesText from '../assets/bundles/body-bundles.gbitems';
 // since: the app version a game needs. It stays private (only staff see it) until that version
 // is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
@@ -1115,7 +1116,8 @@ export class GbServerObject extends DurableObject {
     this.addVerifiedHat();
     this.addHeadlessHead();
     this.addStarterEmotes();
-    this.addChristmasItems(christmas2026Text);
+    this.addEventItems(christmas2026Text);
+    this.addEventItems(bodyBundlesText);   // (made by tools/make_body_bundles.py)
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
@@ -2333,8 +2335,8 @@ export class GbServerObject extends DurableObject {
   // boxes (on sale until the event day, then they open: see openGiftBoxes). Added once and
   // owned by the staff account (Guts); the model and texture are kept up to date. Price,
   // the off-sale time and Exclusive are only set the first time, so staff can change them
-  // on the item's page afterwards. (src/server/Server.cpp addChristmasItems does the same.)
-  addChristmasItems(text) {
+  // on the item's page afterwards. (src/server/Server.cpp addEventItems does the same.)
+  addEventItems(text) {
     if (!this.official || !text) return;
     let file = null;
     try { file = JSON.parse(text); } catch { file = null; }

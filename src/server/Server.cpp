@@ -9,6 +9,7 @@
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
+#include "BodyBundlesData.h"     // assets/bundles/body-bundles.gbitems (body bundles, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -809,6 +810,13 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (name == "launchpad.games") { json r = okay(); r["games"] = json::array(); return r; }
         return fail("Launchpad is only on the main Guts&Bolts website.");
     }
+    // Other main-website-only features (they need its AI, Stripe or cloud relay): a clear answer
+    // instead of "doesn't know how". worker/server.js has the real ones; worker/test/server-op-parity
+    // checks every request it handles is handled or answered here.
+    if (name.rfind("ai.", 0) == 0) return fail("Fyxa's AI features only run on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
+    if (name.rfind("team.", 0) == 0) return fail("Cloud Team Create only runs on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
+    if (name == "club.manage") return fail("Boltworks Club payments are only on the main Guts&Bolts server (gutsandbolts.net).");
+    if (name == "staff.database.stats") return fail("Database diagnostics are only on the main Guts&Bolts server.");
     if (name == "profile.background") return backgroundOp(me, args);   // ServerBackgrounds.cpp
     if (name.rfind("experiments.", 0) == 0 || name == "analytics.log") return experimentsOp(name, me, args);   // ServerExperiments.cpp
     if (name.rfind("journeys.", 0) == 0) return journeysOp(name, me, args);   // ServerJourneys.cpp
@@ -2215,14 +2223,14 @@ void GbServer::addStarterEmotes() {
     }
 }
 
-// Event items made in code (assets/christmas/christmas-2026.gbitems, tools/make_christmas_2026.py;
-// worker/server.js addChristmasItems does the same): the textures as Decals, the mesh
+// Event items made in code (assets/christmas/christmas-2026.gbitems, tools/make_christmas_2026.py, and
+// assets/bundles/body-bundles.gbitems, tools/make_body_bundles.py; worker/server.js addEventItems does the same): the textures as Decals, the mesh
 // accessories (Exclusive: only from gift boxes) and the gift boxes (on sale until Christmas
 // Day, then they open). Added once, owned by the staff account; price, the off-sale time and
 // Exclusive are only set the first time, so staff can change them afterwards.
-void GbServer::addChristmasItems() {
+void GbServer::addEventItems(const unsigned char* bytes, size_t size) {
     if (Account::officialId().empty()) return;
-    const json file = json::parse(std::string((const char*)kChristmas2026Data, kChristmas2026DataSize), nullptr, false);
+    const json file = json::parse(std::string((const char*)bytes, size), nullptr, false);
     if (!file.is_object() || file.value("format", std::string()) != "gbitems") return;
     bool added = false;
     for (const json& d : file.value("decals", json::array())) {
@@ -2370,7 +2378,8 @@ void GbServer::addExampleGames() {
         changed = true;
     }
     addStarterEmotes();
-    addChristmasItems();
+    addEventItems(kChristmas2026Data, kChristmas2026DataSize);
+    addEventItems(kBodyBundlesData, kBodyBundlesDataSize);   // (made by tools/make_body_bundles.py)
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

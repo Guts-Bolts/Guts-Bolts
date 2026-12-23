@@ -113,6 +113,8 @@ if(GB_SERVER_ONLY)
     gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "${GB_GENERATED}/EmotePictures.h")
     # The Christmas 2026 items (tools/make_christmas_2026.py): both servers put them in the catalog.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
+    # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -519,6 +521,8 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/emotes.gbemotes" kEmotesData "${GB_G
 gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "${GB_GENERATED}/EmotePictures.h")
 # The Christmas 2026 items (tools/make_christmas_2026.py): both servers put them in the catalog.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
+# The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -644,6 +648,7 @@ add_library(gb_engine STATIC
     src/scene/Skin.cpp
     src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
+    src/scene/BundleB15.cpp
     src/scene/Cloth.cpp
     src/scene/Gore.cpp
     src/scene/SoftTissue.cpp
@@ -1189,6 +1194,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerRoadmapTests gb_version)
     target_link_libraries(ServerRoadmapTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerRoadmapTests COMMAND ServerRoadmapTests)
+    add_executable(ServerMainOnlyTests tests/ServerMainOnlyTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerMainOnlyTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerMainOnlyTests gb_version)
+    target_link_libraries(ServerMainOnlyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerMainOnlyTests COMMAND ServerMainOnlyTests)
 endif()
 
 # The server's favourite catalog items (item.favorite), with signed requests like the apps send.
@@ -1459,6 +1469,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     target_link_libraries(ServerBackgroundsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBackgroundsTests COMMAND ServerBackgroundsTests)
     # Profile rewards from the Assembly Line: Showcase backgrounds (ServerCosmetics.cpp).
+    # Body bundles: both servers put the eight in the catalog (assets/bundles/body-bundles.gbitems).
+    add_executable(ServerBodyBundlesTests tests/ServerBodyBundlesTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerBodyBundlesTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerBodyBundlesTests gb_version)
+    target_link_libraries(ServerBodyBundlesTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerBodyBundlesTests COMMAND ServerBodyBundlesTests)
     add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerCosmeticsTests gb_version)
@@ -2100,6 +2116,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Ragdolls that don't spaz out or get thrown, round parts that collide round, hats that stay on.
     # B15 (and home-made) bodies go limp when they die, in one piece.
+    # Body bundles on B15: each B6 part cut into its B15 pieces, clothing on the slices.
+    add_executable(BundleB15Tests tests/BundleB15Tests.cpp)
+    target_include_directories(BundleB15Tests PRIVATE src/)
+    target_link_libraries(BundleB15Tests PRIVATE gb_engine)
+    add_test(NAME BundleB15Tests COMMAND BundleB15Tests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(B15RagdollTests tests/B15RagdollTests.cpp)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
@@ -2127,6 +2148,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxAnimTests tests/RobloxAnimTests.cpp)
     target_link_libraries(RobloxAnimTests PRIVATE gb_engine)
     add_test(NAME RobloxAnimTests COMMAND RobloxAnimTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
+    target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
+    add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Equipped catalog emotes show and play as themselves, not "Emote" placeholders.
     add_executable(EquippedEmotesTests tests/EquippedEmotesTests.cpp)
     target_link_libraries(EquippedEmotesTests PRIVATE gb_engine)

@@ -1,5 +1,7 @@
 #include "SmoothBody.h"
+#include "BundleB15.h"
 #include "EditMesh.h"
+#include "../renderer/MeshLibrary.h"
 #include "PlayerModel.h"
 #include "Scene.h"
 #include "SceneNode.h"
@@ -67,6 +69,8 @@ struct Body {
     std::vector<Piece>     pieces;
     std::vector<Joint>     joints;
     std::vector<Layer>     layers;
+    std::vector<int>       layerOf;   // which layer (tube) each piece belongs to
+    std::vector<bool>      bundled;   // layers stepped aside for a body bundle's slices
     std::vector<float>     sig;       // what the parts looked like last time (skip when unchanged)
     float                  gap = 0.35f;
     bool                   shown = false;
@@ -219,19 +223,34 @@ SceneNode* childPart(SceneNode* rig, const std::string& name) {
 
 const glm::vec3& colourOf(const SceneNode* n) { return n->color; }
 
+// Hide the parts under the skin (covered), or draw them again. A layer stepped aside for a
+// body bundle (b.bundled) always has its parts drawn: they wear the bundle's slices.
 void showPieces(Scene& scene, Body& b, bool covered) {
     SceneNode* rig = scene.findById(b.rig);
-    for (const Piece& p : b.pieces)
-        if (SceneNode* n = rig ? scene.findById(p.id) : nullptr) n->skinCovered = covered;
+    for (size_t k = 0; k < b.pieces.size(); ++k) {
+        const int l = k < b.layerOf.size() ? b.layerOf[k] : 0;
+        const bool aside = l < (int)b.bundled.size() && b.bundled[l];
+        if (SceneNode* n = rig ? scene.findById(b.pieces[k].id) : nullptr) n->skinCovered = covered && !aside;
+    }
 }
 
-// Do the parts still look like the body the skin was made for?
-bool healthy(Scene& scene, const Body& b, SceneNode* rig, std::vector<SceneNode*>& nodes) {
+// Do the parts still look like the body the skin was made for? `bundled` comes back with
+// the layers that have a body bundle cut onto their parts (BundleB15.h): those layers step
+// aside and their parts are drawn (with the bundle's shape and clothes), while the rest of
+// the body stays one smooth skin.
+bool healthy(Scene& scene, const Body& b, SceneNode* rig, std::vector<SceneNode*>& nodes, std::vector<bool>& bundled) {
     nodes.clear();
-    for (const Piece& p : b.pieces) {
+    bundled.assign(b.layers.size(), false);
+    for (size_t k = 0; k < b.pieces.size(); ++k) {
+        const Piece& p = b.pieces[k];
         SceneNode* n = scene.findById(p.id);
-        if (!n || n->parent != rig || n->name != p.name || n->mesh.get() != p.mesh || !n->shown()) return false;
-        if (glm::length(n->transform.scale - p.scale) > 1e-3f || !n->texture.empty()) return false;
+        if (!n || n->parent != rig || n->name != p.name || !n->shown()) return false;
+        if (glm::length(n->transform.scale - p.scale) > 1e-3f) return false;
+        if (BundleB15::hasSlice(*n)) {   // a bundle slice (with its clothing picture): its layer steps aside
+            if (k < b.layerOf.size() && b.layerOf[k] < (int)bundled.size()) bundled[b.layerOf[k]] = true;
+        } else if (n->mesh.get() != p.mesh || !n->texture.empty()) {
+            return false;
+        }
         nodes.push_back(n);
     }
     if (nodes.empty()) return false;
@@ -279,7 +298,10 @@ SceneNode* add(Scene& scene, SceneNode* rig) {
         // Only a body standing as built: every part there, upright, not already moved about.
         if (!n || !n->mesh || glm::length(n->transform.rotation) > 1e-3f) return nullptr;
         index[name] = (int)body.pieces.size();
-        body.pieces.push_back({name, n->id, glm::inverse(rigid(n->transform)), n->transform.scale, n->mesh.get()});
+        // (a piece already wearing a bundle slice is a plain block underneath: that's what
+        // it goes back to when the bundle comes off, see BundleB15::takeOff)
+        const void* shape = BundleB15::hasSlice(*n) ? MeshLibrary::get(PrimitiveType::Cube).get() : n->mesh.get();
+        body.pieces.push_back({name, n->id, glm::inverse(rigid(n->transform)), n->transform.scale, shape});
         nodes.push_back(n);
     }
     const float scale = std::max(0.2f, nodes[index["UpperTorso"]]->transform.scale.y / 0.8f);   // (bodies made bigger or smaller)
@@ -287,6 +309,9 @@ SceneNode* add(Scene& scene, SceneNode* rig) {
 
     std::shared_ptr<EditMesh> meshes[5];
     body.layers.resize(5);
+    body.bundled.assign(5, false);
+    for (int c = 0; c < 5; ++c)
+        for (const char* n : kChains[c]) if (n) { body.layerOf.resize(body.pieces.size()); body.layerOf[index[n]] = c; }
     for (int c = 0; c < 5; ++c) {
         std::vector<const SceneNode*> chain;
         std::vector<int> idx;
@@ -440,12 +465,14 @@ void update(Scene& scene) {
             it = all.erase(it);
             continue;
         }
-        const bool ok = healthy(scene, b, rig, nodes);
-        if (ok != b.shown) {
+        std::vector<bool> bundled;
+        const bool ok = healthy(scene, b, rig, nodes, bundled);
+        if (ok != b.shown || (ok && bundled != b.bundled)) {
             b.shown = ok;
+            if (ok) b.bundled = bundled;
             showPieces(scene, b, ok);
         }
-        for (SceneNode* n : layerNodes) n->visible = ok;
+        for (size_t l = 0; l < layerNodes.size(); ++l) layerNodes[l]->visible = ok && !(l < b.bundled.size() && b.bundled[l]);
         if (!ok) { ++it; continue; }
         // It looks like its parts: the torso's see-through-ness (and the camera's fade on
         // your own character), material and shadow setting.
