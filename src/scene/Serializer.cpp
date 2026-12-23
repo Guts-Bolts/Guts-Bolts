@@ -10,6 +10,7 @@
 #include "Player.h"
 #include "PlayerModel.h"
 #include "../renderer/MeshLibrary.h"
+#include "../game/CoreTheme.h"
 
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -1515,6 +1516,19 @@ json settingsJson(Scene& scene, bool withTerrain = true) {
                                     {"transparency", pl.transparency}, {"titleColor", vec(pl.titleColor)},
                                     {"textColor", vec(pl.textColor)}, {"teams", pl.teams}};
     }
+    if (!(ws.coreUi == CoreUiStyle{})) {   // (only games that changed it)
+        const CoreUiStyle& u = ws.coreUi;
+        json cu = {{"theme", u.theme}, {"textScale", u.textScale}, {"autoScale", u.autoScale},
+                   {"listPosition", u.playerListPosition}, {"healthPosition", u.healthPosition},
+                   {"healthNumbers", u.healthNumbers}, {"listMaxRows", u.playerListMaxRows}};
+        if (u.accent) cu["accent"] = vec(*u.accent);
+        if (u.panel) cu["panel"] = vec(*u.panel);
+        if (u.text) cu["text"] = vec(*u.text);
+        if (u.panelTransparency >= 0.0f) cu["panelTransparency"] = u.panelTransparency;
+        if (u.cornerRadius >= 0.0f) cu["cornerRadius"] = u.cornerRadius;
+        if (u.boldText >= 0) cu["bold"] = u.boldText != 0;
+        j["world"]["coreUi"] = cu;
+    }
     if (Player* p = scene.player()) {
         const Humanoid& h = p->humanoid();
         j["player"] = {
@@ -1614,6 +1628,26 @@ void applySettings(Scene& scene, const json& j) {
             pl.titleColor = vec(pj, "titleColor", pl.titleColor);
             pl.textColor = vec(pj, "textColor", pl.textColor);
             pl.teams = get<bool>(pj, "teams", pl.teams);
+        }
+        if (j["world"].contains("coreUi") && j["world"]["coreUi"].is_object()) {
+            const json& cj = j["world"]["coreUi"];
+            CoreUiStyle& u = w.coreUi;
+            const std::string theme = get<std::string>(cj, "theme", u.theme);
+            if (CoreTheme::known(theme)) u.theme = theme;
+            u.textScale = std::clamp(get<float>(cj, "textScale", u.textScale), 0.75f, 1.75f);
+            u.autoScale = get<bool>(cj, "autoScale", u.autoScale);
+            const std::string lp = get<std::string>(cj, "listPosition", u.playerListPosition);
+            if (CoreTheme::knownListPosition(lp)) u.playerListPosition = lp;
+            const std::string hp = get<std::string>(cj, "healthPosition", u.healthPosition);
+            if (CoreTheme::knownHealthPosition(hp)) u.healthPosition = hp;
+            u.healthNumbers = get<bool>(cj, "healthNumbers", u.healthNumbers);
+            u.playerListMaxRows = std::clamp(get<int>(cj, "listMaxRows", u.playerListMaxRows), 0, 100);
+            if (cj.contains("accent")) u.accent = vec(cj, "accent", glm::vec3(1.0f));
+            if (cj.contains("panel")) u.panel = vec(cj, "panel", glm::vec3(0.0f));
+            if (cj.contains("text")) u.text = vec(cj, "text", glm::vec3(1.0f));
+            if (cj.contains("panelTransparency")) u.panelTransparency = std::clamp(get<float>(cj, "panelTransparency", 0.2f), 0.0f, 1.0f);
+            if (cj.contains("cornerRadius")) u.cornerRadius = std::clamp(get<float>(cj, "cornerRadius", 12.0f), 0.0f, 30.0f);
+            if (cj.contains("bold")) u.boldText = get<bool>(cj, "bold", true) ? 1 : 0;
         }
     }
     scene.world() = w;

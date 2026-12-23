@@ -25,6 +25,7 @@
 #include "../game/Videos.h"
 #include "../game/GameGui.h"
 #include "../game/RichText.h"
+#include "../game/CoreTheme.h"
 #include "../renderer/MeshLibrary.h"
 #include "../core/Audio.h"
 #include "../scene/SoundMix.h"
@@ -33,6 +34,7 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -4557,7 +4559,12 @@ void setPlayerListStyle(lua_State* L, int idx, PlayerListStyle& st) {
         else if (!std::strcmp(k, "TextColor") || !std::strcmp(k, "TextColor3")) color(out.textColor);
         else if (!std::strcmp(k, "ShowTeams")) out.teams = lua_toboolean(L, -1);
         else if (!std::strcmp(k, "Visible")) out.show = lua_toboolean(L, -1);
-        else luaL_error(L, "PlayerListStyle has no '%s' (Title, BackgroundColor, BackgroundTransparency, TitleColor, TextColor, ShowTeams, Visible)", k);
+        else if (!std::strcmp(k, "Position")) {   // (same as CoreUiStyle.PlayerListPosition)
+            const std::string v = luaL_checkstring(L, -1);
+            if (!CoreTheme::knownListPosition(v)) luaL_error(L, "PlayerListStyle.Position can't be '%s' (TopRight, TopLeft or BottomRight)", v.c_str());
+            E(L)->scene()->world().coreUi.playerListPosition = v;
+        }
+        else luaL_error(L, "PlayerListStyle has no '%s' (Title, BackgroundColor, BackgroundTransparency, TitleColor, TextColor, ShowTeams, Visible, Position)", k);
         lua_pop(L, 1);
     }
     st = out;
@@ -4572,6 +4579,65 @@ void pushPlayerListStyle(lua_State* L, const PlayerListStyle& st) {
     lua_pushboolean(L, st.teams); lua_setfield(L, -2, "ShowTeams");
     lua_pushboolean(L, st.show); lua_setfield(L, -2, "Visible");
 }
+// StarterGui:SetCore("CoreUiStyle", { Theme = "Neon", AccentColor = Color3, PanelColor = Color3,
+// TextColor = Color3, PanelTransparency = 0.2, CornerRadius = 8, TextScale = 1.2, BoldText = true,
+// AutoScale = true, PlayerListPosition = "TopLeft", HealthBarPosition = "BottomCenter",
+// ShowHealthNumbers = false, PlayerListMaxRows = 8, ResetColors = true }): how the engine's own
+// game UI looks on this computer (health bar, player list, hotbar, chat, messages). Leave out what
+// shouldn't change. SetCore("CoreUiTheme", "Glass") just picks a theme. GetCore gives them back.
+void setCoreUiStyle(lua_State* L, int idx, CoreUiStyle& st) {
+    luaL_checktype(L, idx, LUA_TTABLE);
+    CoreUiStyle out = st;
+    lua_pushnil(L);
+    while (lua_next(L, idx)) {
+        const char* k = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : nullptr;
+        auto color = [&](std::optional<glm::vec3>& c) {
+            const glm::vec3* v = LuaApi::toColor3(L, -1);
+            if (!v) luaL_error(L, "CoreUiStyle.%s must be a Color3", k);
+            c = *v;
+        };
+        auto word = [&](const char* what, bool (*ok)(const std::string&), const char* choices) {
+            const std::string v = luaL_checkstring(L, -1);
+            if (!ok(v)) luaL_error(L, "CoreUiStyle.%s can't be '%s' (use %s)", what, v.c_str(), choices);
+            return v;
+        };
+        if (!k) luaL_error(L, "CoreUiStyle: use names like Theme = \"Neon\"");
+        else if (!std::strcmp(k, "Theme")) out.theme = word("Theme", CoreTheme::known, "Modern, Classic, Glass, Neon, Light or Arcade");
+        else if (!std::strcmp(k, "AccentColor") || !std::strcmp(k, "AccentColor3")) color(out.accent);
+        else if (!std::strcmp(k, "PanelColor") || !std::strcmp(k, "BackgroundColor") || !std::strcmp(k, "BackgroundColor3")) color(out.panel);
+        else if (!std::strcmp(k, "TextColor") || !std::strcmp(k, "TextColor3")) color(out.text);
+        else if (!std::strcmp(k, "PanelTransparency") || !std::strcmp(k, "BackgroundTransparency")) out.panelTransparency = std::clamp((float)luaL_checknumber(L, -1), 0.0f, 1.0f);
+        else if (!std::strcmp(k, "CornerRadius")) out.cornerRadius = std::clamp((float)luaL_checknumber(L, -1), 0.0f, 30.0f);
+        else if (!std::strcmp(k, "TextScale") || !std::strcmp(k, "TextSize")) out.textScale = std::clamp((float)luaL_checknumber(L, -1), 0.75f, 1.75f);
+        else if (!std::strcmp(k, "BoldText")) out.boldText = lua_toboolean(L, -1) ? 1 : 0;
+        else if (!std::strcmp(k, "AutoScale")) out.autoScale = lua_toboolean(L, -1);
+        else if (!std::strcmp(k, "PlayerListPosition")) out.playerListPosition = word("PlayerListPosition", CoreTheme::knownListPosition, "TopRight, TopLeft or BottomRight");
+        else if (!std::strcmp(k, "HealthBarPosition") || !std::strcmp(k, "HealthPosition")) out.healthPosition = word("HealthBarPosition", CoreTheme::knownHealthPosition, "TopRight, TopLeft, BottomCenter or BottomRight");
+        else if (!std::strcmp(k, "ShowHealthNumbers")) out.healthNumbers = lua_toboolean(L, -1);
+        else if (!std::strcmp(k, "PlayerListMaxRows")) out.playerListMaxRows = std::clamp((int)luaL_checkinteger(L, -1), 0, 100);
+        else if (!std::strcmp(k, "ResetColors")) { if (lua_toboolean(L, -1)) { out.accent.reset(); out.panel.reset(); out.text.reset(); out.panelTransparency = -1.0f; out.cornerRadius = -1.0f; out.boldText = -1; } }
+        else luaL_error(L, "CoreUiStyle has no '%s' (Theme, AccentColor, PanelColor, TextColor, PanelTransparency, CornerRadius, TextScale, BoldText, AutoScale, PlayerListPosition, HealthBarPosition, ShowHealthNumbers, PlayerListMaxRows, ResetColors)", k);
+        lua_pop(L, 1);
+    }
+    st = out;
+}
+void pushCoreUiStyle(lua_State* L, const CoreUiStyle& st) {
+    const CoreTheme::Look look = CoreTheme::resolve(st, 0.0f, 0.0f);   // (the colours actually used)
+    lua_newtable(L);
+    lua_pushstring(L, st.theme.c_str()); lua_setfield(L, -2, "Theme");
+    LuaApi::pushColor3(L, look.accent); lua_setfield(L, -2, "AccentColor");
+    LuaApi::pushColor3(L, glm::vec3(look.panel)); lua_setfield(L, -2, "PanelColor");
+    LuaApi::pushColor3(L, look.text); lua_setfield(L, -2, "TextColor");
+    lua_pushnumber(L, 1.0f - look.panel.a); lua_setfield(L, -2, "PanelTransparency");
+    lua_pushnumber(L, look.radius); lua_setfield(L, -2, "CornerRadius");
+    lua_pushnumber(L, st.textScale); lua_setfield(L, -2, "TextScale");
+    lua_pushboolean(L, look.bold); lua_setfield(L, -2, "BoldText");
+    lua_pushboolean(L, st.autoScale); lua_setfield(L, -2, "AutoScale");
+    lua_pushstring(L, st.playerListPosition.c_str()); lua_setfield(L, -2, "PlayerListPosition");
+    lua_pushstring(L, st.healthPosition.c_str()); lua_setfield(L, -2, "HealthBarPosition");
+    lua_pushboolean(L, st.healthNumbers); lua_setfield(L, -2, "ShowHealthNumbers");
+    lua_pushinteger(L, st.playerListMaxRows); lua_setfield(L, -2, "PlayerListMaxRows");
+}
 // StarterGui:SetCore("Spectate", true) puts this player in spectate mode (watching the other
 // players; false lets them play again). SetCore("SpectateWhenDead", false) stops the automatic
 // spectating while waiting to respawn. GetCore reads them back.
@@ -4583,6 +4649,12 @@ int m_SetCore(lua_State* L) {
     if (what == "Spectate") g.spectate = lua_toboolean(L, 3);
     else if (what == "SpectateWhenDead") g.spectateWhenDead = lua_toboolean(L, 3);
     else if (what == "PlayerListStyle") setPlayerListStyle(L, 3, E(L)->scene()->world().playerList);
+    else if (what == "CoreUiStyle") setCoreUiStyle(L, 3, E(L)->scene()->world().coreUi);
+    else if (what == "CoreUiTheme") {
+        const std::string theme = luaL_checkstring(L, 3);
+        if (!CoreTheme::known(theme)) return luaL_error(L, "SetCore CoreUiTheme: '%s' isn't a theme (Modern, Classic, Glass, Neon, Light or Arcade)", theme.c_str());
+        E(L)->scene()->world().coreUi.theme = theme;
+    }
     else if (what == "ChatMakeSystemMessage") {
         // { Text = "...", Color = Color3 }: a grey line in this player's own chat (old Roblox chat).
         // (The colour isn't used: system lines all look the same here.)
@@ -4592,7 +4664,7 @@ int m_SetCore(lua_State* L) {
         std::string err;
         if (!E(L)->queueSystemChat(text, err, true)) return luaL_error(L, "SetCore ChatMakeSystemMessage: %s", err.c_str());
     }
-    else return luaL_error(L, "SetCore: '%s' isn't something you can set (try \"Spectate\", \"SpectateWhenDead\", \"PlayerListStyle\" or \"ChatMakeSystemMessage\")", what.c_str());
+    else return luaL_error(L, "SetCore: '%s' isn't something you can set (try \"Spectate\", \"SpectateWhenDead\", \"PlayerListStyle\", \"CoreUiStyle\", \"CoreUiTheme\" or \"ChatMakeSystemMessage\")", what.c_str());
     return 0;
 }
 int m_GetCore(lua_State* L) {
@@ -4602,6 +4674,8 @@ int m_GetCore(lua_State* L) {
     if (what == "Spectate") lua_pushboolean(L, g.spectate);
     else if (what == "SpectateWhenDead") lua_pushboolean(L, g.spectateWhenDead);
     else if (what == "PlayerListStyle") pushPlayerListStyle(L, E(L)->scene()->world().playerList);
+    else if (what == "CoreUiStyle") pushCoreUiStyle(L, E(L)->scene()->world().coreUi);
+    else if (what == "CoreUiTheme") lua_pushstring(L, E(L)->scene()->world().coreUi.theme.c_str());
     else return luaL_error(L, "GetCore: '%s' isn't something you can read", what.c_str());
     return 1;
 }

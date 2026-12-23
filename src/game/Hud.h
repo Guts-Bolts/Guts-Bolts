@@ -11,6 +11,8 @@ struct GuiState;
 #include <vector>
 #include "PlayerEntry.h"
 #include "../scene/PlayerListStyle.h"
+#include "../scene/CoreUiStyle.h"
+#include "CoreTheme.h"
 
 namespace Hud {
 // `topOffset` pushes the top-left labels down (under the touch buttons).
@@ -32,10 +34,11 @@ void drawNameTags(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const gl
 // Returns the name of a player whose row was clicked ("" if none), and where.
 // With teams (and `style.teams` on), players are listed under their team's name in its
 // colour, with the team's totals; the first stat (a number) puts the best at the top.
-// `style`: the game's colours and title, and whether it's shown at all.
+// `style`: the game's colours and title, and whether it's shown at all. `ui`: the game's
+// built-in UI theme and where the list goes (CoreUiStyle.h; nullptr = the default Modern look).
 std::string drawPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::vector<PlayerEntry>& players,
                            bool& open, ImVec2* clickedAt = nullptr, const ImVec2* tap = nullptr,
-                           const PlayerListStyle* style = nullptr);
+                           const PlayerListStyle* style = nullptr, const CoreUiStyle* ui = nullptr);
 // The player list's groups: one per team (Neutral last), each player's index in `players`,
 // sorted by their first stat. (Without teams, or `teams` off: one group named "".)
 struct PlayerListGroup { std::string team; std::vector<size_t> rows; float color[3] = {1.0f, 1.0f, 1.0f}; };
@@ -51,6 +54,15 @@ void drawVoiceTags(ImDrawList* dl, ImVec2 min, ImVec2 max, const glm::mat4& view
 // Captions (Settings > Accessibility): the sounds you just heard, as words above the hotbar,
 // with an arrow when it came from your left or right.
 void drawCaptions(ImDrawList* dl, ImVec2 min, ImVec2 max);
+// Where the health bar and player list were last drawn (empty = not shown), so other things
+// (the phone chat box) can keep clear of them.
+CoreTheme::Rect listArea();
+CoreTheme::Rect healthArea();
+// Studio's UI Designer: a stand-in health bar, player list (four made-up players) and
+// hotbar in the game's theme, so game makers can see where the built-in UI sits on each
+// screen. Gives back the three boxes (to warn when the game's own UI is under them).
+struct PreviewBoxes { CoreTheme::Rect health, list, hotbar; };
+PreviewBoxes drawBuiltInPreview(ImDrawList* dl, ImVec2 min, ImVec2 max, const CoreUiStyle& ui, const PlayerListStyle& list);
 // Is `p` on the hotbar? (so clicking a slot doesn't also swing the tool)
 bool overHotbar(ImVec2 min, ImVec2 max, Scene& scene, ImVec2 p);
 }
