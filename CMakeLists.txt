@@ -1186,6 +1186,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerRoadmapTests gb_version)
     target_link_libraries(ServerRoadmapTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerRoadmapTests COMMAND ServerRoadmapTests)
+    add_executable(ServerMainOnlyTests tests/ServerMainOnlyTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerMainOnlyTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerMainOnlyTests gb_version)
+    target_link_libraries(ServerMainOnlyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerMainOnlyTests COMMAND ServerMainOnlyTests)
 endif()
 
 # The server's favourite catalog items (item.favorite), with signed requests like the apps send.
