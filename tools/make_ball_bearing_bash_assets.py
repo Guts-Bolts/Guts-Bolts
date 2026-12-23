@@ -18,7 +18,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "games" / "Ball Bearing Bash"
@@ -99,6 +99,7 @@ def marble(name, base, ribbons, seed, ribbon_count=3, sparkle=0.0, spots=None):
     if sparkle:
         dots = rng.random((H, W)) > 1 - sparkle
         img[dots] = np.minimum(1, img[dots] + 0.6)
+    img = np.clip(img, 0, 1) ** 1.45    # deep, rich colours: the shine stands out on them
     save_png(img, f"marble_{name}.png")
     icon(name, img)
 
@@ -135,6 +136,52 @@ def icon(name, tex, size=64):
     big = Image.fromarray((rgba * 255).astype(np.uint8), "RGBA")
     big.resize((size, size), Image.LANCZOS).save(OUT / f"icon_{name}.png", optimize=True)
     print("wrote", (OUT / f"icon_{name}.png").relative_to(ROOT))
+
+
+def shine():
+    """How the marbles catch the light (an OrmMap: red = how open to the sky, green = roughness,
+    blue = metalness). Nearly mirror smooth, and part metal so the reflections are strong."""
+    save_png(np.ones((8, 8, 3)) * np.array([1.0, 0.05, 0.5]), "marble_shine.png")
+
+
+def power_icons(size=96):
+    """The round scoreboard-style pictures of the four power-ups."""
+    big = size * 4
+
+    def start(col):
+        im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.ellipse((6, 6, big - 6, big - 6), fill=tuple(int(c * 0.35) for c in col) + (255,), outline=col + (255,), width=16)
+        return im, d
+
+    def done(im, name):
+        im.resize((size, size), Image.LANCZOS).save(OUT / f"power_{name}.png", optimize=True)
+        print("wrote", (OUT / f"power_{name}.png").relative_to(ROOT))
+
+    def p(*xy):
+        return [(x * big, y * big) for x, y in xy]
+    white = (245, 247, 252, 255)
+    w = int(big * 0.06)
+    im, d = start((255, 160, 40))
+    d.line(p((.34, .76), (.66, .69), (.34, .60), (.66, .51), (.34, .43)), fill=white, width=w, joint="curve")
+    d.polygon(p((.5, .14), (.70, .36), (.30, .36)), fill=(255, 190, 80, 255))
+    done(im, "spring")
+    im, d = start((255, 70, 60))
+    for i, col in enumerate(((255, 110, 60, 255), (255, 170, 60, 255), (255, 230, 120, 255))):
+        x = 0.24 + i * 0.17
+        d.line(p((x, .28), (x + .18, .5), (x, .72)), fill=col, width=int(big * 0.08), joint="curve")
+    done(im, "turbo")
+    im, d = start((90, 170, 255))
+    d.ellipse(p((.20, .20), (.80, .80)), fill=(196, 206, 222, 255))
+    d.ellipse(p((.30, .28), (.48, .44)), fill=white)
+    d.ellipse(p((.68, .66), (.86, .84)), fill=(90, 170, 255, 255))
+    done(im, "big")
+    im, d = start((90, 230, 130))
+    d.ellipse(p((.13, .30), (.49, .42)), fill=white)
+    d.ellipse(p((.51, .30), (.87, .42)), fill=white)
+    d.rectangle(p((.475, .33), (.525, .56)), fill=white)
+    d.ellipse(p((.33, .50), (.67, .84)), fill=(90, 230, 130, 255))
+    done(im, "propeller")
 
 
 def marbles():
@@ -283,9 +330,39 @@ def sounds():
     v[int(0.1 * RATE):int(0.1 * RATE) + len(b)] += b
     save_wav(v * 0.3, "vote.wav")
 
+    # Picking up a power-up: three quick rising notes.
+    v = np.zeros(int(0.55 * RATE))
+    for i, freq in enumerate((660, 880, 1320)):
+        a = bell(freq, 0.35)
+        at = int(0.07 * i * RATE)
+        v[at:at + len(a)] += a
+    save_wav(v * 0.3, "power.wav")
+
+    # Turbo: a burst of air over a rising buzz.
+    n = int(0.9 * RATE)
+    tt = t(0.9)
+    f = 90 + 260 * (1 - np.exp(-tt * 5))
+    v = lowpass(rng.standard_normal(n), 2600) * env(n, 0.01, 0.3) * 0.8
+    v += np.tanh(3 * np.sin(2 * math.pi * np.cumsum(f) / RATE)) * env(n, 0.01, 0.25) * 0.25
+    save_wav(v, "turbo.wav")
+
+    # Big Bearing: a deep swelling wobble.
+    n = int(0.7 * RATE)
+    tt = t(0.7)
+    f = 260 - 170 * tt / 0.7 + 25 * np.sin(2 * math.pi * 9 * tt)
+    save_wav(np.sin(2 * math.pi * np.cumsum(f) / RATE) * env(n, 0.03, 0.3) * 0.8, "grow.wav")
+
+    # Propeller: chopping blades that slow down.
+    n = int(1.4 * RATE)
+    tt = t(1.4)
+    chop = (0.5 + 0.5 * np.sin(2 * math.pi * np.cumsum(26 - 8 * tt) / RATE)) ** 3
+    save_wav(lowpass(rng.standard_normal(n), 900) * chop * np.minimum(1, tt / 0.05) * np.exp(-tt * 1.6) * 1.6, "propeller.wav")
+
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     marbles()
+    shine()
+    power_icons()
     arena_tiles()
     sounds()

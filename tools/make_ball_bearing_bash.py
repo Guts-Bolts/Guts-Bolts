@@ -5,7 +5,8 @@
 Ball Bearing Bash is a marble party game: every player rolls around as a steel ball
 bearing. Between rounds everyone waits in the lobby and rolls onto a pad to vote for
 the next mode: Gem Rush, Zombie Marbles, Marble Tag, King of the Hill or Last Marble
-Rolling. Bots fill the game up so it's fun on your own too.
+Rolling. Bots fill the game up so it's fun on your own too. Floating power-ups (Spring
+Jump, Turbo, Big Bearing, Propeller) can be picked up and used once each.
 
 All of the game is plain Lua inside the place (the BearingBash script and the
 MarbleControls LocalScript), so a creator can open it in Studio and change anything.
@@ -59,6 +60,44 @@ def skin(b, picture, roughness=0.35):
     return sa
 
 
+def power_ups(b):
+    """The four floating power-ups (each inside a glass bubble) and the propeller marble's rotor."""
+    steel, orange, red = (0.75, 0.78, 0.84), (1, 0.6, 0.12), (1, 0.22, 0.16)
+    blue, green = (0.3, 0.62, 1), (0.3, 0.9, 0.45)
+
+    def part(name, shape, pos, size, color, rot=(0, 0, 0), material="Metal", transparency=0.0):
+        return b.node(name, shape=shape, pos=pos, size=size, rot=rot, color=color, material=material,
+                      collide=False, transparency=transparency)
+
+    def bubble(color):
+        return part("Bubble", "Sphere", (0, 0, 0), (2.9, 2.9, 2.9), color, material="Glass", transparency=0.78)
+
+    def arrow(z, y, color):   # a chevron: two bars that meet at the top
+        return [part("Chevron", "Cube", (sx * 0.32, y, z), (0.95, 0.26, 0.26), color, rot=(0, 0, -sx * 42),
+                     material="Neon") for sx in (-1, 1)]
+
+    # Spring Jump: a coil (tilted rings) with a plate on top.
+    spring = [bubble(orange)]
+    for i in range(5):
+        spring.append(part("Coil", "Cylinder", (0, -0.72 + i * 0.27, 0), (1.05, 0.11, 1.05), steel,
+                           rot=(0, 0, 13 if i % 2 else -13)))
+    spring += [part("Base", "Cylinder", (0, -0.95, 0), (1.25, 0.16, 1.25), orange),
+               part("Top", "Cylinder", (0, 0.68, 0), (1.25, 0.2, 1.25), orange)]
+    # Turbo: three chevrons.
+    turbo = [bubble(red)] + arrow(0, -0.55, red) + arrow(0, 0.0, (1, 0.55, 0.1)) + arrow(0, 0.55, (1, 0.85, 0.2))
+    # Big Bearing: a big steel ball in a ring.
+    big = [bubble(blue), part("Ball", "Sphere", (0, 0, 0), (1.45, 1.45, 1.45), steel),
+           part("Ring", "Cylinder", (0, 0, 0), (2.1, 0.3, 2.1), blue, rot=(18, 0, 0))]
+
+    def blades(scale):
+        return [part("Hub", "Cylinder", (0, 0, 0), (0.3 * scale, 0.5 * scale, 0.3 * scale), steel),
+                part("Blade", "Cube", (0, 0.2 * scale, 0), (2.2 * scale, 0.07 * scale, 0.32 * scale), green),
+                part("Blade", "Cube", (0, 0.2 * scale, 0), (0.32 * scale, 0.07 * scale, 2.2 * scale), green)]
+    propeller = [bubble(green)] + blades(1.0)
+    return b.model("PowerUps", [b.model("Spring", spring), b.model("Turbo", turbo), b.model("Big", big),
+                                b.model("Propeller", propeller), b.model("Rotor", blades(1.5))])
+
+
 def attr_s(name, value):
     return {"n": name, "t": 2, "v": value}
 
@@ -76,6 +115,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Input = game:GetService("ReplicatedStorage"):WaitForChild("MarbleInput")
 local HudEvent = game:GetService("ReplicatedStorage"):WaitForChild("BashHud")   -- the screen (MarbleControls draws it)
+local UsePower = game:GetService("ReplicatedStorage"):WaitForChild("UsePower")   -- a player pressed "use power-up"
 
 local ROUND_SECONDS = 75
 local LOBBY_SECONDS = 15
@@ -87,6 +127,11 @@ local TOP_SPEED = 36       -- your own rolling can't go faster than this (bumps 
 local JUMP = 27            -- jump speed
 local BUMPER_KICK = 48     -- how hard the pink bumpers throw you
 local PAD_LAUNCH = 58      -- how high the green jump pads throw you
+local SPRING_JUMP = 50     -- power-up: how high Spring Jump goes
+local TURBO_KICK = 46      -- power-up: how much speed Turbo gives you at once
+local BIG_SIZE = 2         -- power-up: how many times bigger Big Bearing makes you
+local BIG_BASH = 44        -- ...and how hard you throw whoever you bump
+local POWER_BACK = 8       -- seconds until a taken power-up comes back
 
 local arena = workspace.Arena
 local lobby = workspace.Lobby
@@ -105,6 +150,9 @@ folder.Parent = workspace
 local gemFolder = Instance.new("Folder")
 gemFolder.Name = "Gems"
 gemFolder.Parent = workspace
+local powerFolder = Instance.new("Folder")
+powerFolder.Name = "PowerUps"
+powerFolder.Parent = workspace
 
 -- Each marble gets one of these swirly glass looks (pictures in the "Ball Bearing Bash" folder
 -- next to the game, made by tools/make_ball_bearing_bash_assets.py).
@@ -175,13 +223,102 @@ local function paint(m, design)
     if sa then sa.ColorMap = ART .. "marble_" .. (design or m.design) .. ".png" end
 end
 
+-- ------------------------------------------------------------------ power-ups
+-- Roll through one to pick it up (you can hold one), then use it when you like.
+-- Their models are in ReplicatedStorage.PowerUps. seconds: how long it lasts (nil: it's all at once).
+local POWERS = {
+    Spring = { name = "Spring Jump" },
+    Turbo = { name = "Turbo", seconds = 1.5 },
+    Big = { name = "Big Bearing", seconds = 8 },
+    Propeller = { name = "Propeller", seconds = 7 },
+}
+local POWER_ORDER = { "Spring", "Turbo", "Big", "Propeller" }
+local spots = {}   -- where they float: four near the hill, four out by the edge
+for i = 0, 3 do
+    for _, at in ipairs({ { 45, 21 }, { 67, 39 } }) do
+        local a = math.rad(at[1] + 90 * i)
+        table.insert(spots, { at = CENTER + Vector3.new(math.cos(a) * at[2], 1.9, math.sin(a) * at[2]), wait = 0 })
+    end
+end
+
+local function setSize(m, r)
+    if m.r == r or not alive(m) then return end
+    local up = r - m.r
+    m.r = r
+    m.part.Size = Vector3.new(r * 2, r * 2, r * 2)
+    if up > 0 then m.part.CFrame = m.part.CFrame + Vector3.new(0, up, 0) end   -- (don't grow into the floor)
+end
+local function endPower(m)
+    if m.fx == "Big" then setSize(m, RADIUS) end
+    m.fx, m.fxLeft = nil, 0
+end
+local function clearPowers()
+    for _, m in ipairs(list()) do endPower(m) m.held = nil end
+    for _, s in ipairs(spots) do
+        if s.model then s.model:Destroy() end
+        s.model, s.wait = nil, 0
+    end
+end
+local function usePower(m)
+    local kind = m.held
+    if not kind or phase ~= "round" or m.out or not alive(m) then return end
+    m.held = nil
+    endPower(m)
+    local p = m.part
+    local v = p.AssemblyLinearVelocity
+    if POWERS[kind].seconds then m.fx, m.fxLeft = kind, POWERS[kind].seconds end
+    if kind == "Spring" then
+        p.AssemblyLinearVelocity = Vector3.new(v.X, math.max(v.Y, 0) + SPRING_JUMP, v.Z)
+        sound("pad", p.Position)
+    elseif kind == "Turbo" then
+        local dir = m.move.Magnitude > 0.1 and m.move or flat(v)   -- the way you're steering, or rolling
+        if dir.Magnitude > 0.1 then p.AssemblyLinearVelocity = v + dir.Unit * TURBO_KICK end
+        sound("turbo", p.Position)
+    elseif kind == "Big" then
+        setSize(m, RADIUS * BIG_SIZE)
+        sound("grow", p.Position)
+    elseif kind == "Propeller" then
+        p.AssemblyLinearVelocity = Vector3.new(v.X, math.max(v.Y, 18), v.Z)   -- (a little lift-off)
+        sound("propeller", p.Position)
+    end
+end
+UsePower.OnServerEvent:Connect(function(player)
+    local m = marbles[player.UserId]
+    if m then usePower(m) end
+end)
+local function powerTick(dt)
+    for _, s in ipairs(spots) do
+        if s.model then
+            for _, m in ipairs(list()) do
+                if inGame(m) and not m.held and (m.part.Position - s.at).Magnitude < m.r + 1.5 then
+                    m.held = s.kind
+                    m.useIn = 0.5 + math.random() * 2.5   -- (when a bot will use it)
+                    sound("power", s.at)
+                    s.model:Destroy()
+                    s.model, s.wait = nil, POWER_BACK
+                    break
+                end
+            end
+        else
+            s.wait = s.wait - dt
+            if s.wait <= 0 then
+                s.kind = POWER_ORDER[math.random(1, #POWER_ORDER)]
+                s.model = game:GetService("ReplicatedStorage").PowerUps[s.kind]:Clone()
+                s.model:PivotTo(CFrame.new(s.at))
+                s.model.Parent = powerFolder   -- (each player's MarbleControls spins it)
+            end
+        end
+    end
+end
+
 local function place(m, at)
-    m.part.CFrame = CFrame.new(at + Vector3.new(0, RADIUS + 0.5, 0))
+    m.part.CFrame = CFrame.new(at + Vector3.new(0, m.r + 0.5, 0))
     m.part.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
     m.part.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
 end
 
 local function makePart(m, at)
+    m.r, m.fx, m.fxLeft, m.held = RADIUS, nil, 0, nil
     local p = Instance.new("Part")
     p.Name = m.name
     p.Shape = Enum.PartType.Ball
@@ -194,6 +331,7 @@ local function makePart(m, at)
     p.CFrame = CFrame.new(at)
     local sa = Instance.new("SurfaceAppearance")
     sa.ColorMap = ART .. "marble_" .. m.design .. ".png"
+    sa.OrmMap = ART .. "marble_shine.png"   -- polished glass: mirrors the sky and the floor
     sa.Parent = p
     p.Parent = folder
     m.part = p   -- (its name tag is drawn by each player's MarbleControls)
@@ -287,6 +425,12 @@ local function botThink(m, dt)
         want = toward(m, m.wander) * 0.6
     elseif mode and mode.bot then
         want = mode.bot(m) or want
+        -- Grab a power-up if one is close by.
+        if not m.held then
+            for _, s in ipairs(spots) do
+                if s.model and (s.at - m.part.Position).Magnitude < 13 then want = want + toward(m, s.at) * 0.8 break end
+            end
+        end
     end
     -- Don't roll off the edge (bots that are chasing forget sometimes, which is funny).
     local off = flat(m.part.Position - (phase == "round" and not m.out and CENTER or LOBBY))
@@ -346,7 +490,7 @@ MODES.GemRush = {
             local base = g:GetAttribute("Base")
             if base then g.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 3 + base.X) * 0.3, 0)) * CFrame.Angles(0.6, t * 2, 0.6) end
             for _, m in ipairs(list()) do
-                if inGame(m) and (m.part.Position - g.Position).Magnitude < RADIUS + 1.2 then
+                if inGame(m) and (m.part.Position - g.Position).Magnitude < m.r + 1.2 then
                     setScore(m, m.score + (g.Name == "GoldGem" and 5 or 1))
                     sound("gem", g.Position)
                     g:Destroy()
@@ -566,6 +710,9 @@ MODES.LastRolling = {
         return true   -- (stays out: back to the lobby to watch)
     end,
     bot = function(m)
+        -- Getting close to the edge and still rolling outwards: turn back first.
+        local off, v = flat(m.part.Position - CENTER), flat(m.part.AssemblyLinearVelocity)
+        if (off + v * 0.7).Magnitude > ARENA_R - 8 then return toward(m, CENTER) end
         local o = nearest(m)
         -- Push them toward the edge: aim a bit past them, away from the middle.
         if o then return toward(m, o.part.Position + flat(o.part.Position - CENTER).Unit * 2) end
@@ -632,10 +779,10 @@ end
 -- ------------------------------------------------------------------ physics, every frame
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
-rayParams.FilterDescendantsInstances = { folder, gemFolder }
+rayParams.FilterDescendantsInstances = { folder, gemFolder, powerFolder }
 
 local function grounded(m)
-    return workspace:Raycast(m.part.Position, Vector3.new(0, -(RADIUS + 0.45), 0), rayParams) ~= nil
+    return workspace:Raycast(m.part.Position, Vector3.new(0, -(m.r + 0.45), 0), rayParams) ~= nil
 end
 
 local function fellOff(m)
@@ -645,6 +792,7 @@ local function fellOff(m)
         if phase == "round" and mode ~= MODES.Zombies then setScore(m.lastHit, m.lastHit.score + 3) end
     end
     m.lastHit = nil
+    endPower(m)
     sound("fall", m.part.Position)
     if phase == "round" and not m.out and not stayOut then
         place(m, arenaSpot() - Vector3.new(0, RADIUS + 0.5, 0) + Vector3.new(0, 3, 0))
@@ -656,7 +804,18 @@ end
 local function step(m, dt)
     local p = m.part
     if not alive(m) then makePart(m, randomSpot(LOBBY, LOBBY_R)) p = m.part end
-    if m.bot then botThink(m, dt) end
+    if m.bot then
+        botThink(m, dt)
+        if m.held then
+            m.useIn = m.useIn - dt
+            -- (bots don't use Turbo right by the edge)
+            if m.useIn <= 0 and (m.held ~= "Turbo" or flat(p.Position - CENTER).Magnitude < 26) then usePower(m) end
+        end
+    end
+    if m.fx then
+        m.fxLeft = m.fxLeft - dt
+        if m.fxLeft <= 0 then endPower(m) end
+    end
     local onGround = grounded(m)
     local v = p.AssemblyLinearVelocity
     -- Landing after a fall: a thud, louder the harder you hit.
@@ -668,7 +827,7 @@ local function step(m, dt)
     local f = flat(v)
     local dir = m.move
     if dir.Magnitude > 0.05 then
-        local accel = (onGround and PUSH or AIR_PUSH) * m.speed
+        local accel = ((onGround or m.fx == "Propeller") and PUSH or AIR_PUSH) * m.speed
         local top = TOP_SPEED * m.speed
         local along = f:Dot(dir.Unit)
         if along < top then
@@ -683,22 +842,26 @@ local function step(m, dt)
         m.jumpCool = 0.45
         sound("jump", p.Position, m.bot and 0.25 or 0.5)
     end
+    -- Propeller: you float down slowly and can steer in the air.
+    if m.fx == "Propeller" and not onGround then
+        v = Vector3.new(v.X, math.max(v.Y + workspace.Gravity * 0.65 * dt, -7), v.Z)
+    end
     p.AssemblyLinearVelocity = v
     -- Spin like it's rolling (so you can see which way it's going).
     if onGround then
         local fv = flat(v)
-        p.AssemblyAngularVelocity = Vector3.new(fv.Z, 0, -fv.X) / RADIUS
+        p.AssemblyAngularVelocity = Vector3.new(fv.Z, 0, -fv.X) / m.r
     end
     -- Bumpers and jump pads.
     for _, b in ipairs(arena.Bumpers:GetChildren()) do
         local off = flat(p.Position - b.Position)
-        if off.Magnitude < b.Size.X / 2 + RADIUS + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + RADIUS then
+        if off.Magnitude < b.Size.X / 2 + m.r + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + m.r then
             p.AssemblyLinearVelocity = off.Unit * BUMPER_KICK + Vector3.new(0, 8, 0)
             sound("bumper", p.Position)
         end
     end
     for _, pad in ipairs(arena.JumpPads:GetChildren()) do
-        if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < RADIUS + 0.6
+        if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < m.r + 0.6
             and p.AssemblyLinearVelocity.Y < 20 then
             p.AssemblyLinearVelocity = Vector3.new(p.AssemblyLinearVelocity.X, PAD_LAUNCH, p.AssemblyLinearVelocity.Z)
             sound("pad", p.Position)
@@ -717,11 +880,21 @@ local function bumps()
         for j = i + 1, #all do
             local a, b = all[i], all[j]
             local key = tostring(a.key) .. "|" .. tostring(b.key)
-            local close = (a.part.Position - b.part.Position).Magnitude < RADIUS * 2 + 0.35
+            local close = (a.part.Position - b.part.Position).Magnitude < a.r + b.r + 0.35
             if close and not touching[key] then
                 local now = os.clock()
                 local hit = (a.part.AssemblyLinearVelocity - b.part.AssemblyLinearVelocity).Magnitude
                 if hit > 6 then Sounds.Play("hit_glass", (a.part.Position + b.part.Position) / 2, math.min(1, hit / 40)) end
+                -- A Big Bearing sends normal marbles flying.
+                if (a.fx == "Big") ~= (b.fx == "Big") then
+                    local big, small = a, b
+                    if b.fx == "Big" then big, small = b, a end
+                    local away = flat(small.part.Position - big.part.Position)
+                    if away.Magnitude > 0.05 then
+                        small.part.AssemblyLinearVelocity = away.Unit * BIG_BASH + Vector3.new(0, 12, 0)
+                        sound("bumper", small.part.Position, 0.7)
+                    end
+                end
                 a.lastHit, a.lastHitTime = b, now
                 b.lastHit, b.lastHitTime = a, now
                 if phase == "round" and mode and mode.touch and inGame(a) and inGame(b) then mode.touch(a, b) end
@@ -735,7 +908,10 @@ RunService.Heartbeat:Connect(function(dt)
     dt = math.min(dt, 0.1)
     for _, m in ipairs(list()) do step(m, dt) end
     bumps()
-    if phase == "round" and mode and mode.tick then mode.tick(dt) end
+    if phase == "round" and mode then
+        powerTick(dt)
+        if mode.tick then mode.tick(dt) end
+    end
 end)
 
 -- ------------------------------------------------------------------ rounds
@@ -745,6 +921,7 @@ local function clock(s)
 end
 
 local function toLobby()
+    clearPowers()
     for _, m in ipairs(list()) do
         m.out, m.zombie, m.it, m.speed = false, false, false, 1
         paint(m)
@@ -762,7 +939,7 @@ local function board()
             elseif mode == MODES.King and onHill(m) then role = "king" end
         end
         table.insert(rows, { name = m.name, design = m.design, score = math.floor(m.score), wins = m.wins,
-                             role = role, bot = m.bot, id = m.player and m.player.UserId or 0 })
+                             role = role, fx = m.fx or "", fxLeft = m.fxLeft or 0, held = m.held or "", bot = m.bot, id = m.player and m.player.UserId or 0 })
     end
     table.sort(rows, function(a, b)
         if a.score ~= b.score then return a.score > b.score end
@@ -817,6 +994,7 @@ while true do
     -- The round.
     mode = MODES[pick]
     phase = "round"
+    clearPowers()
     for _, m in ipairs(list()) do
         m.out = false
         setScore(m, 0)
@@ -893,7 +1071,7 @@ down.FilterType = Enum.RaycastFilterType.Exclude
 local function rollSounds()
     local folder = workspace:FindFirstChild("Marbles")
     if not folder then return end
-    down.FilterDescendantsInstances = { folder }
+    down.FilterDescendantsInstances = { folder, workspace:FindFirstChild("PowerUps"), workspace:FindFirstChild("Gems") }
     for _, m in ipairs(folder:GetChildren()) do
         local s = m:FindFirstChild("Roll")
         if not s then
@@ -942,6 +1120,7 @@ local HudEvent = game:GetService("ReplicatedStorage"):WaitForChild("BashHud")
 pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) end)   -- (ours shows bots too)
 
 local ART = "Ball Bearing Bash/"
+local hudClock = 0   -- seconds of game time (adds up each frame)
 local DARK = Color3.fromRGB(16, 18, 26)
 local WHITE = Color3.new(1, 1, 1)
 local GREY = Color3.fromRGB(165, 170, 185)
@@ -1063,7 +1242,7 @@ for i = 1, FEED_MAX do
 end
 
 -- Big banner (a new round starts, someone wins).
-local banner = panel({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.33, 0), Size = UDim2.fromOffset(640, 104),
+local banner = panel({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.64, 0), Size = UDim2.fromOffset(500, 104),
                        BackgroundTransparency = 0.1, Visible = false })
 round(banner, 18)
 local bannerEdge = make("UIStroke", { Thickness = 3, Color = WHITE }, banner)
@@ -1072,7 +1251,6 @@ local bannerSub = text({ Position = UDim2.fromOffset(24, 56), Size = UDim2.new(1
                          Font = Enum.Font.Gotham, TextWrapped = true, Text = "" }, banner)
 local bannerBorn, BANNER_LIFE = -100, 5.5
 
-local hudClock = 0   -- seconds of game time (adds up each frame)
 local state = { phase = "lobby", mode = "", accent = WHITE, time = 0, status = "", votes = {}, board = {} }
 local stateAt = hudClock
 
@@ -1127,6 +1305,7 @@ local function drawVotes()
     end
 end
 
+local drawPower   -- (further down)
 HudEvent.OnClientEvent:Connect(function(kind, a, b, big)
     if kind == "state" then
         state, stateAt = a, hudClock
@@ -1139,6 +1318,7 @@ HudEvent.OnClientEvent:Connect(function(kind, a, b, big)
         statusBox.Visible = state.status ~= ""
         drawBoard()
         drawVotes()
+        if drawPower then drawPower() end
     elseif kind == "notice" then
         if big then
             bannerTitle.Text = a
@@ -1149,6 +1329,100 @@ HudEvent.OnClientEvent:Connect(function(kind, a, b, big)
         end
     end
 end)
+
+-- Your power-up (bottom middle): what you're holding, or how long it still lasts.
+local POWERS = {
+    Spring = { "Spring Jump", "Jump really high", Color3.fromRGB(255, 160, 40) },
+    Turbo = { "Turbo", "A burst of speed", Color3.fromRGB(255, 70, 60) },
+    Big = { "Big Bearing", "Grow and bash everyone", Color3.fromRGB(90, 170, 255) },
+    Propeller = { "Propeller", "Float and steer in the air", Color3.fromRGB(90, 230, 130) },
+}
+local slot = panel({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.fromOffset(270, 60), Visible = false })
+round(slot, 14)
+local slotEdge = make("UIStroke", { Thickness = 2, Color = WHITE }, slot)
+local slotIcon = make("ImageLabel", { Position = UDim2.fromOffset(9, 7), Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1, Image = "" }, slot)
+local slotName = text({ Position = UDim2.fromOffset(66, 9), Size = UDim2.new(1, -76, 0, 22), TextSize = 18,
+                        TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, slot)
+local slotHint = text({ Position = UDim2.fromOffset(66, 32), Size = UDim2.new(1, -76, 0, 18), TextSize = 13, TextColor3 = GREY,
+                        TextXAlignment = Enum.TextXAlignment.Left, Text = "" }, slot)
+
+-- Using it: E, X on a controller, or a button next to the jump button on phones
+-- (it's only there while you're holding something).
+local UsePower = game:GetService("ReplicatedStorage"):WaitForChild("UsePower")
+local Actions = game:GetService("ContextActionService")
+local touch = game:GetService("UserInputService").TouchEnabled
+local bound = false
+local function bindPower(on)
+    if on == bound then return end
+    bound = on
+    if on then
+        Actions:BindAction("UsePower", function(_, inputState)
+            if inputState == Enum.UserInputState.Begin then UsePower:FireServer() end
+        end, true, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
+        Actions:SetTitle("UsePower", "USE")
+    else
+        Actions:UnbindAction("UsePower")
+    end
+end
+function drawPower()
+    local mine = nil
+    for _, r in ipairs(state.board or {}) do if r.id == me.UserId and r.id ~= 0 then mine = r end end
+    local playing = mine and state.phase == "round"
+    local kind = playing and (mine.held ~= "" and mine.held or mine.fx) or ""
+    local power = POWERS[kind]
+    slot.Visible = power ~= nil
+    bindPower(playing and mine.held ~= "" or false)
+    if not power then return end
+    slotEdge.Color = power[3]
+    slotIcon.Image = ART .. "power_" .. kind:lower() .. ".png"
+    slotName.Text = power[1]
+    if mine.held ~= "" then
+        slotHint.Text = (touch and "Tap USE: " or "Press E: ") .. power[2]
+    else
+        slotHint.Text = math.ceil(mine.fxLeft) .. "s left"
+    end
+end
+
+-- What power-ups look like in the world (only drawn on your computer): the floating ones
+-- spin and bob, a Propeller marble gets a spinning rotor, and Turbo leaves a trail of fire.
+local Templates = game:GetService("ReplicatedStorage"):WaitForChild("PowerUps")
+local rotors = {}
+local function powerLooks(now)
+    local floating = workspace:FindFirstChild("PowerUps")
+    if floating then
+        for i, model in ipairs(floating:GetChildren()) do
+            local base = model:GetPivot().Position
+            local y = 1.9 + math.sin(now * 2.5 + base.X) * 0.25
+            model:PivotTo(CFrame.new(base.X, y, base.Z) * CFrame.Angles(0, now * 2 + base.Z, 0))
+        end
+    end
+    local folder = workspace:FindFirstChild("Marbles")
+    if not folder then return end
+    local fx = {}
+    for _, r in ipairs(state.board or {}) do fx[r.name] = r.fx end
+    for _, m in ipairs(folder:GetChildren()) do
+        local fire = m:FindFirstChild("TurboFire")
+        if fx[m.Name] == "Turbo" and not fire then
+            fire = make("Fire", { Name = "TurboFire", Size = 5, Heat = 6 }, m)
+        end
+        if fire then fire.Enabled = fx[m.Name] == "Turbo" end
+        local rotor = rotors[m]
+        if fx[m.Name] == "Propeller" then
+            if not rotor then
+                rotor = Templates.Rotor:Clone()
+                rotor.Parent = workspace
+                rotors[m] = rotor
+            end
+            rotor:PivotTo(CFrame.new(m.Position + Vector3.new(0, m.Size.Y / 2 + 0.55, 0)) * CFrame.Angles(0, now * 22, 0))
+        elseif rotor then
+            rotor:Destroy()
+            rotors[m] = nil
+        end
+    end
+    for m, rotor in pairs(rotors) do
+        if not m.Parent then rotor:Destroy() rotors[m] = nil end
+    end
+end
 
 -- Name tags: drawn here, so yours can say YOU and show what everyone is (zombie, IT...).
 local tags = {}
@@ -1180,6 +1454,10 @@ RunService.RenderStepped:Connect(function(dt)
     -- Fit everything to the screen.
     local vp = camera.ViewportSize
     local s = math.clamp(math.min(vp.X / 1100, vp.Y / 620), 0.72, 1.4)
+    -- (phones have lots of tiny pixels: make it bigger there, and keep clear of the menu buttons)
+    if touch then s = math.clamp(math.min(vp.X / 1000, vp.Y / 480), 0.72, 3) end
+    feedBox.Position = UDim2.fromOffset(12, touch and 80 * s or 60)
+    powerLooks(now)
     for _, sc in ipairs(scales) do sc.Scale = s end
     -- The clock counts down smoothly between updates.
     local left = math.max(0, math.ceil((state.time or 0) - (now - stateAt)))
@@ -1300,7 +1578,8 @@ def build():
     kids.append(b.model("Scenery", deco))
 
     kids.append(b.script(SERVER, "BearingBash"))
-    kids.append(b.model("ReplicatedStorage", [b.node("MarbleInput", kind="Remote"), b.node("BashHud", kind="Remote")],
+    kids.append(b.model("ReplicatedStorage", [b.node("MarbleInput", kind="Remote"), b.node("BashHud", kind="Remote"),
+                                                b.node("UsePower", kind="Remote"), power_ups(b)],
                         visible=False))
     kids.append(b.model("StarterPlayer", [
         b.model("StarterPlayerScripts", [b.script(CLIENT, "MarbleControls", local=True)], visible=False,
