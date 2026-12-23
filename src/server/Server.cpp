@@ -807,6 +807,13 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (name == "launchpad.games") { json r = okay(); r["games"] = json::array(); return r; }
         return fail("Launchpad is only on the main Guts&Bolts website.");
     }
+    // Other main-website-only features (they need its AI, Stripe or cloud relay): a clear answer
+    // instead of "doesn't know how". worker/server.js has the real ones; worker/test/server-op-parity
+    // checks every request it handles is handled or answered here.
+    if (name.rfind("ai.", 0) == 0) return fail("Fyxa's AI features only run on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
+    if (name.rfind("team.", 0) == 0) return fail("Cloud Team Create only runs on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
+    if (name == "club.manage") return fail("Boltworks Club payments are only on the main Guts&Bolts server (gutsandbolts.net).");
+    if (name == "staff.database.stats") return fail("Database diagnostics are only on the main Guts&Bolts server.");
     if (name == "profile.background") return backgroundOp(me, args);   // ServerBackgrounds.cpp
     if (name.rfind("experiments.", 0) == 0 || name == "analytics.log") return experimentsOp(name, me, args);   // ServerExperiments.cpp
     if (name.rfind("journeys.", 0) == 0) return journeysOp(name, me, args);   // ServerJourneys.cpp
