@@ -94,8 +94,8 @@ LINUX_PACKAGES = {
                 "libglfw-devel", "glew-devel", "glm-devel", "libX11-devel"],
 }
 
-MSYS_PACKAGES = ["mingw-w64-x86_64-gcc", "mingw-w64-x86_64-cmake", "mingw-w64-x86_64-ninja",
-                 "mingw-w64-x86_64-glfw", "mingw-w64-x86_64-glew", "mingw-w64-x86_64-glm", "git"]
+MSYS_PACKAGES = ["mingw-w64-ucrt-x86_64-gcc", "mingw-w64-ucrt-x86_64-cmake", "mingw-w64-ucrt-x86_64-ninja",
+                 "mingw-w64-ucrt-x86_64-glfw", "mingw-w64-ucrt-x86_64-glew", "mingw-w64-ucrt-x86_64-glm", "git"]
 
 BREW_PACKAGES = ["cmake", "ninja", "glfw", "glew", "glm"]
 
@@ -276,9 +276,9 @@ class Installer:
             self.run([bash, "-lc", "pacman --noconfirm -Syuu"], check=False)
         self.ui.log("Installing the compiler, CMake and graphics libraries (this can take a few minutes)...")
         self.run([bash, "-lc", "pacman --noconfirm --needed -S " + " ".join(MSYS_PACKAGES)])
-        mingw = self.msys / "mingw64" / "bin"
+        mingw = self.msys / "ucrt64" / "bin"
         self.env["PATH"] = f"{mingw};{self.msys / 'usr' / 'bin'};{self.env.get('PATH', '')}"
-        self.env["MSYSTEM"] = "MINGW64"
+        self.env["MSYSTEM"] = "UCRT64"
         self.cmake_args = [f"-DCMAKE_PREFIX_PATH={mingw.parent.as_posix()}"]
 
     def deps_macos(self):
