@@ -1000,6 +1000,10 @@ public:
     // The space this node's transform is in (its parent's world matrix; for a bone
     // in a part, the part without its size).
     glm::mat4                  parentFrame() const;
+    // worldMatrix(), given the parent's world matrix: for code that walks the tree from the
+    // top and already has it (each worldMatrix() call works out every parent again, which
+    // adds up to most of a frame with a big game). The same matrix, worked out the same way.
+    glm::mat4                  worldMatrixUnder(const glm::mat4& parentWorld) const;
     std::string                fullName() const;   // e.g. "Workspace.Door.Script"
 
     // Make sure freshly created nodes never reuse an id loaded from a file.
