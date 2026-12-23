@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -18,7 +19,9 @@ namespace RobloxFile {
 struct Report {
     int parts = 0, models = 0, scripts = 0, lights = 0, sounds = 0, constraints = 0, other = 0;
     std::vector<std::string> notes;   // things that couldn't come across exactly
-    std::string summary() const;
+    std::map<std::string, int> skipped;   // Roblox classes left out (or kept only as a folder), how many of each
+    int skippedCount() const;
+    std::string summary() const;          // counts, then what was left out ("Terrain x1, Animation x3")
 };
 
 bool isRobloxFile(const std::string& path);   // by extension
