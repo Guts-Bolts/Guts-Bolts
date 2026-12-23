@@ -17,5 +17,6 @@ export default {
     'Name tags say YOU over your own marble and turn green for zombies and red for whoever is IT',
     'Works with keys, the touch stick on phones and controllers',
     'For game makers: Humanoid.MoveDirection and Humanoid.Jump now tell a LocalScript what its player is pushing, even with WalkSpeed 0, so you can steer anything with the normal controls',
+    'It opens on the site by itself when version 0.8.3 comes out, because steering a marble needs the new app',
   ],
 };

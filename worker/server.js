@@ -83,6 +83,7 @@ const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_fo
 const SUPABASE_UPSERT = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 // The example games that come with Guts&Bolts: always on the server (as Guts's
 // games), so the website and the apps have something to play from day one.
+import ballBearingBash from '../games/Ball Bearing Bash.gbscene';
 import demolitionYard from '../games/Demolition Yard.gbscene';
 import megaWaterSlide from '../games/Mega Water Slide.gbscene';
 import nightPlaza from '../games/Night Plaza.gbscene';
@@ -94,12 +95,24 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 // The Christmas 2026 accessories and the gift boxes that turn into them (tools/make_christmas_2026.py):
 // real meshes with painted textures. src/server reads the same file.
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
+// since: the app version a game needs. It stays private (only staff see it) until that version
+// is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
+  { id: 'game-ball-bearing-bash', text: ballBearingBash, genres: ['Sports', 'Fighting'], maxPlayers: 10, since: '0.8.3' },
   { id: 'game-demolition-yard', text: demolitionYard, genres: ['Destruction', 'Sandbox'] },
   { id: 'game-mega-water-slide', text: megaWaterSlide, genres: ['Adventure', 'Showcase'] },
   { id: 'game-night-plaza', text: nightPlaza, genres: ['Showcase', 'Town and City'] },
   { id: 'game-obby-of-doom', text: obbyOfDoom, genres: ['Obby'] },
 ];
+
+// Is version `v` ("0.8.3") at least `want`? Anything that isn't a version isn't.
+export function versionAtLeast(v, want) {
+  const nums = (x) => (/^\d+(\.\d+)*$/.test(String(x)) ? String(x).split('.').map(Number) : null);
+  const a = nums(v), b = nums(want);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+}
 
 // --- rules (src/online/Protocol.h) ---------------------------------------------
 const MAX_API_BODY = 40 * 1024 * 1024;
@@ -2518,17 +2531,18 @@ export class GbServerObject extends DurableObject {
     this.saveAsset(a);
   }
 
-  addExampleGames() {
+  addExampleGames(list = EXAMPLE_GAMES) {
     if (!this.official) return;
-    for (const ex of EXAMPLE_GAMES) {
+    for (const ex of list) {
       let info = {};
       try { info = JSON.parse(ex.text).info || {}; } catch { continue; }
       const data = new TextEncoder().encode(ex.text);
       let a = this.assets.get(ex.id);
       if (!a) {
         a = { id: ex.id, kind: 'game', name: cleanText(info.title || 'Game', 50), creator: this.official, price: 0,
-          created: now(), sales: 0, plays: 0, size: 0, meta: {}, access: 'public', genres: ex.genres, maxPlayers: 12,
+          created: now(), sales: 0, plays: 0, size: 0, meta: {}, access: 'public', genres: ex.genres, maxPlayers: ex.maxPlayers || 12,
           builtin: true, likes: 0, dislikes: 0 };
+        if (ex.since) { a.access = 'private'; a.waitsFor = ex.since; }
         this.assets.set(a.id, a);
       }
       a.description = cleanText(info.description || '', 1000, true);
@@ -2538,6 +2552,29 @@ export class GbServerObject extends DurableObject {
       }
       this.saveAsset(a);
     }
+  }
+
+  // Built-in games waiting for an app version (EXAMPLE_GAMES' since): once the newest release
+  // (latest.json, written by the release workflow) is that version or newer, they go public.
+  // If staff picked who can play one meanwhile, that's kept.
+  gamesWaiting() { return [...this.assets.values()].filter((a) => a.builtin && a.waitsFor); }
+  async openWaitingGames() {
+    this.waitingCheckedAt = now();
+    const waiting = this.gamesWaiting();
+    if (!waiting.length || !this.env.DOWNLOADS) return;
+    let version = '';
+    try {
+      const file = await this.env.DOWNLOADS.get('latest.json');
+      version = String(file ? JSON.parse(await file.text()).version || '' : '');
+    } catch { return; }   // the next check will do
+    for (const a of waiting) {
+      if (!versionAtLeast(version, a.waitsFor)) continue;
+      delete a.waitsFor;
+      if (a.access === 'private') { a.access = 'public'; a.created = a.updated = now(); }
+      this.saveAsset(a);
+      this.syncSearch(a);
+    }
+    this.flush();
   }
 
   // What someone is wearing (their avatar's items), as the catalog shows them.
@@ -7745,6 +7782,11 @@ export class GbServerObject extends DurableObject {
       const reading = this.recordDailyNumbers();
       if (typeof this.ctx.waitUntil === 'function') this.ctx.waitUntil(reading);
       else await reading;
+    }
+    if (now() - (this.waitingCheckedAt || 0) >= 300) {
+      const opening = this.openWaitingGames();
+      if (typeof this.ctx.waitUntil === 'function') this.ctx.waitUntil(opening);
+      else await opening;
     }
     if (this.livePings.length) {
       const pings = this.sendLivePings();
