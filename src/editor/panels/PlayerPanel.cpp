@@ -3,6 +3,7 @@
 #include "../../scene/Player.h"
 
 #include "../PropGrid.h"
+#include "../CoreUiSettings.h"
 #include <imgui.h>
 #include <optional>
 #include <algorithm>
@@ -123,6 +124,9 @@ void drawGameRules(WorldSettings& w) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("On: players who turned voice chat on can talk to each other (their voices come from their characters).\n"
                           "Off: nobody can talk in this game. Scripts: workspace.VoiceChatEnabled = false");
+
+    PG::SeparatorText("Game UI look");
+    CoreUiSettings::draw(w.coreUi);
 
     PG::SeparatorText("Player list");
     {

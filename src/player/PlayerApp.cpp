@@ -23,6 +23,7 @@
 #include "../game/GameSession.h"
 #include "../game/ClickDetectors.h"
 #include "../game/Hud.h"
+#include "../game/CoreTheme.h"
 #include "../game/Profile.h"
 #include "../game/SettingsWindow.h"
 #include "../game/UpdateToast.h"
@@ -2059,6 +2060,12 @@ void PlayerApp::drawGame(float dt) {
     // The emote menu: B (or the smiley button on phones) opens a wheel of your emotes.
     EmoteMenu::update(dl, pos, max, *m_scene, acceptInput && !io.WantTextInput && !m_session->runOnly(),
                       tapped ? &tapAt : nullptr, !touch && hovered);
+    // The game's CoreUiStyle PlayerListOpen: open or folded at the start (and when a script changes it).
+    if (const bool want = m_scene->world().coreUi.playerListOpen; m_listOpenScene != m_scene.get() || want != m_listOpenWanted) {
+        m_listOpenScene = m_scene.get();
+        m_listOpenWanted = want;
+        m_listOpen = want;
+    }
     // Tab (or a controller's Back / Select) folds the leaderboard away (and back), like old Roblox.
     if (acceptInput && !m_chatOpen && !ImGui::GetIO().WantTextInput &&
         (ImGui::IsKeyPressed(ImGuiKey_Tab, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadBack, false)))
@@ -2068,7 +2075,10 @@ void PlayerApp::drawGame(float dt) {
         // (The game can hide it: Studio's Player list setting, or SetCoreGuiEnabled(PlayerList, false).)
         PlayerListStyle style = m_scene->world().playerList;
         style.show = style.show && m_scene->coreGui().enabled("PlayerList");
-        std::string who = Hud::drawPlayerList(dl, pos, max, currentPlayers(), m_listOpen, &at, tapped ? &tapAt : nullptr, &style);
+        std::vector<PlayerEntry> everyone = currentPlayers();
+        for (PlayerEntry& e : everyone) e.me = e.name == Online::playerName();   // (your own row is highlighted)
+        std::string who = Hud::drawPlayerList(dl, pos, max, everyone, m_listOpen, &at, tapped ? &tapAt : nullptr, &style,
+                                              &m_scene->world().coreUi);
         if (!who.empty() && who != Online::playerName()) {
             m_listMenu = who;
             m_listMenuAt = at;
@@ -2136,7 +2146,10 @@ void PlayerApp::drawGame(float dt) {
     if (GraphicsSettings::get().showFps) {
         char fps[32];
         std::snprintf(fps, sizeof(fps), "%.0f FPS", io.Framerate);
-        dl->AddText(ImVec2(max.x - 80, max.y - 26), IM_COL32(255, 255, 255, 160), fps);
+        float fy = max.y - 26;
+        if (const CoreUiStyle& cu = m_scene->world().coreUi; cu.hotbarPosition == "BottomRight")   // (above a hotbar the game put there)
+            fy = CoreTheme::hotbarTop(CoreTheme::resolve(cu, max.x - pos.x, max.y - pos.y), CoreTheme::Rect{pos.x, pos.y, max.x, max.y}, true) - 22.0f;
+        dl->AddText(ImVec2(max.x - 80, fy), IM_COL32(255, 255, 255, 160), fps);
     }
 
     if (m_loadingT > 0.0f) {   // the loading screen fades away as the game appears
@@ -2325,15 +2338,49 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
         if (!m_chatOpen && now > m_chatShowUntil) { m_chatMin = m_chatMax = ImVec2(0, 0); return; }
     }
     // Bottom-left normally; top-left on touch screens (the thumbstick lives bottom-left).
+    // A game can move it, size it and stop it fading (CoreUiStyle ChatPosition, ChatSize, ChatFadeWhenIdle).
     const bool touch = GraphicsSettings::get().touchEnabled();
-    const float w = touch ? 340.0f : 420.0f, h = touch ? (m_chatOpen ? 150.0f : 90.0f) : 210.0f;
-    ImVec2 p = touch ? ImVec2(min.x + 12, min.y + 70) : ImVec2(min.x + 12, max.y - 60 - h);
+    const CoreUiStyle& cu = m_scene->world().coreUi;
+    const float cs = std::clamp(cu.chatSize, 0.6f, 1.6f);
+    const float w = std::min((max.x - min.x) - 24.0f, (touch ? 340.0f : 420.0f) * cs);
+    const float h = std::min((max.y - min.y) * 0.6f, (touch ? (m_chatOpen ? 150.0f : 90.0f) : 210.0f) * cs);
+    std::string where = cu.chatPosition;
+    if (where == "Default") where = touch ? "TopLeft" : "BottomLeft";
+    const bool top = where == "TopLeft" || where == "TopRight", right = where == "TopRight" || where == "BottomRight";
+    ImVec2 p(right ? max.x - 12 - w : min.x + 12, top ? min.y + (touch ? 70.0f : 12.0f) : max.y - 60 - h);
+    // (Keep clear of a player list or health bar the game put on the same side.)
+    for (int pass = 0; pass < 2; ++pass)
+        for (const CoreTheme::Rect& r : {Hud::listArea(), Hud::healthArea()})
+            if (!r.empty() && r.x0 < p.x + w && r.x1 > p.x && r.y0 < p.y + h && r.y1 > p.y)
+                p.y = top ? r.y1 + 8.0f : std::max(min.y + 8.0f, r.y0 - 8.0f - h);
+    // The game's built-in UI theme (CoreUiStyle): Classic keeps the old plain box.
+    const CoreTheme::Look look = CoreTheme::resolve(cu, max.x - min.x, max.y - min.y);
+    const bool faint = !m_chatOpen && cu.chatFadeWhenIdle;
+    int pushedCol = 0, pushedVar = 0;
+    if (!look.classic) {
+        const float a = look.panel.a * (faint ? 0.25f : 1.0f);   // (faint until you chat)
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(look.panel.r, look.panel.g, look.panel.b, a));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(look.border.r, look.border.g, look.border.b, look.border.a * (faint ? 0.4f : 1.0f)));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(look.text.r, look.text.g, look.text.b, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0.25f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(look.accent.r, look.accent.g, look.accent.b, 0.85f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(look.accent.r, look.accent.g, look.accent.b, 1.0f));
+        pushedCol = 6;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, look.radius);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, std::min(look.radius, 8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, look.border.a > 0.0f ? look.borderWidth : 0.0f);
+        pushedVar = 3;
+    }
     ImGui::SetNextWindowPos(p);
     ImGui::SetNextWindowSize(ImVec2(w, h));
-    ImGui::SetNextWindowBgAlpha(m_chatOpen ? 0.45f : 0.2f);
+    if (look.classic) ImGui::SetNextWindowBgAlpha(faint ? 0.2f : 0.45f);
     ImGuiWindowFlags f = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
     ImGui::Begin("##chat", nullptr, f);
+    const bool lightChat = 0.299f * look.panel.r + 0.587f * look.panel.g + 0.114f * look.panel.b > 0.6f;
+    const ImVec4 nameCol = look.classic ? ImVec4(0.55f, 0.8f, 1.0f, 1)
+                         : lightChat    ? ImVec4(look.accent.r * 0.85f, look.accent.g * 0.85f, look.accent.b * 0.85f, 1)
+                                        : ImVec4(0.45f + 0.55f * look.accent.r, 0.45f + 0.55f * look.accent.g, 0.45f + 0.55f * look.accent.b, 1);   // (accent, lightened)
     m_chatMin = ImGui::GetWindowPos();
     m_chatMax = ImVec2(m_chatMin.x + ImGui::GetWindowWidth(), m_chatMin.y + ImGui::GetWindowHeight());
     float footer = (touch && !m_chatOpen) ? 0.0f : ImGui::GetFrameHeightWithSpacing();
@@ -2361,10 +2408,10 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
                 Badges::icon(Badges::Id::Administrator, ImGui::GetTextLineHeight());
                 ImGui::SameLine(0, 4);
             }
-            ImGui::TextColored(l.admin ? ImVec4(1.0f, 0.85f, 0.4f, 1) : ImVec4(0.55f, 0.8f, 1.0f, 1), "%s", l.from.c_str());
+            ImGui::TextColored(l.admin ? ImVec4(1.0f, 0.85f, 0.4f, 1) : nameCol, "%s", l.from.c_str());
             if (l.verified || l.admin) { ImGui::SameLine(0, 3); Badges::check(ImGui::GetTextLineHeight() * 0.9f); }
             ImGui::SameLine(0, 0);
-            ImGui::TextColored(l.admin ? ImVec4(1.0f, 0.85f, 0.4f, 1) : ImVec4(0.55f, 0.8f, 1.0f, 1), ":");
+            ImGui::TextColored(l.admin ? ImVec4(1.0f, 0.85f, 0.4f, 1) : nameCol, ":");
             ImGui::SameLine();
             ImGui::PushTextWrapPos(0);
             ImGui::TextUnformatted(l.text.c_str());
@@ -2404,6 +2451,8 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
         if (!touch) ImGui::TextDisabled("Press / to chat");
     }
     ImGui::End();
+    ImGui::PopStyleVar(pushedVar);
+    ImGui::PopStyleColor(pushedCol);
 }
 
 bool PlayerApp::voiceHere() const {

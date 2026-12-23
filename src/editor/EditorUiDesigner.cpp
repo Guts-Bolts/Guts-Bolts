@@ -8,9 +8,12 @@
 #include "Editor.h"
 #include "../game/GameGui.h"
 #include "../game/GuiDesign.h"
+#include "../game/Hud.h"
+#include "CoreUiSettings.h"
 #include "../scene/Scene.h"
 
 #include <imgui.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -26,6 +29,10 @@ const Device kDevices[] = {
 };
 const int kDeviceCount = (int)(sizeof(kDevices) / sizeof(kDevices[0]));
 
+// "Built-in UI": show the engine's own health bar, player list and hotbar on the screen (in
+// the game's theme), and warn when the game's own boxes sit under them.
+bool g_showBuiltIn = true;
+
 const char* const kPalette[] = {"Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame"};
 const char* const kPaletteNice[] = {"Frame (box)", "Text label", "Button", "Typing box", "Picture", "Picture button", "Scrolling box"};
 
@@ -35,7 +42,10 @@ GuiDesign::Box boxOf(ImVec2 a, ImVec2 b) { return {a.x, a.y, b.x, b.y}; }
 
 void Editor::renderUiDesigner() {
     if (!m_showUiDesigner) return;
-    ImGui::SetNextWindowSize(ImVec2(1100, 640), ImGuiCond_FirstUseEver);
+    {   // big enough for a sideways phone, the palette and the settings (but never bigger than Studio)
+        const ImVec2 room = ImGui::GetMainViewport()->Size;
+        ImGui::SetNextWindowSize(ImVec2(std::min(1360.0f, room.x - 40.0f), std::min(680.0f, room.y - 60.0f)), ImGuiCond_FirstUseEver);
+    }
     if (!ImGui::Begin("UI Designer", &m_showUiDesigner)) { ImGui::End(); return; }
 
     // --- Top bar ---
@@ -47,6 +57,11 @@ void Editor::renderUiDesigner() {
     }
     ImGui::SameLine();
     ImGui::Checkbox("Snap", &m_uiSnap);
+    ImGui::SameLine();
+    ImGui::Checkbox("Built-in UI", &g_showBuiltIn);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Show the engine's own health bar, player list and hotbar (in this game's UI theme),\n"
+                          "so you can see where they go on each screen. Change their look on the right.");
     ImGui::SameLine();
     ImGui::TextDisabled("(%d x %d)  Drag things in from the left. Shift keeps the shape, arrows nudge.",
                         (int)kDevices[m_uiDevice].w, (int)kDevices[m_uiDevice].h);
@@ -73,7 +88,7 @@ void Editor::renderUiDesigner() {
     ImGui::SameLine();
 
     // --- Middle: the screen ---
-    const float sideW = 230.0f;
+    const float sideW = sel ? 230.0f : 300.0f;   // (wider for the built-in UI look's settings)
     ImGui::BeginChild("##uicanvas", ImVec2(-sideW, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 cmin(std::floor(origin.x + 8), std::floor(origin.y + 8));
@@ -84,7 +99,22 @@ void Editor::renderUiDesigner() {
     for (float y = cmin.y; y < cmax.y; y += 40) dl->AddLine(ImVec2(cmin.x, y), ImVec2(cmax.x, y), IM_COL32(255, 255, 255, 10));
     dl->PushClipRect(cmin, cmax, true);
     GameGui::draw(dl, cmin, cmax, *m_scene, nullptr, 0);
+    Hud::PreviewBoxes builtIn;
+    if (g_showBuiltIn) builtIn = Hud::drawBuiltInPreview(dl, cmin, cmax, m_scene->world().coreUi, m_scene->world().playerList);
     dl->PopClipRect();
+    // The game's own boxes (straight under a ScreenGui) that the built-in UI would cover: red outlines.
+    int under = 0;
+    if (g_showBuiltIn) {
+        m_scene->forEach([&](SceneNode* n) {
+            if (!n->isGuiObject() || (n->parent && n->parent->isGuiObject())) return;
+            ImVec2 a, b;
+            if (!GameGui::rectOf(*m_scene, cmin, cmax, n, a, b)) return;
+            const CoreTheme::Rect r{a.x, a.y, b.x, b.y};
+            if (!r.overlaps(builtIn.health) && !r.overlaps(builtIn.list) && !r.overlaps(builtIn.hotbar)) return;
+            ++under;
+            dl->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), IM_COL32(255, 70, 70, 230), 0.0f, 0, 2.0f);
+        });
+    }
     dl->AddRect(ImVec2(cmin.x - 1, cmin.y - 1), ImVec2(cmax.x + 1, cmax.y + 1), IM_COL32(255, 255, 255, 120));
 
     // The whole screen is one button, so a drag is one undo step.
@@ -94,6 +124,10 @@ void Editor::renderUiDesigner() {
     const bool active = ImGui::IsItemActive();
     const ImVec2 mp = ImGui::GetMousePos();
     ImGui::Dummy(ImVec2(0, 8));
+    if (under > 0)
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f),
+                           under == 1 ? "1 of your boxes (red) sits under the built-in UI. Move it, or move the player list / health bar on the right."
+                                      : "%d of your boxes (red) sit under the built-in UI. Move them, or move the player list / health bar on the right.", under);
 
     const GuiDesign::Box screenBox = boxOf(cmin, cmax);
     auto parentBox = [&](SceneNode* n) {
@@ -236,6 +270,10 @@ void Editor::renderUiDesigner() {
     ImGui::BeginChild("##uiside", ImVec2(0, 0), ImGuiChildFlags_Borders);
     if (!sel) {
         ImGui::TextWrapped("Click something on the screen to change it, or drag a new one in from the left.");
+        ImGui::Spacing();
+        if (ImGui::CollapsingHeader("Built-in UI look", ImGuiTreeNodeFlags_DefaultOpen)) {
+            CoreUiSettings::draw(m_scene->world().coreUi);
+        }
     } else {
         ImGui::Text("%s", sel->name.c_str());
         ImGui::TextDisabled("%s", kGuiClassNames[(int)sel->gui.type]);
