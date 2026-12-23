@@ -147,7 +147,7 @@ export const PRODUCTS = [
   {
     id: 'communities', name: 'Communities', status: 'open', href: '#/forum',
     blurb: 'Forums, groups and people to meet.',
-    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'line', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew',
+    pages: ['forum', 'forumsearch', 'groups', 'group', 'people', 'leaderboards', 'line', 'calendar', 'calevent', 'calnew', 'jams', 'jam', 'jamnew', 'jobs', 'job', 'jobnew', 'supporters',
       'missions', 'tournaments', 'tournament', 'tourneynew', 'ranks', 'watchparties', 'watchparty', 'space', 'myspace', 'cons', 'con', 'connew'],
     links: [
       ['Forum', '#/forum', 'forum'],
@@ -159,6 +159,8 @@ export const PRODUCTS = [
       ['Missions', '#/missions', 'missions'],
       ['Watch parties', '#/watchparties', 'watchparties'],
       ['My space', '#/myspace', 'myspace'],
+      ['Jobs', '#/jobs', 'jobs'],
+      ['Supporters', '#/supporters', 'supporters'],
       ['People', '#/people', 'people'],
       ['Leaderboards', '#/leaderboards', 'leaderboards'],
       ['Assembly Line', '#/line', 'line'],
@@ -281,6 +283,7 @@ export function activeLink(page, hash) {
   if (page === 'con' || page === 'connew') return 'cons';
   if (page === 'watchparty') return 'watchparties';
   if (page === 'space') return 'myspace';
+  if (page === 'job' || page === 'jobnew') return 'jobs';   // creators.js
   if (page === 'press') { const m = /[?&]kind=(news|spotlight|devlog)/.exec(String(hash || '')); return m ? 'press-' + m[1] : 'press'; }
   if (page === 'pressview') return 'press';
   if (page === 'group') return 'groups';
