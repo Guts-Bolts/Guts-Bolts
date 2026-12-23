@@ -122,6 +122,11 @@ const ACCESSORIES = ['hat', 'hair', 'faceacc', 'neck', 'shoulder', 'waist'];
 const isAccessory = (k) => ACCESSORIES.includes(k);
 // Only Guts' own accessories and faces can become Limited.
 const canBeLimited = (k) => isAccessory(k) || k === 'face';
+// Extra information on an item that only the server or staff set (gift boxes, featuring, ratings,
+// groups, Boltworks Club items, Limiteds...). An upload can't bring its own: the upload handler drops
+// these from "meta". src/server/Server.cpp has the same list (kServerMeta); worker/test/upload-meta-guard
+// checks the two match.
+export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'timedFor', 'updated'];
 const limitedTypeOf = (a) => a && a.meta && a.meta.limitedType === 'limited' ? 'limited' : 'limited_u';
 // Models (objects published from Studio to the Library) are public or private. Verified
 // creators can make as many public as they like; everyone else 5 a week.
@@ -4682,6 +4687,7 @@ export class GbServerObject extends DurableObject {
       if (data.length > maxSize(kind)) return fail('That\'s too big (the most is ' + sizeText(maxSize(kind)) + ').');
       const meta = args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta) ? args.meta : {};
       if (JSON.stringify(meta).length > 4096) return fail('Too much extra information.');
+      for (const k of SERVER_META) delete meta[k];
       if (kind === 'audio') {
         const ext = lower(typeof meta.ext === 'string' ? meta.ext : '');
         if (!['mp3', 'wav', 'ogg', 'flac'].includes(ext)) return fail('Audio must be .mp3, .wav, .ogg or .flac.');
