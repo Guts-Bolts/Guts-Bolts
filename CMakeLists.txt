@@ -640,6 +640,7 @@ add_library(gb_engine STATIC
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
     src/scene/Skin.cpp
+    src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
     src/scene/Cloth.cpp
     src/scene/Gore.cpp
@@ -687,6 +688,7 @@ add_library(gb_engine STATIC
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
     src/game/GuiDesign.cpp
+    src/game/CoreTheme.cpp
     src/game/RichText.cpp
     src/game/Prompts.cpp
     src/game/ClickDetectors.cpp
@@ -1069,6 +1071,7 @@ set(EDITOR_SOURCES
     src/editor/EditorNetSim.cpp
     src/editor/EditorPathTrace.cpp
     src/editor/EditorUiDesigner.cpp
+    src/editor/CoreUiSettings.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
     src/editor/Plugins.cpp
@@ -1833,6 +1836,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(UiPropsTests PRIVATE gb_engine)
     add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(CoreUiThemeTests tests/CoreUiThemeTests.cpp)
+    target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
+    add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CopsAndRobbersApiTests tests/CopsAndRobbersApiTests.cpp)
     target_link_libraries(CopsAndRobbersApiTests PRIVATE gb_engine)
     add_test(NAME CopsAndRobbersApiTests COMMAND CopsAndRobbersApiTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
@@ -2084,6 +2091,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
     add_test(NAME B15RagdollTests COMMAND B15RagdollTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # B15 bodies drawn as one smooth skin that bends at the joints; B6 emotes play on B15.
+    add_executable(SmoothB15Tests tests/SmoothB15Tests.cpp)
+    target_include_directories(SmoothB15Tests PRIVATE src/)
+    target_link_libraries(SmoothB15Tests PRIVATE gb_engine)
+    add_test(NAME SmoothB15Tests COMMAND SmoothB15Tests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
     target_link_libraries(RagdollCalmTests PRIVATE gb_engine)
     add_test(NAME RagdollCalmTests COMMAND RagdollCalmTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
