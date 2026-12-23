@@ -1516,17 +1516,21 @@ json settingsJson(Scene& scene, bool withTerrain = true) {
                                     {"transparency", pl.transparency}, {"titleColor", vec(pl.titleColor)},
                                     {"textColor", vec(pl.textColor)}, {"teams", pl.teams}};
     }
-    if (!(ws.coreUi == CoreUiStyle{})) {   // (only games that changed it)
+    if (!(ws.coreUi == CoreUiStyle{})) {   // (only games that changed it, and only what they changed)
         const CoreUiStyle& u = ws.coreUi;
-        json cu = {{"theme", u.theme}, {"textScale", u.textScale}, {"autoScale", u.autoScale},
-                   {"listPosition", u.playerListPosition}, {"healthPosition", u.healthPosition},
-                   {"healthNumbers", u.healthNumbers}, {"listMaxRows", u.playerListMaxRows}};
-        if (u.accent) cu["accent"] = vec(*u.accent);
-        if (u.panel) cu["panel"] = vec(*u.panel);
-        if (u.text) cu["text"] = vec(*u.text);
-        if (u.panelTransparency >= 0.0f) cu["panelTransparency"] = u.panelTransparency;
-        if (u.cornerRadius >= 0.0f) cu["cornerRadius"] = u.cornerRadius;
-        if (u.boldText >= 0) cu["bold"] = u.boldText != 0;
+        const CoreUiStyle def;
+        json cu = json::object();
+        for (const CoreTheme::Field& f : CoreTheme::fields()) {
+            using F = CoreTheme::Field;
+            switch (f.kind) {
+            case F::Color: if (u.*f.color) cu[f.json] = vec(*(u.*f.color)); break;
+            case F::Number: if (u.*f.number != def.*f.number) cu[f.json] = u.*f.number; break;
+            case F::Integer: if (u.*f.integer != def.*f.integer) cu[f.json] = u.*f.integer; break;
+            case F::Tri: if (u.*f.integer >= 0) cu[f.json] = u.*f.integer != 0; break;
+            case F::Toggle: if (u.*f.toggle != def.*f.toggle) cu[f.json] = u.*f.toggle; break;
+            case F::Choice: case F::Text: if (u.*f.word != def.*f.word) cu[f.json] = u.*f.word; break;
+            }
+        }
         j["world"]["coreUi"] = cu;
     }
     if (Player* p = scene.player()) {
@@ -1632,22 +1636,24 @@ void applySettings(Scene& scene, const json& j) {
         if (j["world"].contains("coreUi") && j["world"]["coreUi"].is_object()) {
             const json& cj = j["world"]["coreUi"];
             CoreUiStyle& u = w.coreUi;
-            const std::string theme = get<std::string>(cj, "theme", u.theme);
-            if (CoreTheme::known(theme)) u.theme = theme;
-            u.textScale = std::clamp(get<float>(cj, "textScale", u.textScale), 0.75f, 1.75f);
-            u.autoScale = get<bool>(cj, "autoScale", u.autoScale);
-            const std::string lp = get<std::string>(cj, "listPosition", u.playerListPosition);
-            if (CoreTheme::knownListPosition(lp)) u.playerListPosition = lp;
-            const std::string hp = get<std::string>(cj, "healthPosition", u.healthPosition);
-            if (CoreTheme::knownHealthPosition(hp)) u.healthPosition = hp;
-            u.healthNumbers = get<bool>(cj, "healthNumbers", u.healthNumbers);
-            u.playerListMaxRows = std::clamp(get<int>(cj, "listMaxRows", u.playerListMaxRows), 0, 100);
-            if (cj.contains("accent")) u.accent = vec(cj, "accent", glm::vec3(1.0f));
-            if (cj.contains("panel")) u.panel = vec(cj, "panel", glm::vec3(0.0f));
-            if (cj.contains("text")) u.text = vec(cj, "text", glm::vec3(1.0f));
-            if (cj.contains("panelTransparency")) u.panelTransparency = std::clamp(get<float>(cj, "panelTransparency", 0.2f), 0.0f, 1.0f);
-            if (cj.contains("cornerRadius")) u.cornerRadius = std::clamp(get<float>(cj, "cornerRadius", 12.0f), 0.0f, 30.0f);
-            if (cj.contains("bold")) u.boldText = get<bool>(cj, "bold", true) ? 1 : 0;
+            for (const CoreTheme::Field& f : CoreTheme::fields()) {
+                if (!cj.contains(f.json)) continue;
+                using F = CoreTheme::Field;
+                const json& v = cj[f.json];
+                switch (f.kind) {
+                case F::Color: u.*f.color = vec(cj, f.json, glm::vec3(1.0f)); break;
+                case F::Number: if (v.is_number()) u.*f.number = std::clamp(v.get<float>(), f.themeDefault ? -1.0f : f.lo, f.hi); break;
+                case F::Integer: if (v.is_number()) u.*f.integer = std::clamp(v.get<int>(), (int)f.lo, (int)f.hi); break;
+                case F::Tri: if (v.is_boolean()) u.*f.integer = v.get<bool>() ? 1 : 0; break;
+                case F::Toggle: if (v.is_boolean()) u.*f.toggle = v.get<bool>(); break;
+                case F::Choice:
+                    if (v.is_string())
+                        for (int i = 0; i < f.choiceCount; ++i)
+                            if (v.get<std::string>() == f.choices[i]) u.*f.word = f.choices[i];
+                    break;
+                case F::Text: if (v.is_string()) u.*f.word = v.get<std::string>().substr(0, 80); break;
+                }
+            }
         }
     }
     scene.world() = w;

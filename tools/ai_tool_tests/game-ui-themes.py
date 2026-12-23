@@ -4,7 +4,7 @@ TITLE = 'The engine reference explains the built-in UI themes, and scripts can c
 def run(m, t):
     d = m.call("get_engine_info", topic="concepts")
     text = d.get("text", "") if t.ok(d) else ""
-    for word in ("CoreUiTheme", "CoreUiStyle", "PlayerListPosition", "HealthBarPosition", "Built-in UI"):
+    for word in ("CoreUiTheme", "CoreUiStyle", "PlayerListPosition", "HealthBarPosition", "HotbarPosition", "DeathText", "Built-in UI"):
         t.check(word in text, "concepts mention " + word, None)
     r = m.call("run_lua", code='local sg = game:GetService("StarterGui") sg:SetCore("CoreUiTheme", "Neon") '
                                'sg:SetCore("CoreUiStyle", { PlayerListPosition = "TopLeft" }) '

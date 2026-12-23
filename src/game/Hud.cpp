@@ -31,7 +31,7 @@ using CoreTheme::Look;
 using CoreTheme::Rect;
 // Where the health bar and player list were last drawn, so the big message and the script
 // labels can keep clear of them (they're drawn before the list, so this is last frame's).
-Rect g_healthRect, g_listRect;
+Rect g_healthRect, g_listRect, g_hotbarRect;   // (g_hotbarRect: last frame's hotbar, for the player list)
 
 ImU32 col3(const glm::vec3& c, float a = 1.0f) {
     auto b = [](float v) { return (int)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f); };
@@ -102,13 +102,13 @@ namespace { int hotbarCount(Scene& scene); }
 
 namespace {
 // The old health bar, exactly (Classic theme).
-void classicHealth(ImDrawList* dl, const Rect& r, float frac, const Humanoid& h) {
+void classicHealth(ImDrawList* dl, const Look& l, const Rect& r, float frac, const Humanoid& h, bool numbers) {
     const ImVec2 a(r.x0, r.y0), b(r.x1, r.y1);
     const float w = r.w();
     dl->AddRectFilled(ImVec2(a.x - 3, a.y - 3), ImVec2(b.x + 3, b.y + 3), IM_COL32(0, 0, 0, 140), 6);
-    ImU32 col = frac > 0.5f ? IM_COL32(80, 200, 90, 255)
-              : frac > 0.2f ? IM_COL32(230, 190, 50, 255) : IM_COL32(220, 60, 60, 255);
+    ImU32 col = col3(frac > 0.5f ? l.healthHigh : frac > 0.2f ? l.healthMid : l.healthLow);
     dl->AddRectFilled(a, ImVec2(a.x + w * frac, b.y), col, 4);
+    if (!numbers) return;
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.0f / %.0f", h.health, h.maxHealth);
     ImVec2 ts = ImGui::CalcTextSize(buf);
@@ -117,8 +117,9 @@ void classicHealth(ImDrawList* dl, const Rect& r, float frac, const Humanoid& h)
 
 // The themed health bar: a heart, a rounded bar that slides to the new health (with a pale
 // "just lost" piece that drains after it), and the numbers. Pulses red when nearly dead.
-void themedHealth(ImDrawList* dl, const Look& l, const Rect& r, float frac, const Humanoid& h, bool numbers) {
+void themedHealth(ImDrawList* dl, const Look& l, const Rect& r, float frac, const Humanoid& h, bool numbers, bool warn) {
     static float shown = -1.0f, ghost = -1.0f, ghostWait = 0.0f;
+    if (!l.animations) { shown = ghost = frac; ghostWait = 0.0f; }
     const float dt = std::min(0.1f, ImGui::GetIO().DeltaTime);
     if (shown < 0.0f || frac > ghost) { shown = frac; ghost = frac; }
     if (frac < shown) ghostWait = 0.45f;   // just got hurt: hold the pale piece a moment
@@ -132,11 +133,11 @@ void themedHealth(ImDrawList* dl, const Look& l, const Rect& r, float frac, cons
     const float t = (float)ImGui::GetTime();
     const bool low = frac > 0.0f && frac <= 0.25f;
     Look box = l;
-    if (low) box.border = glm::vec4(l.healthLow, 0.55f + 0.45f * std::sin(t * 8.0f));
+    if (low && warn) box.border = glm::vec4(l.healthLow, l.animations ? 0.55f + 0.45f * std::sin(t * 8.0f) : 1.0f);
     panelBox(dl, box, a, b);
     float x0 = a.x + pad;
     if (l.heart) {   // the heart, beating faster when you're low
-        const float beat = 1.0f + (low ? 0.12f : 0.05f) * std::max(0.0f, std::sin(t * (low ? 10.0f : 3.0f)));
+        const float beat = !l.animations ? 1.0f : 1.0f + (low ? 0.12f : 0.05f) * std::max(0.0f, std::sin(t * (low ? 10.0f : 3.0f)));
         drawHeart(dl, ImVec2(a.x + H * 0.55f, a.y + H * 0.5f), H * 0.62f * beat, col3(frac > 0.0f ? l.healthLow : l.muted));
         x0 = a.x + H * 1.05f;
     }
@@ -179,21 +180,22 @@ void draw(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const GuiState& 
         const bool showBar = scene.coreGui().enabled("Health");
         float frac = h.maxHealth > 0 ? std::clamp(h.health / h.maxHealth, 0.0f, 1.0f) : 0.0f;
         if (showBar) {
-            const Rect r = CoreTheme::healthRect(L, ui, screen, hotbarCount(scene) > 0);
-            if (L.classic) classicHealth(dl, r, frac, h);
-            else themedHealth(dl, L, r, frac, h, ui.healthNumbers);
+            const int tools = hotbarCount(scene);
+            const Rect r = CoreTheme::healthRect(L, ui, screen, tools > 0, tools > 0 ? g_hotbarRect : Rect{});
+            if (L.classic) classicHealth(dl, L, r, frac, h, ui.healthNumbers);
+            else themedHealth(dl, L, r, frac, h, ui.healthNumbers, ui.lowHealthWarning);
             g_healthRect = r;
         }
 
-        if (p->isDead()) {
-            const char* oof = I18n::tr("You died!");
+        if (p->isDead() && ui.showDeathScreen) {
+            const char* oof = ui.deathText.empty() ? I18n::tr("You died!") : ui.deathText.c_str();
             float big = base * 3.0f * (L.classic ? 1.0f : L.scale);
             ImVec2 s = font->CalcTextSizeA(big, FLT_MAX, 0, oof);
             ImVec2 c((min.x + max.x) * 0.5f, (min.y + max.y) * 0.4f);
             char r[48];
             std::snprintf(r, sizeof(r), I18n::tr("Respawning in %.0f..."), std::max(0.0f, p->respawnIn()) + 0.49f);
             if (L.classic) {
-                shadowText(dl, font, big, ImVec2(c.x - s.x * 0.5f, c.y - s.y * 0.5f), IM_COL32(255, 90, 80, 255), oof);
+                shadowText(dl, font, big, ImVec2(c.x - s.x * 0.5f, c.y - s.y * 0.5f), ui.healthLow ? col3(*ui.healthLow) : IM_COL32(255, 90, 80, 255), oof);
                 ImVec2 rs = ImGui::CalcTextSize(r);
                 shadowText(dl, font, base, ImVec2(c.x - rs.x * 0.5f, c.y + s.y * 0.6f), IM_COL32(255, 255, 255, 230), r);
             } else {
@@ -237,12 +239,13 @@ void draw(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const GuiState& 
         // Big, but never wider than the screen: long messages wrap onto more
         // lines, and very long ones get smaller (phones held sideways are narrow).
         const float wrap = std::max(120.0f, (max.x - min.x) - 80.0f);
-        float big = base * 2.0f * (L.classic ? 1.0f : std::min(L.scale, 1.4f));
+        const float ms = std::clamp(ui.messageScale, 0.6f, 2.0f);
+        float big = std::floor(base * 2.0f * (L.classic ? 1.0f : std::min(L.scale, 1.4f)) * ms);
         ImVec2 s = font->CalcTextSizeA(big, FLT_MAX, wrap, gui.message.c_str());
-        if (s.y > big * 2.6f) { big = base * 1.4f; s = font->CalcTextSizeA(big, FLT_MAX, wrap, gui.message.c_str()); }
+        if (s.y > big * 2.6f) { big = std::floor(base * 1.4f * ms); s = font->CalcTextSizeA(big, FLT_MAX, wrap, gui.message.c_str()); }
         if (L.bold && !L.classic) s.x += std::max(0.6f, big * 0.035f);
         // Touch screens: a bit lower, clear of the buttons and the player list.
-        const float wantY = min.y + (max.y - min.y) * (topOffset > 0.0f ? 0.34f : 0.22f);
+        const float wantY = CoreTheme::messageY(ui, screen, topOffset > 0.0f);
         const float px = L.classic ? 18.0f : 24.0f * L.scale, py = L.classic ? 10.0f : 14.0f * L.scale;
         const Rect box = CoreTheme::messageRect(screen, s.x + px * 2, s.y + py * 2, wantY, {g_listRect, g_healthRect});
         if (L.classic) {
@@ -363,6 +366,8 @@ namespace {
 constexpr float kSlotBase = 58.0f, kGapBase = 6.0f;
 // The hotbar's size: the theme's scale (Classic stays 58 pixels), but never wider than the screen.
 float g_hs = 1.0f;
+CoreUiStyle g_hotbarUi;   // (this frame's settings, for where the hotbar goes)
+float g_hotbarMargin = 16.0f;
 float kSlotF() { return kSlotBase * g_hs; }
 float kGapF() { return kGapBase * g_hs; }
 #define kSlot (kSlotF())
@@ -371,8 +376,7 @@ bool g_backpackOpen = false;
 float g_backpackScroll = 0.0f;
 bool inRect(ImVec2 p, ImVec2 a, ImVec2 b) { return p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y <= b.y; }
 ImVec2 hotbarStart(ImVec2 min, ImVec2 max, int n) {
-    float w = n * kSlot + (n - 1) * kGap;
-    return ImVec2(std::floor((min.x + max.x - w) * 0.5f), max.y - kSlot - 14.0f);
+    return ImVec2(CoreTheme::hotbarLeft(g_hotbarUi, rectOf(min, max), n, kSlot, kGap, g_hotbarMargin), max.y - kSlot - 14.0f);
 }
 // The Backpack button sits just above the middle of the hotbar (the corners belong to the
 // touch thumbstick and jump button), and its list opens above that.
@@ -383,7 +387,12 @@ constexpr float kPackWBase = 110.0f, kPackHBase = 28.0f, kPanelWBase = 290.0f, k
 #define kPanelMaxH (kPanelMaxHBase * g_hs)
 #define kRowH (kRowHBase * g_hs)
 void backpackButton(ImVec2 min, ImVec2 max, ImVec2& a, ImVec2& b) {
-    const float cx = std::floor((min.x + max.x) * 0.5f), bottom = max.y - kSlot - 14.0f - kGap;
+    // Over the middle of the hotbar (wherever the game put it).
+    const int n = Player::kHotbarTools;
+    const float left = hotbarStart(min, max, n).x, w = n * kSlot + (n - 1) * kGap;
+    const float cx = g_hotbarUi.hotbarPosition == "BottomCenter" ? std::floor((min.x + max.x) * 0.5f)
+                   : std::floor(std::clamp(left + w * 0.5f, min.x + kPackW * 0.5f + 4.0f, max.x - kPackW * 0.5f - 4.0f));
+    const float bottom = max.y - kSlot - 14.0f - kGap;
     a = ImVec2(cx - kPackW * 0.5f, bottom - kPackH);
     b = ImVec2(cx + kPackW * 0.5f, bottom);
 }
@@ -410,7 +419,9 @@ bool hasBackpack(Scene& scene) {
 // Works out g_hs (and gives the look) for this frame's hotbar.
 Look hotbarLook(Scene& scene, ImVec2 min, ImVec2 max) {
     const Look l = lookFor(&scene.world().coreUi, min, max);
-    g_hs = l.classic ? 1.0f : l.scale;
+    g_hotbarUi = scene.world().coreUi;
+    g_hotbarMargin = l.margin;
+    g_hs = (l.classic ? 1.0f : l.scale) * l.hotbar;
     const int n = std::max(1, hotbarCount(scene));
     const float fit = ((max.x - min.x) - 24.0f) / (n * (kSlotBase + kGapBase));   // all slots across the screen
     g_hs = std::max(0.5f, std::min(g_hs, fit));
@@ -501,7 +512,12 @@ int drawHotbar(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const ImVec
     const Look L = hotbarLook(scene, min, max);
     Player* p = scene.player();
     int n = hotbarCount(scene);
+    g_hotbarRect = Rect{};
     if (!n) return -1;
+    {
+        const ImVec2 h0 = hotbarStart(min, max, n);
+        g_hotbarRect = Rect{h0.x, h0.y - 6.0f * g_hs, h0.x + n * kSlot + (n - 1) * kGap, h0.y + kSlot};
+    }
     std::vector<SceneNode*> list = p->tools();
     SceneNode* held = p->equippedTool();
     ImVec2 a = hotbarStart(min, max, n);
@@ -526,8 +542,9 @@ int drawHotbar(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const ImVec
                 ImU32 col = ImGui::ColorConvertFloat4ToU32(ImVec4(h->color.r, h->color.g, h->color.b, 1.0f));
                 dl->AddLine(ImVec2(s0.x + kSlot * 0.3f, s1.y - kSlot * 0.3f), ImVec2(s1.x - kSlot * 0.28f, s0.y + kSlot * 0.26f), col, 6.0f);
             }
-            dl->AddText(ImVec2(s0.x + 5, s0.y + 3), on ? IM_COL32(30, 30, 40, 255) : IM_COL32(255, 255, 255, 200), num);
+            if (g_hotbarUi.showHotbarNumbers) dl->AddText(ImVec2(s0.x + 5, s0.y + 3), on ? IM_COL32(30, 30, 40, 255) : IM_COL32(255, 255, 255, 200), num);
             // The name along the bottom, cut to fit.
+            if (!g_hotbarUi.showToolNames) name.clear();
             while (name.size() > 1 && ImGui::CalcTextSize(name.c_str()).x > kSlot - 6) name.pop_back();
             ImVec2 ts = ImGui::CalcTextSize(name.c_str());
             dl->AddText(font, ImGui::GetFontSize(), ImVec2(s0.x + (kSlot - ts.x) * 0.5f, s1.y - ts.y - 3),
@@ -555,13 +572,16 @@ int drawHotbar(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const ImVec
                 dl->AddLine(ImVec2(s0.x + kSlot * 0.32f, s1.y - kSlot * 0.38f), ImVec2(s1.x - kSlot * 0.3f, s0.y + kSlot * 0.22f), col, 6.0f * g_hs);
             }
             // The key number in a little round badge.
-            const float nr = std::floor(8.0f * g_hs);
-            const ImVec2 nc(s0.x + nr + 4, s0.y + nr + 4);
-            dl->AddCircleFilled(nc, nr, on ? col3(L.accent) : IM_COL32(0, 0, 0, lightPanel(L) ? 40 : 110), 16);
-            const float nfs = std::floor(fs * 0.85f);
-            const ImVec2 nts = font->CalcTextSizeA(nfs, FLT_MAX, 0.0f, num);
-            dl->AddText(font, nfs, ImVec2(std::floor(nc.x - nts.x * 0.5f), std::floor(nc.y - nts.y * 0.5f)),
-                        on ? IM_COL32(255, 255, 255, 255) : col3(L.text, 0.85f), num);
+            if (g_hotbarUi.showHotbarNumbers) {
+                const float nr = std::floor(8.0f * g_hs);
+                const ImVec2 nc(s0.x + nr + 4, s0.y + nr + 4);
+                dl->AddCircleFilled(nc, nr, on ? col3(L.accent) : IM_COL32(0, 0, 0, lightPanel(L) ? 40 : 110), 16);
+                const float nfs = std::floor(fs * 0.85f);
+                const ImVec2 nts = font->CalcTextSizeA(nfs, FLT_MAX, 0.0f, num);
+                dl->AddText(font, nfs, ImVec2(std::floor(nc.x - nts.x * 0.5f), std::floor(nc.y - nts.y * 0.5f)),
+                            on ? IM_COL32(255, 255, 255, 255) : col3(L.text, 0.85f), num);
+            }
+            if (!g_hotbarUi.showToolNames) name.clear();
             while (name.size() > 1 && font->CalcTextSizeA(fs, FLT_MAX, 0.0f, name.c_str()).x > kSlot - 8) name.pop_back();
             const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, name.c_str());
             dl->AddText(font, fs, ImVec2(std::floor(s0.x + (kSlot - ts.x) * 0.5f), s1.y - ts.y - 4 * g_hs), col3(L.text), name.c_str());
@@ -864,22 +884,23 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
 
     const float s = L.scale, fs = fontSize(L), small = std::floor(fs * 0.8f);
     const float rowH = std::floor(fs * 1.55f), pad = std::floor(10.0f * s), headH = std::floor(fs * 2.0f);
-    const float colH = cols.empty() ? 0.0f : std::floor(small * 1.6f);
-    const float nameW = std::floor(178.0f * s), colW = std::floor(70.0f * s);
+    const float colH = cols.empty() || !ui.showColumnNames ? 0.0f : std::floor(small * 1.6f);
+    const float ws = std::clamp(ui.playerListWidth, 0.6f, 2.0f);
+    const float nameW = std::floor(178.0f * s * ws), colW = std::floor(70.0f * s * std::sqrt(ws));
     const float fullW = pad * 2 + nameW + colW * (float)cols.size() + (cols.empty() ? 20.0f * s : 0.0f);
     const std::string title = upperIf(L, style.title.empty() ? std::string("Players") : style.title);
     const std::string count = std::to_string(players.size());
     const ImVec2 titleSize = measure(L, fs, title.c_str()), countSize = measure(L, small, count.c_str());
-    const float chipW = countSize.x + 14.0f * s;
+    const float chipW = ui.showPlayerCount ? countSize.x + 14.0f * s : 0.0f;
     const float foldedW = pad + 16.0f * s + titleSize.x + 10.0f * s + chipW + pad;
-    const float w = std::min(open ? std::max(fullW, foldedW) : foldedW, (max.x - min.x) * 0.6f);
+    const float w = std::min(open ? std::max(fullW, foldedW) : foldedW, (max.x - min.x) * (ws > 1.0f ? 0.8f : 0.6f));
 
     // How many lines fit: the game's limit, and no taller than about 60% of the screen.
     const float roomH = (max.y - min.y) * 0.6f - headH - colH - pad;
     const int shown = CoreTheme::visibleRows((int)lines.size(), ui.playerListMaxRows, rowH, roomH);
     const float bodyH = colH + shown * rowH + pad * 0.6f;
     const float h = open ? headH + bodyH : headH;
-    const Rect r = CoreTheme::listRect(L, ui, rectOf(min, max), w, h, g_healthRect);
+    const Rect r = CoreTheme::listRect(L, ui, rectOf(min, max), w, h, g_healthRect, g_hotbarRect);
     g_listRect = r;
     const ImVec2 a(r.x0, r.y0), b(r.x1, r.y1);
 
@@ -910,7 +931,7 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
         while (t.size() > 1 && measure(L, fs, t.c_str()).x > room) t.pop_back();
         themeText(dl, L, fs, ImVec2(h0.x + pad + 16.0f * s, std::floor((h0.y + h1.y - titleSize.y) * 0.5f)), col3(L.title), t.c_str());
     }
-    {   // how many players, in a little pill
+    if (ui.showPlayerCount) {   // how many players, in a little pill
         const ImVec2 c1(h1.x - pad, (h0.y + h1.y) * 0.5f + countSize.y * 0.5f + 2.0f * s);
         const ImVec2 c0(c1.x - chipW, c1.y - countSize.y - 4.0f * s);
         dl->AddRectFilled(c0, c1, col3(L.accent, 0.25f), 999.0f);
@@ -927,7 +948,7 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
     };
     const float x = a.x + pad;
     float y = h1.y;
-    if (!cols.empty()) {   // the column names, small and grey
+    if (colH > 0.0f) {   // the column names, small and grey
         for (size_t c = 0; c < cols.size(); ++c)
             rightText(x + nameW + colW * (float)(c + 1), y + (colH - small) * 0.5f, upperIf(L, cols[c]), col3(L.muted), small);
         y += colH;
@@ -984,7 +1005,7 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
             dl->AddCircleFilled(ImVec2(x + 3.0f * s, ry + rowH * 0.5f), 3.0f * s, col3(tc), 12);
         float tx = x + (headings ? 11.0f * s : 2.0f);
         if (p.admin) {
-            const float bob = std::sin(t * 2.4f + (float)row) * 2.0f;
+            const float bob = L.animations ? std::sin(t * 2.4f + (float)row) * 2.0f : 0.0f;
             const ImVec2 c(tx + icon * 0.55f, ry + rowH * 0.5f + bob);
             dl->AddCircleFilled(c, icon * 0.65f, IM_COL32(255, 60, 60, 40), 20);
             Badges::drawIcon(dl, c, icon * 1.05f, Badges::Id::Administrator);
@@ -997,8 +1018,9 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
         themeText(dl, nl, fs, ImVec2(tx, ty), p.admin ? IM_COL32(255, 210, 90, 255) : col3(L.text), name.c_str());
         float after = tx + measure(nl, fs, name.c_str()).x + 3.0f * s;
         const float cy = ry + rowH * 0.5f;
-        if (p.verified || p.admin) { Badges::drawCheck(dl, ImVec2(after + icon * 0.45f, cy), icon * 0.8f); after += icon * 0.95f; }
-        if (p.club > 0) {
+        const bool badges = ui.showBadges;
+        if (badges && (p.verified || p.admin)) { Badges::drawCheck(dl, ImVec2(after + icon * 0.45f, cy), icon * 0.8f); after += icon * 0.95f; }
+        if (badges && p.club > 0) {
             const ImVec2 c(after + icon * 0.5f, cy);
             Badges::drawClub(dl, c, icon * 0.85f, p.club);
             if (ImGui::IsMouseHoveringRect(ImVec2(c.x - icon * 0.45f, c.y - icon * 0.45f), ImVec2(c.x + icon * 0.45f, c.y + icon * 0.45f))) {
@@ -1007,7 +1029,7 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
             }
             after += icon * 1.05f;
         }
-        if (p.creator) {
+        if (badges && p.creator) {
             const ImVec2 c(after + icon * 0.5f, cy);
             drawHammer(dl, c, icon * 0.85f);
             if (ImGui::IsMouseHoveringRect(ImVec2(c.x - icon * 0.45f, c.y - icon * 0.45f), ImVec2(c.x + icon * 0.45f, c.y + icon * 0.45f)))
@@ -1051,7 +1073,9 @@ std::string drawPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::ve
     const Look L = CoreTheme::resolve(u, max.x - min.x, max.y - min.y, &style);
     // Classic draws exactly as before, unless there are more players than fit (or than the game's
     // row limit): then it's the same look, but in the list that scrolls.
-    if (L.classic && u.playerListPosition == "TopRight") {
+    // (A game that changed the list's finer settings gets the list that has them, in the same look.)
+    const bool plain = u.playerListWidth == 1.0f && u.showColumnNames && u.showBadges && u.edgeMargin < 0.0f;
+    if (L.classic && plain && u.playerListPosition == "TopRight") {
         const std::vector<PlayerListGroup> groups = groupPlayers(players, style.teams);
         const bool headings = groups.size() > 1 || (!groups.empty() && !groups[0].team.empty());
         const int lines = (int)players.size() + (headings ? (int)groups.size() : 0);
@@ -1062,14 +1086,18 @@ std::string drawPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::ve
 }
 
 PreviewBoxes drawBuiltInPreview(ImDrawList* dl, ImVec2 min, ImVec2 max, const CoreUiStyle& ui, const PlayerListStyle& list) {
-    const Rect keepHealth = g_healthRect, keepList = g_listRect;   // (the real game's, left as they were)
+    const Rect keepHealth = g_healthRect, keepList = g_listRect, keepHotbar = g_hotbarRect;   // (the real game's, left as they were)
     const float keepScroll = g_listScroll;
     PreviewBoxes out;
     const Look L = lookFor(&ui, min, max);
     const Rect screen = rectOf(min, max);
     // The hotbar: three made-up tools, the first one picked.
     {
-        g_hs = L.classic ? 1.0f : L.scale;
+        const CoreUiStyle keepUi = g_hotbarUi;
+        const float keepMargin = g_hotbarMargin;
+        g_hotbarUi = ui;
+        g_hotbarMargin = L.margin;
+        g_hs = (L.classic ? 1.0f : L.scale) * L.hotbar;
         const int n = 3;
         const ImVec2 a = hotbarStart(min, max, n);
         const char* names[] = {"Sword", "Bomb", "Flag"};
@@ -1083,19 +1111,24 @@ PreviewBoxes drawBuiltInPreview(ImDrawList* dl, ImVec2 min, ImVec2 max, const Co
                 panelBox(dl, L, s0, s1, ImDrawFlags_RoundCornersAll, i == 0);
                 if (i == 0) dl->AddRect(s0, s1, col3(L.accent), std::min(L.radius, kSlot * 0.5f), 0, 2.5f * g_hs);
             }
-            const ImVec2 ts = ImGui::CalcTextSize(names[i]);
-            dl->AddText(ImVec2(s0.x + (kSlot - ts.x) * 0.5f, s1.y - ts.y - 4), i == 0 && L.classic ? IM_COL32(20, 20, 30, 255) : col3(L.text), names[i]);
+            if (ui.showToolNames) {
+                const ImVec2 ts = ImGui::CalcTextSize(names[i]);
+                dl->AddText(ImVec2(s0.x + (kSlot - ts.x) * 0.5f, s1.y - ts.y - 4), i == 0 && L.classic ? IM_COL32(20, 20, 30, 255) : col3(L.text), names[i]);
+            }
         }
         out.hotbar = Rect{a.x, a.y - 4 * g_hs, a.x + n * kSlot + (n - 1) * kGap, a.y + kSlot};
+        g_hotbarUi = keepUi;
+        g_hotbarMargin = keepMargin;
+        g_hotbarRect = out.hotbar;
     }
     // The health bar, at three quarters.
     {
         Humanoid h;
         h.maxHealth = 100.0f;
         h.health = 75.0f;
-        const Rect r = CoreTheme::healthRect(L, ui, screen, true);
-        if (L.classic) classicHealth(dl, r, 0.75f, h);
-        else themedHealth(dl, L, r, 0.75f, h, ui.healthNumbers);
+        const Rect r = CoreTheme::healthRect(L, ui, screen, true, out.hotbar);
+        if (L.classic) classicHealth(dl, L, r, 0.75f, h, ui.healthNumbers);
+        else themedHealth(dl, L, r, 0.75f, h, ui.healthNumbers, ui.lowHealthWarning);
         out.health = r;
         g_healthRect = r;
     }
@@ -1117,6 +1150,7 @@ PreviewBoxes drawBuiltInPreview(ImDrawList* dl, ImVec2 min, ImVec2 max, const Co
     }
     g_healthRect = keepHealth;
     g_listRect = keepList;
+    g_hotbarRect = keepHotbar;
     g_listScroll = keepScroll;
     return out;
 }

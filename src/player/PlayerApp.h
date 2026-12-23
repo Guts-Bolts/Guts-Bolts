@@ -495,6 +495,8 @@ private:
     // The leaderboard: folded away or not (Tab), and the little menu you get by
     // clicking someone's name (Add Friend / Follow).
     bool        m_listOpen = true;
+    const void* m_listOpenScene = nullptr;   // (the game's "open at the start" applied for this scene)
+    bool        m_listOpenWanted = true;
     std::string m_listMenu;          // whose menu is open ("" = none)
     ImVec2      m_listMenuAt{0, 0};
     nlohmann::json m_listRel;        // where you stand with them (friends.relation)

@@ -6,6 +6,7 @@
 #include "../scene/CoreUiStyle.h"
 #include "../scene/PlayerListStyle.h"
 #include <glm/glm.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,8 +19,16 @@ bool known(const std::string& theme);
 // One line about each, for Studio's picker.
 const char* describe(const std::string& theme);
 
-inline constexpr const char* kListPositions[] = {"TopRight", "TopLeft", "BottomRight"};
-inline constexpr const char* kHealthPositions[] = {"TopRight", "TopLeft", "BottomCenter", "BottomRight"};
+inline constexpr const char* kListPositions[] = {"TopRight", "TopLeft", "BottomRight", "BottomLeft"};
+inline constexpr int kListPositionCount = 4;
+inline constexpr const char* kHealthPositions[] = {"TopRight", "TopLeft", "TopCenter", "BottomCenter", "BottomLeft", "BottomRight"};
+inline constexpr int kHealthPositionCount = 6;
+inline constexpr const char* kHotbarPositions[] = {"BottomCenter", "BottomLeft", "BottomRight"};
+inline constexpr int kHotbarPositionCount = 3;
+inline constexpr const char* kMessagePositions[] = {"Top", "Middle", "Bottom"};
+inline constexpr int kMessagePositionCount = 3;
+inline constexpr const char* kChatPositions[] = {"Default", "TopLeft", "TopRight", "BottomLeft", "BottomRight"};
+inline constexpr int kChatPositionCount = 5;
 bool knownListPosition(const std::string& p);
 bool knownHealthPosition(const std::string& p);
 
@@ -44,12 +53,41 @@ struct Look {
     bool  upper = false;                 // Arcade: titles in CAPITALS
     bool  heart = false;                 // a heart on the health bar
     bool  classic = false;               // exactly the old drawing
+    bool  animations = true;             // slides, pulses and bobbing
+    float margin = 16.0f;                // gap from the screen's edges
+    float hotbar = 1.0f;                 // the hotbar's size (x the theme's)
 };
 
 // The theme with the game's changes on top. `list` (if given) adds the player list's own
 // colours, for games that set them before themes existed (only the ones it changed).
 // screenW / screenH: the game's screen, for autoScale.
 Look resolve(const CoreUiStyle& style, float screenW, float screenH, const PlayerListStyle* list = nullptr);
+
+// --- Every setting, for the save file, SetCore / GetCore, Studio and the tests ----------
+struct Field {
+    enum Kind { Color, Number, Integer, Toggle, Tri, Choice, Text };
+    const char* lua;     // the SetCore("CoreUiStyle") name, e.g. "AccentColor"
+    const char* json;    // the name in the saved place, e.g. "accent"
+    Kind kind;
+    float lo = 0, hi = 1;                          // Number / Integer range
+    const char* const* choices = nullptr;          // Choice
+    int choiceCount = 0;
+    std::optional<glm::vec3> CoreUiStyle::* color = nullptr;
+    float CoreUiStyle::* number = nullptr;         // (Number: below 0 = the theme's when themeDefault)
+    int CoreUiStyle::* integer = nullptr;          // Integer and Tri (-1 = the theme's)
+    bool CoreUiStyle::* toggle = nullptr;
+    std::string CoreUiStyle::* word = nullptr;     // Choice and Text
+    bool themeDefault = false;                     // Number: -1 means "the theme's"
+    // What the theme actually uses, for GetCore and Studio (Color, Tri, themed Numbers).
+    glm::vec3 (*lookColor)(const Look&) = nullptr;
+    float (*lookNumber)(const Look&) = nullptr;
+    bool (*lookTri)(const Look&) = nullptr;
+    const char* help = "";
+};
+const std::vector<Field>& fields();
+const Field* field(const std::string& luaName);   // (also takes the old names, like BackgroundColor)
+// Puts every setting back to the theme's (colours, sizes, on/off switches), keeping places and sizes.
+void resetLook(CoreUiStyle& s);
 
 // --- Where things go ------------------------------------------------------------
 struct Rect {
@@ -63,10 +101,17 @@ struct Rect {
 // How tall the hotbar is from the bottom of the screen (0 = no hotbar), for things that sit above it.
 float hotbarTop(const Look& look, const Rect& screen, bool hotbar);
 // The health bar's box.
-Rect healthRect(const Look& look, const CoreUiStyle& style, const Rect& screen, bool hotbar);
+// `hotbarBox` (if known): where the hotbar is, so a bar at the bottom goes above it.
+Rect healthRect(const Look& look, const CoreUiStyle& style, const Rect& screen, bool hotbar, const Rect& hotbarBox = Rect{});
+// Where the hotbar's slots start (left x), for `n` slots `slot` wide with `gap` between.
+float hotbarLeft(const CoreUiStyle& style, const Rect& screen, int n, float slot, float gap, float margin);
+// Where the big message's middle wants to be (y). `touch`: a bit lower on phones.
+float messageY(const CoreUiStyle& style, const Rect& screen, bool touch);
 // The player list's box (w x h), in its corner. When the health bar is in the same corner it
 // goes under it (or above it, at the bottom); `health` empty = no health bar.
-Rect listRect(const Look& look, const CoreUiStyle& style, const Rect& screen, float w, float h, const Rect& health);
+// It also moves out of the way of a health bar in the middle and of the hotbar (`hotbar` empty = none).
+Rect listRect(const Look& look, const CoreUiStyle& style, const Rect& screen, float w, float h, const Rect& health,
+              const Rect& hotbar = Rect{});
 // A centred box (w x h) whose middle wants to be at `wantY`, moved down below anything in
 // `avoid` it would cover (but never off the bottom of the screen).
 Rect messageRect(const Rect& screen, float w, float h, float wantY, const std::vector<Rect>& avoid);

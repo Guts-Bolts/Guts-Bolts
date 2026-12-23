@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <initializer_list>
+#include <utility>
 
 namespace CoreUiSettings {
 
@@ -50,20 +53,115 @@ bool card(const char* theme, bool picked, float w) {
     return clicked;
 }
 
-// A colour the theme gives unless the game picks its own ("Theme's" button puts it back).
-bool optColor(const char* label, std::optional<glm::vec3>& c, const glm::vec3& fromTheme, const char* tip) {
+// The "Theme's" button after a setting the game changed: puts the theme's own value back.
+bool themesButton(const char* id) {
+    if (PG::filtering()) return false;
+    ImGui::SameLine();
+    ImGui::PushID(id);
+    const bool hit = ImGui::SmallButton("Theme's");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Use the theme's own setting again.");
+    ImGui::PopID();
+    return hit;
+}
+
+// What Studio calls each setting (the script name is in the tooltip).
+const char* studioName(const char* lua) {
+    static const std::pair<const char*, const char*> kNames[] = {
+        {"AccentColor", "Accent"}, {"PanelColor", "Panel"}, {"TextColor", "Text"},
+        {"TitleColor", "Titles"}, {"SubtextColor", "Small text"}, {"BorderColor", "Edges"},
+        {"HealthColor", "Health"}, {"HealthMidColor", "Half health"}, {"LowHealthColor", "Low health"},
+        {"PanelTransparency", "Panel see-through"}, {"CornerRadius", "Corner roundness"}, {"BorderThickness", "Edge thickness"},
+        {"TextScale", "UI text size"}, {"BoldText", "Bold UI text"}, {"UppercaseTitles", "CAPITAL titles"},
+        {"Shadows", "Box shadows"}, {"Glow", "Glowing edges"}, {"StripedRows", "Striped rows"},
+        {"AutoScale", "Grow on big screens"}, {"Animations", "Animations"}, {"EdgeMargin", "Gap from edge"},
+        {"HealthBarPosition", "Health bar place"}, {"ShowHealthNumbers", "Health numbers"}, {"HealthBarWidth", "Health bar width"},
+        {"HealthIcon", "Heart icon"}, {"LowHealthWarning", "Low health pulse"},
+        {"PlayerListPosition", "Player list place"}, {"PlayerListMaxRows", "Player list rows"}, {"PlayerListWidth", "Player list width"},
+        {"ShowPlayerCount", "Player count"}, {"ShowColumnNames", "Stat names"}, {"ShowBadges", "Badges by names"},
+        {"PlayerListOpen", "Open at start"},
+        {"HotbarPosition", "Hotbar place"}, {"HotbarSize", "Hotbar size"}, {"ShowHotbarNumbers", "Key numbers"},
+        {"ShowToolNames", "Tool names"},
+        {"MessagePosition", "Message place"}, {"MessageScale", "Message size"}, {"ShowDeathScreen", "\"You died!\" box"},
+        {"DeathText", "Death words"},
+        {"ChatPosition", "Chat place"}, {"ChatSize", "Chat size"}, {"ChatFadeWhenIdle", "Fade when idle"}};
+    for (const auto& [l, n] : kNames) if (!std::strcmp(l, lua)) return n;
+    return lua;
+}
+
+// One setting's row, whatever kind it is.
+bool row(CoreUiStyle& ui, const CoreTheme::Look& look, const char* lua) {
+    const CoreTheme::Field* f = CoreTheme::field(lua);
+    if (!f) return false;
+    using F = CoreTheme::Field;
+    const char* label = studioName(lua);
     bool changed = false;
-    glm::vec3 v = c ? *c : fromTheme;
-    if (PG::ColorEdit3(label, &v.x, ImGuiColorEditFlags_NoInputs)) { c = v; changed = true; }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
-    if (c && !PG::filtering()) {
-        ImGui::SameLine();
-        ImGui::PushID(label);
-        if (ImGui::SmallButton("Theme's")) { c.reset(); changed = true; }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Use the theme's own colour again.");
-        ImGui::PopID();
+    auto tip = [&] {
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\nScripts: StarterGui:SetCore(\"CoreUiStyle\", { %s = ... })", f->help, f->lua);
+    };
+    switch (f->kind) {
+    case F::Color: {
+        std::optional<glm::vec3>& c = ui.*f->color;
+        glm::vec3 v = c ? *c : f->lookColor(look);
+        if (PG::ColorEdit3(label, &v.x, ImGuiColorEditFlags_NoInputs)) { c = v; changed = true; }
+        tip();
+        if (c && themesButton(lua)) { c.reset(); changed = true; }
+        break;
+    }
+    case F::Number: {
+        float& n = ui.*f->number;
+        float v = f->themeDefault && n < 0.0f && f->lookNumber ? f->lookNumber(look) : n;
+        const bool times = !f->themeDefault && f->lo < 1.0f && f->hi > 1.0f;   // (sizes: "1.20x")
+        const char* fmt = times ? "%.2fx" : f->hi <= 1.0f ? "%.2f" : "%.0f px";
+        if (PG::SliderFloat(label, &v, f->lo, f->hi, fmt)) { n = v; changed = true; }
+        tip();
+        if (f->themeDefault && n >= 0.0f && themesButton(lua)) { n = -1.0f; changed = true; }
+        break;
+    }
+    case F::Integer: {
+        int& n = ui.*f->integer;
+        if (PG::SliderInt(label, &n, (int)f->lo, std::min(40, (int)f->hi), n ? "%d" : "all")) changed = true;
+        tip();
+        break;
+    }
+    case F::Tri: {
+        int& n = ui.*f->integer;
+        bool v = n >= 0 ? n != 0 : f->lookTri(look);
+        if (PG::Checkbox(label, &v)) { n = v ? 1 : 0; changed = true; }
+        tip();
+        if (n >= 0 && themesButton(lua)) { n = -1; changed = true; }
+        break;
+    }
+    case F::Toggle:
+        if (PG::Checkbox(label, &(ui.*f->toggle))) changed = true;
+        tip();
+        break;
+    case F::Choice: {
+        std::string& w = ui.*f->word;
+        int cur = 0;
+        for (int i = 0; i < f->choiceCount; ++i) if (w == f->choices[i]) cur = i;
+        if (PG::Combo(label, &cur, f->choices, f->choiceCount)) { w = f->choices[cur]; changed = true; }
+        tip();
+        break;
+    }
+    case F::Text: {
+        std::string& w = ui.*f->word;
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), "%s", w.c_str());
+        if (PG::InputTextWithHint(label, "You died!", buf, sizeof(buf))) { w = buf; changed = true; }
+        tip();
+        break;
+    }
     }
     return changed;
+}
+
+// A group of settings that folds away (every row shows while searching).
+bool section(const char* label, bool open = false) {
+    if (PG::filtering()) return true;
+    return ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_SpanAvailWidth | (open ? ImGuiTreeNodeFlags_DefaultOpen : 0));
+}
+void endSection() {
+    if (!PG::filtering()) ImGui::TreePop();
 }
 }  // namespace
 
@@ -83,44 +181,50 @@ bool draw(CoreUiStyle& ui) {
     const CoreTheme::Look look = CoreTheme::resolve(ui, 0.0f, 0.0f);
     if (!PG::filtering()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("How the health bar, player list, hotbar, chat and messages look.");
+        ImGui::TextWrapped("How the health bar, player list, hotbar, chat and messages look. Pick a theme, "
+                           "then change any bit of it below.");
         ImGui::PopStyleColor();
         changed |= themeCards(ui, ImGui::GetContentRegionAvail().x);
     } else {
-        int t = 0;
-        for (int i = 0; i < CoreTheme::kThemeCount; ++i) if (ui.theme == CoreTheme::kThemes[i]) t = i;
-        if (PG::Combo("UI Theme", &t, CoreTheme::kThemes, CoreTheme::kThemeCount)) { ui.theme = CoreTheme::kThemes[t]; changed = true; }
+        changed |= row(ui, look, "Theme");
     }
-    changed |= optColor("Accent colour", ui.accent, look.accent, "Highlights: your row in the player list, the picked tool, title lines.\n"
-                        "Scripts: StarterGui:SetCore(\"CoreUiStyle\", { AccentColor = Color3.fromRGB(255, 200, 0) })");
-    changed |= optColor("Panel colour", ui.panel, glm::vec3(look.panel), "The boxes' background.");
-    changed |= optColor("UI text colour", ui.text, look.text, "Words on the boxes.");
-    float see = ui.panelTransparency >= 0.0f ? ui.panelTransparency : 1.0f - look.panel.a;
-    if (PG::SliderFloat("Panel see-through", &see, 0.0f, 1.0f, "%.2f")) { ui.panelTransparency = see; changed = true; }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("0 = solid, 1 = invisible boxes (words only).");
-    float corner = ui.cornerRadius >= 0.0f ? ui.cornerRadius : look.radius;
-    if (PG::SliderFloat("Corner roundness", &corner, 0.0f, 30.0f, "%.0f px")) { ui.cornerRadius = corner; changed = true; }
-    if (PG::SliderFloat("UI text size", &ui.textScale, 0.75f, 1.75f, "%.2fx")) changed = true;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Bigger words (and boxes to fit). 1 = normal.\nScripts: CoreUiStyle TextScale = 1.25");
-    bool bold = look.bold;
-    if (PG::Checkbox("Bold UI text", &bold)) { ui.boldText = bold ? 1 : 0; changed = true; }
-    if (PG::Checkbox("Grow on big screens", &ui.autoScale)) changed = true;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("On: words and boxes get bigger on big screens, so they never look tiny.\n(The Classic theme always stays the same size.)");
-
-    auto pick = [&](const char* label, std::string& v, const char* const* items, int n, const char* tip) {
-        int cur = 0;
-        for (int i = 0; i < n; ++i) if (v == items[i]) cur = i;
-        if (PG::Combo(label, &cur, items, n)) { v = items[cur]; changed = true; }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
-    };
-    pick("Player list place", ui.playerListPosition, CoreTheme::kListPositions, 3,
-         "Which corner the player list (leaderboard) sits in.\nScripts: CoreUiStyle PlayerListPosition = \"TopLeft\"");
-    pick("Health bar place", ui.healthPosition, CoreTheme::kHealthPositions, 4,
-         "Where the health bar goes. BottomCenter = just above the hotbar.\nScripts: CoreUiStyle HealthBarPosition = \"BottomCenter\"");
-    if (PG::Checkbox("Health numbers", &ui.healthNumbers)) changed = true;
-    if (PG::SliderInt("Player list rows", &ui.playerListMaxRows, 0, 40, ui.playerListMaxRows ? "%d" : "all")) changed = true;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("How many rows show before the list scrolls (0 = all that fit).");
+    auto rows = [&](std::initializer_list<const char*> names) { for (const char* n : names) changed |= row(ui, look, n); };
+    if (section("Colours", true)) {
+        rows({"AccentColor", "PanelColor", "TextColor", "TitleColor", "SubtextColor", "BorderColor",
+              "HealthColor", "HealthMidColor", "LowHealthColor"});
+        endSection();
+    }
+    if (section("Boxes and words", true)) {
+        rows({"PanelTransparency", "CornerRadius", "BorderThickness", "TextScale", "BoldText", "UppercaseTitles",
+              "Shadows", "Glow", "StripedRows", "AutoScale", "Animations", "EdgeMargin"});
+        endSection();
+    }
+    if (section("Health bar")) {
+        rows({"HealthBarPosition", "ShowHealthNumbers", "HealthBarWidth", "HealthIcon", "LowHealthWarning"});
+        endSection();
+    }
+    if (section("Player list")) {
+        rows({"PlayerListPosition", "PlayerListMaxRows", "PlayerListWidth", "ShowPlayerCount", "ShowColumnNames",
+              "ShowBadges", "PlayerListOpen"});
+        endSection();
+    }
+    if (section("Hotbar")) {
+        rows({"HotbarPosition", "HotbarSize", "ShowHotbarNumbers", "ShowToolNames"});
+        endSection();
+    }
+    if (section("Messages and death")) {
+        rows({"MessagePosition", "MessageScale", "ShowDeathScreen", "DeathText"});
+        endSection();
+    }
+    if (section("Chat box")) {
+        rows({"ChatPosition", "ChatSize", "ChatFadeWhenIdle"});
+        endSection();
+    }
+    if (PG::Button("Theme's colours and sizes")) { CoreTheme::resetLook(ui); changed = true; }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Put the colours, sizes and on/off switches back to the theme's (keeps places).");
+    if (!PG::filtering()) ImGui::SameLine();
     if (PG::Button("Default UI look")) { ui = CoreUiStyle{}; changed = true; }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everything back to how a new game starts.");
     return changed;
 }
 

@@ -15,6 +15,8 @@
 
 #include <imgui.h>
 #include <cmath>
+#include <cstdio>
+#include <vector>
 #include <iostream>
 #include <string>
 
@@ -37,6 +39,24 @@ std::string run(GameSession& session, const std::string& code) {
         else if (e.text.rfind("> ", 0) != 0) out += e.text;
     }
     return out;
+}
+// Every setting changed away from how a new game starts (through the list of settings).
+CoreUiStyle everythingChanged() {
+    using F = CoreTheme::Field;
+    CoreUiStyle u;
+    const CoreUiStyle d;
+    for (const F& f : CoreTheme::fields()) {
+        switch (f.kind) {
+        case F::Color: u.*f.color = glm::vec3(0.2f, 0.4f, 0.6f); break;
+        case F::Number: u.*f.number = std::round((f.lo + (f.hi - f.lo) * 0.3f) * 100.0f) / 100.0f; break;
+        case F::Integer: u.*f.integer = 7; break;
+        case F::Tri: u.*f.integer = 0; break;
+        case F::Toggle: u.*f.toggle = !(d.*f.toggle); break;
+        case F::Choice: u.*f.word = f.choices[f.choiceCount - 1] == d.*f.word ? f.choices[0] : f.choices[f.choiceCount - 1]; break;
+        case F::Text: u.*f.word = "Wasted"; break;
+        }
+    }
+    return u;
 }
 }  // namespace
 
@@ -137,6 +157,83 @@ int main(int argc, char** argv) {
 
     // --- Saved with the place, scripts, drawing ---
     Mesh::headless = true;
+    // --- Every setting (CoreTheme::fields): names, and what each one does ---
+    {
+        std::vector<std::string> lua, json;
+        bool unique = true, described = true;
+        for (const Field& f : fields()) {
+            for (const std::string& n : lua) if (n == f.lua) unique = false;
+            for (const std::string& n : json) if (n == f.json) unique = false;
+            lua.push_back(f.lua);
+            json.push_back(f.json);
+            if (std::string(f.help).size() < 10) described = false;
+            if (f.kind == Field::Color && !f.lookColor) described = false;
+            if (f.kind == Field::Tri && !f.lookTri) described = false;
+        }
+        check(fields().size() >= 45, "lots of settings (" + std::to_string(fields().size()) + ")");
+        check(unique, "every setting has its own script name and saved name");
+        check(described, "every setting says what it does (and what the theme uses)");
+        check(field("BackgroundColor") == field("PanelColor") && field("PanelColor") && !field("Wobble"), "old names still find their setting");
+        check(!(everythingChanged() == CoreUiStyle{}), "(the test changes every setting)");
+
+        CoreUiStyle s;
+        s.title = glm::vec3(1, 0, 0); s.subtext = glm::vec3(0, 1, 0); s.healthColor = glm::vec3(0, 0, 1);
+        s.healthMid = glm::vec3(1, 1, 0); s.healthLow = glm::vec3(1, 0, 1); s.border = glm::vec3(0, 1, 1);
+        Look l = resolve(s, 1280, 720);
+        check(l.title == glm::vec3(1, 0, 0) && l.muted == glm::vec3(0, 1, 0), "title and small text colours");
+        check(l.healthHigh == glm::vec3(0, 0, 1) && l.healthMid == glm::vec3(1, 1, 0) && l.healthLow == glm::vec3(1, 0, 1), "health bar colours");
+        check(glm::vec3(l.border) == glm::vec3(0, 1, 1) && l.border.a > 0.5f, "edge colour");
+        s = CoreUiStyle{};
+        s.borderThickness = 0.0f;
+        check(resolve(s, 1280, 720).border.a == 0.0f, "edge thickness 0 = no edge");
+        s.theme = "Classic"; s.borderThickness = 3.0f;
+        l = resolve(s, 1280, 720);
+        check(l.border.a > 0.0f && near(l.borderWidth, 3.0f), "an edge on a theme that has none");
+        s = CoreUiStyle{};
+        s.shadows = 0; s.stripedRows = 0; s.healthIcon = 0; s.uppercaseTitles = 1; s.glow = 1; s.animations = false;
+        l = resolve(s, 1280, 720);
+        check(!l.shadow && !l.zebra && !l.heart && l.upper && l.glow && l.border.a > 0.5f && !l.animations, "the on/off switches beat the theme");
+        s = CoreUiStyle{};
+        s.textScale = 1.0f;
+        const Rect screen{0, 0, 1280, 720};
+        const Rect h0 = healthRect(resolve(s, 1280, 720), s, screen, true);
+        s.edgeMargin = 40.0f;
+        const Rect h1 = healthRect(resolve(s, 1280, 720), s, screen, true);
+        check(near(h1.y0, 40.0f) && near(1280.0f - h1.x1, 40.0f) && h0.y0 < h1.y0, "gap from the screen edge moves things in");
+        s = CoreUiStyle{};
+        s.healthBarWidth = 2.0f;
+        check(healthRect(resolve(s, 1280, 720), s, screen, true).w() > h0.w() * 1.8f, "a wider health bar");
+        s.healthBarWidth = 1.0f;
+        s.healthPosition = "TopCenter";
+        const Rect tc = healthRect(resolve(s, 1280, 720), s, screen, true);
+        check(near((tc.x0 + tc.x1) * 0.5f, 640.0f, 1.0f) && tc.y0 < 40, "health bar at the top middle");
+        s.healthPosition = "BottomLeft"; s.playerListPosition = "BottomLeft";
+        Look lk = resolve(s, 1280, 720);
+        const Rect bl = healthRect(lk, s, screen, true);
+        const Rect lb = listRect(lk, s, screen, 300, 200, bl);
+        check(bl.x0 < 40 && bl.y1 > 680 && lb.x0 < 40 && !lb.overlaps(bl) && lb.y1 <= bl.y0, "bottom-left: the list sits above the health bar");
+        s = CoreUiStyle{};
+        check(near(hotbarLeft(s, screen, 3, 58, 6, 16) + (3 * 58 + 12) * 0.5f, 640.0f, 1.0f), "hotbar in the middle");
+        s.hotbarPosition = "BottomLeft";
+        check(near(hotbarLeft(s, screen, 3, 58, 6, 16), 16.0f), "hotbar on the left");
+        s.hotbarPosition = "BottomRight";
+        check(near(hotbarLeft(s, screen, 3, 58, 6, 16) + 3 * 58 + 12, 1264.0f, 1.0f), "hotbar on the right");
+        s = CoreUiStyle{};
+        s.hotbarSize = 1.5f;
+        check(hotbarTop(resolve(s, 1280, 720), screen, true) < hotbarTop(resolve(CoreUiStyle{}, 1280, 720), screen, true), "a bigger hotbar is taller");
+        s = CoreUiStyle{};
+        const float top = messageY(s, screen, false);
+        s.messagePosition = "Middle";
+        const float mid = messageY(s, screen, false);
+        s.messagePosition = "Bottom";
+        check(top < mid && mid < messageY(s, screen, false), "message at the top, middle or bottom");
+        CoreUiStyle r = everythingChanged();
+        r.theme = "Neon";
+        resetLook(r);
+        check(!r.accent && !r.healthLow && r.cornerRadius < 0 && r.shadows < 0 && r.theme == "Neon" && r.hotbarPosition != "BottomCenter",
+              "\"Theme's colours and sizes\" resets the look but keeps places");
+    }
+
     ImGui::CreateContext();
     ImGui::GetIO().DisplaySize = ImVec2(1280, 720);
     unsigned char* pixels = nullptr;
@@ -169,6 +266,16 @@ int main(int argc, char** argv) {
         u = CoreUiStyle{};
     }
 
+    {   // every setting saves and loads
+        CoreUiStyle& u = scene.world().coreUi;
+        u = everythingChanged();
+        const std::string saved = Serializer::saveScene(scene);
+        Scene back;
+        check(Serializer::loadScene(back, saved, &err), "a place with every UI setting changed loads");
+        check(back.world().coreUi == u, "every one of the " + std::to_string(fields().size()) + " UI settings comes back");
+        u = CoreUiStyle{};
+    }
+
     GameSession session(&scene);
     session.start();
     {
@@ -194,6 +301,36 @@ int main(int argc, char** argv) {
         check(out.find("can't be 'Middle'") != std::string::npos, "an unknown place is a clear error");
         check(u.playerListPosition == "BottomRight", "PlayerListStyle.Position moves the list too");
         check(!u.accent && u.theme == "Glass" && near(u.textScale, 1.3f), "ResetColors puts the theme's colours back, keeps the rest");
+        scene.world().coreUi = CoreUiStyle{};
+    }
+    {   // every setting through SetCore and back through GetCore
+        const CoreUiStyle want = everythingChanged();
+        std::string code = "local sg = game:GetService('StarterGui')\nsg:SetCore('CoreUiStyle', {\n";
+        using F = CoreTheme::Field;
+        for (const F& f : fields()) {
+            char v[160] = "";
+            switch (f.kind) {
+            case F::Color: { const glm::vec3 c = *(want.*f.color); std::snprintf(v, sizeof(v), "Color3.new(%g, %g, %g)", c.r, c.g, c.b); break; }
+            case F::Number: std::snprintf(v, sizeof(v), "%g", want.*f.number); break;
+            case F::Integer: std::snprintf(v, sizeof(v), "%d", want.*f.integer); break;
+            case F::Tri: std::snprintf(v, sizeof(v), "%s", want.*f.integer ? "true" : "false"); break;
+            case F::Toggle: std::snprintf(v, sizeof(v), "%s", want.*f.toggle ? "true" : "false"); break;
+            case F::Choice: case F::Text: std::snprintf(v, sizeof(v), "'%s'", (want.*f.word).c_str()); break;
+            }
+            code += std::string("  ") + f.lua + " = " + v + ",\n";
+        }
+        code += "})\nlocal st = sg:GetCore('CoreUiStyle')\nlocal n = 0\nfor _ in pairs(st) do n = n + 1 end\n"
+                "print(n, st.DeathText, st.HotbarPosition, st.Shadows, st.ChatPosition)\n"
+                "print(pcall(function() sg:SetCore('CoreUiStyle', { HotbarPosition = 'Sky' }) end))\n"
+                "print(pcall(function() sg:SetCore('CoreUiStyle', { Wobble = 1 }) end))\n"
+                "sg:SetCore('CoreUiStyle', { AccentColor = false })\n";
+        const std::string out = run(session, code);
+        const CoreUiStyle& u = scene.world().coreUi;
+        CoreUiStyle expect = want;
+        expect.accent.reset();
+        check(u == expect, "SetCore sets every UI setting (" + out.substr(0, 120) + ")");
+        check(out.find(std::to_string(fields().size()) + " Wasted") == 0, "GetCore gives every setting back");
+        check(out.find("can't be 'Sky'") != std::string::npos && out.find("has no 'Wobble'") != std::string::npos, "wrong names and places are clear errors");
         scene.world().coreUi = CoreUiStyle{};
     }
 
@@ -228,6 +365,48 @@ int main(int argc, char** argv) {
         Hud::drawPlayerList(ImGui::GetForegroundDrawList(), ImVec2(0, 0), ImVec2(1280, 720), people, open);
         ImGui::EndFrame();
         check(Hud::listArea().h() < 60, "folded, the list is just its title bar");
+    }
+
+    // Every place and every switch draws without trouble, and the boxes stay on the screen.
+    {
+        std::vector<PlayerEntry> people(6);
+        for (int i = 0; i < 6; ++i) { people[i].name = "P" + std::to_string(i); people[i].stats = {{"Wins", "1"}}; people[i].verified = true; }
+        int bad = 0, runs = 0;
+        std::string firstBad;
+        const ImVec2 screens[] = {ImVec2(1280, 720), ImVec2(844, 390)};   // a computer, a phone held sideways
+        for (const ImVec2& sc : screens)
+        for (int lp = 0; lp < kListPositionCount; ++lp)
+            for (int hp = 0; hp < kHealthPositionCount; ++hp)
+                for (int bp = 0; bp < kHotbarPositionCount; ++bp)
+                for (int t = 0; t < kThemeCount; t += 2) {
+                    CoreUiStyle u = (lp + hp + bp) % 2 ? everythingChanged() : CoreUiStyle{};
+                    u.theme = kThemes[t];
+                    u.playerListPosition = kListPositions[lp];
+                    u.healthPosition = kHealthPositions[hp];
+                    u.hotbarPosition = kHotbarPositions[bp];
+                    if (t == 2) { u.playerListWidth = 1.8f; u.healthBarWidth = 1.8f; }
+                    ImGui::NewFrame();
+                    ImDrawList* dl = ImGui::GetForegroundDrawList();
+                    const Hud::PreviewBoxes pv = Hud::drawBuiltInPreview(dl, ImVec2(0, 0), sc, u, PlayerListStyle{});
+                    ImGui::EndFrame();
+                    ++runs;
+                    const auto onScreen = [&](const Rect& b) { return b.x0 >= -1 && b.y0 >= -1 && b.x1 <= sc.x + 1 && b.y1 <= sc.y + 1; };
+                    if (!onScreen(pv.list) || !onScreen(pv.health) || !onScreen(pv.hotbar) || pv.list.overlaps(pv.health) ||
+                        pv.list.overlaps(pv.hotbar) || pv.health.overlaps(pv.hotbar)) {
+                        if (!bad) firstBad = std::string(" first: ") + u.theme + " " + u.playerListPosition + " " + u.healthPosition + " " + u.hotbarPosition + " " + std::to_string((int)sc.x);
+                        ++bad;
+                    }
+                }
+        check(bad == 0, "every place for the list, health bar and hotbar, in " + std::to_string(runs) + " looks and two screens: on screen, not on top of each other (" + std::to_string(bad) + " bad" + firstBad + ")");
+        CoreUiStyle wide;
+        wide.playerListWidth = 1.8f;
+        ImGui::NewFrame();
+        bool open = true;
+        Hud::drawPlayerList(ImGui::GetForegroundDrawList(), ImVec2(0, 0), ImVec2(1280, 720), people, open, nullptr, nullptr, nullptr, nullptr);
+        const float normalW = Hud::listArea().w();
+        Hud::drawPlayerList(ImGui::GetForegroundDrawList(), ImVec2(0, 0), ImVec2(1280, 720), people, open, nullptr, nullptr, nullptr, &wide);
+        ImGui::EndFrame();
+        check(Hud::listArea().w() > normalW * 1.4f, "a wider player list");
     }
 
     std::cout << (failures ? "FAILED: " : "all passed") << (failures ? std::to_string(failures) : "") << "\n";
