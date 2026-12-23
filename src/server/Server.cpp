@@ -4,6 +4,7 @@
 #include "../core/Paths.h"
 #include "../net/Socket.h"
 #include "ServerUtil.h"
+#include "Version.h"
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
@@ -2295,10 +2296,20 @@ void GbServer::addChristmasItems() {
 void GbServer::addExampleGames() {
     if (Account::officialId().empty()) return;
     std::error_code ec;
-    static const std::pair<const char*, const char*> kGenres[] = {
-        {"Demolition Yard", "Destruction"}, {"Mega Water Slide", "Adventure"}, {"Night Plaza", "Showcase"}, {"Obby of Doom", "Obby"}};
+    // since: the version a game needs. It stays private (only staff see it) until this server is
+    // that version, then goes public by itself. (worker/server.js EXAMPLE_GAMES)
+    struct Example { const char* title; std::vector<std::string> genres; int maxPlayers = 0; const char* since = nullptr; };
+    static const Example kExamples[] = {
+        {"Ball Bearing Bash", {"Sports", "Fighting"}, 10, "0.8.3"},
+        {"Demolition Yard", {"Destruction"}}, {"Mega Water Slide", {"Adventure"}}, {"Night Plaza", {"Showcase"}}, {"Obby of Doom", {"Obby"}}};
+    auto versionAtLeast = [](const char* v, const std::string& want) {
+        int a[3] = {}, b[3] = {};
+        std::sscanf(v, "%d.%d.%d", &a[0], &a[1], &a[2]);
+        std::sscanf(want.c_str(), "%d.%d.%d", &b[0], &b[1], &b[2]);
+        return !std::lexicographical_compare(a, a + 3, b, b + 3);
+    };
     bool changed = false;
-    for (const auto& [title, genre] : kGenres) {
+    for (const auto& [title, genres, maxPlayers, since] : kExamples) {
         fs::path file = Paths::gamesFolder() / (std::string(title) + ".gbscene");
         std::string text;
         if (!readFile(file, text)) continue;
@@ -2309,7 +2320,14 @@ void GbServer::addExampleGames() {
         Asset& a = m_assets[id];
         if (a.id.empty()) {
             a.id = id; a.kind = "game"; a.creator = Account::officialId(); a.created = Online::unixNow();
-            a.meta = {{"builtin", true}, {"genres", json::array({genre})}, {"access", "public"}};
+            a.meta = {{"builtin", true}, {"genres", genres}, {"access", "public"}};
+            if (maxPlayers) a.meta["maxPlayers"] = maxPlayers;
+            if (since) { a.meta["access"] = "private"; a.meta["waitsFor"] = since; }
+        }
+        // (if staff picked who can play it meanwhile, that's kept)
+        if (const std::string waits = a.meta.value("waitsFor", std::string()); !waits.empty() && versionAtLeast(GB_VERSION, waits)) {
+            if (a.meta.value("access", std::string()) == "private") { a.meta["access"] = "public"; a.created = Online::unixNow(); }
+            a.meta.erase("waitsFor");
         }
         const json& info = j.contains("info") ? j["info"] : json::object();
         a.name = Online::cleanText(info.value("title", std::string(title)), 50);

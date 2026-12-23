@@ -1473,6 +1473,8 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     m_joints.update(r);
     // Knocked over (tripped, flung) or PlatformStand: the controls do nothing.
     const bool knocked = tripped();
+    m_moveInput = m_nativeControlsEnabled ? glm::vec3(moveIn.x, 0.0f, moveIn.z) : glm::vec3(0.0f);
+    m_jumpInput = m_nativeControlsEnabled && jumpIn;
     // (No keys pushed: a script's humanoid:Move(direction) walks us instead.)
     glm::vec3 moveDir = (knocked || !m_nativeControlsEnabled)
         ? (knocked ? glm::vec3(0.0f) : m_scriptMove)
