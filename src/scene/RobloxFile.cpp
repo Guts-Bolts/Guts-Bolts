@@ -910,9 +910,11 @@ struct Converter {
     }
 
     void note(const std::string& n) {
-        if (std::find(report.notes.begin(), report.notes.end(), n) == report.notes.end() && report.notes.size() < 30)
+        if (std::find(report.notes.begin(), report.notes.end(), n) == report.notes.end() && report.notes.size() < 100)
             report.notes.push_back(n);
     }
+    // A Roblox object we don't have (yet): counted by class, so the report says what's missing.
+    void skip(const std::string& cls) { ++report.skipped[cls]; }
 
     struct MeshLook {
         std::shared_ptr<EditMesh> shape;   // a downloaded mesh (else the primitive in `prim`)
@@ -1874,7 +1876,9 @@ struct Converter {
             { Attribute a; a.name = "MeshType"; a.type = Attribute::Number; a.n = in.num("MeshType", 5); node->attributes.push_back(a); }
         } else if (c == "Humanoid" || c == "Decal" || c == "Texture" || c == "SpecialMesh" || c == "TouchTransmitter" ||
                    c.find("Value") != std::string::npos || c == "Camera" || c == "Terrain") {
-            if (c == "Decal" || c == "Texture") note("Decals and textures aren't supported yet.");
+            if (c == "Terrain") note("Terrain isn't imported yet (ours is a height map; Roblox's is made of voxels).");
+            if (c == "Humanoid") note("Humanoids aren't copied: their WalkSpeed, Health and the like keep our defaults.");
+            if (c != "Camera" && c != "TouchTransmitter" && !(c.find("Value") != std::string::npos && c != "Value")) skip(c);
             if (c.find("Value") != std::string::npos && c != "Value") {
                 // IntValue / StringValue ... become attributes on the parent.
                 if (parent) {
@@ -1907,6 +1911,8 @@ struct Converter {
             return raw;   // (its Keyframes and Poses are in the animation now)
         } else {
             ++report.other;
+            skip(c);   // (Animation, UIPageLayout, ... : listed in the report)
+            if (c == "Animation") note("Animation objects (an AnimationId link) aren't imported: scripts that load them need an animation made here.");
             // Unknown containers still keep their children (e.g. a Folder-like service).
             if (in.children.empty()) return nullptr;
             node = std::make_unique<SceneNode>(name, NodeKind::Model);
@@ -2771,7 +2777,22 @@ std::string Report::summary() const {
     if (lights) s += ", " + std::to_string(lights) + " lights";
     if (sounds) s += ", " + std::to_string(sounds) + " sounds";
     if (constraints) s += ", " + std::to_string(constraints) + " attachments/constraints";
+    if (!skipped.empty()) {
+        std::vector<std::pair<std::string, int>> list(skipped.begin(), skipped.end());
+        std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+        s += ". Left out: ";
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (i == 12) { s += ", and " + std::to_string(list.size() - 12) + " more kinds"; break; }
+            s += (i ? ", " : "") + list[i].first + " x" + std::to_string(list[i].second);
+        }
+    }
     return s;
+}
+
+int Report::skippedCount() const {
+    int n = 0;
+    for (const auto& [cls, count] : skipped) n += count;
+    return n;
 }
 
 bool isRobloxFile(const std::string& path) {
