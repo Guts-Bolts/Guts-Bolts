@@ -1027,11 +1027,12 @@ void ViewportPanel::render(float dt) {
                 ScriptEngine& se = m_session->scripts();
                 std::vector<PlayerEntry> me = {{se.playerName(), false, false, se.leaderstats(se.playerName()), true}};
                 se.fillTeam(me[0], se.playerName());
+                me[0].me = true;
                 PlayerListStyle style = m_scene->world().playerList;
                 style.show = style.show && m_scene->coreGui().enabled("PlayerList");
                 static bool listOpen = true;   // (the arrow on its title folds it away)
                 if (!me[0].stats.empty() || !me[0].team.empty())
-                    Hud::drawPlayerList(dl, imgPos, imgMax, me, listOpen, nullptr, nullptr, &style);
+                    Hud::drawPlayerList(dl, imgPos, imgMax, me, listOpen, nullptr, nullptr, &style, &m_scene->world().coreUi);
             }
             // The emote menu (B), over everything else.
             EmoteMenu::update(dl, imgPos, imgMax, *m_scene, !ImGui::GetIO().WantTextInput && !m_state->simPaused, nullptr, m_hovered);
