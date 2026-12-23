@@ -744,6 +744,9 @@ public:
     // Blender's eye. Not saved, not sent, never hidden in a playtest.
     bool                  editorHidden = false;
     bool                  shown() const { return visible && !editorHidden; }
+    // Runtime only (never saved or sent): a B15 body piece the smooth skin draws for it
+    // (SmoothBody.h). It is still there for physics, clicks, scripts and joints, just not drawn.
+    bool                  skinCovered = false;
 
     // Appearance
     float    transparency = 0.0f;            // 0 = opaque, 1 = invisible
@@ -1000,6 +1003,10 @@ public:
     // The space this node's transform is in (its parent's world matrix; for a bone
     // in a part, the part without its size).
     glm::mat4                  parentFrame() const;
+    // worldMatrix(), given the parent's world matrix: for code that walks the tree from the
+    // top and already has it (each worldMatrix() call works out every parent again, which
+    // adds up to most of a frame with a big game). The same matrix, worked out the same way.
+    glm::mat4                  worldMatrixUnder(const glm::mat4& parentWorld) const;
     std::string                fullName() const;   // e.g. "Workspace.Door.Script"
 
     // Make sure freshly created nodes never reuse an id loaded from a file.

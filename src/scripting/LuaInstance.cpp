@@ -25,6 +25,7 @@
 #include "../game/Videos.h"
 #include "../game/GameGui.h"
 #include "../game/RichText.h"
+#include "../game/CoreTheme.h"
 #include "../renderer/MeshLibrary.h"
 #include "../core/Audio.h"
 #include "../scene/SoundMix.h"
@@ -33,6 +34,7 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -4557,7 +4559,12 @@ void setPlayerListStyle(lua_State* L, int idx, PlayerListStyle& st) {
         else if (!std::strcmp(k, "TextColor") || !std::strcmp(k, "TextColor3")) color(out.textColor);
         else if (!std::strcmp(k, "ShowTeams")) out.teams = lua_toboolean(L, -1);
         else if (!std::strcmp(k, "Visible")) out.show = lua_toboolean(L, -1);
-        else luaL_error(L, "PlayerListStyle has no '%s' (Title, BackgroundColor, BackgroundTransparency, TitleColor, TextColor, ShowTeams, Visible)", k);
+        else if (!std::strcmp(k, "Position")) {   // (same as CoreUiStyle.PlayerListPosition)
+            const std::string v = luaL_checkstring(L, -1);
+            if (!CoreTheme::knownListPosition(v)) luaL_error(L, "PlayerListStyle.Position can't be '%s' (TopRight, TopLeft, BottomRight or BottomLeft)", v.c_str());
+            E(L)->scene()->world().coreUi.playerListPosition = v;
+        }
+        else luaL_error(L, "PlayerListStyle has no '%s' (Title, BackgroundColor, BackgroundTransparency, TitleColor, TextColor, ShowTeams, Visible, Position)", k);
         lua_pop(L, 1);
     }
     st = out;
@@ -4572,6 +4579,77 @@ void pushPlayerListStyle(lua_State* L, const PlayerListStyle& st) {
     lua_pushboolean(L, st.teams); lua_setfield(L, -2, "ShowTeams");
     lua_pushboolean(L, st.show); lua_setfield(L, -2, "Visible");
 }
+// StarterGui:SetCore("CoreUiStyle", { Theme = "Neon", AccentColor = Color3, PanelTransparency = 0.2,
+// PlayerListPosition = "TopLeft", HotbarSize = 1.2, DeathText = "Wasted", ... }): how the engine's own
+// game UI looks on this computer (health bar, player list, hotbar, chat, messages, death screen).
+// Leave out what shouldn't change; ResetColors = true puts the colours, sizes and switches back to
+// the theme's. Every name is in CoreTheme::fields(). SetCore("CoreUiTheme", "Glass") just picks a
+// theme. GetCore gives them all back (the theme's own values where the game didn't pick one).
+void setCoreUiStyle(lua_State* L, int idx, CoreUiStyle& st) {
+    luaL_checktype(L, idx, LUA_TTABLE);
+    CoreUiStyle out = st;
+    lua_pushnil(L);
+    while (lua_next(L, idx)) {
+        const char* k = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : nullptr;
+        if (!k) luaL_error(L, "CoreUiStyle: use names like Theme = \"Neon\"");
+        if (!std::strcmp(k, "ResetColors") || !std::strcmp(k, "ResetLook")) {
+            if (lua_toboolean(L, -1)) CoreTheme::resetLook(out);
+            lua_pop(L, 1);
+            continue;
+        }
+        const CoreTheme::Field* f = CoreTheme::field(k);
+        if (!f) {
+            std::string names;
+            for (const CoreTheme::Field& x : CoreTheme::fields()) names += std::string(names.empty() ? "" : ", ") + x.lua;
+            luaL_error(L, "CoreUiStyle has no '%s' (%s, ResetColors)", k, names.c_str());
+        }
+        using F = CoreTheme::Field;
+        switch (f->kind) {
+        case F::Color: {
+            if (lua_isnil(L, -1) || (lua_type(L, -1) == LUA_TBOOLEAN && !lua_toboolean(L, -1))) { (out.*f->color).reset(); break; }   // (false = the theme's)
+            const glm::vec3* v = LuaApi::toColor3(L, -1);
+            if (!v) luaL_error(L, "CoreUiStyle.%s must be a Color3 (or false for the theme's)", f->lua);
+            out.*f->color = *v;
+            break;
+        }
+        case F::Number: out.*f->number = std::clamp((float)luaL_checknumber(L, -1), f->lo, f->hi); break;
+        case F::Integer: out.*f->integer = std::clamp((int)luaL_checkinteger(L, -1), (int)f->lo, (int)f->hi); break;
+        case F::Tri: out.*f->integer = lua_toboolean(L, -1) ? 1 : 0; break;
+        case F::Toggle: out.*f->toggle = lua_toboolean(L, -1); break;
+        case F::Choice: {
+            const std::string v = luaL_checkstring(L, -1);
+            std::string list;
+            bool ok = false;
+            for (int i = 0; i < f->choiceCount; ++i) {
+                if (v == f->choices[i]) ok = true;
+                list += std::string(i ? (i + 1 == f->choiceCount ? " or " : ", ") : "") + f->choices[i];
+            }
+            if (!ok) luaL_error(L, "CoreUiStyle.%s can't be '%s' (use %s)", f->lua, v.c_str(), list.c_str());
+            out.*f->word = v;
+            break;
+        }
+        case F::Text: out.*f->word = std::string(luaL_checkstring(L, -1)).substr(0, 80); break;
+        }
+        lua_pop(L, 1);
+    }
+    st = out;
+}
+void pushCoreUiStyle(lua_State* L, const CoreUiStyle& st) {
+    const CoreTheme::Look look = CoreTheme::resolve(st, 0.0f, 0.0f);   // (the colours actually used)
+    lua_newtable(L);
+    for (const CoreTheme::Field& f : CoreTheme::fields()) {
+        using F = CoreTheme::Field;
+        switch (f.kind) {
+        case F::Color: LuaApi::pushColor3(L, st.*f.color ? *(st.*f.color) : f.lookColor(look)); break;
+        case F::Number: lua_pushnumber(L, f.themeDefault && st.*f.number < 0.0f && f.lookNumber ? f.lookNumber(look) : st.*f.number); break;
+        case F::Integer: lua_pushinteger(L, st.*f.integer); break;
+        case F::Tri: lua_pushboolean(L, st.*f.integer >= 0 ? st.*f.integer != 0 : f.lookTri(look)); break;
+        case F::Toggle: lua_pushboolean(L, st.*f.toggle); break;
+        case F::Choice: case F::Text: lua_pushstring(L, (st.*f.word).c_str()); break;
+        }
+        lua_setfield(L, -2, f.lua);
+    }
+}
 // StarterGui:SetCore("Spectate", true) puts this player in spectate mode (watching the other
 // players; false lets them play again). SetCore("SpectateWhenDead", false) stops the automatic
 // spectating while waiting to respawn. GetCore reads them back.
@@ -4583,6 +4661,12 @@ int m_SetCore(lua_State* L) {
     if (what == "Spectate") g.spectate = lua_toboolean(L, 3);
     else if (what == "SpectateWhenDead") g.spectateWhenDead = lua_toboolean(L, 3);
     else if (what == "PlayerListStyle") setPlayerListStyle(L, 3, E(L)->scene()->world().playerList);
+    else if (what == "CoreUiStyle") setCoreUiStyle(L, 3, E(L)->scene()->world().coreUi);
+    else if (what == "CoreUiTheme") {
+        const std::string theme = luaL_checkstring(L, 3);
+        if (!CoreTheme::known(theme)) return luaL_error(L, "SetCore CoreUiTheme: '%s' isn't a theme (Modern, Classic, Glass, Neon, Light or Arcade)", theme.c_str());
+        E(L)->scene()->world().coreUi.theme = theme;
+    }
     else if (what == "ChatMakeSystemMessage") {
         // { Text = "...", Color = Color3 }: a grey line in this player's own chat (old Roblox chat).
         // (The colour isn't used: system lines all look the same here.)
@@ -4592,7 +4676,7 @@ int m_SetCore(lua_State* L) {
         std::string err;
         if (!E(L)->queueSystemChat(text, err, true)) return luaL_error(L, "SetCore ChatMakeSystemMessage: %s", err.c_str());
     }
-    else return luaL_error(L, "SetCore: '%s' isn't something you can set (try \"Spectate\", \"SpectateWhenDead\", \"PlayerListStyle\" or \"ChatMakeSystemMessage\")", what.c_str());
+    else return luaL_error(L, "SetCore: '%s' isn't something you can set (try \"Spectate\", \"SpectateWhenDead\", \"PlayerListStyle\", \"CoreUiStyle\", \"CoreUiTheme\" or \"ChatMakeSystemMessage\")", what.c_str());
     return 0;
 }
 int m_GetCore(lua_State* L) {
@@ -4602,6 +4686,8 @@ int m_GetCore(lua_State* L) {
     if (what == "Spectate") lua_pushboolean(L, g.spectate);
     else if (what == "SpectateWhenDead") lua_pushboolean(L, g.spectateWhenDead);
     else if (what == "PlayerListStyle") pushPlayerListStyle(L, E(L)->scene()->world().playerList);
+    else if (what == "CoreUiStyle") pushCoreUiStyle(L, E(L)->scene()->world().coreUi);
+    else if (what == "CoreUiTheme") lua_pushstring(L, E(L)->scene()->world().coreUi.theme.c_str());
     else return luaL_error(L, "GetCore: '%s' isn't something you can read", what.c_str());
     return 1;
 }
@@ -4755,8 +4841,21 @@ int hum_index(lua_State* L) {
     }
     if (is(k, "Move"))       { lua_pushcfunction(L, hum_move); return 1; }
     if (is(k, "MoveToFinished")) { LuaApi::pushSignal(L, SignalKind::MoveToFinished, humRoot(L)); return 1; }
-    if (is(k, "Jump"))       { Npc* n = npcOf(L); lua_pushboolean(L, n && n->jump); return 1; }
-    if (is(k, "MoveDirection")) { Npc* n = npcOf(L); LuaApi::pushVector3(L, n ? n->moveDir : glm::vec3(0.0f)); return 1; }
+    // (This computer's own character: what its player is pushing, keys / touch stick / controller.)
+    if (is(k, "Jump")) {
+        if (Npc* n = npcOf(L)) { lua_pushboolean(L, n->jump); return 1; }
+        Player* p = E(L)->scene()->player();
+        lua_pushboolean(L, p && p->rootId() == humRoot(L) && p->jumpInput());
+        return 1;
+    }
+    if (is(k, "MoveDirection")) {
+        if (Npc* n = npcOf(L)) { LuaApi::pushVector3(L, n->moveDir); return 1; }
+        Player* p = E(L)->scene()->player();
+        glm::vec3 d = p && p->rootId() == humRoot(L) ? p->moveInput() : glm::vec3(0.0f);
+        if (glm::length(d) > 1.0f) d = glm::normalize(d);
+        LuaApi::pushVector3(L, d);
+        return 1;
+    }
     if (is(k, "WalkToPoint")) { Npc* n = npcOf(L); LuaApi::pushVector3(L, n && n->hasTarget ? n->target : glm::vec3(0.0f)); return 1; }
     if (is(k, "RootPart")) {
         SceneNode* r = E(L)->scene()->findById(humRoot(L));

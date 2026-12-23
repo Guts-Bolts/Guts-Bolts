@@ -3447,7 +3447,7 @@ cmake --build build
 ./build/GutsAndBoltsPlayer    # the player app
 ```
 
-On Windows with MSYS2, add `-DCMAKE_PREFIX_PATH="C:/msys64/mingw64"`. The
+On Windows with MSYS2, add `-DCMAKE_PREFIX_PATH="C:/msys64/ucrt64"`. The
 runtime DLLs are copied next to the programs automatically.
 
 Handy command-line options: `GutsAndBolts --open file.gbscene --play`,

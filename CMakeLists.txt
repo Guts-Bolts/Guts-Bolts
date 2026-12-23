@@ -56,6 +56,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerSpaces.cpp
     src/server/ServerConvention.cpp
     src/server/ServerDiscover.cpp
+    src/server/ServerSiteSearch.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
@@ -639,6 +640,7 @@ add_library(gb_engine STATIC
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
     src/scene/Skin.cpp
+    src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
     src/scene/Cloth.cpp
     src/scene/Gore.cpp
@@ -686,6 +688,7 @@ add_library(gb_engine STATIC
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
     src/game/GuiDesign.cpp
+    src/game/CoreTheme.cpp
     src/game/RichText.cpp
     src/game/Prompts.cpp
     src/game/ClickDetectors.cpp
@@ -1068,6 +1071,7 @@ set(EDITOR_SOURCES
     src/editor/EditorNetSim.cpp
     src/editor/EditorPathTrace.cpp
     src/editor/EditorUiDesigner.cpp
+    src/editor/CoreUiSettings.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
     src/editor/Plugins.cpp
@@ -1182,6 +1186,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerRoadmapTests gb_version)
     target_link_libraries(ServerRoadmapTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerRoadmapTests COMMAND ServerRoadmapTests)
+    add_executable(ServerMainOnlyTests tests/ServerMainOnlyTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerMainOnlyTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerMainOnlyTests gb_version)
+    target_link_libraries(ServerMainOnlyTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerMainOnlyTests COMMAND ServerMainOnlyTests)
 endif()
 
 # The server's favourite catalog items (item.favorite), with signed requests like the apps send.
@@ -1309,6 +1318,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerDiscoverTests gb_version)
     target_link_libraries(ServerDiscoverTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerDiscoverTests COMMAND ServerDiscoverTests)
+
+    # Site search: the search box at the top of every page (ServerSiteSearch.cpp).
+    add_executable(ServerSiteSearchTests tests/ServerSiteSearchTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerSiteSearchTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerSiteSearchTests gb_version)
+    target_link_libraries(ServerSiteSearchTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerSiteSearchTests COMMAND ServerSiteSearchTests)
 
     # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
     add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
@@ -1825,6 +1841,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(UiPropsTests PRIVATE gb_engine)
     add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(CoreUiThemeTests tests/CoreUiThemeTests.cpp)
+    target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
+    add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CopsAndRobbersApiTests tests/CopsAndRobbersApiTests.cpp)
     target_link_libraries(CopsAndRobbersApiTests PRIVATE gb_engine)
     add_test(NAME CopsAndRobbersApiTests COMMAND CopsAndRobbersApiTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
@@ -2076,6 +2096,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
     add_test(NAME B15RagdollTests COMMAND B15RagdollTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # B15 bodies drawn as one smooth skin that bends at the joints; B6 emotes play on B15.
+    add_executable(SmoothB15Tests tests/SmoothB15Tests.cpp)
+    target_include_directories(SmoothB15Tests PRIVATE src/)
+    target_link_libraries(SmoothB15Tests PRIVATE gb_engine)
+    add_test(NAME SmoothB15Tests COMMAND SmoothB15Tests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
     target_link_libraries(RagdollCalmTests PRIVATE gb_engine)
     add_test(NAME RagdollCalmTests COMMAND RagdollCalmTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -2097,6 +2122,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxJointImportTests tests/RobloxJointImportTests.cpp)
     target_link_libraries(RobloxJointImportTests PRIVATE gb_engine)
     add_test(NAME RobloxJointImportTests COMMAND RobloxJointImportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
+    target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
+    add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Equipped catalog emotes show and play as themselves, not "Emote" placeholders.
     add_executable(EquippedEmotesTests tests/EquippedEmotesTests.cpp)
     target_link_libraries(EquippedEmotesTests PRIVATE gb_engine)

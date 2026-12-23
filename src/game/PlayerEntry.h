@@ -14,4 +14,5 @@ struct PlayerEntry {
     std::string team;              // their team's name ("" = no team / Neutral)
     float       teamColor[3] = {1.0f, 1.0f, 1.0f};
     int         club = 0;          // Boltworks Club tier: 0 none, 1 BWC, 2 TBC, 3 OBC (a little icon by the name)
+    bool        me = false;        // this computer's own player (their row is highlighted)
 };

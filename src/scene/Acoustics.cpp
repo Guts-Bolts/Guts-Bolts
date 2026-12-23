@@ -79,11 +79,14 @@ void Listener::update(Scene& scene, float dt, const glm::vec3& ears) {
         const float reach = 80.0f;
         int hits = 0;
         float total = 0.0f;
-        for (const glm::vec3& d : roomRays()) {
-            float dist = 0.0f;
-            SceneNode* hit = Physics::raycastIf(scene, ears, d, &dist, wall);
-            if (hit && dist < reach) { ++hits; total += dist; }
-        }
+        // All the rays in one go: a big game is gone through once, not once a ray.
+        const std::vector<glm::vec3>& rays = roomRays();
+        SceneNode* hit[32];
+        float dist[32];
+        const int n = std::min((int)rays.size(), 32);
+        Physics::raycastManyIf(scene, ears, rays.data(), n, hit, dist, wall);
+        for (int i = 0; i < n; ++i)
+            if (hit[i] && dist[i] < reach) { ++hits; total += dist[i]; }
         m_room = roomFrom(hits, (int)roomRays().size(), hits ? total / hits : 0.0f);
         Audio::setRoom(m_room.decay, m_room.wet);
     }
