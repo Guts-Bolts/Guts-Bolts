@@ -82,7 +82,7 @@ test('restarting keeps what staff changed (price, date)', () => {
   const s = makeServer();
   const box = s.assets.get('item-xmas26-gift-pine');
   box.price = 5; box.offsaleAt = CHRISTMAS_DAY + 3600;
-  s.addChristmasItems(readFileSync(new URL('../../assets/christmas/christmas-2026.gbitems', import.meta.url), 'utf8'));
+  s.addEventItems(readFileSync(new URL('../../assets/christmas/christmas-2026.gbitems', import.meta.url), 'utf8'));
   assert.equal(box.price, 5);
   assert.equal(box.offsaleAt, CHRISTMAS_DAY + 3600);
 });

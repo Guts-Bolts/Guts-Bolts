@@ -7,6 +7,7 @@
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
+#include "BodyBundlesData.h"     // assets/bundles/body-bundles.gbitems (body bundles, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -2211,14 +2212,14 @@ void GbServer::addStarterEmotes() {
     }
 }
 
-// Event items made in code (assets/christmas/christmas-2026.gbitems, tools/make_christmas_2026.py;
-// worker/server.js addChristmasItems does the same): the textures as Decals, the mesh
+// Event items made in code (assets/christmas/christmas-2026.gbitems, tools/make_christmas_2026.py, and
+// assets/bundles/body-bundles.gbitems, tools/make_body_bundles.py; worker/server.js addEventItems does the same): the textures as Decals, the mesh
 // accessories (Exclusive: only from gift boxes) and the gift boxes (on sale until Christmas
 // Day, then they open). Added once, owned by the staff account; price, the off-sale time and
 // Exclusive are only set the first time, so staff can change them afterwards.
-void GbServer::addChristmasItems() {
+void GbServer::addEventItems(const unsigned char* bytes, size_t size) {
     if (Account::officialId().empty()) return;
-    const json file = json::parse(std::string((const char*)kChristmas2026Data, kChristmas2026DataSize), nullptr, false);
+    const json file = json::parse(std::string((const char*)bytes, size), nullptr, false);
     if (!file.is_object() || file.value("format", std::string()) != "gbitems") return;
     bool added = false;
     for (const json& d : file.value("decals", json::array())) {
@@ -2349,7 +2350,8 @@ void GbServer::addExampleGames() {
         changed = true;
     }
     addStarterEmotes();
-    addChristmasItems();
+    addEventItems(kChristmas2026Data, kChristmas2026DataSize);
+    addEventItems(kBodyBundlesData, kBodyBundlesDataSize);   // (made by tools/make_body_bundles.py)
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

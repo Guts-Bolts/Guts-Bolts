@@ -7,6 +7,13 @@
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
 #include "../scene/StarterCharacter.h"
+#include "panels/ViewportPanel.h"
+#include <nlohmann/json.hpp>
+#include <cstdio>
+#include <filesystem>
+#include <glm/gtc/matrix_transform.hpp>
+#include <fstream>
+#include <sstream>
 
 #include <imgui.h>
 #include <string>
@@ -153,6 +160,74 @@ void Editor::testAvatar(const std::string& step) {
     } else if (step == "done") {
         if (SceneNode* out = beingEdited(*m_scene))
             if (SceneNode* sp = m_scene->serviceFolder("StarterPlayer", true)) { m_scene->reparent(out, sp); m_scene->deselect(); }
+    } else if (step.rfind("bundles", 0) == 0) {
+        // bundles6:<.gbitems file>:<shirt picture>:<pants picture> (or bundles15:...): every body
+        // bundle in the file on a row of B6 (or B15) characters, wearing that shirt and pants,
+        // and the camera on them (for checking the shapes and how clothing fits, by eye).
+        const bool b15 = step.rfind("bundles15:", 0) == 0;
+        std::vector<std::string> bits;
+        for (size_t at = step.find(':') + 1, end; at <= step.size(); at = end + 1) {
+            end = step.find(':', at);
+            if (end == std::string::npos) end = step.size();
+            bits.push_back(step.substr(at, end - at));
+        }
+        if (bits.size() < 3) return;
+        std::ifstream in(bits[0]);
+        std::stringstream ss; ss << in.rdbuf();
+        const nlohmann::json file = nlohmann::json::parse(ss.str(), nullptr, false);
+        if (!file.is_object() || !file.contains("items")) { Log::warn("avatar: can't read " + bits[0]); return; }
+        int n = 0;
+        int count = 0;
+        for (const auto& it : file["items"]) count += it.contains("bundle") && it["bundle"].contains("body");
+        for (const auto& it : file["items"]) {
+            if (!it.contains("bundle") || !it["bundle"].contains("body")) continue;
+            const auto path = std::filesystem::temp_directory_path() / ("gb-bundle-look-" + std::to_string(n) + ".json");
+            std::ofstream(path) << nlohmann::json{{"format", "gbbundle"}, {"body", it["bundle"]["body"]}}.dump();
+            const glm::vec3 feet((float)n * 2.2f - (float)(count - 1) * 1.1f, 0.0f, 0.0f);
+            SceneNode* r = b15 ? StarterCharacter::buildB15(*m_scene, it.value("name", std::string("Bundle")), feet)
+                               : Player::buildRig(*m_scene, it.value("name", std::string("Bundle")), feet);
+            Player::applyColors(r, {{0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f},
+                                    {0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f}});
+            Player::applyBody(*m_scene, r, path.string());
+            Player::applyClothing(r, bits[1], bits[2], "");
+            if (b15 && bits.size() > 3 && bits[3] == "bend") {
+                // Bent at the joints, to show the bundle's slices bend with them: an arm up
+                // with the elbow bent, and a knee lifted (turns about X: negative = forwards).
+                auto turn = [&](std::initializer_list<const char*> names, glm::vec3 pivot, float deg) {
+                    const glm::mat4 R = glm::rotate(glm::mat4(1.0f), glm::radians(deg), glm::vec3(1, 0, 0));
+                    for (const char* nm : names)
+                        if (SceneNode* q = r->findChild(nm)) {
+                            q->transform.position = pivot + glm::vec3(R * glm::vec4(q->transform.position - pivot, 0.0f));
+                            q->transform.rotation.x += deg;
+                        }
+                };
+                auto at = [&](const char* nm, float dy) {   // the top (dy = 0.5) of a part, where it is now
+                    SceneNode* q = r->findChild(nm);
+                    return q ? glm::vec3(q->transform.matrix() * glm::vec4(0, dy, 0, 1)) : glm::vec3(0.0f);
+                };
+                turn({"RightUpperArm", "RightLowerArm", "RightHand"}, at("RightUpperArm", 0.5f), -50.0f);
+                turn({"RightLowerArm", "RightHand"}, at("RightLowerArm", 0.5f), -70.0f);
+                turn({"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"}, at("LeftUpperLeg", 0.5f), -45.0f);
+                turn({"LeftLowerLeg", "LeftFoot"}, at("LeftLowerLeg", 0.5f), 70.0f);
+            }
+            ++n;
+        }
+        Log::info("avatar: " + std::to_string(n) + " body bundles on " + (b15 ? "B15" : "B6"));
+    } else if (step.rfind("shot:", 0) == 0) {
+        // shot:<png file>:<x>:<y>:<z>:<look x>:<look y>:<look z>:<width>:<height>: a picture of
+        // the world (no Studio around it) from there.
+        float v[6] = {0, 2, 10, 0, 1.3f, 0};
+        int w = 1600, h = 700;
+        const size_t a = step.find(':', 5);
+        const std::string out = step.substr(5, a - 5);
+        if (a != std::string::npos) std::sscanf(step.c_str() + a + 1, "%f:%f:%f:%f:%f:%f:%d:%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &w, &h);
+        Camera cam;
+        cam.useCFrame = true;
+        cam.cframe = glm::inverse(glm::lookAt(glm::vec3(v[0], v[1], v[2]), glm::vec3(v[3], v[4], v[5]), glm::vec3(0, 1, 0)));
+        cam.fov = 30.0f;
+        const std::string png = m_viewport->snapshotPngFrom(cam, w, h);
+        std::ofstream(out, std::ios::binary) << png;
+        Log::info("avatar: picture " + out + (png.empty() ? " FAILED" : ""));
     } else if (step == "report") {
         Player* p = m_scene->player();
         SceneNode* r = p ? p->root() : nullptr;
