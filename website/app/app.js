@@ -1003,7 +1003,7 @@ Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, a
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
 Object.assign(pages, leaderboardPages({ html, raw, show, pageCall, signedIn, verified, avatarSvg, headshot, gameIcon, me: () => me }));
 // The Assembly Line (#/line): its page lives in line.js.
-Object.assign(pages, linePages({ html, raw, show, call, pageCall, signedIn, toast, clubSvg }));
+Object.assign(pages, linePages({ html, raw, show, call, pageCall, signedIn, toast, clubSvg, avatarSvg }));
 // G&B Videos (#/videos, #/watch/<id>, #/videoupload): its pages live in videos.js.
 // G&B Live (#/live, #/live/<id>, #/golive): its pages live in streams.js.
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, watchTogether: together.startParty });
