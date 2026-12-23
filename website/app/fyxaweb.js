@@ -44,7 +44,7 @@ export const FYXA_WEB_TOOLS = [
   fn('my_friends', 'The person\'s friends: who is online and what they play.'),
   fn('find_courses', 'Find G&B Academy courses (how to make games, script, model...).', { query: text('topic words') }),
   fn('latest_updates', 'The newest Guts&Bolts updates (what changed lately).'),
-  fn('gb_products', 'Every G&B product (Games, Videos, Radio, Wallpapers... and download apps), what each is for and where it is.'),
+  fn('gb_products', 'Every G&B product (Games, Videos, Audio, Wallpapers... and download apps), what each is for and where it is.'),
   fn('open_page', 'Show a button that opens a site page, like #/game/<id>, #/item/<id>, #/bolts or #/settings. Use it whenever the person has to do something themselves.',
     { page: text('the page, starting with #/'), label: text('button words, 2-5 words') }, ['page', 'label']),
 ];
