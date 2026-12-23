@@ -17,6 +17,7 @@
 #include "../scene/OceanWaves.h"
 #include "OceanGpu.h"
 #include "../scene/Skin.h"
+#include "../scene/SmoothBody.h"
 #include "../scene/Cloth.h"
 #include "../scene/BounceLight.h"
 #include "../scene/LipSync.h"
@@ -525,7 +526,7 @@ void SceneRenderer::gatherShadowCasters(Scene& scene) {
         if (!node->shown()) continue;
         if (!node->isViewportFrame())
             for (auto& c : node->children) stack.push_back(c.get());
-        if (!node->mesh || !node->castShadow) continue;
+        if (!node->mesh || !node->castShadow || node->skinCovered) continue;
         if (node->kind != NodeKind::Part || node->transparency > 0.5f) continue;
         found.push_back(node);
     }
@@ -769,6 +770,7 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     gatherScreenFx(scene);
     Cloth::update(scene);         // capes and flags flap; Jiggle accessories get their springy bones
     Skin::update(scene.root());   // meshes bent by their bones (armatures)
+    SmoothBody::update(scene);    // smooth B15 bodies bent to where their parts are
 
     // Render distance (10 = no limit). Water and liquid out there rest too (less lag).
     m_viewPos = camera.position();
@@ -1874,7 +1876,7 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
         if (node->isDecal() && !node->texture.empty() && node->shownTransparency() < 0.99f &&
             node->parent && node->parent->kind == NodeKind::Part)
             seen.push_back({node, glm::mat4(1.0f), 0.0f, (uint8_t)ff, 1, 0});
-        if (node->mesh && node->kind == NodeKind::Part) seen.push_back({node, glm::mat4(1.0f), 0.0f, (uint8_t)ff, 0, 0});
+        if (node->mesh && node->kind == NodeKind::Part && !node->skinCovered) seen.push_back({node, glm::mat4(1.0f), 0.0f, (uint8_t)ff, 0, 0});
     }
     // 2. Where each one is and whether the camera can see it: the slow part (every
     //    matrix walks up through its parents), so it's shared over every core (Jobs.h).
@@ -1920,7 +1922,7 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
             continue;
         }
         if (e.kind == 1) { decals.push_back({node, e.model, 0.0f}); continue; }
-        if (e.ff && !node->internal && node->shownTransparency() < 0.99f) shielded.push_back({node, e.model, 0.0f});
+        if (e.ff && (!node->internal || node->name == SmoothBody::kSkinName) && node->shownTransparency() < 0.99f) shielded.push_back({node, e.model, 0.0f});
         float alpha = 1.0f - node->shownTransparency();
         if (alpha <= 0.001f) continue;   // fully transparent — nothing to draw
         if (Player::isWater(node)) { waters.push_back({node, e.model}); continue; }   // drawn on their own (drawWater)

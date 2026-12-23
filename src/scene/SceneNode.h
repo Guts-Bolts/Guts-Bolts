@@ -744,6 +744,9 @@ public:
     // Blender's eye. Not saved, not sent, never hidden in a playtest.
     bool                  editorHidden = false;
     bool                  shown() const { return visible && !editorHidden; }
+    // Runtime only (never saved or sent): a B15 body piece the smooth skin draws for it
+    // (SmoothBody.h). It is still there for physics, clicks, scripts and joints, just not drawn.
+    bool                  skinCovered = false;
 
     // Appearance
     float    transparency = 0.0f;            // 0 = opaque, 1 = invisible

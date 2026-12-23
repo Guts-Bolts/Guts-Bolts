@@ -81,6 +81,15 @@ void Editor::renderAvatarSettings() {
                           "with the usual joint names (Waist, LeftShoulder, RightKnee...).\n"
                           "Players keep their colours, face and hats; shirts, pants and body bundles\n"
                           "are made for B6, so they don't show on it yet.");
+    if (w.avatarType == AvatarType::B15) {
+        ImGui::Indent();
+        ImGui::Checkbox("Smooth bending", &w.smoothB15);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Draw the B15 body as one smooth skin that bends at the elbows, knees,\n"
+                              "wrists, ankles and waist, instead of fifteen separate blocks.\n"
+                              "The fifteen parts are still there for scripts, joints and physics.");
+        ImGui::Unindent();
+    }
     ImGui::EndDisabled();
     if (custom) ImGui::TextDisabled("(Your StarterCharacter is used instead. Delete it to pick B6 or B15 again.)");
 
