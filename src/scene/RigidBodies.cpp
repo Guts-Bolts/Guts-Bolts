@@ -529,12 +529,11 @@ void localBoundsFor(PrimitiveType t, glm::vec3& mn, glm::vec3& mx) {
     else                           { mn = glm::vec3(-0.5f); mx = glm::vec3(0.5f); }
 }
 
-Body makeBody(SceneNode* n, bool dynamic) {
+Body makeBody(SceneNode* n, bool dynamic, const glm::mat4& m) {
     Body b;
     b.node = n;
     b.dynamic = dynamic;
     b.solid = n->canCollide;
-    glm::mat4 m = n->worldMatrix();
     glm::vec3 mn, mx;
     localBoundsFor(n->primitiveType, mn, mx);
     glm::mat3 r;
@@ -603,12 +602,6 @@ void writeBack(Body& b) {
     glm::extractEulerAngleZYX(glm::mat4(r), z, y, x);
     n->transform.position = glm::vec3(local[3]);
     n->transform.rotation = glm::degrees(glm::vec3(x, y, z));
-}
-
-bool hasDynamicAncestorPart(const SceneNode* n) {
-    for (const SceneNode* p = n->parent; p; p = p->parent)
-        if (p->isPart() && !p->anchored) return true;
-    return false;
 }
 
 // --- water ------------------------------------------------------------------------
@@ -1161,23 +1154,36 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
     std::vector<SceneNode*>& constraintNodes = S.constraintNodes;
     std::vector<SceneNode*>& moverNodes = S.moverNodes;
     std::vector<Zone>& zones = S.zones;
-    std::vector<SceneNode*>& stack = S.stack;
-    bodies.clear(); index.clear(); constraintNodes.clear(); moverNodes.clear(); zones.clear(); stack.clear();
+    bodies.clear(); index.clear(); constraintNodes.clear(); moverNodes.clear(); zones.clear();
     SprungWheels& sprung = scene.vehicles().sprung();
-    stack.push_back(scene.root());
+    // What could be a body: found first, and only made into bodies if something can move
+    // (a map where every part is anchored, like most imported ones, has nothing to step).
+    // Each entry carries its parent's world matrix and whether a loose part is above it,
+    // worked out on the way down instead of walking back up for every part.
+    struct Todo { SceneNode* node; glm::mat4 parentWorld; bool looseAbove; };
+    struct Candidate { SceneNode* node; glm::mat4 world; bool dynamic; };
+    static thread_local std::vector<Todo> stack;
+    static thread_local std::vector<Candidate> candidates;
+    stack.clear();
+    candidates.clear();
+    if (SceneNode* root = scene.root()) stack.push_back({root, glm::mat4(1.0f), false});
+    bool anyDynamic = false;
     while (!stack.empty()) {
-        SceneNode* n = stack.back();
+        const Todo here = stack.back();
         stack.pop_back();
+        SceneNode* n = here.node;
         // "Visible" only hides drawing for constraints; hidden parts are switched off.
         if (n->isConstraint()) { if (n->enabled) constraintNodes.push_back(n); continue; }
         if (n->isMover()) { if (n->enabled) moverNodes.push_back(n); continue; }
         if (!n->visible || n->isViewportFrame()) continue;   // (a ViewportFrame's parts don't fall)
-        if (scene.isCharacterPart(n)) continue;
+        if (scene.isCharacterRoot(n->id)) continue;           // (the character: none of it is walked)
         if (sprung.isWheel(scene, n)) continue;   // (wheels on springs: SprungWheels moves them)
-        for (auto& c : n->children) stack.push_back(c.get());
+        const glm::mat4 world = n->parent ? n->worldMatrixUnder(here.parentWorld) : n->worldMatrix();
+        const bool loose = here.looseAbove || (n->isPart() && !n->anchored);
+        for (auto& c : n->children) stack.push_back({c.get(), world, loose});
         if (!n->isPart() || n->internal) continue;
-        if (n->isForceZone() && n->enabled) zones.push_back({n, Physics::worldOBB(n)});
-        bool dynamic = !n->anchored && !hasDynamicAncestorPart(n);
+        if (n->isForceZone() && n->enabled) zones.push_back({n, Physics::obbAt(n->primitiveType, world)});
+        bool dynamic = !n->anchored && !here.looseAbove;
         if (dynamic && mayMove && !mayMove(n)) dynamic = false;   // (someone else moves it: network ownership)
         if (!dynamic && !n->canCollide) {
             // Only matters as an anchor for constraints.
@@ -1185,13 +1191,15 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
             for (auto& c : n->children) if (c->isAttachment()) used = true;
             if (!used) continue;
         }
-        index.set(n->id, (int)bodies.size());
-        bodies.push_back(makeBody(n, dynamic));
-        if (useGroups) bodies.back().group = groups.slotOf(n->collisionGroup);
+        candidates.push_back({n, world, dynamic});
+        anyDynamic = anyDynamic || dynamic;
     }
-    bool anyDynamic = false;
-    for (auto& b : bodies) if (b.dynamic) { anyDynamic = true; break; }
     if (!anyDynamic) { sprung.prepare(scene, dt); return; }   // (forgets this frame's wheels)
+    for (const Candidate& c : candidates) {
+        index.set(c.node->id, (int)bodies.size());
+        bodies.push_back(makeBody(c.node, c.dynamic, c.world));
+        if (useGroups) bodies.back().group = groups.slotOf(c.node->collisionGroup);
+    }
     // The terrain is one more body that never moves (it isn't in `index`, so no
     // joint uses it, and it's not "solid" so the part-vs-part loop skips it: its
     // contacts are made separately below).

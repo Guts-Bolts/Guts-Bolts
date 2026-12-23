@@ -1,4 +1,4 @@
-# Big games in Studio
+# Big games in Studio and in Play
 
 A whole game imported from another engine can have tens of thousands of parts. This page
 says what Studio does every frame that grows with the size of the game, what was slow,
@@ -52,8 +52,44 @@ numbers are much bigger than on a real one; the Studio-side ones are real):
 - **Where parts are** (`Transform::matrix`). Written out directly instead of three
   `glm::rotate` calls; about twice as fast, the same matrix (checked by the speed test).
 
+## Pressing Play (December 2026)
+
+`BigGameSpeedTests` also starts the game in the city and times 60 steps of it, every part
+anchored as in most imported maps. It reports the middle step and the slowest one (a
+check that runs now and then shows up there as a stutter). With `GB_FRAME_PROFILE=1` it
+also prints each part of the step (`game: character`, `game: part physics`,
+`game: water`, `game: sounds`...). `--play-frames N` times more steps.
+
+| One step of Play | Before | After |
+| --- | --- | --- |
+| The middle step | 44-48 ms | 17-20 ms |
+| The slowest step | 150-175 ms | 25-29 ms |
+| The room echo check (twice a second) | 59 ms | 5 ms |
+
+- **Where parts are, worked out on the way down.** `SceneNode::worldMatrix()` goes up
+  through every parent each time. Physics (`Physics::gather`), rays (`raycastIf`) and the
+  moving-part step (`stepParts`) walk the game from the top anyway, so they now pass each
+  object's matrix down to its children (`worldMatrixUnder`). Same maths, same result.
+  `Physics::boundsAt` / `obbAt` take a matrix that's already known.
+- **Nothing moving, nothing to build.** `stepParts` first finds the unanchored parts; if
+  there are none it stops before building any bodies.
+- **The water** (`Liquid::scan`) still looks for taps and emitters every frame, but only
+  works out the shape of every part while there is liquid about (pouring, drops in the
+  air, or some in the last second). A game that never pours anything skips it from the
+  start.
+- **The character** (`Physics::moveCharacter`) picks out the parts near the move (where
+  it starts and ends, plus room to step up and drop down) once, in the same order, and
+  only checks those while the body stays in that space. If it gets pushed out of it,
+  every part from there on is checked again, so the result is exactly the same as
+  checking them all.
+- **Rays.** A part that isn't anywhere near the line of a ray (a box around it, grown a
+  little) is skipped before the costly inverse matrix. `raycastManyIf` casts several
+  rays from one place in a single walk; the room echo check (`Acoustics::Listener`) sends
+  its 18 rays that way. The speed test checks rays hit exactly the parts a plain check of
+  every part finds, cast alone or together.
+
 ## Still to look at
 
-Playing a big game (Play in Studio, and the Player) has its own costs that grow with the
-number of parts, even when they're all anchored: the water system's scan, the character's
-checks against every part, and the part physics. They're next.
+`Physics::gather` still works out a box for every part every frame, even anchored ones
+that never move; a cache of those would take most of what's left of `game: part physics`.
+The character's checks for ladders and seats still look at every part.
