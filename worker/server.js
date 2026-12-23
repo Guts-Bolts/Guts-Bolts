@@ -534,7 +534,7 @@ const kMaxWrongPasswords = 5, kLockoutSeconds = 600;
 // Only requests that worked count, except GUESSES (where every wrong guess counts, so nobody
 // can try passwords or codes over and over). Accounts less than a day old get half. Staff have
 // no limit. The IP numbers are bigger because a school or a house shares one IP between lots of people.
-const COSTLY = {
+export const COSTLY = {
   'account.signup':      [3, 20, 3600],
   'account.recover.start':  [10, 30, 3600],   // recovery keys: every try counts (GUESSES)
   'account.recover.finish': [10, 30, 3600],

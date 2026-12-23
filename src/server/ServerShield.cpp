@@ -100,6 +100,40 @@ constexpr Rule kCostly[] = {
     {"bolts.redeem", 20, 60, 600},   // (so nobody can guess promo codes over and over)
     {"roadmap.suggest", 5, 15, 3600},
     {"roadmap.vote", 120, 360, 600},
+    // The same as worker/server.js and its modules' *_COSTLY tables (worker/test/server-rate-limit-parity
+    // fails if a request both servers handle is limited on one and not the other).
+    {"party.create", 10, 30, 600},
+    {"party.invite", 30, 90, 600},
+    {"party.send", 60, 180, 600},
+    {"party.game", 20, 60, 600},
+    {"forum.pollVote", 240, 720, 600},
+    {"groups.pollVote", 240, 720, 600},
+    {"gamelog.post", 10, 30, 3600},
+    {"events.claim", 20, 60, 600},
+    {"calendar.make", 20, 60, 3600},       // ServerCalendar.cpp
+    {"calendar.edit", 60, 180, 3600},
+    {"calendar.going", 120, 360, 600},
+    {"jam.submit", 30, 90, 3600},          // game jams
+    {"jam.vote", 60, 180, 600},
+    {"jam.withdraw", 30, 90, 3600},
+    {"missions.claim", 30, 90, 600},
+    {"missions.swap", 10, 30, 600},
+    {"tourney.make", 5, 15, 3600},
+    {"tourney.join", 30, 90, 600},
+    {"watch.make", 10, 30, 3600},          // watch parties
+    {"watch.say", 40, 120, 60},
+    {"watch.invite", 10, 30, 3600},
+    {"space.invite", 10, 30, 3600},        // personal spaces
+    {"space.like", 30, 90, 600},
+    {"con.apply", 10, 30, 3600},           // G&B Convention
+    {"con.stamp", 120, 360, 600},
+    {"gamelist.make", 20, 60, 3600},       // game lists (Discover)
+    {"gamelist.edit", 120, 360, 3600},
+    {"gamelist.add", 120, 360, 3600},
+    {"press.write", 30, 90, 3600},
+    {"press.edit", 120, 360, 3600},
+    {"journeys.create", 20, 60, 3600},
+    {"search.all", 240, 600, 600},         // the site-wide search box (ServerSiteSearch.cpp)
 };
 // One connection can send this many requests every 10 seconds (games use it to send
 // messages and save data too, so it's roomy).
