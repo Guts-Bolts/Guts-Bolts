@@ -1231,6 +1231,13 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         meta.erase("reviewNote");
         meta.erase("color");   // items don't have a colour: hats are Studio models, clothes are template pictures
         meta.erase("style");
+        // Extra information only the server or staff set (gift boxes, featuring, ratings, groups,
+        // Boltworks Club items, Limiteds...): an upload can't bring its own. Without this, an upload
+        // with {giftItem, offsaleAt} handed its creator any item. (worker/server.js SERVER_META is
+        // the same list; worker/test/upload-meta-guard.test.mjs checks they match.)
+        static const char* const kServerMeta[] = {
+            "access", "auction", "award", "builtin", "clubGift", "commentsOff", "exclusive", "favorites", "featured", "giftItem", "group", "limitedType", "lyreto", "offsaleAt", "privatePrice", "promo", "promoLog", "promoOnly", "rating", "ratingAnswers", "ratingLog", "review", "reviewNote", "reviewedBy", "staffOffsale", "timedFor", "updated"};
+        for (const char* key : kServerMeta) meta.erase(key);
         if (reviewedKind(kind) && !verified && !isStaff(me)) meta["review"] = "pending";
         // A plugin's version ("1.2"), shown in the Library. (worker/server.js has the same.)
         if (kind == "plugin") {
