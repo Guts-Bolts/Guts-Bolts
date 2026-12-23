@@ -56,6 +56,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerSpaces.cpp
     src/server/ServerConvention.cpp
     src/server/ServerDiscover.cpp
+    src/server/ServerSiteSearch.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
@@ -1310,6 +1311,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerDiscoverTests gb_version)
     target_link_libraries(ServerDiscoverTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerDiscoverTests COMMAND ServerDiscoverTests)
+
+    # Site search: the search box at the top of every page (ServerSiteSearch.cpp).
+    add_executable(ServerSiteSearchTests tests/ServerSiteSearchTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerSiteSearchTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerSiteSearchTests gb_version)
+    target_link_libraries(ServerSiteSearchTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerSiteSearchTests COMMAND ServerSiteSearchTests)
 
     # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
     add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
