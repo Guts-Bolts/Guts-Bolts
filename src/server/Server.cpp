@@ -1240,11 +1240,20 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         meta.erase("access");
         if (Online::hasAccess(kind)) meta["access"] = str("access") == "public" ? "public" : "private";   // private unless they ticked "Public"
         // Public models: a few a week, unless you're Verified (worker/server.js publicModelOk).
+        if (kind == "model" && !json::accept(data)) return fail("That isn't a Guts&Bolts model.");   // (worker/server.js has the same)
         if (kind == "model" && meta["access"] == "public" && publicModelsLeft(me) == 0) return fail(publicModelLimitText());
         if (Online::isAccessory(kind)) {   // made in Studio's Accessory window
             if (data.empty()) return fail("Make hats and accessories in Studio's Accessory window, then upload them from there.");
             json acc = json::parse(data, nullptr, false);
-            if (!acc.is_object() || acc.value("format", std::string()) != "gbaccessory")
+            // (worker/server.js: `!acc.node`; a missing, empty or false node is no accessory)
+            auto truthy = [](const json& v) {
+                if (v.is_null()) return false;
+                if (v.is_boolean()) return v.get<bool>();
+                if (v.is_number()) return v.get<double>() != 0.0;
+                if (v.is_string()) return !v.get<std::string>().empty();
+                return true;
+            };
+            if (!acc.is_object() || acc.value("format", std::string()) != "gbaccessory" || !acc.contains("node") || !truthy(acc["node"]))
                 return fail("That isn't a Guts&Bolts accessory. Make it in Studio's Accessory window.");
             meta["model"] = true;
         }
@@ -1284,7 +1293,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         }
         if (kind == "face") {
             if (!isOfficial(me)) return fail("Only Guts can make faces.");
-            if (data.size() < 8 || data.compare(1, 3, "PNG") != 0) return fail("Faces must be .png pictures.");
+            // A real PNG header with its size in it, like worker/server.js pngSize.
+            if (data.size() <= 24 || data.compare(0, 4, "\x89PNG") != 0) return fail("Faces must be .png pictures (see-through around the face).");
             meta["image"] = true;
             meta["ext"] = "png";
         }
