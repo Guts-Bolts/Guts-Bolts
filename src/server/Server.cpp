@@ -4,8 +4,10 @@
 #include "../core/Paths.h"
 #include "../net/Socket.h"
 #include "ServerUtil.h"
+#include "Version.h"
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
+#include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -187,11 +189,11 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Guests can also play: download games, find and join servers (they can't chat in games).
     static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "items.worn", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
                                                     "servers.list", "stats", "thumb.get", "icon.get", "updates.list", "comments.list", "item.copies", "shots.get", "roadmap.get", "game.leaderboards", "gamelog.list", "events.list",
-                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
+                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "sub.info", "job.list", "job.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
-                                                    "experiments.forGame", "analytics.log", "share.open"};   // (guests can host games too, and read chat)
+                                                    "experiments.forGame", "analytics.log", "share.open", "search.all"};   // (guests can host games too, and read chat)
     // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
     static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
     if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
@@ -367,6 +369,9 @@ json GbServer::meJson(const User& u) const {
     std::string today = Online::utcDay(Online::unixNow());
     j["canDaily"] = !hasRef(u, "daily:" + today);
     j["levels"] = levelsJson(u);   // level, XP, streak (ServerLevels.cpp)
+    json emojis = json::array();   // the Guts&Bolts emojis they earned and can react with (ServerCosmetics.cpp)
+    for (const std::string& e : Cosmetics::emojiIds()) if (ownsCosmetic(u, e)) emojis.push_back(e);
+    j["emojis"] = emojis;
     if (const long long held = farmHeldTotal(u)) j["heldBolts"] = held;   // free Bolts waiting for a check (ServerFarm.cpp)
     j["playEarnedToday"] = u.playDay == today ? u.playEarned : 0;
     j["uploadsLeft"] = isVerified(u) ? -1
@@ -504,6 +509,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     const std::string today = Online::utcDay(now);
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
     auto num = [&](const char* k) { return args.contains(k) && args[k].is_number() ? args[k].get<long long>() : 0LL; };
+    if (me.userId > 0) subsTick(me);   // ServerSubs.cpp: renew supporter months that ran out
 
     // --- Account -----------------------------------------------------------
     if (name == "hello") {
@@ -645,6 +651,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         }
         r["levels"] = levelsProfile(*u, me);   // level, showcase, wall settings (ServerLevels.cpp)
         if (json plaques = linePlaques(*u); !plaques.is_null()) r["plaques"] = plaques;   // Assembly Line plaques (ServerAssemblyLine.cpp)
+        r["cosmetics"] = shownCosmetics(*u);   // profile rewards they show (ServerCosmetics.cpp)
         return r;
     }
     if (name == "profile.inventory") {   // everything someone owns (catalog items, games, audio...), a page at a time (worker/server.js)
@@ -812,6 +819,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("audio.", 0) == 0) return audioOp(name, &me, args);   // ServerAudio.cpp
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
     if (name.rfind("feedback.", 0) == 0) return feedbackOp(name, me, args);   // ServerGameFeedback.cpp
+    if (name.rfind("sub.", 0) == 0) return subOp(name, me, args);   // ServerSubs.cpp
+    if (name.rfind("job.", 0) == 0) return jobOp(name, me, args);   // ServerJobs.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
     if (name.rfind("missions.", 0) == 0) return missionsOp(name, me, args);   // ServerMissions.cpp
@@ -820,11 +829,13 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("space.", 0) == 0) return spaceOp(name, &me, args);   // ServerSpaces.cpp
     if (name.rfind("con.", 0) == 0) return conOp(name, &me, args);   // ServerConvention.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
+    if (name == "search.all") return siteSearchOp(name, me, args);   // ServerSiteSearch.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
     if (name.rfind("wall.", 0) == 0 || name == "levels.me" || name == "showcase.set") return levelsOp(name, me, args);   // ServerLevels.cpp
     if (name == "line.get" || name == "line.collect") return lineOp(name, me, args);   // ServerAssemblyLine.cpp
+    if (name == "cosmetics.get" || name == "cosmetics.equip") return cosmeticsOp(name, me, args);   // ServerCosmetics.cpp
     if (name.rfind("leaders.", 0) == 0) return leadersOp(name, args);   // ServerLeaderboards.cpp
     if (name.rfind("video.", 0) == 0) return videoOp(name, &me, args);   // ServerVideo.cpp
     if (name.rfind("stream.", 0) == 0) return streamOp(name, &me, args);   // ServerStream.cpp
@@ -2093,6 +2104,7 @@ void GbServer::saveUsers() {
         if (!u.background.empty()) all[id]["background"] = u.background;
         if (u.levels.is_object() && !u.levels.empty()) all[id]["levels"] = u.levels;
         if (u.line.is_object() && !u.line.empty()) all[id]["line"] = u.line;
+        if (u.cosmetics.is_object() && !u.cosmetics.empty()) all[id]["cosmetics"] = u.cosmetics;
         if (u.social.is_object() && !u.social.empty()) all[id]["social"] = u.social;
         if (u.missions.is_object() && !u.missions.empty()) all[id]["missions"] = u.missions;
         if (u.space.is_object() && !u.space.empty()) all[id]["space"] = u.space;
@@ -2202,13 +2214,103 @@ void GbServer::addStarterEmotes() {
     }
 }
 
+// Event items made in code (assets/christmas/christmas-2026.gbitems, tools/make_christmas_2026.py;
+// worker/server.js addChristmasItems does the same): the textures as Decals, the mesh
+// accessories (Exclusive: only from gift boxes) and the gift boxes (on sale until Christmas
+// Day, then they open). Added once, owned by the staff account; price, the off-sale time and
+// Exclusive are only set the first time, so staff can change them afterwards.
+void GbServer::addChristmasItems() {
+    if (Account::officialId().empty()) return;
+    const json file = json::parse(std::string((const char*)kChristmas2026Data, kChristmas2026DataSize), nullptr, false);
+    if (!file.is_object() || file.value("format", std::string()) != "gbitems") return;
+    bool added = false;
+    for (const json& d : file.value("decals", json::array())) {
+        if (!d.is_object()) continue;
+        const std::string id = d.value("id", std::string());
+        std::string pic;
+        if (id.empty() || !Online::base64Decode(d.value("data", std::string()), pic) || pic.size() < 3) continue;
+        Asset& a = m_assets[id];
+        if (a.id.empty()) {
+            a.id = id; a.kind = "decal"; a.creator = Account::officialId(); a.created = Online::unixNow();
+            a.name = Online::cleanText(d.value("name", id), 50);
+            a.meta = {{"builtin", true}, {"access", "public"}};
+            added = true;
+        }
+        a.meta["ext"] = (unsigned char)pic[0] == 0xff ? "jpg" : "png";
+        a.description = Online::cleanText(d.value("description", std::string()), 1000);
+        // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
+        if (std::string old; !readFile(blobPath(a.id), old) || old != pic) { a.size = pic.size(); writeFile(blobPath(a.id), pic); }
+    }
+    // (Bundles last: what's in them has to be there first.)
+    std::vector<json> order;
+    for (const json& it : file.value("items", json::array())) if (it.is_object() && it.value("kind", std::string()) != "bundle") order.push_back(it);
+    for (const json& it : file.value("items", json::array())) if (it.is_object() && it.value("kind", std::string()) == "bundle") order.push_back(it);
+    for (const json& it : order) {
+        const std::string id = it.value("id", std::string()), kind = it.value("kind", std::string());
+        if (id.empty()) continue;
+        // What the item's file is, by kind: an accessory (a mesh and its texture), a clothing
+        // picture (the shirt and pants templates), or a bundle (its items and a new body).
+        std::string data;
+        json meta;
+        if (Online::isAccessory(kind) && it.contains("accessory")) {
+            data = it["accessory"].dump();
+            meta = {{"model", true}};
+        } else if ((kind == "shirt" || kind == "pants") && it.contains("image")) {
+            if (!Online::base64Decode(it.value("image", std::string()), data) || data.size() < 24 || data.compare(1, 3, "PNG") != 0) continue;
+            auto be32 = [&](size_t at) { return ((unsigned)(unsigned char)data[at] << 24) | ((unsigned)(unsigned char)data[at + 1] << 16) |
+                                                ((unsigned)(unsigned char)data[at + 2] << 8) | (unsigned)(unsigned char)data[at + 3]; };
+            if (be32(16) != 585 || be32(20) != 559) continue;   // the clothing template's size
+            meta = {{"image", true}, {"ext", "png"}};
+        } else if (kind == "bundle" && it.contains("bundle") && it["bundle"].is_object()) {
+            const json& b = it["bundle"];
+            std::vector<std::string> items;
+            if (!bundleItems(b.contains("items") ? b["items"] : json(), items).empty()) continue;
+            json fileJ = {{"format", "gbbundle"}, {"items", items}, {"headless", false}};
+            meta = {{"items", items}};
+            if (b.contains("body")) {
+                json body;
+                if (!Online::bundleBody(b["body"], body).empty()) continue;
+                fileJ["body"] = body;
+                meta["body"] = true;
+            }
+            data = fileJ.dump();
+        } else continue;
+        Asset& a = m_assets[id];
+        if (a.id.empty()) {
+            a.id = id; a.kind = kind; a.creator = Account::officialId(); a.created = Online::unixNow();
+            a.name = Online::cleanText(it.value("name", id), 50);
+            a.price = std::max(0LL, it.value("price", 0LL));
+            a.meta = {{"builtin", true}};
+            if (it.value("exclusive", false)) a.meta["exclusive"] = true;
+            if (const long long off = it.value("offsaleAt", 0LL); off > 0) a.meta["offsaleAt"] = off;
+            if (it.contains("giftItem") && it["giftItem"].is_string()) a.meta["giftItem"] = it["giftItem"];
+            added = true;
+        }
+        for (auto& [k, v] : meta.items()) a.meta[k] = v;
+        a.description = Online::cleanText(it.value("description", std::string()), 1000);
+        // (by what's in it, not its size: moving a hat a little doesn't change how long the file is)
+        if (std::string old; !readFile(blobPath(a.id), old) || old != data) { a.size = data.size(); writeFile(blobPath(a.id), data); }
+    }
+    if (added) { numberAssets(); saveIds(); }
+}
+
 void GbServer::addExampleGames() {
     if (Account::officialId().empty()) return;
     std::error_code ec;
-    static const std::pair<const char*, const char*> kGenres[] = {
-        {"Demolition Yard", "Destruction"}, {"Mega Water Slide", "Adventure"}, {"Night Plaza", "Showcase"}, {"Obby of Doom", "Obby"}};
+    // since: the version a game needs. It stays private (only staff see it) until this server is
+    // that version, then goes public by itself. (worker/server.js EXAMPLE_GAMES)
+    struct Example { const char* title; std::vector<std::string> genres; int maxPlayers = 0; const char* since = nullptr; };
+    static const Example kExamples[] = {
+        {"Ball Bearing Bash", {"Sports", "Fighting"}, 10, "0.8.3"},
+        {"Demolition Yard", {"Destruction"}}, {"Mega Water Slide", {"Adventure"}}, {"Night Plaza", {"Showcase"}}, {"Obby of Doom", {"Obby"}}};
+    auto versionAtLeast = [](const char* v, const std::string& want) {
+        int a[3] = {}, b[3] = {};
+        std::sscanf(v, "%d.%d.%d", &a[0], &a[1], &a[2]);
+        std::sscanf(want.c_str(), "%d.%d.%d", &b[0], &b[1], &b[2]);
+        return !std::lexicographical_compare(a, a + 3, b, b + 3);
+    };
     bool changed = false;
-    for (const auto& [title, genre] : kGenres) {
+    for (const auto& [title, genres, maxPlayers, since] : kExamples) {
         fs::path file = Paths::gamesFolder() / (std::string(title) + ".gbscene");
         std::string text;
         if (!readFile(file, text)) continue;
@@ -2219,7 +2321,14 @@ void GbServer::addExampleGames() {
         Asset& a = m_assets[id];
         if (a.id.empty()) {
             a.id = id; a.kind = "game"; a.creator = Account::officialId(); a.created = Online::unixNow();
-            a.meta = {{"builtin", true}, {"genres", json::array({genre})}, {"access", "public"}};
+            a.meta = {{"builtin", true}, {"genres", genres}, {"access", "public"}};
+            if (maxPlayers) a.meta["maxPlayers"] = maxPlayers;
+            if (since) { a.meta["access"] = "private"; a.meta["waitsFor"] = since; }
+        }
+        // (if staff picked who can play it meanwhile, that's kept)
+        if (const std::string waits = a.meta.value("waitsFor", std::string()); !waits.empty() && versionAtLeast(GB_VERSION, waits)) {
+            if (a.meta.value("access", std::string()) == "private") { a.meta["access"] = "public"; a.created = Online::unixNow(); }
+            a.meta.erase("waitsFor");
         }
         const json& info = j.contains("info") ? j["info"] : json::object();
         a.name = Online::cleanText(info.value("title", std::string(title)), 50);
@@ -2260,6 +2369,7 @@ void GbServer::addExampleGames() {
         changed = true;
     }
     addStarterEmotes();
+    addChristmasItems();
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.
@@ -2332,6 +2442,7 @@ void GbServer::load() {
                 u.background = j.contains("background") && j["background"].is_string() ? j["background"].get<std::string>() : std::string();
                 if (j.contains("levels") && j["levels"].is_object()) u.levels = j["levels"];
                 if (j.contains("line") && j["line"].is_object()) u.line = j["line"];
+                if (j.contains("cosmetics") && j["cosmetics"].is_object()) u.cosmetics = j["cosmetics"];
                 if (j.contains("social") && j["social"].is_object()) u.social = j["social"];
                 if (j.contains("missions") && j["missions"].is_object()) u.missions = j["missions"];
                 if (j.contains("space") && j["space"].is_object()) u.space = j["space"];
@@ -2488,6 +2599,8 @@ void GbServer::load() {
     loadShareLinks();
     loadPastes();
     loadFeedback();
+    loadSubs();
+    loadJobs();
     loadCalendar();
     loadTournaments();
     loadDiscover();

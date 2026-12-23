@@ -1,4 +1,5 @@
 #include "SceneNode.h"
+#include <cmath>
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -29,11 +30,24 @@ float sampleSequence(const std::vector<NumberKey>& keys, float t) { return sampl
 glm::mat4 Transform::matrix() const {
     // Rotation order Z * Y * X (applied X first) to match how ImGuizmo composes
     // and decomposes Euler angles, so the gizmo stays in sync with the inspector.
-    glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
-    m = glm::rotate(m, glm::radians(rotation.z), {0,0,1});
-    m = glm::rotate(m, glm::radians(rotation.y), {0,1,0});
-    m = glm::rotate(m, glm::radians(rotation.x), {1,0,0});
-    m = glm::scale(m, scale);
+    // That's translate(position) * rotateZ * rotateY * rotateX * scale(scale), written out
+    // directly: every part's place is worked out from this (through all the models it's in)
+    // for drawing, shadows, picking and physics, so with a big game it adds up. Building it
+    // with glm::rotate three times took several times longer for the same matrix.
+    glm::mat4 m(1.0f);
+    if (rotation.x == 0.0f && rotation.y == 0.0f && rotation.z == 0.0f) {   // (most parts)
+        m[0][0] = scale.x;
+        m[1][1] = scale.y;
+        m[2][2] = scale.z;
+    } else {
+        const float ax = glm::radians(rotation.x), ay = glm::radians(rotation.y), az = glm::radians(rotation.z);
+        const float cx = std::cos(ax), sx = std::sin(ax), cy = std::cos(ay), sy = std::sin(ay);
+        const float cz = std::cos(az), sz = std::sin(az);
+        m[0] = glm::vec4(cy * cz, cy * sz, -sy, 0.0f) * scale.x;
+        m[1] = glm::vec4(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy, 0.0f) * scale.y;
+        m[2] = glm::vec4(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy, 0.0f) * scale.z;
+    }
+    m[3] = glm::vec4(position, 1.0f);
     return m;
 }
 
@@ -94,7 +108,22 @@ bool SceneNode::isAncestorOf(const SceneNode* other) const {
 }
 
 glm::mat4 SceneNode::worldMatrix() const {
-    glm::mat4 m = parent ? parentFrame() * transform.matrix() : transform.matrix();
+    if (parent) return worldMatrixUnder(parent->worldMatrix());
+    glm::mat4 m = transform.matrix();
+    // A Jiggle / LookAt / IK bone's extra turn this frame (things attached to it follow).
+    if (bone && rig.live != glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) m = m * glm::mat4_cast(rig.live);
+    return m;
+}
+
+glm::mat4 SceneNode::worldMatrixUnder(const glm::mat4& parentWorld) const {
+    glm::mat4 frame = parentWorld;
+    if (bone && kind == NodeKind::Attachment && parent && parent->kind == NodeKind::Part)
+        for (int i = 0; i < 3; ++i) {   // take the part's size out
+            glm::vec3 axis(frame[i]);
+            float len = glm::length(axis);
+            if (len > 1e-9f) frame[i] = glm::vec4(axis / len, 0.0f);
+        }
+    glm::mat4 m = frame * transform.matrix();
     // A Jiggle / LookAt / IK bone's extra turn this frame (things attached to it follow).
     if (bone && rig.live != glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) m = m * glm::mat4_cast(rig.live);
     return m;

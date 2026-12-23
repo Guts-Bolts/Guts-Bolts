@@ -93,17 +93,71 @@ void OutlinerPanel::drawEye(ImDrawList* dl, ImVec2 c, float size, bool open, ImU
     }
 }
 
+void OutlinerPanel::flushSkipped() {
+    if (m_skipped <= 0) return;
+    ImGui::Dummy(ImVec2(1.0f, m_skipped * m_rowStep - ImGui::GetStyle().ItemSpacing.y));
+    m_skipped = 0;
+}
+
+bool OutlinerPanel::mustDraw(const SceneNode* node) const {
+    if (node->id == m_scrollTo || node->id == m_renaming) return true;
+    if (const ImGuiPayload* p = ImGui::GetDragDropPayload(); p && p->IsDataType("GB_NODE") && p->DataSize == sizeof(SceneNode*))
+        return *static_cast<SceneNode* const*>(p->Data) == node;   // (its "Move ..." label)
+    return false;
+}
+
+void OutlinerPanel::findMatches(const SceneNode* node) {
+    // Children first: a folder stays if it matches or anything inside it stays.
+    bool inside = false;
+    for (auto& c : node->children) {
+        if (c->internal) continue;
+        findMatches(c.get());
+        if (m_keep.count(c.get())) inside = true;
+    }
+    const bool self = matches(node);
+    if (self || inside) m_keep[node] = self;
+}
+
 void OutlinerPanel::drawNode(SceneNode* node) {
     if (node->internal) return;   // hidden helper geometry (e.g. the face)
-    if (!m_filter.empty() && node->parent && !anyMatch(node)) return;
+    const bool filtering = !m_filter.empty();
+    if (filtering && node->parent && !m_keep.count(node)) return;
+
+    bool hasVisibleKids = false;
+    for (auto& c : node->children) if (!c->internal) { hasVisibleKids = true; break; }
+    const bool wantOpen = hasVisibleKids && (filtering ? true : isOpen(node));
+    // A character's Humanoid gets a row of its own under it (see below).
+    const bool humanoidRow = !filtering && node->kind == NodeKind::Model &&
+                             (m_scene->isCharacterRoot(node->id) || NpcSystem::builtLikeRig(node));
+
+    // Out of sight (scrolled past, or not reached yet): keep its space without drawing it,
+    // and go on inside it if it's open, in case something in there is in sight.
+    if (m_rowStep > 0.0f && !mustDraw(node)) {
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        at.y += m_skipped * m_rowStep;
+        if (!ImGui::IsRectVisible(at, ImVec2(at.x + 1.0f, at.y + m_rowStep))) {
+            ++m_skipped;
+            if (wantOpen) {
+                if (humanoidRow) ++m_skipped;
+                ImGui::Indent();   // (what TreePush does)
+                const bool hideCharacter = node == m_scene->root() && !(playing && playing());
+                const bool hideServices = node == m_scene->root() && !filtering;
+                for (auto& child : node->children) {
+                    if (hideCharacter && m_scene->isCharacterRoot(child->id)) continue;
+                    if (hideServices && m_scene->isServiceFolder(child.get())) continue;
+                    drawNode(child.get());
+                }
+                ImGui::Unindent();
+            }
+            return;
+        }
+    }
+    flushSkipped();
 
     ImGuiTreeNodeFlags flags =
         ImGuiTreeNodeFlags_OpenOnArrow |
         ImGuiTreeNodeFlags_OpenOnDoubleClick |
         ImGuiTreeNodeFlags_SpanAvailWidth;
-
-    bool hasVisibleKids = false;
-    for (auto& c : node->children) if (!c->internal) { hasVisibleKids = true; break; }
     if (!hasVisibleKids) flags |= ImGuiTreeNodeFlags_Leaf;
     if (node->selected)  flags |= ImGuiTreeNodeFlags_Selected;
 
@@ -114,12 +168,14 @@ void OutlinerPanel::drawNode(SceneNode* node) {
     bool eyeClosed = false;   // hidden for now (itself or something it's in)
     for (const SceneNode* p = node; p; p = p->parent) if (p->editorHidden) eyeClosed = true;
     if (!node->visible || eyeClosed || (node->isScript() && !node->enabled)) col.w = 0.5f;
-    if (!m_filter.empty() && !matches(node)) col.w = 0.45f;          // only here because something inside matches
+    if (filtering) {   // only here because something inside matches
+        const auto k = m_keep.find(node);
+        if (k == m_keep.end() || !k->second) col.w = 0.45f;
+    }
     ImGui::PushStyleColor(ImGuiCol_Text, col);
 
     bool renaming = m_renaming == node->id;
-    const bool filtering = !m_filter.empty();
-    if (hasVisibleKids) ImGui::SetNextItemOpen(filtering ? true : isOpen(node), ImGuiCond_Always);
+    if (hasVisibleKids) ImGui::SetNextItemOpen(wantOpen, ImGuiCond_Always);
     const float iconW = ImGui::GetTextLineHeight() + 4;
     bool open;
     {
@@ -139,6 +195,7 @@ void OutlinerPanel::drawNode(SceneNode* node) {
         if (node->locked)
             Icons::draw(ImGui::GetWindowDrawList(), ImVec2(x + h * 0.45f, mn.y + h * 0.9f), h * 0.55f, Icons::Id::Lock);
     }
+    if (!renaming) m_rowStep = ImGui::GetItemRectSize().y + ImGui::GetStyle().ItemSpacing.y;   // (for the rows out of sight)
     ImGui::PopStyleColor();
     if (!filtering) {
     if (hasVisibleKids) m_open[node->id] = open;
@@ -262,7 +319,8 @@ void OutlinerPanel::drawNode(SceneNode* node) {
         const bool hideServices = node == m_scene->root() && !filtering;
         // A character's Humanoid, like Roblox's Explorer shows it (it isn't an object of its own
         // here: its settings are the model's attributes, WalkSpeed, DisplayDistanceType...).
-        if (!filtering && node->kind == NodeKind::Model && (m_scene->isCharacterRoot(node->id) || NpcSystem::builtLikeRig(node))) {
+        if (humanoidRow) {
+            flushSkipped();
             const float iconW = ImGui::GetTextLineHeight() + 4;
             ImGui::TreeNodeEx("##humanoid", ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth,
                               "%*sHumanoid", (int)(iconW / ImGui::CalcTextSize(" ").x) + 1, "");
@@ -279,6 +337,7 @@ void OutlinerPanel::drawNode(SceneNode* node) {
             if (hideServices && m_scene->isServiceFolder(child.get())) continue;
             drawNode(child.get());
         }
+        flushSkipped();   // (before the indent comes back out)
         ImGui::TreePop();
     }
 
@@ -354,12 +413,14 @@ void OutlinerPanel::folderService(const char* name, int icon, const char* tip, c
     }
     if (open) {
         if (f) for (auto& c : f->children) drawNode(c.get());
+        flushSkipped();
         ImGui::TreePop();
     }
     ImGui::PopID();
 }
 
 bool OutlinerPanel::serviceRow(const char* name, int icon, bool hasKids, bool selected) {
+    flushSkipped();
     I18n::Pause keep;   // service names (scripts use them) stay as they are
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
     if (!hasKids) flags |= ImGuiTreeNodeFlags_Leaf;
@@ -397,8 +458,14 @@ void OutlinerPanel::render() {
     }
     ImGui::BeginChild("##tree");
 
+    m_skipped = 0;
+    m_keep.clear();
+    if (!m_filter.empty()) {   // (the search, worked out once for this frame)
+        if (SceneNode* root = m_scene->root()) findMatches(root);   // (the services' folders are in it too)
+    }
     if (SceneNode* root = m_scene->root())
         drawNode(root);
+    flushSkipped();
 
     // The other services, in Roblox's order. Lighting: the sky, sun and fog settings.
     // StarterPlayer: the character everyone spawns as (it goes into the Workspace when
@@ -449,6 +516,7 @@ void OutlinerPanel::render() {
             if (spOpen) {
                 if (character && !inWorkspace) drawNode(character);
                 if (sp) for (auto& c : sp->children) drawNode(c.get());   // StarterPlayerScripts...
+                flushSkipped();
                 ImGui::TreePop();
             }
             ImGui::PopID();
@@ -487,6 +555,7 @@ void OutlinerPanel::render() {
         ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         m_scene->deselect();
 
+    flushSkipped();
     ImGui::EndChild();
     ImGui::End();
 
@@ -629,8 +698,3 @@ bool OutlinerPanel::matches(const SceneNode* node) const {
     return anyGroup && groupOk;
 }
 
-bool OutlinerPanel::anyMatch(const SceneNode* node) const {
-    if (matches(node)) return true;
-    for (auto& c : node->children) if (!c->internal && anyMatch(c.get())) return true;
-    return false;
-}

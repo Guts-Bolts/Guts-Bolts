@@ -32,6 +32,8 @@ set(GB_SERVER_SOURCES
     src/server/ServerMentions.cpp
     src/server/ServerCloseFriends.cpp
     src/server/ServerGameFeedback.cpp
+    src/server/ServerSubs.cpp
+    src/server/ServerJobs.cpp
     src/server/ServerEarnings.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
@@ -40,6 +42,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerRatings.cpp
     src/server/ServerLicenses.cpp
     src/server/ServerBackgrounds.cpp
+    src/server/ServerCosmetics.cpp
     src/server/ServerGroupPages.cpp
     src/server/ServerGroupChannels.cpp
     src/server/ServerArt.cpp
@@ -53,6 +56,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerSpaces.cpp
     src/server/ServerConvention.cpp
     src/server/ServerDiscover.cpp
+    src/server/ServerSiteSearch.cpp
     src/server/ServerPress.cpp
     src/server/ServerImage.cpp
     src/server/ServerBoards.cpp
@@ -107,6 +111,8 @@ if(GB_SERVER_ONLY)
     # engine plays the built-in ones, and both servers put the starter ones in the catalog.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/emotes.gbemotes" kEmotesData "${GB_GENERATED}/EmotesData.h")
     gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "${GB_GENERATED}/EmotePictures.h")
+    # The Christmas 2026 items (tools/make_christmas_2026.py): both servers put them in the catalog.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -511,6 +517,8 @@ endif()
 # engine plays the built-in ones, and both servers put the starter ones in the catalog.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/emotes.gbemotes" kEmotesData "${GB_GENERATED}/EmotesData.h")
 gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "${GB_GENERATED}/EmotePictures.h")
+# The Christmas 2026 items (tools/make_christmas_2026.py): both servers put them in the catalog.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -1019,6 +1027,7 @@ set(EDITOR_SOURCES
     src/editor/panels/AssistantPanel.cpp
     src/editor/EditorRibbon.cpp
     src/editor/Icons.cpp
+    src/editor/ChangeWatch.cpp
     src/editor/panels/ViewportModeling.cpp
     src/editor/panels/ViewportObjectModal.cpp
     src/editor/panels/ViewportHeader.cpp
@@ -1307,6 +1316,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     target_link_libraries(ServerDiscoverTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerDiscoverTests COMMAND ServerDiscoverTests)
 
+    # Site search: the search box at the top of every page (ServerSiteSearch.cpp).
+    add_executable(ServerSiteSearchTests tests/ServerSiteSearchTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerSiteSearchTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerSiteSearchTests gb_version)
+    target_link_libraries(ServerSiteSearchTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerSiteSearchTests COMMAND ServerSiteSearchTests)
+
     # Farm Guard: no farming free Bolts with lots of accounts (ServerFarm.cpp).
     add_executable(ServerFarmTests tests/ServerFarmTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerFarmTests PRIVATE src/ ${GB_GENERATED})
@@ -1382,6 +1398,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerGameFeedbackTests gb_version)
     target_link_libraries(ServerGameFeedbackTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerGameFeedbackTests COMMAND ServerGameFeedbackTests)
+    # Supporters and the hiring board (ServerSubs.cpp, ServerJobs.cpp).
+    add_executable(ServerCreatorsTests tests/ServerCreatorsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCreatorsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCreatorsTests gb_version)
+    target_link_libraries(ServerCreatorsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCreatorsTests COMMAND ServerCreatorsTests)
     # Creator earnings: Bolts earned and fees per thing you made (ServerEarnings.cpp).
     add_executable(ServerEarningsTests tests/ServerEarningsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerEarningsTests PRIVATE src/ ${GB_GENERATED})
@@ -1430,6 +1452,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBackgroundsTests gb_version)
     target_link_libraries(ServerBackgroundsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBackgroundsTests COMMAND ServerBackgroundsTests)
+    # Profile rewards from the Assembly Line: Showcase backgrounds (ServerCosmetics.cpp).
+    add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCosmeticsTests gb_version)
+    target_link_libraries(ServerCosmeticsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCosmeticsTests COMMAND ServerCosmeticsTests)
     # Group pages: icons and banners, announcements, members by rank, people cards (ServerGroupPages.cpp).
     add_executable(ServerGroupPagesTests tests/ServerGroupPagesTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerGroupPagesTests PRIVATE src/ ${GB_GENERATED})
@@ -1790,6 +1818,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(FrustumTests tests/FrustumTests.cpp)
     target_link_libraries(FrustumTests PRIVATE gb_engine)
     add_test(NAME FrustumTests COMMAND FrustumTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+    # Big game speed check: Studio with a whole imported game (20,000 parts) stays quick.
+    add_executable(BigGameSpeedTests tests/BigGameSpeedTests.cpp
+        src/editor/panels/OutlinerPanel.cpp src/editor/Icons.cpp src/editor/ChangeWatch.cpp)
+    target_include_directories(BigGameSpeedTests PRIVATE src/)
+    target_link_libraries(BigGameSpeedTests PRIVATE gb_engine)
+    add_test(NAME BigGameSpeedTests COMMAND BigGameSpeedTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Lighting.Weather: scripts, saving, and rain stopping on roofs.
     add_executable(WeatherTests tests/WeatherTests.cpp)

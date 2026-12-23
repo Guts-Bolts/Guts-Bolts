@@ -4,6 +4,7 @@
 //   #/line        the track
 //   #/line/edit   staff: change this month's and next month's rewards (Bolts and a free catalog item)
 //   plaquesBox(plaques)   the plaques row on a profile
+import { cosmeticChip, KIND_LABEL } from './cosmetics.js';   // profile rewards (Showcase backgrounds, avatar decorations)
 
 const num = (n) => Number(n || 0).toLocaleString();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,8 +30,8 @@ export function linePages(ctx) {
   const { html, raw, show, call, pageCall, signedIn, toast, clubSvg } = ctx;
   const pages = {};
 
-  const reward = (r) => html`${r.bolts || !r.item ? html`<span class="al-bolts">+${num(r.bolts)} Bolts</span>` : ''}${r.plaque ? html`<span class="al-pq">${PLAQUES[r.plaque][0]} ${PLAQUES[r.plaque][1]}</span>` : ''}${
-    r.item ? html`<a class="al-item" href="#/item/${r.item.id}" title="A free item for this station">🎁 ${r.item.name}</a>` : ''}`;
+  const reward = (r) => html`${r.bolts || !(r.item || r.cosmetic) ? html`<span class="al-bolts">+${num(r.bolts)} Bolts</span>` : ''}${r.plaque ? html`<span class="al-pq">${PLAQUES[r.plaque][0]} ${PLAQUES[r.plaque][1]}</span>` : ''}${
+    r.item ? html`<a class="al-item" href="#/item/${r.item.id}" title="A free item for this station">🎁 ${r.item.name}</a>` : ''}${r.cosmetic ? raw(cosmeticChip(r.cosmetic)) : ''}`;
   const state = (lane, s, r) => {
     if (r.got) return html`<span class="al-got">✓ Collected</span>`;
     if (r.ready) return html`<button class="btn green small" data-collect="${lane}" data-station="${s.n}">Collect</button>`;
@@ -91,6 +92,7 @@ export function linePages(ctx) {
       if (c.got) bits.push(num(c.got) + ' Bolts');
       for (const p of c.plaques || []) bits.push('the ' + PLAQUES[p][1]);
       for (const it of c.items || []) bits.push(it.name);
+      for (const it of c.cosmetics || []) bits.push('the ' + it.name + ' ' + (KIND_LABEL[it.kind] || 'profile reward').toLowerCase());
       toast(c.heldNote || (bits.length ? 'You got ' + bits.join(' and ') + '!' : 'Collected.'));
       pages.line();
     };
@@ -104,11 +106,15 @@ export function linePages(ctx) {
 
   // Staff: change a run's rewards. The server checks everything (staff only, catalog items that
   // aren't Limited, Bolts from 0 to its limit, only this month's and next month's run).
-  let editRun = 0;
+  let editRun = 0, cosmeticList = [];
   const laneForm = (run, s, lane, x) => html`<form class="al-edit-lane${x.changed ? ' al-changed' : ''}" data-run="${run}" data-lane="${lane}" data-n="${s.n}">
       <span class="al-lane-name">${lane === 'main' ? 'Main Line' : html`${raw(clubSvg(x.need, 14))} Boltworks Line`}${x.plaque ? html` <span class="al-pq">${PLAQUES[x.plaque][0]}</span>` : ''}</span>
       <label>Bolts <input type="number" name="bolts" min="0" step="1" value="${x.bolts}" required></label>
       <label>Free item ID <input name="item" value="${x.item ? x.item.id : ''}" placeholder="none" maxlength="80"></label>
+      <label>Profile reward <select name="cosmetic">
+        <option value=""${x.cosmeticPick ? '' : raw(' selected')}>${x.normalCosmetic ? 'Built-in: ' + x.normalCosmetic.name : 'Built-in: none'}</option>
+        ${x.normalCosmetic ? html`<option value="none"${x.cosmeticPick === 'none' ? raw(' selected') : ''}>None</option>` : ''}
+        ${(cosmeticList || []).map((c) => html`<option value="${c.id}"${x.cosmeticPick === c.id ? raw(' selected') : ''}>${c.name} (${KIND_LABEL[c.kind] || c.kind})</option>`)}</select></label>
       ${x.item ? html`<a class="al-item${x.item.gone ? ' error' : ''}" href="#/item/${x.item.id}">🎁 ${x.item.name}</a>` : ''}
       <span class="al-edit-buttons"><button class="btn green small">Save</button>
         ${x.changed ? html`<button type="button" class="btn small" data-reset>Put back (${num(x.normal)} Bolts)</button>` : ''}</span>
@@ -120,12 +126,14 @@ export function linePages(ctx) {
   };
   const draw = (r) => {
     const run = r.runs[editRun] || r.runs[0];
+    cosmeticList = r.cosmetics || [];
     show(html`<div class="al al-editor">
       <p><a href="#/line">&larr; Assembly Line</a></p>
       <h1>Edit Assembly Line rewards</h1>
       <p class="muted">Change any station's Bolts (0 to ${num(r.boltsMax)}) and add a free item from the catalog, like a hat or a shirt. Paste the item's ID
         (the number in its page's address). People get the item once, when they collect the station; anyone who already owns it just gets the Bolts.
-        Limited items can't be used. Plaques and the club tier a station needs stay the same.</p>
+        Limited items can't be used. You can also put a profile reward (a Showcase background or an avatar decoration) on any station, or take a station's built-in one off.
+        Plaques and the club tier a station needs stay the same.</p>
       <div class="tabs">${r.runs.map((x, i) => html`<button class="btn small${i === editRun ? ' blue' : ''}" data-run-tab="${i}">${x.name}${x.now ? ' (now)' : ''}</button>`)}</div>
       <ol class="al-edit-list">${run.list.map((s) => html`<li><div class="al-num">${s.n}</div>${laneForm(run.run, s, 'main', s.main)}${laneForm(run.run, s, 'club', s.club)}</li>`)}</ol>
     </div>`);
@@ -141,7 +149,8 @@ export function linePages(ctx) {
       };
       f.addEventListener('submit', (e) => {
         e.preventDefault();
-        send({ bolts: Math.floor(Number(f.elements.bolts.value)), item: f.elements.item.value.trim() }, f.querySelector('button'));
+        send({ bolts: Math.floor(Number(f.elements.bolts.value)), item: f.elements.item.value.trim(),
+          cosmetic: f.elements.cosmetic ? f.elements.cosmetic.value : '' }, f.querySelector('button'));
       });
       const reset = f.querySelector('[data-reset]');
       if (reset) reset.addEventListener('click', () => send({ reset: true }, reset));

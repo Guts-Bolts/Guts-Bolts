@@ -40,7 +40,7 @@ void Editor::renderTemplates() {
         ImGui::SameLine(360);
         if (ImGui::Button("Use", ImVec2(80, 0))) {
             m_templateKind = i;
-            if (m_dirty) { m_pending = Pending::Template; m_openDiscard = true; }
+            if (unsavedChanges()) { m_pending = Pending::Template; m_openDiscard = true; }
             else newFromTemplate(i);
         }
         ImGui::PopID();

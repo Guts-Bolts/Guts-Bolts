@@ -30,6 +30,7 @@ import { imagePages } from './image.js';   // G&B Image's pages (and its picture
 import { boardPages } from './boards.js';   // G&B Boards' pages
 import { leaderboardPages } from './leaderboards.js';   // the Leaderboards page
 import { linePages, plaquesBox } from './line.js';   // the Assembly Line page (#/line): monthly rewards track
+import { applyProfileBackground, applyAvatarDecoration, mountCosmeticsPicker, emojiFace, emojiName, reactionChoices, setMyEmojis } from './cosmetics.js';   // profile rewards from the Assembly Line
 import { videoPages, videoTime } from './videos.js';   // G&B Videos' pages
 import { shortsPages } from './shorts.js';   // G&B Videos' Shorts feed (#/shorts)
 import { licensePicker, licenseArgs, licenseBox, mountLicenseBox } from './licenses.js';   // licenses + how-to notes on Library uploads
@@ -41,8 +42,9 @@ import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
 import { togetherPages } from './together.js';   // missions, tournaments, watch parties, spaces, G&B Convention
+import { creatorPages, mountSupportBox } from './creators.js';   // Supporters (#/supporters) and the hiring board (#/jobs, #/job/<id>, #/jobnew)
 import { groupPages } from './groups.js';
-import { radioPages } from './radio.js';   // G&B Radio (#/radio): stations built from Audio, no server part
+import { setupSiteSearch, searchPage } from './sitesearch.js';   // the search box at the top (and #/search)
 import { wallpaperPages } from './wallpapers.js';   // G&B Wallpapers (#/wallpapers): Art pieces tagged "wallpaper"
 import { fyxaPages } from './fyxaweb.js';   // Fyxa on the website (#/fyxa): look-ups, plus Allow cards (fyxaask.js)   // the Groups, group and People pages
 import { setupChat, mountDock, mountChatPage, routeChanged, refresh as refreshChat, chatWith } from './chatdock.js';
@@ -606,6 +608,7 @@ let liveTopic = '';   // your account's live topic (Supabase Realtime), while si
 let chatSignedIn = false;
 function setMe(m) {
   me = m;
+  setMyEmojis(m && m.emojis);   // the emojis you earned on the Assembly Line (cosmetics.js)
   if (signedIn() !== chatSignedIn) { chatSignedIn = signedIn(); setTimeout(() => refreshChat(), 0); }   // (the chat panel)
   const topic = signedIn() && typeof me.live === 'string' ? me.live : '';
   if (topic !== liveTopic) { stopListening(liveTopic); liveTopic = topic; listen(topic); }
@@ -616,14 +619,19 @@ function setMe(m) {
   }
   const staffLink = $('#nav a[data-page=staff]');
   if (staffLink) staffLink.hidden = !(signedIn() && me.staff);
-  const box = $('#me');
+  const dot = $('#acctMenu .acct-dot');   // unread messages: a dot on the menu button too
+  if (dot) dot.hidden = !(signedIn() && me.unreadMessages);
+  const box = $('#me'), head = $('#acctHead');
   if (signedIn()) {
     const notes = me.unreadNotes || 0;
     box.innerHTML = html`<a class="bell" href="#/notifications" title="Notifications" aria-label="Notifications">${raw(BELL_SVG)}${notes ? html`<span class="unread">${notes > 99 ? '99+' : notes}</span>` : ''}</a>
-      Hi, <a href="#/user/${me.userId}">${me.username}</a>${verified(me.verified)}${club(me)}
-      | <a href="#/bolts">${bolts(me.bolts)}</a> | <a href="#/settings">Settings</a> | <button class="btn small logout-button" type="button" data-act="logout">Log out</button>`.s;
+      <a class="me-bolts" href="#/bolts" title="Your Bolts">${bolts(me.bolts)}</a>
+      <a class="me-name" href="#/user/${me.userId}">${me.username}</a>${verified(me.verified)}${club(me)}`.s;
+    if (head) head.innerHTML = html`<a class="acct-who" href="#/user/${me.userId}"><b>${me.username}</b><span class="small">See your profile</span></a>
+      <button class="btn small logout-button" type="button" data-act="logout">Log out</button>`.s;
   } else {
-    box.innerHTML = html`<a href="#/signup">Sign Up</a> | <a href="#/login">Login</a>`.s;
+    box.innerHTML = html`<a class="btn small me-signup" href="#/signup">Sign Up</a> <a class="me-login" href="#/login">Log in</a>`.s;
+    if (head) head.innerHTML = html`<span class="acct-who"><b>Not logged in</b><span class="small"><a href="#/signup">Sign up</a> or <a href="#/login">log in</a> to use these</span></span>`.s;
   }
   removeUndefinedPlaceholders(box);
   showWarning();
@@ -974,13 +982,22 @@ Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
 const together = togetherPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, itemCard, headshot, popup, me: () => me });   // together.js
 Object.assign(pages, together.pages);
-pages.radio = radioPages({ html, show, pageCall, toast }).radio;   // G&B Radio (radio.js)
+// G&B Radio was taken down (2026-12): old links go to Audio, where the same music is.
+pages.radio = async () => { location.replace('#/audio'); };
+// The full search results page (sitesearch.js draws it).
+pages.search = () => searchPage({ show, pageCall, isStaff: () => signedIn() && !!me.staff });
+Object.assign(pages, creatorPages({ html, show, call, pageCall, signedIn, toast, needSignIn, ago, bolts, reportLink, me: () => me }));   // creators.js
 pages.wallpapers = wallpaperPages({ html, show, pageCall }).wallpapers;   // G&B Wallpapers (wallpapers.js)
 pages.fyxa = fyxaPages({ html, show, call, signedIn, needSignIn, me: () => me, setMe: (m) => { me = m; } }).fyxa;   // Fyxa on the website (fyxaweb.js)
 const discover = discoverPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gameCard, gamePic, popup, me: () => me, render: () => render() });   // discover.js
 Object.assign(pages, discover.pages);
-// G&B Image (#/image, #/imageview/<id>, #/imagenew): its pages live in image.js.
+// G&B Image was closed (2026-12, decals in Create do the same job). Old picture links
+// (#/imageview/<id> and /imgpic/<id>) keep working so nobody's posts break, and the uploader
+// can still delete theirs; the list and the uploader are gone.
 Object.assign(pages, imagePages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
+pages.image = pages.imagenew = async () => show(html`<h1>G&amp;B Image is closed</h1>
+  <p>To use a picture in a game, upload it as a <b>Decal</b> in <a href="#/create">Create</a>. Old picture links still work.</p>
+  <p><a class="btn blue" href="#/create">Go to Create</a> <a class="btn" href="#/art">Post art instead</a></p>`);
 // G&B Boards (#/boards, #/board/<id>): its pages live in boards.js.
 Object.assign(pages, boardPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me }));
 // Leaderboards (#/leaderboards): its page lives in leaderboards.js.
@@ -1078,6 +1095,8 @@ function updateCard(u, fresh) {
 function setUpdatesLink(latest) {
   const link = $('#nav a[data-page=updates]');
   if (link) link.innerHTML = 'Updates' + (latest && latest !== seenUpdate() ? ' <span class="badge">NEW</span>' : '');
+  const more = $('#nav .nav-more');   // (Updates sits in the More menu: a dot on it says there's news)
+  if (more) more.classList.toggle('has-new', !!(latest && latest !== seenUpdate()));
 }
 async function checkUpdates() {
   const r = await gb.call('updates.list', { limit: 1 });
@@ -1118,9 +1137,9 @@ const forumVotes = (t) => html`<div class="fx-vote${t.myVote > 0 ? ' up' : t.myV
 // The emoji people put on a post (yours coloured in), and the button that opens the emoji row.
 const forumReacts = (thread, p, canReact) => html`<div class="fx-reacts" data-reacts-for="${p.id}">
   ${(p.reactions || []).map((x) => html`<button type="button" class="fx-react${x.mine ? ' mine' : ''}" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${x.emoji}"
-    title="${x.mine ? 'Take your reaction back' : 'React with ' + x.emoji}">${x.emoji}<span>${x.count}</span></button>`)}
+    title="${x.mine ? 'Take your reaction back' : 'React with ' + emojiName(x.emoji)}">${raw(emojiFace(x.emoji))}<span>${x.count}</span></button>`)}
   ${canReact ? html`<span class="fx-react-add"><button type="button" class="fx-react-open" data-act="forumReactOpen" aria-label="Add a reaction" title="Add a reaction">☺<small>+</small></button>
-    <span class="fx-react-pick" hidden>${REACTIONS.map((e) => html`<button type="button" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${e}" aria-label="React with ${e}">${e}</button>`)}</span></span>` : ''}</div>`;
+    <span class="fx-react-pick" hidden>${reactionChoices(REACTIONS).map((e) => html`<button type="button" data-act="forumReact" data-thread="${thread}" data-post="${p.id}" data-emoji="${e}" aria-label="React with ${emojiName(e)}">${raw(emojiFace(e))}</button>`)}</span></span>` : ''}</div>`;
 // One post in a feed: votes on the left, then the board, who and when, the title, a preview
 // (or its first GIF), and comments / reactions / share along the bottom.
 const forumCard = (t, showBoard) => html`<article class="fx-card${t.pinned ? ' pinned' : ''}">
@@ -1134,7 +1153,7 @@ const forumCard = (t, showBoard) => html`<article class="fx-card${t.pinned ? ' p
     ${t.preview ? html`<a class="fx-preview" href="#/forum/t/${t.id}">${t.preview}</a>` : ''}
     <div class="fx-actions">
       <a class="fx-pill" href="#/forum/t/${t.id}/9999">💬 ${plural(t.replies, 'comment', 'comments')}</a>
-      ${(t.reactions || []).slice(0, 4).map((x) => html`<span class="fx-pill quiet" title="${x.count} × ${x.emoji}">${x.emoji} ${x.count}</span>`)}
+      ${(t.reactions || []).slice(0, 4).map((x) => html`<span class="fx-pill quiet" title="${x.count} × ${emojiName(x.emoji)}">${raw(emojiFace(x.emoji))} ${x.count}</span>`)}
       <span class="fx-pill quiet" title="Views">👁 ${t.views}</span>
       <button type="button" class="fx-pill" data-act="copyText" data-text="${location.origin + location.pathname}#/forum/t/${t.id}">↗ Share</button>
     </div>
@@ -3091,6 +3110,7 @@ pages.user = async (id, tab, page, more) => {
             : html`<p class="muted small">Nothing from the catalog${u.avatar && u.avatar.hat ? ' (just a hat)' : ''}.</p>`}</div>
         ${raw(levelBox(r.levels, f === 'self'))}
         ${raw(plaquesBox(r.plaques))}
+        ${f === 'self' ? html`<div id="cosmeticsBox"></div>` : ''}
         <div class="box"><h2 class="boxhead">Statistics</h2>
           <table class="stats"><tr><td>Joined</td><td>${new Date(u.created * 1000).toLocaleDateString()} (${ago(u.created)})</td></tr>
             <tr><td>User number</td><td>#${u.userId}</td></tr>
@@ -3127,6 +3147,7 @@ pages.user = async (id, tab, page, more) => {
               <div class="row"><input type="text" name="status" maxlength="140" placeholder="building a castle"><button class="btn blue small">Update</button></div></form>
             <form class="form" data-form="blurbSet"><label>About me</label><textarea name="blurb" maxlength="1000" rows="4">${r.blurb}</textarea>
               <p><button class="btn green small">Save</button></p></form></details>` : ''}</div>
+        <div id="supportBox"></div>
         <div id="showcaseBox"></div>
         <div id="wallBox"></div>
         <div class="box"><h2 class="boxhead">Friends (${r.friendCount}) <a class="small" href="#/user/${u.userId}/friends" style="float:right">See all</a></h2>
@@ -3150,12 +3171,16 @@ pages.user = async (id, tab, page, more) => {
   mountAvatar($('#profileAvatar'), u.avatar, worn, { width: 220 }).catch(() => {});
   if (f === 'self' && signedIn()) addShareBox(view, 'profile', u.id, call, toast);   // share links to your profile (sharelinks.js)
   if (f === 'self') mountBackgroundPicker($('#backgroundPicker'), r.background, call, toast);   // backgrounds.js
+  applyProfileBackground(view, r.cosmetics && r.cosmetics.background);   // cosmetics.js (older servers don't send it)
+  applyAvatarDecoration($('#profileAvatar'), r.cosmetics && r.cosmetics.decoration);
+  if (f === 'self' && signedIn()) mountCosmeticsPicker($('#cosmeticsBox'), call, toast, view);
   if (r.levels) {   // levels.js (older servers don't send it)
     mountShowcase($('#showcaseBox'), u, r.levels, { self: f === 'self', call, toast,
       things: [...r.creations, ...(r.inventory && r.inventory.items || [])].filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i),
       card: (a) => (a.kind === 'game' ? gameCard(a) : itemCard(a)).s });
     mountWall($('#wallBox'), u, r.levels, { self: f === 'self', signedIn: signedIn(), call, toast });
   }
+  mountSupportBox($('#supportBox'), u, { html, call, pageCall, signedIn, toast, bolts }).catch(() => {});   // creators.js: Supporters
   for (const p of friends) {
     avatarPicture(p.avatar, p.wearing || [], 60).then((url) => {
       const box = view.querySelector(`[data-friend-avatar="${p.id}"]`);
@@ -4021,6 +4046,8 @@ function noteLink(n) {
   if (n.kind === 'watchparty') return '#/watchparty/' + n.about;
   if (n.kind === 'space') return '#/space/' + n.about;
   if (n.kind === 'convention') return '#/con/' + n.about;
+  if (n.kind === 'job') return /^[0-9a-f]{6,40}$/.test(n.about || '') ? '#/job/' + n.about : '#/jobs';   // jobs.js
+  if (n.kind === 'supporter') return /^\d{1,12}$/.test(n.about || '') ? '#/user/' + n.about : '#/supporters';   // creator-subs.js
   if (n.kind === 'press') return '#/pressview/' + n.about;   // press.js
   if (n.kind === 'sale' || n.kind === 'upload') return '#/library/' + n.about;
   if (n.kind === 'gift' || n.kind === 'auction' || n.kind === 'wishlist') return '#/item/' + n.about;
@@ -4034,7 +4061,7 @@ pages.notifications = async () => {
   if (!signedIn()) { show(html`<h1>Notifications</h1>${needSignIn('see your notifications')}`); return; }
   const r = await pageCall('notes.list', {});
   if (!r.ok) { show(html`<h1>Notifications</h1><p class="error">${r.error}</p>`); return; }
-  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱', feedback: '📮' };
+  const icon = { friendRequest: '👋', friend: '🤝', follow: '⭐', party: '👥', trade: '🔁', sale: '💰', upload: '🖼️', group: '👥', comment: '💬', featured: '⭐', support: '🛟', ticket: '🛟', gift: '🎁', roadmap: '🗺️', wishlist: '🏷️', video: '🎬', gameupdate: '🆕', mention: '@', milestone: '⏱', feedback: '📮', supporter: '💖', job: '🧰' };
   show(html`<h1>Notifications</h1><p class="small muted">New notifications are archived securely, so your history can grow beyond the 50-entry account preview.</p>
     <div class="list notes">${r.notes.length ? r.notes.map((n) => {
       const link = noteLink(n);
@@ -6045,7 +6072,7 @@ const forms = {
     toast('Saved!');
     render();
   },
-  topSearch(f) { location.hash = '#/games?' + new URLSearchParams({ q: f.q.value }); },
+  topSearch(f) { if (f.q.value.trim()) location.hash = '#/search?' + new URLSearchParams({ q: f.q.value.trim() }); },   // (sitesearch.js usually gets there first)
   assetGo(f) { const id = f.id.value.trim().replace(/^gb:/, ''); if (id) location.hash = '#/library/' + encodeURIComponent(id); },
   browseSearch(f) { location.hash = browseLink({ q: f.q.value.trim(), cat: f.cat.value }); },
   browseCreator(f) { location.hash = browseLink({ creator: f.name.value.trim() }); },
@@ -6578,7 +6605,13 @@ async function render() {
 }
 actions.retry = async () => { await hello(); render(); };
 
+// The top bar's drop-down menus (the account menu and "More") close when you go somewhere,
+// click outside them, or press Esc.
+const closeNavMenus = (except) => document.querySelectorAll('#nav details[open]').forEach((d) => { if (d !== except) d.open = false; });
+document.addEventListener('click', (e) => closeNavMenus(e.target.closest && e.target.closest('#nav details')));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNavMenus(); });
 window.addEventListener('hashchange', () => {
+  closeNavMenus();
   document.querySelectorAll('.modal').forEach((m) => m.remove());
   window.scrollTo(0, 0);
   render();
@@ -6588,6 +6621,7 @@ document.querySelector('.foot').append(languagePicker());
 (async () => {
   await hello();
   setupChat({ call, me: () => me, toast, onLive });
+  setupSiteSearch({ call, isStaff: () => signedIn() && !!me.staff });   // the search box at the top (sitesearch.js)
   mountDock();
   await langReady;
   render();

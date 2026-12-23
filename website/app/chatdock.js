@@ -4,6 +4,7 @@
 // party.* requests in worker/server.js (the conversations themselves).
 //
 import { safeMediaUrl, openMediaPicker, composeChatMessage, REACTIONS } from './media-picker.js';
+import { EMOJI_KEYS, emojiFace, emojiName, reactionChoices } from './cosmetics.js';   // emojis earned on the Assembly Line
 import { renderInline, embedCards, fillEmbeds, previewText } from './embeds.js';
 
 // Calls use WebRTC: each browser sends its microphone straight to the others (or through
@@ -57,11 +58,11 @@ function richChatBody(value) {
 const onlyMedia = (body) => /^\s*\[media:https:\/\/[^\s\]]+\]\s*$/.test(String(body || ''));
 // The emoji under a message, and the button to add one.
 function reactRow(m, meId) {
-  const list = REACTIONS.map((e) => { const who = (m.reacts && m.reacts[e]) || []; return { e, n: who.length, mine: who.includes(meId) }; }).filter((x) => x.n);
+  const list = [...REACTIONS, ...EMOJI_KEYS].map((e) => { const who = (m.reacts && m.reacts[e]) || []; return { e, n: who.length, mine: who.includes(meId) }; }).filter((x) => x.n);
   return '<div class="cd-reacts">' + list.map((x) => '<button type="button" class="cd-react' + (x.mine ? ' mine' : '') + '" data-react="' + esc(m.id) + '" data-emoji="' + esc(x.e) + '" title="' +
-      (x.mine ? 'Take your ' + esc(x.e) + ' back' : 'React ' + esc(x.e)) + '">' + x.e + '<span>' + x.n + '</span></button>').join('') +
+      (x.mine ? 'Take your ' + esc(emojiName(x.e)) + ' back' : 'React ' + esc(emojiName(x.e))) + '">' + emojiFace(x.e) + '<span>' + x.n + '</span></button>').join('') +
     '<span class="cd-react-add"><button type="button" class="cd-react-open" data-react-open="' + esc(m.id) + '" title="Add a reaction" aria-label="Add a reaction">' + ICON.smile + '</button>' +
-    '<span class="cd-react-pick" hidden>' + REACTIONS.map((e) => '<button type="button" data-react="' + esc(m.id) + '" data-emoji="' + esc(e) + '" aria-label="React ' + esc(e) + '">' + e + '</button>').join('') + '</span></span></div>';
+    '<span class="cd-react-pick" hidden>' + reactionChoices(REACTIONS).map((e) => '<button type="button" data-react="' + esc(m.id) + '" data-emoji="' + esc(e) + '" aria-label="React ' + esc(emojiName(e)) + '">' + emojiFace(e) + '</button>').join('') + '</span></span></div>';
 }
 function insertChatCode(textarea, language = 'lua') {
   if (!textarea) return;
