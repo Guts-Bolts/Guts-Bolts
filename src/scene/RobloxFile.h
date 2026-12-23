@@ -8,8 +8,9 @@ namespace RobloxAnim { struct Clip; }
 
 // Roblox place and model files: .rbxl / .rbxm (binary) and .rbxlx / .rbxmx (XML).
 //
-// Importing turns Roblox objects into Guts and Bolts ones (Parts, Models,
-// Scripts, lights, sounds, attachments and constraints, attributes and tags).
+// Importing turns Roblox objects into Guts and Bolts ones (Parts, MeshParts, Models,
+// Scripts, lights, sounds, attachments, constraints and the older joints (Weld,
+// Motor6D...), GUIs, attributes and tags). See README.md for what doesn't come yet.
 // Roblox is measured in studs and its characters are twice the size of ours,
 // so everything is scaled by 1/2 on the way in and by 2 on the way out.
 // Exporting writes XML (.rbxlx / .rbxmx), which Roblox Studio opens directly.
