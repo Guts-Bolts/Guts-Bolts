@@ -2332,7 +2332,6 @@
 "Heals over about a minute and a half, and on respawning."
 "Health"
 "Health bar place"
-"Health bar, player list, hotbar, chat"
 "Health numbers"
 "Heartbeat"
 "Heat"
