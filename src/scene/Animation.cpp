@@ -381,22 +381,90 @@ void restoreBones(SceneNode* rig, const RestPose& rest) {
     }
 }
 
+// The B6 and B15 bodies have different part names for the same places: an animation
+// made for one body moves the matching parts of the other (an emote made for B6 swings a
+// B15 body's upper arm, and its lower arm and hand follow on their joints).
+const std::pair<const char*, const char*> kB6toB15[] = {
+    {"Torso", "LowerTorso"}, {"Left Arm", "LeftUpperArm"}, {"Right Arm", "RightUpperArm"},
+    {"Left Leg", "LeftUpperLeg"}, {"Right Leg", "RightUpperLeg"}};
+
+template <class Has>
+void fitBodyNames(std::map<std::string, Sample>& poses, std::map<std::string, float>* weights, const Has& has) {
+    const bool b15 = !has("Torso") && (has("LowerTorso") || has("UpperTorso"));
+    const bool b6 = has("Torso") && !has("LowerTorso") && !has("UpperTorso");
+    if (!b15 && !b6) return;
+    auto move = [&](const std::string& from, const std::string& to) {
+        auto it = poses.find(from);
+        if (it == poses.end() || poses.count(to) || !has(to)) return;
+        poses[to] = it->second;
+        poses.erase(from);
+        if (weights)
+            if (auto w = weights->find(from); w != weights->end()) { (*weights)[to] = w->second; weights->erase(w); }
+    };
+    if (b15) {
+        // A B6 arm is one straight block; on a B15 body the elbow gives a little as the arm
+        // lifts (more the higher it goes), so a wave or a cheer bends like a real arm.
+        for (auto [arm, lower] : {std::pair<const char*, const char*>{"Left Arm", "LeftLowerArm"}, {"Right Arm", "RightLowerArm"}}) {
+            auto it = poses.find(arm);
+            if (it == poses.end() || poses.count(lower) || !has(lower)) continue;
+            const float lift = glm::degrees(2.0f * std::acos(std::clamp(std::abs(it->second.rot.w), 0.0f, 1.0f)));
+            const float bend = std::min(35.0f, 0.3f * lift);
+            if (bend < 1.0f) continue;
+            Sample elbow;
+            elbow.rot = glm::angleAxis(glm::radians(-bend), glm::vec3(1, 0, 0));
+            poses[lower] = elbow;
+            if (weights)
+                if (auto w = weights->find(arm); w != weights->end()) (*weights)[lower] = w->second;
+        }
+        for (auto [b6name, b15name] : kB6toB15) move(b6name, b15name);
+        return;
+    }
+    // A B15 animation on a B6 body: both torso halves turn the one Torso; the upper
+    // limbs turn the whole limbs (B6 has no elbows or knees, so those bends are left out).
+    auto lower = poses.find("LowerTorso"), upper = poses.find("UpperTorso");
+    if ((lower != poses.end() || upper != poses.end()) && !poses.count("Torso")) {
+        Sample t = lower != poses.end() ? lower->second : Sample{};
+        if (upper != poses.end()) t.rot = t.rot * upper->second.rot;
+        float w = 1.0f;
+        if (weights) {
+            auto wl = weights->find(lower != poses.end() ? "LowerTorso" : "UpperTorso");
+            if (wl != weights->end()) w = wl->second;
+        }
+        poses.erase("LowerTorso");
+        poses.erase("UpperTorso");
+        poses["Torso"] = t;
+        if (weights) { weights->erase("LowerTorso"); weights->erase("UpperTorso"); (*weights)["Torso"] = w; }
+    }
+    for (auto [b6name, b15name] : kB6toB15) move(b15name, b6name);
+}
+
 // Everything worked out for one rig, one frame.
 struct Solver {
     SceneNode* rig;
     const RestPose& rest;
-    const std::map<std::string, Sample>& poses;
+    std::map<std::string, Sample> poses;           // (fitted to this body's part names)
+    std::map<std::string, float> weightMap;
     const std::map<std::string, float>* weights;   // null = all 1
     std::vector<SceneNode*> parts;
     std::map<std::string, SceneNode*> byName;
     std::map<const SceneNode*, Rigid> posedRig;    // result, in rig space (flat parts)
     std::map<const SceneNode*, bool> done;
+    std::map<const SceneNode*, Transform> before;  // where each part was before this solve wrote any
 
     Solver(SceneNode* r, const RestPose& re, const std::map<std::string, Sample>& p,
            const std::map<std::string, float>* w)
-        : rig(r), rest(re), poses(p), weights(w) {
+        : rig(r), rest(re), poses(p), weights(nullptr) {
         collectParts(rig, parts);
         for (SceneNode* n : parts) if (!byName.count(n->name)) byName[n->name] = n;
+        for (SceneNode* n : parts) before[n] = n->transform;
+        if (w) { weightMap = *w; weights = &weightMap; }
+        fitBodyNames(poses, weights ? &weightMap : nullptr,
+                     [&](const std::string& n) { return byName.count(n) != 0; });
+    }
+
+    const Transform& nowOf(const SceneNode* n) const {
+        auto it = before.find(n);
+        return it == before.end() ? n->transform : it->second;
     }
 
     bool nested(const SceneNode* n) const { return n->parent && n->parent != rig && n->parent->kind == NodeKind::Part; }
@@ -444,14 +512,20 @@ struct Solver {
         if (done[n]) return posedRig[n];
         done[n] = true;   // (stops a loop if names are odd)
         Rigid restRig = containerRig(n) * rigidOf(restOf(rest, n));
-        Rigid nowRig = containerRig(n) * rigidOf(n->transform);
-        // What the part does on its own: the pose if it has one, else whatever moves it now.
-        Rigid own = nowRig * inverse(restRig);
+        Rigid nowRig = containerRig(n) * rigidOf(nowOf(n));
+        const SceneNode* p = parentOf(n);
+        // What the part does on its own: the pose if it has one, else whatever moves it now,
+        // less what its joint parent already moved it by. (A B15 walk swings the upper arm,
+        // lower arm and hand together; an emote then turning the upper arm must carry the
+        // lower arm with it once, not add the walk's swing on top a second time.)
+        Rigid parentNow;
+        if (p) parentNow = containerRig(p) * rigidOf(nowOf(p)) * inverse(containerRig(p) * rigidOf(restOf(rest, p)));
+        Rigid own = inverse(parentNow) * nowRig * inverse(restRig);
         if (auto it = poses.find(n->name); it != poses.end())
             own = blend(own, poseMove(n, restRig, it->second), weightOf(n->name));
         // Plus whatever its joint parent does.
         Rigid parentMove;
-        if (const SceneNode* p = parentOf(n))
+        if (p)
             parentMove = solve(p) * inverse(containerRig(p) * rigidOf(restOf(rest, p)));
         posedRig[n] = parentMove * own * restRig;
         return posedRig[n];
@@ -616,9 +690,15 @@ SceneNode* findPart(SceneNode* rig, const std::string& name) {
     if (!rig) return nullptr;
     collectParts(rig, all);
     for (SceneNode* n : all) if (n->name == name) return n;
-    all.clear();
-    collectBones(rig, all);
-    for (SceneNode* n : all) if (n->name == name) return n;
+    std::vector<SceneNode*> bones;
+    collectBones(rig, bones);
+    for (SceneNode* n : bones) if (n->name == name) return n;
+    // The other body's name for it ("Left Arm" on a B15 body is its LeftUpperArm).
+    for (auto [b6name, b15name] : kB6toB15) {
+        const char* other = name == b6name ? b15name : name == b15name ? b6name : nullptr;
+        if (other) for (SceneNode* n : all) if (n->name == other) return n;
+    }
+    if (name == "UpperTorso") for (SceneNode* n : all) if (n->name == "Torso") return n;
     return nullptr;
 }
 

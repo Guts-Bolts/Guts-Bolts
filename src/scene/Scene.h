@@ -14,6 +14,7 @@
 #include "CollisionGroups.h"
 #include "Vehicles.h"
 #include "PlayerListStyle.h"
+#include "CoreUiStyle.h"
 #include <functional>
 #include <map>
 #include <memory>
@@ -176,8 +177,13 @@ struct WorldSettings {
     CameraOptions playerCamera;
     // The in-game player list (leaderboard): shown or not, its colours and title.
     PlayerListStyle playerList;
+    // How the engine's own game UI looks (health bar, player list, hotbar, chat): theme, colours, places.
+    CoreUiStyle coreUi;
     // The body players spawn as: the classic six parts (B6) or fifteen (B15).
     AvatarType avatarType = AvatarType::B6;
+    // B15 bodies drawn as one smooth skin that bends at the elbows, knees, wrists, ankles and
+    // waist (SmoothBody.h), instead of fifteen separate blocks. On unless a game turns it off.
+    bool smoothB15 = true;
 };
 
 // Another player's character in a multiplayer game. On the host, scripts can

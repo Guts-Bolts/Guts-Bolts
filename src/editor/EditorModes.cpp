@@ -388,6 +388,10 @@ void Editor::testMesh(const std::string& steps) {
         else if (s.rfind("workspace:", 0) == 0) testWorkspace(s.substr(10));   // EditorWorkspace.cpp
         else if (s.rfind("simple:", 0) == 0) testSimple(s.substr(7));   // EditorSimple.cpp
         else if (s.rfind("avatar:", 0) == 0) testAvatar(s.substr(7));   // EditorAvatar.cpp
+        else if (s.rfind("uidesigner", 0) == 0) {   // open the UI Designer ("uidesigner:3" = the 4th screen size)
+            m_showUiDesigner = true;
+            if (s.size() > 11) m_uiDevice = std::clamp(std::atoi(s.c_str() + 11), 0, 4);
+        }
         else if (s.rfind("chain:", 0) == 0) { if (SceneNode* p = armaturePart()) addBone(p, std::atoi(s.c_str() + 6)); m_showArmature = true; }
         else if (s == "bind") { if (SceneNode* p = armaturePart()) { Skin::bindAutomatic(*p); MeshEdit::refresh(*p); } }
         else if (s.rfind("rig:", 0) == 0) { if (SceneNode* p = armaturePart()) addRig(p, std::atoi(s.c_str() + 4), 4); m_showArmature = true; }
