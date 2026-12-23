@@ -51,6 +51,7 @@ import { installWatchParties, WATCH_COSTLY } from './watch-parties.js';   // wat
 import { installSpaces, SPACE_LOOK_ONLY, SPACE_COSTLY } from './personal-spaces.js';   // personal spaces
 import { installConvention, CON_LOOK_ONLY, CON_COSTLY } from './convention.js';   // G&B Convention (on the calendar)
 import { installDiscover, DISCOVER_LOOK_ONLY, DISCOVER_COSTLY } from './discover.js';   // Game of the Day, hidden gems, friends' games, game lists
+import { installSiteSearch, SEARCH_LOOK_ONLY, SEARCH_COSTLY } from './sitesearch.js';   // the search box at the top of every page
 import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COSTLY } from './group-pages.js';   // group icons, announcements, members by rank
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
@@ -83,6 +84,7 @@ const SUPABASE_TABLES = new Set(['gb_notifications', 'gb_auction_events', 'gb_fo
 const SUPABASE_UPSERT = new Set(['gb_leaderboard_scores', 'gb_search_items']);
 // The example games that come with Guts&Bolts: always on the server (as Guts's
 // games), so the website and the apps have something to play from day one.
+import ballBearingBash from '../games/Ball Bearing Bash.gbscene';
 import demolitionYard from '../games/Demolition Yard.gbscene';
 import megaWaterSlide from '../games/Mega Water Slide.gbscene';
 import nightPlaza from '../games/Night Plaza.gbscene';
@@ -94,12 +96,24 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 // The Christmas 2026 accessories and the gift boxes that turn into them (tools/make_christmas_2026.py):
 // real meshes with painted textures. src/server reads the same file.
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
+// since: the app version a game needs. It stays private (only staff see it) until that version
+// is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
+  { id: 'game-ball-bearing-bash', text: ballBearingBash, genres: ['Sports', 'Fighting'], maxPlayers: 10, since: '0.8.3' },
   { id: 'game-demolition-yard', text: demolitionYard, genres: ['Destruction', 'Sandbox'] },
   { id: 'game-mega-water-slide', text: megaWaterSlide, genres: ['Adventure', 'Showcase'] },
   { id: 'game-night-plaza', text: nightPlaza, genres: ['Showcase', 'Town and City'] },
   { id: 'game-obby-of-doom', text: obbyOfDoom, genres: ['Obby'] },
 ];
+
+// Is version `v` ("0.8.3") at least `want`? Anything that isn't a version isn't.
+export function versionAtLeast(v, want) {
+  const nums = (x) => (/^\d+(\.\d+)*$/.test(String(x)) ? String(x).split('.').map(Number) : null);
+  const a = nums(v), b = nums(want);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+}
 
 // --- rules (src/online/Protocol.h) ---------------------------------------------
 const MAX_API_BODY = 40 * 1024 * 1024;
@@ -122,6 +136,11 @@ const ACCESSORIES = ['hat', 'hair', 'faceacc', 'neck', 'shoulder', 'waist'];
 const isAccessory = (k) => ACCESSORIES.includes(k);
 // Only Guts' own accessories and faces can become Limited.
 const canBeLimited = (k) => isAccessory(k) || k === 'face';
+// Extra information on an item that only the server or staff set (gift boxes, featuring, ratings,
+// groups, Boltworks Club items, Limiteds...). An upload can't bring its own: the upload handler drops
+// these from "meta". src/server/Server.cpp has the same list (kServerMeta); worker/test/upload-meta-guard
+// checks the two match.
+export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'timedFor', 'updated'];
 const limitedTypeOf = (a) => a && a.meta && a.meta.limitedType === 'limited' ? 'limited' : 'limited_u';
 // Models (objects published from Studio to the Library) are public or private. Verified
 // creators can make as many public as they like; everyone else 5 a week.
@@ -515,7 +534,7 @@ const kMaxWrongPasswords = 5, kLockoutSeconds = 600;
 // Only requests that worked count, except GUESSES (where every wrong guess counts, so nobody
 // can try passwords or codes over and over). Accounts less than a day old get half. Staff have
 // no limit. The IP numbers are bigger because a school or a house shares one IP between lots of people.
-const COSTLY = {
+export const COSTLY = {
   'account.signup':      [3, 20, 3600],
   'account.recover.start':  [10, 30, 3600],   // recovery keys: every try counts (GUESSES)
   'account.recover.finish': [10, 30, 3600],
@@ -612,6 +631,7 @@ Object.assign(COSTLY, CALENDAR_COSTLY);   // calendar.js
 Object.assign(COSTLY, JAM_COSTLY);   // jams.js
 for (const c of [MISSIONS_COSTLY, TOURNEY_COSTLY, WATCH_COSTLY, SPACE_COSTLY, CON_COSTLY]) Object.assign(COSTLY, c);   // missions.js, tournaments.js, watch-parties.js, personal-spaces.js, convention.js
 Object.assign(COSTLY, DISCOVER_COSTLY);   // discover.js
+Object.assign(COSTLY, SEARCH_COSTLY);   // sitesearch.js
 Object.assign(COSTLY, GROUP_PAGE_COSTLY);   // group-pages.js
 Object.assign(COSTLY, CHANNEL_COSTLY);   // group-channels.js
 Object.assign(COSTLY, PRESS_COSTLY);   // press.js
@@ -677,6 +697,7 @@ for (const op of JAM_LOOK_ONLY) GUEST_OK.add(op);   // jams.js (anyone can look 
 for (const op of [...TOURNEY_LOOK_ONLY, ...SPACE_LOOK_ONLY, ...CON_LOOK_ONLY]) GUEST_OK.add(op);   // tournaments.js, personal-spaces.js, convention.js
 for (const op of [...SUB_LOOK_ONLY, ...JOB_LOOK_ONLY]) GUEST_OK.add(op);   // creator-subs.js, jobs.js (anyone can look)
 for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of the Day, gems, game lists)
+for (const op of SEARCH_LOOK_ONLY) GUEST_OK.add(op);   // sitesearch.js (the search box)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
 for (const op of SHARE_GUEST_OK) GUEST_OK.add(op);   // sharelinks.js (anyone can open a link)
 
@@ -2518,17 +2539,18 @@ export class GbServerObject extends DurableObject {
     this.saveAsset(a);
   }
 
-  addExampleGames() {
+  addExampleGames(list = EXAMPLE_GAMES) {
     if (!this.official) return;
-    for (const ex of EXAMPLE_GAMES) {
+    for (const ex of list) {
       let info = {};
       try { info = JSON.parse(ex.text).info || {}; } catch { continue; }
       const data = new TextEncoder().encode(ex.text);
       let a = this.assets.get(ex.id);
       if (!a) {
         a = { id: ex.id, kind: 'game', name: cleanText(info.title || 'Game', 50), creator: this.official, price: 0,
-          created: now(), sales: 0, plays: 0, size: 0, meta: {}, access: 'public', genres: ex.genres, maxPlayers: 12,
+          created: now(), sales: 0, plays: 0, size: 0, meta: {}, access: 'public', genres: ex.genres, maxPlayers: ex.maxPlayers || 12,
           builtin: true, likes: 0, dislikes: 0 };
+        if (ex.since) { a.access = 'private'; a.waitsFor = ex.since; }
         this.assets.set(a.id, a);
       }
       a.description = cleanText(info.description || '', 1000, true);
@@ -2538,6 +2560,29 @@ export class GbServerObject extends DurableObject {
       }
       this.saveAsset(a);
     }
+  }
+
+  // Built-in games waiting for an app version (EXAMPLE_GAMES' since): once the newest release
+  // (latest.json, written by the release workflow) is that version or newer, they go public.
+  // If staff picked who can play one meanwhile, that's kept.
+  gamesWaiting() { return [...this.assets.values()].filter((a) => a.builtin && a.waitsFor); }
+  async openWaitingGames() {
+    this.waitingCheckedAt = now();
+    const waiting = this.gamesWaiting();
+    if (!waiting.length || !this.env.DOWNLOADS) return;
+    let version = '';
+    try {
+      const file = await this.env.DOWNLOADS.get('latest.json');
+      version = String(file ? JSON.parse(await file.text()).version || '' : '');
+    } catch { return; }   // the next check will do
+    for (const a of waiting) {
+      if (!versionAtLeast(version, a.waitsFor)) continue;
+      delete a.waitsFor;
+      if (a.access === 'private') { a.access = 'public'; a.created = a.updated = now(); }
+      this.saveAsset(a);
+      this.syncSearch(a);
+    }
+    this.flush();
   }
 
   // What someone is wearing (their avatar's items), as the catalog shows them.
@@ -3816,7 +3861,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('groups.')) return this.groupOp(name, me, args);
     if (name.startsWith('forum.')) return this.forumOp(name, me, args);
     if (name.startsWith('friends.') || name.startsWith('follow.')) return this.friendOp(name, me, args);
-    if (name.startsWith('banlist.') || name === 'game.banLists' || name === 'game.ban') return this.banListOp(name, me, args);   // banlists.js
+    if (name.startsWith('banlist.') || name === 'game.banLists' || name === 'game.ban' || name === 'game.letIn') return this.banListOp(name, me, args);   // banlists.js
     if (name === 'profile.background') return this.backgroundOp(name, me, args);   // backgrounds.js
     if (name.startsWith('experiments.') || name === 'analytics.log') return this.experimentsOp(name, me, args);   // experiments.js
     if (name.startsWith('journeys.')) return this.journeysOp(name, me, args);   // journeys.js
@@ -3841,6 +3886,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('space.')) return this.spaceOp(name, me, args);   // personal-spaces.js
     if (name.startsWith('con.')) return this.conOp(name, me, args);   // convention.js
     if (name.startsWith('discover.') || name.startsWith('gamelist.')) return this.discoverOp(name, me, args);   // discover.js
+    if (name === 'search.all') return this.siteSearchOp(name, me, args);   // sitesearch.js
     if (name.startsWith('press.')) return this.pressOp(name, me, args);   // press.js
     if (name.startsWith('image.')) return this.imageOp(name, me, args);   // image.js
     if (name.startsWith('board.')) return this.boardOp(name, me, args);   // boards.js
@@ -4682,6 +4728,7 @@ export class GbServerObject extends DurableObject {
       if (data.length > maxSize(kind)) return fail('That\'s too big (the most is ' + sizeText(maxSize(kind)) + ').');
       const meta = args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta) ? args.meta : {};
       if (JSON.stringify(meta).length > 4096) return fail('Too much extra information.');
+      for (const k of SERVER_META) delete meta[k];
       if (kind === 'audio') {
         const ext = lower(typeof meta.ext === 'string' ? meta.ext : '');
         if (!['mp3', 'wav', 'ogg', 'flac'].includes(ext)) return fail('Audio must be .mp3, .wav, .ogg or .flac.');
@@ -7746,6 +7793,11 @@ export class GbServerObject extends DurableObject {
       if (typeof this.ctx.waitUntil === 'function') this.ctx.waitUntil(reading);
       else await reading;
     }
+    if (now() - (this.waitingCheckedAt || 0) >= 300) {
+      const opening = this.openWaitingGames();
+      if (typeof this.ctx.waitUntil === 'function') this.ctx.waitUntil(opening);
+      else await opening;
+    }
     if (this.livePings.length) {
       const pings = this.sendLivePings();
       if (typeof this.ctx.waitUntil === 'function') this.ctx.waitUntil(pings);
@@ -7795,6 +7847,7 @@ installTournaments(GbServerObject);   // tournaments.js
 installWatchParties(GbServerObject);   // watch-parties.js
 installSpaces(GbServerObject);   // personal-spaces.js
 installDiscover(GbServerObject);   // discover.js
+installSiteSearch(GbServerObject, isCatalogItem);   // sitesearch.js
 installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);

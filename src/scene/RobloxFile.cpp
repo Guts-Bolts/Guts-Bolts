@@ -910,9 +910,11 @@ struct Converter {
     }
 
     void note(const std::string& n) {
-        if (std::find(report.notes.begin(), report.notes.end(), n) == report.notes.end() && report.notes.size() < 30)
+        if (std::find(report.notes.begin(), report.notes.end(), n) == report.notes.end() && report.notes.size() < 100)
             report.notes.push_back(n);
     }
+    // A Roblox object we don't have (yet): counted by class, so the report says what's missing.
+    void skip(const std::string& cls) { ++report.skipped[cls]; }
 
     struct MeshLook {
         std::shared_ptr<EditMesh> shape;   // a downloaded mesh (else the primitive in `prim`)
@@ -1668,14 +1670,51 @@ struct Converter {
             glm::extractEulerAngleZYX(glm::mat4(rot), z, y, x);
             node->transform.rotation = glm::degrees(glm::vec3(x, y, z));
             if (!node->bone) ++report.constraints;
+        } else if (c == "Weld" || c == "ManualWeld" || c == "Snap" || c == "Glue" || c == "ManualGlue" ||
+                   c == "Motor" || c == "Motor6D") {
+            // Roblox's older joints (JointInstances), the same thing a script makes with
+            // Instance.new("Motor6D"): Part1 sits at Part0.CFrame * C0 * C1:Inverse() (LegacyJoints.cpp).
+            // Rigs, NPCs, vehicles, doors and tools are held together by these.
+            node = std::make_unique<SceneNode>(name, NodeKind::Constraint);
+            node->constraintType = ConstraintType::Weld;
+            node->legacyJoint = c == "Motor6D" ? 2 : c == "Motor" ? 3 : 1;
+            auto frame = [&](const char* k) {
+                glm::mat4 m(1.0f);
+                if (const Value* v = in.get(k); v && v->kind == Value::CFrame) {
+                    m = glm::mat4(v->r);
+                    m[3] = glm::vec4(v->v * kImportScale, 1.0f);   // (studs -> our size, like part positions)
+                }
+                return m;
+            };
+            node->jointC0 = node->jointC0Rest = frame("C0");
+            node->jointC1 = node->jointC1Rest = frame("C1");
+            if (node->legacyJoint >= 2) {   // Motor / Motor6D turn around C0's Z axis
+                node->desiredAngle = (float)in.num("DesiredAngle", 0.0);
+                node->maxVelocity = (float)in.num("MaxVelocity", 0.0);
+                node->currentAngle = (float)in.num("CurrentAngle", 0.0);
+            }
+            // A Motor6D in a character (a model with a Humanoid): animations move the limb, and the
+            // joint only steps in when a script changes C0 / C1 / Transform (like our own characters).
+            if (node->legacyJoint == 2)
+                for (const Inst* p = in.parent; p && !node->characterJoint; p = p->parent)
+                    for (const Inst* ch : p->children)
+                        if (ch->className == "Humanoid") { node->characterJoint = true; break; }
+            node->enabled = in.flag("Enabled", true);
+            node->visible = false;
+            ++report.constraints;
         } else if (c == "RopeConstraint" || c == "RodConstraint" || c == "SpringConstraint" || c == "HingeConstraint" ||
-                   c == "WeldConstraint" || c == "Weld" || c == "ManualWeld" || c == "Snap") {
+                   c == "WeldConstraint") {
             node = std::make_unique<SceneNode>(name, NodeKind::Constraint);
             if (c == "RopeConstraint")   node->constraintType = ConstraintType::Rope;
             if (c == "RodConstraint")    node->constraintType = ConstraintType::Rod;
             if (c == "SpringConstraint") node->constraintType = ConstraintType::Spring;
             if (c == "HingeConstraint")  node->constraintType = ConstraintType::Hinge;
-            if (c == "WeldConstraint" || c == "Weld" || c == "ManualWeld" || c == "Snap") node->constraintType = ConstraintType::Weld;
+            if (c == "WeldConstraint")   node->constraintType = ConstraintType::Weld;
+            if (c == "HingeConstraint") {   // a door or a knee: it only swings between LowerAngle and UpperAngle
+                node->joint.angularLimitsEnabled = in.flag("LimitsEnabled", false);
+                node->joint.lowerAngle = (float)in.num("LowerAngle", -45.0);
+                node->joint.upperAngle = (float)in.num("UpperAngle", 45.0);
+            }
             node->length = c == "SpringConstraint" ? (float)in.num("FreeLength", 1.0) * kImportScale
                                                    : (float)in.num("Length", -2.0) * kImportScale;
             node->stiffness = (float)in.num("Stiffness", 200.0);
@@ -1874,7 +1913,9 @@ struct Converter {
             { Attribute a; a.name = "MeshType"; a.type = Attribute::Number; a.n = in.num("MeshType", 5); node->attributes.push_back(a); }
         } else if (c == "Humanoid" || c == "Decal" || c == "Texture" || c == "SpecialMesh" || c == "TouchTransmitter" ||
                    c.find("Value") != std::string::npos || c == "Camera" || c == "Terrain") {
-            if (c == "Decal" || c == "Texture") note("Decals and textures aren't supported yet.");
+            if (c == "Terrain") note("Terrain isn't imported yet (ours is a height map; Roblox's is made of voxels).");
+            if (c == "Humanoid") note("Humanoids aren't copied: their WalkSpeed, Health and the like keep our defaults.");
+            if (c != "Camera" && c != "TouchTransmitter" && !(c.find("Value") != std::string::npos && c != "Value")) skip(c);
             if (c.find("Value") != std::string::npos && c != "Value") {
                 // IntValue / StringValue ... become attributes on the parent.
                 if (parent) {
@@ -1907,6 +1948,8 @@ struct Converter {
             return raw;   // (its Keyframes and Poses are in the animation now)
         } else {
             ++report.other;
+            skip(c);   // (Animation, UIPageLayout, ... : listed in the report)
+            if (c == "Animation") note("Animation objects (an AnimationId link) aren't imported: scripts that load them need an animation made here.");
             // Unknown containers still keep their children (e.g. a Folder-like service).
             if (in.children.empty()) return nullptr;
             node = std::make_unique<SceneNode>(name, NodeKind::Model);
@@ -2158,6 +2201,7 @@ struct XmlWriter {
                 break;
             case NodeKind::Constraint: {
                 cls = kConstraintClassNames[(int)n.constraintType];
+                if (n.legacyJoint) cls = n.legacyJoint == 2 ? "Motor6D" : n.legacyJoint == 3 ? "Motor" : "Weld";   // (keeps C0 / C1)
                 break;
             }
         }
@@ -2664,6 +2708,19 @@ struct XmlWriter {
         case NodeKind::Constraint:
             if (joinsParts(n.constraintType)) { refProp("Part0", n.ref0); refProp("Part1", n.ref1); }
             else { refProp("Attachment0", n.ref0); refProp("Attachment1", n.ref1); }
+            if (n.legacyJoint) {   // Weld / Motor / Motor6D: where Part1 sits (as built, not posed by a script)
+                const glm::mat4& c0 = n.characterJoint ? n.jointC0Rest : n.jointC0;
+                const glm::mat4& c1 = n.characterJoint ? n.jointC1Rest : n.jointC1;
+                cframe("C0", glm::vec3(c0[3]) * kExportScale, glm::mat3(c0));
+                cframe("C1", glm::vec3(c1[3]) * kExportScale, glm::mat3(c1));
+                if (n.legacyJoint >= 2) { flt("DesiredAngle", n.desiredAngle); flt("MaxVelocity", n.maxVelocity); }
+                boolean("Enabled", n.enabled);
+            }
+            if (n.constraintType == ConstraintType::Hinge && n.joint.angularLimitsEnabled) {
+                boolean("LimitsEnabled", true);
+                flt("LowerAngle", n.joint.lowerAngle);
+                flt("UpperAngle", n.joint.upperAngle);
+            }
             if (n.constraintType == ConstraintType::Rope || n.constraintType == ConstraintType::Rod)
                 flt("Length", std::max(0.0f, n.length) * kExportScale);
             if (n.constraintType == ConstraintType::Spring) {
@@ -2771,7 +2828,22 @@ std::string Report::summary() const {
     if (lights) s += ", " + std::to_string(lights) + " lights";
     if (sounds) s += ", " + std::to_string(sounds) + " sounds";
     if (constraints) s += ", " + std::to_string(constraints) + " attachments/constraints";
+    if (!skipped.empty()) {
+        std::vector<std::pair<std::string, int>> list(skipped.begin(), skipped.end());
+        std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+        s += ". Left out: ";
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (i == 12) { s += ", and " + std::to_string(list.size() - 12) + " more kinds"; break; }
+            s += (i ? ", " : "") + list[i].first + " x" + std::to_string(list[i].second);
+        }
+    }
     return s;
+}
+
+int Report::skippedCount() const {
+    int n = 0;
+    for (const auto& [cls, count] : skipped) n += count;
+    return n;
 }
 
 bool isRobloxFile(const std::string& path) {

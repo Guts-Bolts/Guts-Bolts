@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -8,8 +9,9 @@ namespace RobloxAnim { struct Clip; }
 
 // Roblox place and model files: .rbxl / .rbxm (binary) and .rbxlx / .rbxmx (XML).
 //
-// Importing turns Roblox objects into Guts and Bolts ones (Parts, Models,
-// Scripts, lights, sounds, attachments and constraints, attributes and tags).
+// Importing turns Roblox objects into Guts and Bolts ones (Parts, MeshParts, Models,
+// Scripts, lights, sounds, attachments, constraints and the older joints (Weld,
+// Motor6D...), GUIs, attributes and tags). See README.md for what doesn't come yet.
 // Roblox is measured in studs and its characters are twice the size of ours,
 // so everything is scaled by 1/2 on the way in and by 2 on the way out.
 // Exporting writes XML (.rbxlx / .rbxmx), which Roblox Studio opens directly.
@@ -18,7 +20,9 @@ namespace RobloxFile {
 struct Report {
     int parts = 0, models = 0, scripts = 0, lights = 0, sounds = 0, constraints = 0, other = 0;
     std::vector<std::string> notes;   // things that couldn't come across exactly
-    std::string summary() const;
+    std::map<std::string, int> skipped;   // Roblox classes left out (or kept only as a folder), how many of each
+    int skippedCount() const;
+    std::string summary() const;          // counts, then what was left out ("Terrain x1, Animation x3")
 };
 
 bool isRobloxFile(const std::string& path);   // by extension

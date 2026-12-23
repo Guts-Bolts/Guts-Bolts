@@ -4,6 +4,7 @@
 #include "../core/Paths.h"
 #include "../net/Socket.h"
 #include "ServerUtil.h"
+#include "Version.h"
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
@@ -192,7 +193,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
-                                                    "experiments.forGame", "analytics.log", "share.open"};   // (guests can host games too, and read chat)
+                                                    "experiments.forGame", "analytics.log", "share.open", "search.all"};   // (guests can host games too, and read chat)
     // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
     static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
     if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
@@ -801,12 +802,19 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         json r = okay(); r["progress"] = me.learnProgress; return r;
     }
     if (name.rfind("roadmap.", 0) == 0) return roadmapOp(name, me, args);
-    if (name.rfind("banlist.", 0) == 0 || name == "game.banLists" || name == "game.ban") return banListOp(name, me, args);   // ServerBanLists.cpp
+    if (name.rfind("banlist.", 0) == 0 || name == "game.banLists" || name == "game.ban" || name == "game.letIn") return banListOp(name, me, args);   // ServerBanLists.cpp
     // Launchpad (worker/launchpad.js) is a staff-run program on the main website only.
     if (name.rfind("launchpad.", 0) == 0) {
         if (name == "launchpad.games") { json r = okay(); r["games"] = json::array(); return r; }
         return fail("Launchpad is only on the main Guts&Bolts website.");
     }
+    // Other main-website-only features (they need its AI, Stripe or cloud relay): a clear answer
+    // instead of "doesn't know how". worker/server.js has the real ones; worker/test/server-op-parity
+    // checks every request it handles is handled or answered here.
+    if (name.rfind("ai.", 0) == 0) return fail("Fyxa's AI features only run on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
+    if (name.rfind("team.", 0) == 0) return fail("Cloud Team Create only runs on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
+    if (name == "club.manage") return fail("Boltworks Club payments are only on the main Guts&Bolts server (gutsandbolts.net).");
+    if (name == "staff.database.stats") return fail("Database diagnostics are only on the main Guts&Bolts server.");
     if (name == "profile.background") return backgroundOp(me, args);   // ServerBackgrounds.cpp
     if (name.rfind("experiments.", 0) == 0 || name == "analytics.log") return experimentsOp(name, me, args);   // ServerExperiments.cpp
     if (name.rfind("journeys.", 0) == 0) return journeysOp(name, me, args);   // ServerJourneys.cpp
@@ -828,6 +836,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("space.", 0) == 0) return spaceOp(name, &me, args);   // ServerSpaces.cpp
     if (name.rfind("con.", 0) == 0) return conOp(name, &me, args);   // ServerConvention.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
+    if (name == "search.all") return siteSearchOp(name, me, args);   // ServerSiteSearch.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
@@ -1222,6 +1231,13 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         meta.erase("reviewNote");
         meta.erase("color");   // items don't have a colour: hats are Studio models, clothes are template pictures
         meta.erase("style");
+        // Extra information only the server or staff set (gift boxes, featuring, ratings, groups,
+        // Boltworks Club items, Limiteds...): an upload can't bring its own. Without this, an upload
+        // with {giftItem, offsaleAt} handed its creator any item. (worker/server.js SERVER_META is
+        // the same list; worker/test/upload-meta-guard.test.mjs checks they match.)
+        static const char* const kServerMeta[] = {
+            "access", "auction", "award", "builtin", "clubGift", "commentsOff", "exclusive", "favorites", "featured", "giftItem", "group", "limitedType", "lyreto", "offsaleAt", "privatePrice", "promo", "promoLog", "promoOnly", "rating", "ratingAnswers", "ratingLog", "review", "reviewNote", "reviewedBy", "staffOffsale", "timedFor", "updated"};
+        for (const char* key : kServerMeta) meta.erase(key);
         if (reviewedKind(kind) && !verified && !isStaff(me)) meta["review"] = "pending";
         // A plugin's version ("1.2"), shown in the Library. (worker/server.js has the same.)
         if (kind == "plugin") {
@@ -2180,6 +2196,7 @@ void GbServer::saveAssets() {
         if (!a.shots.empty()) all[id]["shots"] = a.shots;
         if (!a.versions.empty()) all[id]["versions"] = a.versions;
         if (!a.banLists.empty()) all[id]["banLists"] = a.banLists;
+        if (!a.banPasses.empty()) all[id]["banPasses"] = a.banPasses;
         if (!a.testers.empty()) all[id]["testers"] = a.testers;
         if (!a.testerNotes.empty()) all[id]["testerNotes"] = a.testerNotes;
         if (!a.updateLog.empty()) { all[id]["updateLog"] = a.updateLog; all[id]["updateLogDay"] = a.updateLogDay; all[id]["updateLogToday"] = a.updateLogToday; }
@@ -2304,10 +2321,20 @@ void GbServer::addChristmasItems() {
 void GbServer::addExampleGames() {
     if (Account::officialId().empty()) return;
     std::error_code ec;
-    static const std::pair<const char*, const char*> kGenres[] = {
-        {"Demolition Yard", "Destruction"}, {"Mega Water Slide", "Adventure"}, {"Night Plaza", "Showcase"}, {"Obby of Doom", "Obby"}};
+    // since: the version a game needs. It stays private (only staff see it) until this server is
+    // that version, then goes public by itself. (worker/server.js EXAMPLE_GAMES)
+    struct Example { const char* title; std::vector<std::string> genres; int maxPlayers = 0; const char* since = nullptr; };
+    static const Example kExamples[] = {
+        {"Ball Bearing Bash", {"Sports", "Fighting"}, 10, "0.8.3"},
+        {"Demolition Yard", {"Destruction"}}, {"Mega Water Slide", {"Adventure"}}, {"Night Plaza", {"Showcase"}}, {"Obby of Doom", {"Obby"}}};
+    auto versionAtLeast = [](const char* v, const std::string& want) {
+        int a[3] = {}, b[3] = {};
+        std::sscanf(v, "%d.%d.%d", &a[0], &a[1], &a[2]);
+        std::sscanf(want.c_str(), "%d.%d.%d", &b[0], &b[1], &b[2]);
+        return !std::lexicographical_compare(a, a + 3, b, b + 3);
+    };
     bool changed = false;
-    for (const auto& [title, genre] : kGenres) {
+    for (const auto& [title, genres, maxPlayers, since] : kExamples) {
         fs::path file = Paths::gamesFolder() / (std::string(title) + ".gbscene");
         std::string text;
         if (!readFile(file, text)) continue;
@@ -2318,7 +2345,14 @@ void GbServer::addExampleGames() {
         Asset& a = m_assets[id];
         if (a.id.empty()) {
             a.id = id; a.kind = "game"; a.creator = Account::officialId(); a.created = Online::unixNow();
-            a.meta = {{"builtin", true}, {"genres", json::array({genre})}, {"access", "public"}};
+            a.meta = {{"builtin", true}, {"genres", genres}, {"access", "public"}};
+            if (maxPlayers) a.meta["maxPlayers"] = maxPlayers;
+            if (since) { a.meta["access"] = "private"; a.meta["waitsFor"] = since; }
+        }
+        // (if staff picked who can play it meanwhile, that's kept)
+        if (const std::string waits = a.meta.value("waitsFor", std::string()); !waits.empty() && versionAtLeast(GB_VERSION, waits)) {
+            if (a.meta.value("access", std::string()) == "private") { a.meta["access"] = "public"; a.created = Online::unixNow(); }
+            a.meta.erase("waitsFor");
         }
         const json& info = j.contains("info") ? j["info"] : json::object();
         a.name = Online::cleanText(info.value("title", std::string(title)), 50);
@@ -2552,6 +2586,8 @@ void GbServer::load() {
                     for (const json& x : j["updateLog"]) if (x.is_object()) a.updateLog.push_back(x);
                 if (j.contains("banLists") && j["banLists"].is_array())
                     for (const json& x : j["banLists"]) if (x.is_string()) a.banLists.push_back(x.get<std::string>());
+                if (j.contains("banPasses") && j["banPasses"].is_array())
+                    for (const json& x : j["banPasses"]) if (x.is_string()) a.banPasses.push_back(x.get<std::string>());
                 if (j.contains("testers") && j["testers"].is_array())
                     for (const json& x : j["testers"]) if (x.is_string()) a.testers.push_back(x.get<std::string>());
                 if (j.contains("testerNotes") && j["testerNotes"].is_object()) a.testerNotes = j["testerNotes"];

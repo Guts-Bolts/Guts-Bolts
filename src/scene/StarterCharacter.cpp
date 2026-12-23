@@ -4,6 +4,7 @@
 #include "Scene.h"
 #include "SceneNode.h"
 #include "Serializer.h"
+#include "SmoothBody.h"
 #include "../renderer/MeshLibrary.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -116,8 +117,13 @@ SceneNode* buildB15(Scene& scene, const std::string& name, const glm::vec3& feet
 
 SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet) {
     SceneNode* tpl = find(scene);
-    if (!tpl) return scene.world().avatarType == AvatarType::B15 ? buildB15(scene, name, feet)
-                                                                 : Player::buildRig(scene, name, feet);
+    if (!tpl) {
+        if (scene.world().avatarType != AvatarType::B15) return Player::buildRig(scene, name, feet);
+        SceneNode* r = buildB15(scene, name, feet);
+        // Drawn as one smooth skin that bends at the joints (the parts are all still there).
+        if (scene.world().smoothB15) SmoothBody::add(scene, r);
+        return r;
+    }
     auto copy = Serializer::clone(*tpl);
     if (!copy) return Player::buildRig(scene, name, feet);
     copy->name = name;

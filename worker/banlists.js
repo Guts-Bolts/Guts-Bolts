@@ -13,6 +13,19 @@
 //     accepting an appeal takes the ban off.
 //   - A game's own creator and staff can never be banned from a game this way.
 //
+// Shared lists (other creators can use a list in their games, but never change it):
+//   - The owner turns sharing on (banlist.publish). Anyone can then find the list (banlist.shared)
+//     and use it in their games. They see its name, owner and how many bans it has, never who's on it.
+//   - Where a ban came from is always shown: the banned player is told the list and its owner.
+//   - One bad list owner can't ban people everywhere:
+//       * a new ban on a shared list only counts in other people's games after a day (kFollowDelay),
+//         so a mistake or a rampage can be undone before it spreads;
+//       * a shared list can add kSharedPerDay bans a day at most;
+//       * a game that uses someone else's list can let a person in anyway (game.letIn), and the
+//         game's creator is told when someone appeals a ban that came from that list;
+//       * when the owner turns sharing off, or the owner is banned from Guts&Bolts, the list stops
+//         working in other people's games at once (staff can turn sharing off too).
+//
 // Requests (all need a signed-up account):
 //   banlist.mine   {}                              -> {lists}           lists you own or edit
 //   banlist.create {name}                          -> {list}
@@ -23,16 +36,21 @@
 //   banlist.remove {id, who}                       -> {list}
 //   banlist.share  {id, who, remove}               -> {list}            (owner: add or remove an editor)
 //   banlist.answer {id, appeal, accept, note}      -> {list}            (owner or editor)
+//   banlist.publish {id, on}                       -> {list}            (owner: let other creators use it)
+//   banlist.shared {q?}                            -> {lists}           shared lists anyone can use
 //   banlist.check  {game}                          -> {banned, ban?}    am I banned from this game?
 //   banlist.appeal {game, text}                    -> {ban}             ask the list's team to unban you
 //   game.banLists  {game, lists?}                  -> {lists}           which lists a game uses (its creator)
 //   game.ban       {game, who, reason, days}       -> {list}            ban from this game: adds to the game's
 //                                                                       first list (made for you if it has none)
+//   game.letIn     {game, who?, remove?}           -> {passes}          let someone in anyway, despite a shared
+//                                                                       list from someone else (its creator)
 import { filterText } from './textfilter.js';
 
 export const kListName = 40, kReason = 200, kAppealText = 500, kAnswerNote = 200;
 export const kMostListsEach = 10, kMostEntries = 2000, kMostEditors = 10, kListsPerGame = 5;
 export const kMostDays = 3650, kLogKept = 300, kAppealsKept = 200, kAppealMin = 10;
+export const kFollowDelay = 86400, kSharedPerDay = 50, kMostPasses = 200, kSharedShown = 50;
 
 const enc = new TextEncoder();
 const okay = (extra) => Object.assign({ ok: true }, extra || {});
@@ -57,6 +75,9 @@ export function clean(s, maxLen, newlines = false) {
 
 // Is this ban still on at time t? (until 0 = for good)
 export const banLive = (e, t) => !e.until || e.until > t;
+
+// Can `me` see a list's insides (its team or staff)?
+function canSeeInside(srv, l, me) { return !!srv.banListRole(l, me); }
 
 export function installBanLists(Cls) {
   const P = Cls.prototype;
@@ -99,26 +120,46 @@ export function installBanLists(Cls) {
     const t = now();
     for (const id of a.banLists) {
       const l = this.banLists.get(id);
-      const e = l && l.entries.find((x) => x.who === me.id && banLive(x, t));
-      if (e) return { list: l, entry: e };
+      if (!l) continue;
+      const followed = !this.banListTeam(l, a.creator);
+      if (followed && !this.banListWorksForOthers(l)) continue;   // sharing off, or its owner is banned
+      if (followed && Array.isArray(a.banPasses) && a.banPasses.includes(me.id)) continue;   // the game let them in
+      const e = l.entries.find((x) => x.who === me.id && banLive(x, t) && (!followed || x.at <= t - kFollowDelay));
+      if (e) return { list: l, entry: e, followed };
     }
     return null;
+  };
+  // Is this person the list's owner or one of its editors?
+  P.banListTeam = function (l, id) { return l.owner === id || l.editors.includes(id); };
+  // A shared list only counts in other creators' games while it's shared and its owner isn't banned.
+  P.banListWorksForOthers = function (l) {
+    if (!l.shared) return false;
+    const o = this.users.get(l.owner);
+    return !!o && !o.banned;
   };
   // What a banned player is told when they try to join.
   P.banMessageFor = function (a, me) {
     const b = this.banFor(a, me);
     if (!b) return '';
     const until = b.entry.until ? ' until ' + new Date(b.entry.until * 1000).toISOString().slice(0, 10) : '';
-    return 'You\'re banned from ' + (a.name || 'this game') + until + '. Reason: ' + b.entry.reason +
+    const from = b.followed ? ' It came from the shared ban list "' + b.list.name + '" by ' + this.banListPerson(b.list.owner).name + '.' : '';
+    return 'You\'re banned from ' + (a.name || 'this game') + until + '. Reason: ' + b.entry.reason + '.' + from +
       ' (You can appeal on the game\'s page.)';
   };
 
   P.banListSummary = function (l, me) {
     const t = now();
     const games = [];
-    for (const a of this.assets.values()) if (a.kind === 'game' && Array.isArray(a.banLists) && a.banLists.includes(l.id)) games.push({ id: a.id, name: a.name });
+    let followers = 0;
+    for (const a of this.assets.values()) {
+      if (a.kind !== 'game' || !Array.isArray(a.banLists) || !a.banLists.includes(l.id)) continue;
+      if (this.banListTeam(l, a.creator)) games.push({ id: a.id, name: a.name });
+      else followers++;   // other creators' games: only counted
+    }
+    const mine = me && canSeeInside(this, l, me);
     return { id: l.id, name: l.name, owner: this.banListPerson(l.owner), role: this.banListRole(l, me), created: l.created,
-      bans: l.entries.filter((e) => banLive(e, t)).length, openAppeals: l.appeals.filter((x) => x.status === 'open').length, games };
+      bans: l.entries.filter((e) => banLive(e, t)).length, openAppeals: mine ? l.appeals.filter((x) => x.status === 'open').length : 0,
+      games: mine ? games : [], shared: !!l.shared, sharedAt: l.sharedAt || 0, followers };
   };
   P.banListFull = function (l, me) {
     const t = now();
@@ -155,6 +196,8 @@ export function installBanLists(Cls) {
     const days = typeof args.days === 'number' && Number.isFinite(args.days) ? Math.trunc(args.days) : 0;
     if (days < 0 || days > kMostDays) return fail('A ban lasts 1 to ' + kMostDays + ' days, or 0 for good.');
     const t = now();
+    if (l.shared && l.entries.filter((e) => e.at > t - 86400).length >= kSharedPerDay)
+      return fail('A shared list can add ' + kSharedPerDay + ' bans a day at most. Try again tomorrow, or turn sharing off.');
     const entry = { who: who.id, reason, by: me.id, at: t, until: days ? t + days * 86400 : 0 };
     const old = l.entries.findIndex((e) => e.who === who.id);
     if (old >= 0) l.entries.splice(old, 1);
@@ -180,7 +223,7 @@ export function installBanLists(Cls) {
         if (!b) return okay({ banned: false });
         const mine = b.list.appeals.slice().reverse().find((x) => x.who === me.id && x.banAt === b.entry.at);
         return okay({ banned: true, ban: { reason: b.entry.reason, at: b.entry.at, until: b.entry.until, list: b.list.name,
-          owner: this.banListPerson(b.list.owner), appeal: mine ? { status: mine.status, note: mine.note || '', at: mine.at } : null,
+          owner: this.banListPerson(b.list.owner), shared: b.followed, appeal: mine ? { status: mine.status, note: mine.note || '', at: mine.at } : null,
           canAppeal: !mine || mine.status === 'denied' } });
       }
       if (!b) return fail('You aren\'t banned from this game.');
@@ -194,6 +237,9 @@ export function installBanLists(Cls) {
       this.banListSave(b.list);
       for (const id of [b.list.owner, ...b.list.editors])
         this.notify(this.users.get(id), 'banlist', me.name + ' appealed their ban from ' + a.name + ' (list "' + b.list.name + '").', b.list.id);
+      if (b.followed)   // the game uses someone else's list: its creator can also just let them in
+        this.notify(this.users.get(a.creator), 'banlist', me.name + ' appealed a ban from the shared list "' + b.list.name +
+          '" in ' + a.name + '. You can let them in on the game\'s ban settings.', a.id);
       return okay({ ban: { status: 'open', at: t } });
     }
 
@@ -202,6 +248,18 @@ export function installBanLists(Cls) {
       for (const l of this.banLists.values()) if (l.owner === me.id || l.editors.includes(me.id)) lists.push(this.banListSummary(l, me));
       lists.sort((x, y) => (x.role === y.role ? y.created - x.created : x.role === 'owner' ? -1 : 1));
       return okay({ lists });
+    }
+    if (name === 'banlist.shared') {
+      const q = str(args, 'q').trim().toLowerCase().slice(0, 40);
+      const lists = [];
+      for (const l of this.banLists.values()) {
+        if (!this.banListWorksForOthers(l)) continue;
+        const sum = this.banListSummary(l, me);
+        if (q && !l.name.toLowerCase().includes(q) && !sum.owner.name.toLowerCase().includes(q) && !String(sum.owner.username).toLowerCase().includes(q)) continue;
+        lists.push(sum);
+      }
+      lists.sort((x, y) => y.followers - x.followers || y.bans - x.bans || x.created - y.created);
+      return okay({ lists: lists.slice(0, kSharedShown) });
     }
     if (name === 'banlist.create') {
       const listName = clean(str(args, 'name'), kListName);
@@ -212,27 +270,49 @@ export function installBanLists(Cls) {
     }
 
     // Game side: which lists a game uses, and "ban from this game".
-    if (name === 'game.banLists' || name === 'game.ban') {
+    if (name === 'game.banLists' || name === 'game.ban' || name === 'game.letIn') {
       const a = this.assets.get(this.assets.resolve(str(args, 'game')));
       if (!a || a.kind !== 'game') return fail('That game doesn\'t exist (any more).');
       if (a.creator !== me.id && !this.isStaff(me)) return fail('Only the game\'s creator can change who\'s banned from it.');
       const listsOf = () => (a.banLists || []).map((id) => this.banLists.get(id)).filter(Boolean).map((l) => this.banListSummary(l, me));
+      const passesOf = () => (a.banPasses || []).map((id) => this.banListPerson(id));
+      if (name === 'game.letIn') {
+        if (args.who === undefined) return okay({ passes: passesOf() });
+        const who = this.findPerson(args.who);
+        if (!who) return fail('There\'s nobody with that name or number.');
+        const passes = Array.isArray(a.banPasses) ? a.banPasses : [];
+        if (args.remove === true) {
+          if (!passes.includes(who.id)) return fail('They weren\'t let in.');
+          a.banPasses = passes.filter((x) => x !== who.id);
+        } else {
+          if (passes.includes(who.id)) return fail('They\'re already let in.');
+          if (passes.length >= kMostPasses) return fail('A game can let in ' + kMostPasses + ' people at most this way.');
+          a.banPasses = [...passes, who.id];
+        }
+        if (!a.banPasses.length) delete a.banPasses;
+        this.saveAsset(a);
+        return okay({ passes: passesOf() });
+      }
       if (name === 'game.banLists') {
-        if (!Array.isArray(args.lists)) return okay({ lists: listsOf() });
+        if (!Array.isArray(args.lists)) return okay({ lists: listsOf(), passes: passesOf() });
         const want = [...new Set(args.lists.filter((x) => typeof x === 'string'))];
         if (want.length > kListsPerGame) return fail('A game can use ' + kListsPerGame + ' ban lists at most.');
         for (const id of want) {
           const l = this.banLists.get(id);
-          // A list you were never given can't be put on your game (no borrowing strangers' bans).
-          if (!l || (this.banListRole(l, me) !== 'owner' && this.banListRole(l, me) !== 'editor' && !(l.owner === a.creator || l.editors.includes(a.creator))))
-            return fail('You can only use ban lists you own or were added to.');
+          // A list you were never given can't be put on your game, unless its owner shared it.
+          const already = (a.banLists || []).includes(id);
+          if (!l || (this.banListRole(l, me) !== 'owner' && this.banListRole(l, me) !== 'editor' && !this.banListTeam(l, a.creator) &&
+                     !this.banListWorksForOthers(l) && !already))
+            return fail('You can only use ban lists you own, were added to, or that their owner shared.');
         }
         const before = a.banLists || [];
         a.banLists = want;
         this.saveAsset(a);
-        for (const id of want) if (!before.includes(id)) { const l = this.banLists.get(id); this.banListLog(l, me, 'use', '', a.name); this.banListSave(l); }
-        for (const id of before) if (!want.includes(id)) { const l = this.banLists.get(id); if (l) { this.banListLog(l, me, 'unuse', '', a.name); this.banListSave(l); } }
-        return okay({ lists: listsOf() });
+        // Other creators' games are logged without their name (the list's team only sees a count).
+        const where = (l) => (this.banListTeam(l, a.creator) ? a.name : 'another creator\'s game');
+        for (const id of want) if (!before.includes(id)) { const l = this.banLists.get(id); this.banListLog(l, me, 'use', '', where(l)); this.banListSave(l); }
+        for (const id of before) if (!want.includes(id)) { const l = this.banLists.get(id); if (l) { this.banListLog(l, me, 'unuse', '', where(l)); this.banListSave(l); } }
+        return okay({ lists: listsOf(), passes: passesOf() });
       }
       // game.ban: onto the game's first list you can edit; a new "<game> bans" list if there's none.
       let l = (a.banLists || []).map((id) => this.banLists.get(id)).find((x) => x && (x.owner === me.id || x.editors.includes(me.id) || this.isStaff(me)));
@@ -252,9 +332,11 @@ export function installBanLists(Cls) {
 
     const l = this.banLists.get(str(args, 'id'));
     const role = l ? this.banListRole(l, me) : '';
+    // A shared list: anyone may look at its outside (name, owner, how many bans), never who's on it.
+    if (l && !role && name === 'banlist.get' && this.banListWorksForOthers(l)) return okay({ list: this.banListSummary(l, me) });
     if (!l || !role) return fail('There\'s no ban list like that (or it isn\'t yours).');
     if (name === 'banlist.get') return okay({ list: this.banListFull(l, me) });
-    const ownerOnly = name === 'banlist.rename' || name === 'banlist.delete' || name === 'banlist.share';
+    const ownerOnly = name === 'banlist.rename' || name === 'banlist.delete' || name === 'banlist.share' || name === 'banlist.publish';
     if (ownerOnly && role !== 'owner' && role !== 'staff') return fail('Only the list\'s owner can do that.');
 
     if (name === 'banlist.rename') {
@@ -284,6 +366,11 @@ export function installBanLists(Cls) {
         this.banListLog(l, me, 'share', who.id);
         this.notify(who, 'banlist', me.name + ' added you as an editor of the ban list "' + l.name + '".', l.id);
       }
+    } else if (name === 'banlist.publish') {
+      const on = args.on === true;
+      if (!!l.shared === on) return fail(on ? 'This list is already shared.' : 'This list isn\'t shared.');
+      if (on) { l.shared = true; l.sharedAt = t; } else { delete l.shared; delete l.sharedAt; }
+      this.banListLog(l, me, on ? 'publish' : 'unpublish');
     } else if (name === 'banlist.add') {
       const bad = this.banListAdd(l, me, args);
       if (bad) return bad;
