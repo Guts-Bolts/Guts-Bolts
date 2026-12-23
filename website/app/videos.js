@@ -94,9 +94,10 @@ export function videoPages(ctx) {
   const face = (p, size) => ctx.headshot ? ctx.headshot(p, size)
     : html`<span class="video-face-letter" style="width:${size}px;height:${size}px">${String((p && p.name) || '?').slice(0, 1).toUpperCase()}</span>`;
 
-  // Every Videos page except the watch and playlist pages has a simple menu on the left (a row
-  // of pills on phones), like a video site's sidebar. It stays inside the page body: the site's
-  // top bar is app.js's.
+  // Every Videos page except the watch and playlist pages has a simple menu on the left, like a
+  // video site's sidebar. It stays inside the page body: the site's top bar is app.js's. While
+  // the menu is on screen, the Videos links bar under the top bar steps aside (videos.css), so
+  // the same links aren't shown twice; on phones the menu hides and that bar is back.
   const sideLink = (href, icon, label, on) => html`<a class="video-side-link ${on ? 'on' : ''}" href="${href}"><span class="video-side-icon" aria-hidden="true">${icon}</span><span>${label}</span></a>`;
   const sideNav = () => {
     const h = location.hash || '#/videos', q = params(), page = (h.split('?')[0] || '').replace(/^#\//, '');
@@ -104,8 +105,8 @@ export function videoPages(ctx) {
     const staff = signedIn() && me().staff;
     return html`<nav class="video-side" aria-label="Videos menu">
       ${sideLink('#/videos', '⌂', 'Home', homeOn)}
-      ${sideLink('#/shorts', '⚡', 'Shorts', false)}
-      ${sideLink('#/live', '●', 'Live', false)}
+      ${sideLink('#/shorts', '⚡', 'Shorts', page === 'shorts')}
+      ${sideLink('#/live', '●', 'Live', page === 'live')}
       <hr class="video-side-line">
       <span class="video-side-head">Explore</span>
       ${SORTS.filter(([k]) => k !== 'new').map(([k, label]) => sideLink('#/videos?sort=' + k, k === 'week' ? '🔥' : k === 'top' ? '👍' : '👁', label, page === 'videos' && q.get('sort') === k && !q.get('by')))}

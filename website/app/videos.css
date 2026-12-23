@@ -6,6 +6,10 @@
 .video-page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 22px; align-items: start; }
 .video-body { min-width: 0; }
 .video-side { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 1px; padding: 4px 0; }
+/* The left menu has every link of the Videos bar under the site's top bar (products.js), so
+   that bar steps aside while the menu shows. Pages without the menu (watch, playlist, Shorts,
+   Live) and narrow screens (no menu, see below) keep the bar. */
+@media (min-width: 961px) { body:has(.video-page) #sectionBar.product-videos { display: none; } }
 .video-side-link { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 10px; color: var(--text); text-decoration: none;
   font-size: 14px; white-space: nowrap; }
 .video-side-link:hover { background: var(--panel2); text-decoration: none; }
@@ -108,8 +112,8 @@
 .video-progress span { display: block; height: 100%; width: 0; background: var(--gb-red, #d4202a); transition: width .2s; }
 @media (max-width: 1100px) { .video-watch { grid-template-columns: minmax(0, 1fr) 320px; } .video-next-list .video-card { grid-template-columns: 130px minmax(0, 1fr); } }
 @media (max-width: 960px) {
-  /* No room for the menu: the Videos bar under the site's top bar (app.js) already has the same
-     links on narrow screens, so the menu steps aside and the videos get the whole width. */
+  /* No room for the menu: the Videos bar under the site's top bar (app.js, products.js) has the
+     same links, so the menu steps aside and the videos get the whole width. */
   .video-page { grid-template-columns: 1fr; gap: 0; }
   .video-side { display: none; }
   .video-sorts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

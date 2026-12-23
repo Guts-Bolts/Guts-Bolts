@@ -42,3 +42,20 @@ test('the Videos pages have the menu, chips, faces and a bare watch page', () =>
   assert.match(css, /var\(--gb-red, #d4202a\)/);
   assert.match(read('website/app/app.js'), /videoPages\(\{[^}]*headshot/);
 });
+
+test('the left menu and the Videos bar under the top bar are never both on screen', async () => {
+  const css = read('website/app/videos.css');
+  // Wide screens: the menu shows, so the bar with the same links steps aside on menu pages.
+  assert.match(css, /@media \(min-width: 961px\) \{ body:has\(\.video-page\) #sectionBar\.product-videos \{ display: none; \} \}/);
+  // Narrow screens: the menu hides and the bar is back.
+  assert.match(css, /@media \(max-width: 960px\) \{[^}]*\.video-page[^}]*\}\s*\.video-side \{ display: none; \}/);
+  assert.match(read('website/app/index.html'), /id="sectionBar"/);
+  // Every link in the menu is in the bar too, so phones don't lose any (Shorts included).
+  const { PRODUCTS } = await import('../../website/app/products.js');
+  const bar = PRODUCTS.find((p) => p.id === 'videos').links.map(([, href]) => href);
+  const js = read('website/app/videos.js');
+  const menu = [...js.matchAll(/sideLink\('([^']+)'/g)].map((m) => m[1]).filter((h) => !h.includes('pending') && !h.endsWith('='));
+  for (const sort of ['week', 'top', 'views']) menu.push('#/videos?sort=' + sort);   // (the Explore links, made from SORTS)
+  assert.match(js, /SORTS\.filter\(\(\[k\]\) => k !== 'new'\)/);
+  for (const href of menu) assert.ok(bar.includes(href), `${href} is in the Videos bar`);
+});
