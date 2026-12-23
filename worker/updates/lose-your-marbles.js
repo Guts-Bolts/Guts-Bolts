@@ -8,6 +8,7 @@ export default {
     'Bots join in when there are not enough players, so it is fun on your own too',
     'Pink bumpers throw you across the arena, green jump pads launch you into the air, and knocking someone off gives you points',
     'Floating power-ups to pick up and use when you like: Spring Jump (a huge jump), Turbo (a burst of speed), Big Bearing (grow and bash everyone away) and Propeller (float down slowly and steer in the air). Press E, X on a controller, or the USE button on phones',
+    'The gems in Gem Rush are real 3D cut diamonds with 57 facets, blue ones for 1 point and big gold ones for 5',
     'The marbles are polished: they mirror the sky, the floor and whatever is around them, with a bright glint from the sun',
     'Every marble is a swirly glass marble with its own look (ten designs), on a bright tiled arena',
     'Marble sounds: a rolling rumble that gets louder and higher the faster you go, glassy clacks when marbles hit, landing thuds, jump, gem, bumper and jump pad sounds',

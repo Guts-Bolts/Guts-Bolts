@@ -60,6 +60,77 @@ def skin(b, picture, roughness=0.35):
     return sa
 
 
+def diamond():
+    """A cut diamond (like a real "round brilliant"): flat table on top, a ring of star, kite and
+    triangle facets sloping to the edge, and long facets meeting at the point underneath.
+    Returns corners (in a 1 x 1 x 1 box) and faces (lists of corner numbers, seen from outside)."""
+    table, top, crown, point, low = 0.56, 0.34, 0.79, -0.92, 0.24
+    half = math.pi / 8
+    # heights that keep each kite facet flat
+    crown_y = top * (1 - crown * math.cos(half)) / (1 - table)
+    low_y = point * (1 - low * math.cos(half))
+    v = []
+
+    def ring(n, r, y, start=0.0):
+        first = len(v)
+        for i in range(n):
+            a = start + 2 * math.pi * i / n
+            v.append((r * math.cos(a), y, r * math.sin(a)))
+        return lambda i: first + i % n
+    t, m = ring(8, table, top), ring(8, crown, crown_y, half)
+    g, k = ring(16, 1.0, 0.0), ring(8, low, low_y, half)
+    v.append((0, point, 0))
+    tip = len(v) - 1
+    f = [[t(i) for i in range(8)]]
+    for i in range(8):
+        f += [[t(i), t(i + 1), m(i)], [t(i), m(i), g(2 * i), m(i - 1)],
+              [m(i), g(2 * i + 1), g(2 * i)], [m(i), g(2 * i + 2), g(2 * i + 1)],
+              [g(2 * i), k(i), tip, k(i - 1)],
+              [k(i), g(2 * i), g(2 * i + 1)], [k(i), g(2 * i + 1), g(2 * i + 2)]]
+    # fit the box, and turn every face outwards
+    mid, tall = (top + point) / 2, top - point
+    v = [(x / 2, (y - mid) / tall, z / 2) for x, y, z in v]
+    out = []
+    for face in f:
+        a, b, c = (v[i] for i in face[:3])
+        u, w = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+        n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        centre = [sum(v[i][q] for i in face) / len(face) for q in range(3)]
+        out.append(face if sum(n[q] * centre[q] for q in range(3)) > 0 else face[::-1])
+    return [round(q, 4) for p in v for q in p], out
+
+
+def gems(b):
+    """The two gems of Gem Rush: diamonds in blue (1 point) and gold (5 points)."""
+    v, f = diamond()
+
+    def cut(color):
+        """The diamond with each facet its own shade, from deep colour to nearly white, the way
+        light bounces about inside a real one (each facet gets its own corners for that)."""
+        kinds = (0.35, 0.75, 0.0, 0.5, -0.3, -0.5, 0.15)   # star, kite, 2 edge, long, 2 low edge facets
+        verts, faces, colors = [], [], []
+        for i, face in enumerate(f):
+            if i == 0:
+                shade = 0.6                                 # the flat table on top
+            else:
+                side, kind = divmod(i - 1, 7)
+                shade = kinds[kind] + (0.18 if side % 2 else -0.12)
+            shade = max(-0.45, min(0.6, shade * 0.75))
+            c = [q + (1 - q) * shade if shade > 0 else q * (1 + shade) for q in color]
+            faces.append([len(verts) // 3 + q for q in range(len(face))])
+            for q in face:
+                verts += v[q * 3:q * 3 + 3]
+                colors += [round(x, 3) for x in c] + [1]
+        return {"v": verts, "f": faces, "c": colors, "smooth": False}
+
+    def gem(name, width, color):
+        shine = b.node("SurfaceAppearance", kind="SurfaceAppearance")
+        shine["variant"] = {"base": "Plastic", "studsPerTile": 8, "roughness": 0.04, "metalness": 0.3, "glow": 0.3}
+        return b.node(name, shape="Mesh", size=(width, width * 0.63, width), color=(1, 1, 1), material="SmoothPlastic",
+                      collide=False, mesh=cut(color), children=[shine])
+    return b.model("Gems", [gem("Gem", 2.1, (0.0, 0.62, 0.95)), gem("GoldGem", 3.0, (1, 0.6, 0.04))])
+
+
 def power_ups(b):
     """The four floating power-ups (each inside a glass bubble) and the propeller marble's rotor."""
     steel, orange, red = (0.75, 0.78, 0.84), (1, 0.6, 0.12), (1, 0.22, 0.16)
@@ -448,13 +519,8 @@ end
 -- ------------------------------------------------------------------ gems (Gem Rush)
 local function spawnGem()
     local gold = math.random() < 0.12
-    local g = Instance.new("Part")
-    g.Name = gold and "GoldGem" or "Gem"
-    g.Anchored = true
-    g.CanCollide = false
-    g.Material = Enum.Material.Neon
-    g.Color = gold and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(80, 230, 255)
-    g.Size = gold and Vector3.new(1.8, 1.8, 1.8) or Vector3.new(1.2, 1.2, 1.2)
+    -- (the diamond models are in ReplicatedStorage.Gems)
+    local g = game:GetService("ReplicatedStorage").Gems[gold and "GoldGem" or "Gem"]:Clone()
     local spot = math.random() < 0.15 and (CENTER + Vector3.new(0, HILL_TOP - CENTER.Y, 0) + Vector3.new(math.random(-5, 5), 0, math.random(-5, 5)))
         or arenaSpot()
     g:SetAttribute("Base", Vector3.new(spot.X, (spot.Y > CENTER.Y + 1 and spot.Y or CENTER.Y) + 1.6, spot.Z))
@@ -488,7 +554,7 @@ MODES.GemRush = {
         local t = os.clock()
         for _, g in ipairs(gemFolder:GetChildren()) do
             local base = g:GetAttribute("Base")
-            if base then g.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 3 + base.X) * 0.3, 0)) * CFrame.Angles(0.6, t * 2, 0.6) end
+            if base then g.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 3 + base.X) * 0.3, 0)) * CFrame.Angles(0, t * 1.6 + base.Z, 0) * CFrame.Angles(0.3, 0, 0) end
             for _, m in ipairs(list()) do
                 if inGame(m) and (m.part.Position - g.Position).Magnitude < m.r + 1.2 then
                     setScore(m, m.score + (g.Name == "GoldGem" and 5 or 1))
@@ -1579,7 +1645,7 @@ def build():
 
     kids.append(b.script(SERVER, "BearingBash"))
     kids.append(b.model("ReplicatedStorage", [b.node("MarbleInput", kind="Remote"), b.node("BashHud", kind="Remote"),
-                                                b.node("UsePower", kind="Remote"), power_ups(b)],
+                                                b.node("UsePower", kind="Remote"), power_ups(b), gems(b)],
                         visible=False))
     kids.append(b.model("StarterPlayer", [
         b.model("StarterPlayerScripts", [b.script(CLIENT, "MarbleControls", local=True)], visible=False,
