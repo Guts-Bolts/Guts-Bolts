@@ -687,6 +687,7 @@ add_library(gb_engine STATIC
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
     src/game/GuiDesign.cpp
+    src/game/CoreTheme.cpp
     src/game/RichText.cpp
     src/game/Prompts.cpp
     src/game/ClickDetectors.cpp
@@ -1069,6 +1070,7 @@ set(EDITOR_SOURCES
     src/editor/EditorNetSim.cpp
     src/editor/EditorPathTrace.cpp
     src/editor/EditorUiDesigner.cpp
+    src/editor/CoreUiSettings.cpp
     src/editor/EditorPluginPublish.cpp
     src/editor/Thumbnailer.cpp
     src/editor/Plugins.cpp
@@ -1832,6 +1834,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(UiPropsTests tests/UiPropsTests.cpp)
     target_link_libraries(UiPropsTests PRIVATE gb_engine)
     add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(CoreUiThemeTests tests/CoreUiThemeTests.cpp)
+    target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
+    add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CopsAndRobbersApiTests tests/CopsAndRobbersApiTests.cpp)
     target_link_libraries(CopsAndRobbersApiTests PRIVATE gb_engine)

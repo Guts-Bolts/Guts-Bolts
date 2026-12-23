@@ -10,6 +10,7 @@
 #include "Player.h"
 #include "PlayerModel.h"
 #include "../renderer/MeshLibrary.h"
+#include "../game/CoreTheme.h"
 
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -1515,6 +1516,23 @@ json settingsJson(Scene& scene, bool withTerrain = true) {
                                     {"transparency", pl.transparency}, {"titleColor", vec(pl.titleColor)},
                                     {"textColor", vec(pl.textColor)}, {"teams", pl.teams}};
     }
+    if (!(ws.coreUi == CoreUiStyle{})) {   // (only games that changed it, and only what they changed)
+        const CoreUiStyle& u = ws.coreUi;
+        const CoreUiStyle def;
+        json cu = json::object();
+        for (const CoreTheme::Field& f : CoreTheme::fields()) {
+            using F = CoreTheme::Field;
+            switch (f.kind) {
+            case F::Color: if (u.*f.color) cu[f.json] = vec(*(u.*f.color)); break;
+            case F::Number: if (u.*f.number != def.*f.number) cu[f.json] = u.*f.number; break;
+            case F::Integer: if (u.*f.integer != def.*f.integer) cu[f.json] = u.*f.integer; break;
+            case F::Tri: if (u.*f.integer >= 0) cu[f.json] = u.*f.integer != 0; break;
+            case F::Toggle: if (u.*f.toggle != def.*f.toggle) cu[f.json] = u.*f.toggle; break;
+            case F::Choice: case F::Text: if (u.*f.word != def.*f.word) cu[f.json] = u.*f.word; break;
+            }
+        }
+        j["world"]["coreUi"] = cu;
+    }
     if (Player* p = scene.player()) {
         const Humanoid& h = p->humanoid();
         j["player"] = {
@@ -1614,6 +1632,28 @@ void applySettings(Scene& scene, const json& j) {
             pl.titleColor = vec(pj, "titleColor", pl.titleColor);
             pl.textColor = vec(pj, "textColor", pl.textColor);
             pl.teams = get<bool>(pj, "teams", pl.teams);
+        }
+        if (j["world"].contains("coreUi") && j["world"]["coreUi"].is_object()) {
+            const json& cj = j["world"]["coreUi"];
+            CoreUiStyle& u = w.coreUi;
+            for (const CoreTheme::Field& f : CoreTheme::fields()) {
+                if (!cj.contains(f.json)) continue;
+                using F = CoreTheme::Field;
+                const json& v = cj[f.json];
+                switch (f.kind) {
+                case F::Color: u.*f.color = vec(cj, f.json, glm::vec3(1.0f)); break;
+                case F::Number: if (v.is_number()) u.*f.number = std::clamp(v.get<float>(), f.themeDefault ? -1.0f : f.lo, f.hi); break;
+                case F::Integer: if (v.is_number()) u.*f.integer = std::clamp(v.get<int>(), (int)f.lo, (int)f.hi); break;
+                case F::Tri: if (v.is_boolean()) u.*f.integer = v.get<bool>() ? 1 : 0; break;
+                case F::Toggle: if (v.is_boolean()) u.*f.toggle = v.get<bool>(); break;
+                case F::Choice:
+                    if (v.is_string())
+                        for (int i = 0; i < f.choiceCount; ++i)
+                            if (v.get<std::string>() == f.choices[i]) u.*f.word = f.choices[i];
+                    break;
+                case F::Text: if (v.is_string()) u.*f.word = v.get<std::string>().substr(0, 80); break;
+                }
+            }
         }
     }
     scene.world() = w;
