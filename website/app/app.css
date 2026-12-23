@@ -1258,3 +1258,9 @@ label.linkish { display: inline; font-weight: normal; margin: 0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gb-headshot { background: radial-gradient(circle at 50% 38%, #4a5568 0, #343d4c 70%, #2a313d 100%); } }
 span.gb-headshot > img, span.gb-headshot > svg { display: block; width: 100% !important; height: 100% !important; object-fit: cover; border-radius: 50%; }
 .feed-pic .gb-headshot, .comment .face .gb-headshot, .server-faces .face .gb-headshot { width: 100% !important; height: 100% !important; }
+
+/* Avatar page > Body size: name, slider and number in line. */
+.body-sliders { display: grid; gap: 8px; max-width: 420px; margin: 0 0 10px; }
+.body-sliders label { display: grid; grid-template-columns: 96px 1fr 48px; align-items: center; gap: 10px; margin: 0; font-weight: normal; }
+.body-sliders input[type="range"] { width: 100%; min-width: 0; }
+.body-sliders output { text-align: right; font-variant-numeric: tabular-nums; }

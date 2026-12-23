@@ -242,6 +242,8 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
         }
     }
     n.impacts.clear();
+    // (RequiresNeck: an NPC that had a head and lost it is dead.)
+    if (h.requiresNeck && h.stateOn("Dead") && !r->findChild("Head")) h.health = 0.0f;
     n.lastHealth = h.health;
     if (h.health <= 0.0f) { startDeath(n, r, scene); return; }
 
@@ -249,6 +251,8 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
     const bool limp = n.joints.update(r);
     const bool hold = (h.platformStand || !n.heldState.empty() || limp) && r->findChild("Torso") && r->findChild("Head");
     if (hold || n.ragdoll.active()) { holdDown(n, r, hold, dt, scene, physics); return; }
+
+    if (!h.evaluateStateMachine) { n.groundSpeed = 0.0f; return; }   // (a script moves it by itself)
 
     glm::vec3 pos = r->transform.position;
 
@@ -317,7 +321,7 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
     n.velocity.z *= drag;
 
     Physics::MoveResult res = physics.moveCharacter(pos, delta, n.grounded, r->transform.rotation.y, r->id, physics.groupOf(r),
-                                                    Physics::Footing{h.stepHeight(), h.minGroundY()});
+                                                    Physics::Footing{h.stepHeight() * BodyScale::of(r).body().y, h.minGroundY(), Physics::bodyOf(r)});
     glm::vec2 wanted(delta.x, delta.z), got(res.position.x - pos.x, res.position.z - pos.z);
     if (moving && n.grounded && glm::length(wanted) > 1e-4f && glm::length(got) < glm::length(wanted) * 0.3f)
         n.stuckTime += dt;
@@ -412,7 +416,9 @@ void NpcSystem::startDeath(Npc& n, SceneNode* r, Scene& scene) {
     glm::vec3 at = r->transform.position + glm::vec3(0, 2, 0);
     Audio::play("oof", 0.6f, n.zombie ? 0.8f : 1.0f, false, &at);
 
-    if (scene.world().deathStyle == DeathStyle::Ragdoll) {
+    const bool whole = !n.humanoid.breakJointsOnDeath;   // (BreakJointsOnDeath = false: in one piece)
+    if (whole) n.pendingForce = std::min(n.pendingForce, 0.2f);
+    if ((scene.world().deathStyle == DeathStyle::Ragdoll || whole) && r->findChild("Head")) {
         n.ragdoll.start(scene, r, n.velocity, n.pendingImpulse, n.pendingForce);
         if (n.humanoid.artery.on)   // bled to death: a hand stays on the wound
             if (SceneNode* wp = r->findChild(n.humanoid.artery.part, true))
@@ -427,6 +433,7 @@ void NpcSystem::startDeath(Npc& n, SceneNode* r, Scene& scene) {
         if (!c->isPart()) continue;
         c->transform.position = glm::vec3(rootM * glm::vec4(c->transform.position, 1.0f));
         c->transform.rotation.y += yaw;
+        c->transform.scale *= r->transform.scale;
         glm::vec3 out = c->transform.position - center;
         out.y = 0.0f;
         if (glm::length(out) > 1e-3f) out = glm::normalize(out);

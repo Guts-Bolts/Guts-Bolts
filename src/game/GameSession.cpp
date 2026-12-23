@@ -87,6 +87,7 @@ void GameSession::start() {
     if (Player* p = m_scene->player()) {
         // The body this game asks for (B15, or its own StarterCharacter): Studio's Avatar Settings.
         StarterCharacter::useFor(*m_scene, *p);
+        AvatarRules::enter(*m_scene, *p);   // what this game lets players wear, their sizes, animations
         // Player.CharacterRemoving: just before coming back to life (CharacterAdded is below).
         p->onRespawning = [this, p]() { if (m_scripts.running()) m_scripts.fireCharacter(false, p->rootId()); };
         p->beginPlay();

@@ -55,6 +55,8 @@ struct TouchEvent {
 struct CharacterStep {
     float stepHeight = 0.75f;      // Physics::kStepHeight
     float minGroundY = 0.55f;    // about 57 degrees
+    // The body's box: half its width, its height, half its depth (Physics::bodyOf).
+    glm::vec3 body{0.5f, 2.65f, 0.25f};
 };
 
 // Very small physics world used in Play mode:
@@ -95,7 +97,13 @@ public:
     // The same, but only parts `counts` says yes to (and not the ones inside a skipped model).
     static SceneNode* raycastIf(Scene& scene, const glm::vec3& origin, const glm::vec3& dir, float* distance,
                                 const std::function<bool(const SceneNode*)>& counts);
-    static AABB characterBox(const glm::vec3& feet);
+    // A character's box: half its width, its height, half its depth. The classic body's, unless
+    // the character has a size (BodyScale) or its own box (the kBodyBox attribute, a Vector3 of
+    // width, height and depth: AvatarRules::fitCollision).
+    static constexpr const char* kBodyBox = "CollisionBox";
+    static glm::vec3 classicBody() { return {kCharHalfWidth, kCharHeight, kCharHalfDepth}; }
+    static glm::vec3 bodyOf(const SceneNode* characterRoot);
+    static AABB characterBox(const glm::vec3& feet, const glm::vec3& body = classicBody());
 
     void reset();                       // forget touch state (on Play / Stop)
     void gather(Scene& scene);          // collect this frame's parts
@@ -113,11 +121,12 @@ public:
     int  groupOf(const SceneNode* characterRoot) const { return m_groups.slotOf(characterGroup(characterRoot)); }
     bool groupsCollide(int a, int b) const { return m_groups.collides(a, b); }
     const CollisionGroups& groups() const { return m_groups; }
-    static OBB  charOBB(const glm::vec3& feet, float yaw);   // the character's body box
+    static OBB  charOBB(const glm::vec3& feet, float yaw, const glm::vec3& body = classicBody());   // the character's body box
     // Loose parts moving into the character: which way each one shoves it and how
     // hard (the speed it gives), heavier and faster parts shoving harder.
     struct Shove { glm::vec3 dir; float speed; };
-    std::vector<Shove> shoves(const glm::vec3& feet, float yaw, float characterMass, int group = 0) const;
+    std::vector<Shove> shoves(const glm::vec3& feet, float yaw, float characterMass, int group = 0,
+                              const glm::vec3& body = classicBody()) const;
     static AABB bounds(const OBB& o);                       // a box around a turned box
     // Unanchored parts: rigid-body physics (tumbling, stacking, bouncing) and
     // constraints (ropes, rods, springs, welds, hinges). Ids of parts that fell
@@ -198,7 +207,7 @@ private:
     bool blocked(const AABB& box) const;
 
     // The ground under a character standing at `feet` (false = no terrain there).
-    bool terrainGround(const glm::vec3& feet, float yaw, float& y) const;
+    bool terrainGround(const glm::vec3& feet, float yaw, const glm::vec3& body, float& y) const;
 
     std::vector<Collider>                  m_colliders;
     const Terrain*                         m_terrain = nullptr;   // this frame's terrain (null = none)

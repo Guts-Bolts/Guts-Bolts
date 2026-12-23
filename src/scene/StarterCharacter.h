@@ -22,7 +22,8 @@ SceneNode* find(Scene& scene);
 
 // Builds a new character called `name` with its feet at `feet`: a copy of the
 // StarterCharacter if the game has one, otherwise the B15 or B6 body the game picked.
-SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet);
+// `likesB15`: the player picked the B15 body (only counts in games that let players choose).
+SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet, bool likesB15 = false);
 
 // The B15 joints, named like Roblox's (Motor6Ds: Root, Waist, Neck, LeftShoulder, LeftElbow...), each inside
 // the part it moves, where the parts meet. (Also when a ragdolled B15 body gets new ones.)
@@ -45,5 +46,10 @@ void useFor(Scene& scene, Player& player);
 // Studio's "Make my own" button: puts a copy of the B6 or B15 body into StarterPlayer as
 // "StarterCharacter", ready to change (an existing one is left alone and returned).
 SceneNode* make(Scene& scene, bool b15);
+
+// Ready-made characters that aren't people (StarterTemplates.cpp): "dog", "ball" or "car".
+// Each comes with its own controller script (ControlScript), which the game's Avatar Settings
+// are switched over to. Null for a name there isn't one for.
+SceneNode* makeTemplate(Scene& scene, const std::string& kind);
 
 }  // namespace StarterCharacter

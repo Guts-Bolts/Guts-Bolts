@@ -88,6 +88,7 @@ void Player::build() {
     applyAccessories(*m_scene, r, m_accessories);
     applyFace(*m_scene, r, m_face);
     applyHeadless(r, m_headless);
+    BodyScale::apply(r, m_scale);
     m_scene->markDirty();
 }
 
@@ -263,6 +264,9 @@ void Player::resetBodyPart(SceneNode& part) {
 
 void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, const std::map<std::string, std::string>& bodyParts,
                        std::unordered_map<uint64_t, Transform>* rest) {
+    // (New parts come in their normal sizes: put the body's own size back on afterwards.)
+    const BodyScale sized = BodyScale::of(r);
+    BodyScale::apply(r, BodyScale{}, rest);
     // Where the head and torso are before (at rest, in Play: not mid-animation).
     auto placeOf = [&](const char* n, Transform& t) {
         SceneNode* p = r->findChild(n);
@@ -302,6 +306,7 @@ void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, cons
     // bundle head used to leave them floating, or sunk into it).
     if (SceneNode* head = r->findChild("Head"); head && hadHead) fitWorn(r, "head", headWas, head->transform, {}, rest);
     if (SceneNode* torso = r->findChild("Torso"); torso && hadTorso) fitWorn(r, "body", torsoWas, torso->transform, {}, rest);
+    BodyScale::apply(r, sized, rest);
     scene.markDirty();
 }
 
@@ -458,7 +463,10 @@ glm::vec3 Player::focusPoint() const {
         if (SceneNode* h = part("Head")) {
             auto it = m_rest.find(h->id);
             glm::vec3 local = it != m_rest.end() ? it->second.position : h->transform.position;
-            return glm::vec3(r->worldMatrix() * glm::vec4(local, 1.0f));
+            const float turn = glm::radians(r->transform.rotation.y);
+            const glm::vec3 o = m_humanoid.cameraOffset;   // (turns with the body)
+            const glm::vec3 offset(o.x * std::cos(turn) + o.z * std::sin(turn), o.y, o.z * std::cos(turn) - o.x * std::sin(turn));
+            return glm::vec3(r->worldMatrix() * glm::vec4(local, 1.0f)) + offset;
         }
     return position() + glm::vec3(0.0f, 2.3f, 0.0f);
 }
@@ -517,6 +525,7 @@ void Player::useRig(SceneNode* rig, bool dress) {
             applyAccessories(*m_scene, rig, m_accessories);
             applyFace(*m_scene, rig, m_face);
             applyHeadless(rig, m_headless);
+            BodyScale::apply(rig, m_scale);
         }
     }
     m_rootId = rig->id;
@@ -764,6 +773,7 @@ void Player::endPlay() {
     m_dead = false;
     m_debris.clear();
     m_rest.clear();
+    if (m_ownLook.is_object()) restoreOwnLook();
 }
 
 void Player::respawn(bool firstSpawn) {
@@ -816,6 +826,10 @@ void Player::respawn(bool firstSpawn) {
     m_pendingForce = 0.0f;
     m_pendingImpulse = glm::vec3(0.0f);
     m_lastHealth = m_humanoid.health;
+
+    m_hadHead = part("Head") != nullptr;
+    m_hadNeck = r->findChild("Neck", true) != nullptr;
+    m_blockedTime = 0.0f;
 
     // A few seconds of ForceField after spawning.
     if (SceneNode* old = m_scene->findById(m_spawnFF)) m_scene->removeNode(old);
@@ -1129,7 +1143,16 @@ void Player::placeInHand(SceneNode* r, SceneNode* tool) {
     glm::extractEulerAngleZYX(local, rz, ry, rx);
     tool->transform.position = glm::vec3(local[3]);
     tool->transform.rotation = glm::degrees(glm::vec3(rx, ry, rz));
+    // Tools keep their own size in a bigger or smaller character's hand.
+    const glm::vec3 body = BodyScale::of(r).body();
     tool->transform.scale = glm::vec3(1.0f);
+    if (body != glm::vec3(1.0f)) {
+        glm::mat3 way = glm::mat3(glm::transpose(glm::mat3(r->worldMatrix()))) * glm::mat3(grip * glm::inverse(h.matrix()));
+        for (int i = 0; i < 3; ++i) way[i] = glm::normalize(way[i] / body);
+        glm::extractEulerAngleZYX(glm::mat4(way), rz, ry, rx);
+        tool->transform.rotation = glm::degrees(glm::vec3(rx, ry, rz));
+        for (int i = 0; i < 3; ++i) tool->transform.scale[i] = 1.0f / std::max(1e-3f, glm::length(way[i] * body));
+    }
 }
 
 bool Player::consumeDied() {
@@ -1243,8 +1266,8 @@ bool Player::knockedOffSeat(Physics& physics) {
             }
             return true;
         }
-    const glm::vec3 at = m_seatId || m_sitHere ? r->transform.position + glm::vec3(0.0f, 0.75f, 0.0f) : r->transform.position;
-    for (const Physics::Shove& s : physics.shoves(at, r->transform.rotation.y, kBodyMass, physics.groupOf(r))) {
+    const glm::vec3 at = m_seatId || m_sitHere ? r->transform.position + glm::vec3(0.0f, 0.75f * tall(), 0.0f) : r->transform.position;
+    for (const Physics::Shove& s : physics.shoves(at, r->transform.rotation.y, kBodyMass, physics.groupOf(r), Physics::bodyOf(r))) {
         glm::vec3 dir(s.dir.x, 0.0f, s.dir.z);
         const float l = glm::length(dir);
         if (l < 1e-3f || s.speed < 6.0f) continue;
@@ -1280,7 +1303,7 @@ void Player::sitStep(float dt, bool jump, Physics& physics) {
     }
     // The hips on the seat (the root is at the feet; standing, the hips are 1 up),
     // a little sunk in, facing the seat's front. The seat carries us if it moves.
-    r->transform.position = top - glm::vec3(0.0f, 0.75f, 0.0f);
+    r->transform.position = top - glm::vec3(0.0f, 0.75f * tall(), 0.0f);
     r->transform.rotation.y = yaw;
     m_velocity = glm::vec3(0.0f);
     m_grounded = true;
@@ -1303,7 +1326,7 @@ void Player::sitHereStep(float dt, bool jump, Physics& physics) {
             m_groundPrevM = g->worldMatrix();
         }
     // The hips on the floor, legs out in front (the feet would be under the floor).
-    r->transform.position = m_sitSpot - glm::vec3(0.0f, 0.75f, 0.0f);
+    r->transform.position = m_sitSpot - glm::vec3(0.0f, 0.75f * tall(), 0.0f);
     m_velocity = glm::vec3(0.0f);
     m_grounded = true;
     m_groundSpeed = 0.0f;
@@ -1473,6 +1496,8 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     m_joints.update(r);
     // Knocked over (tripped, flung) or PlatformStand: the controls do nothing.
     const bool knocked = tripped();
+    m_moveInput = m_nativeControlsEnabled ? glm::vec3(moveIn.x, 0.0f, moveIn.z) : glm::vec3(0.0f);
+    m_jumpInput = m_nativeControlsEnabled && jumpIn;
     // (No keys pushed: a script's humanoid:Move(direction) walks us instead.)
     glm::vec3 moveDir = (knocked || !m_nativeControlsEnabled)
         ? (knocked ? glm::vec3(0.0f) : m_scriptMove)
@@ -1493,6 +1518,8 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     // each drop of it: on a joined player's computer it arrives from the host bit by bit).
     if (bleedingOut() && m_humanoid.health < m_lastHealth && m_lastHealth - m_humanoid.health < m_humanoid.maxHealth * 0.06f)
         m_lastHealth = m_humanoid.health;
+    // No head, or a cut neck: like Roblox's RequiresNeck, that's the end of you.
+    if (m_humanoid.requiresNeck && m_humanoid.health > 0.0f && m_humanoid.stateOn("Dead") && lostHead()) m_humanoid.health = 0.0f;
     // Took damage since last frame (scripts, traps, explosions)?
     if (m_humanoid.health < m_lastHealth - 1e-4f) {
         bleed(m_lastHealth - m_humanoid.health);
@@ -1548,6 +1575,8 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
         return;
     }
 
+    if (!m_humanoid.evaluateStateMachine) { ownControllerStep(dt, physics); return; }
+
     // Sitting: stay on the seat until you jump.
     m_seatCooldown = std::max(0.0f, m_seatCooldown - dt);
     if (m_seatId) { sitStep(dt, jump, physics); if (m_seatId) return; }
@@ -1599,6 +1628,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     // Trusses / ladders in front of us, and water around us.
     const float yaw = glm::radians(r->transform.rotation.y);
     const glm::vec3 facing(std::sin(yaw), 0.0f, std::cos(yaw));
+    const float tallness = tall();   // (a small or a giant body: its chest, its reach)
     const glm::vec3 ahead = moving ? glm::normalize(glm::vec3(horiz.x, 0.0f, horiz.z)) : facing;
     bool truss = false, water = false;
     float waterTop = -1e9f;
@@ -1613,11 +1643,11 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
         if (!groups.collides(myGroup, n->collisionGroup)) return;   // (a ladder our collision group passes through)
         AABB b = Physics::worldBounds(n);
         for (float h : {0.4f, 1.3f, 2.2f})
-            if (insideBox(b, pos + glm::vec3(0.0f, h, 0.0f) + ahead * 0.75f, 0.05f)) { truss = true; break; }
+            if (insideBox(b, pos + glm::vec3(0.0f, h * tallness, 0.0f) + ahead * 0.75f, 0.05f)) { truss = true; break; }
     });
     // Water parts, waves and floods: is our chest in it? (Already swimming: the belly, so
     // coming up fast to the surface doesn't pop us out of the water for a moment.)
-    water = waterAt(*m_scene, pos + glm::vec3(0.0f, m_swimming ? 0.8f : 1.2f, 0.0f), &waterTop, &current);
+    water = waterAt(*m_scene, pos + glm::vec3(0.0f, (m_swimming ? 0.8f : 1.2f) * tallness, 0.0f), &waterTop, &current);
     // Real liquid (FluidSource): a stream carries you along; deep enough, you swim in it.
     bool stream = false;
     glm::vec3 streamVel(0.0f);
@@ -1630,7 +1660,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
             stream = true;
             m_wet = 2.0f;
             // (Deep enough to swim: over the chest. Already swimming: deep enough to float in.)
-            if (n >= 25 && top > pos.y + (m_swimming ? kFloatHeight - 0.3f : 1.2f) && !water) {
+            if (n >= 25 && top > pos.y + (m_swimming ? kFloatHeight - 0.3f : 1.2f) * tallness && !water) {
                 water = true; waterTop = top; current = streamVel;
             }
         }
@@ -1675,7 +1705,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
             horiz *= std::max(0.35f, std::sqrt(1.0f - want * want));   // diving steeply: more down, less along
         }
         // How far under the surface the shoulders are (negative = above it).
-        const float depth = waterTop - (pos.y + kFloatHeight);
+        const float depth = waterTop - (pos.y + kFloatHeight * tallness);
         if (want != 0.0f) {
             // Swimming up or down on purpose.
             const float target = want * m_humanoid.walkSpeed * 0.7f;
@@ -1798,7 +1828,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     if (m_grounded && !m_climbing) { delta.x += stormPush.x * 0.12f * dt; delta.z += stormPush.z * 0.12f * dt; }
     delta.y = m_velocity.y * dt;
 
-    const Physics::Footing foot{m_humanoid.stepHeight(), m_humanoid.minGroundY()};   // (HipHeight, MaxSlopeAngle)
+    const Physics::Footing foot{m_humanoid.stepHeight() * tallness, m_humanoid.minGroundY(), Physics::bodyOf(r)};   // (HipHeight, MaxSlopeAngle)
     Physics::MoveResult res = physics.moveCharacter(pos, delta, m_grounded, r->transform.rotation.y, m_rootId, physics.groupOf(r), foot);
     if (footing && dt > 0.0f) {
         // Flung into a wall: the wall takes the extra speed away, instead of it
@@ -1810,6 +1840,18 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
         const float keep = std::max(got, m_humanoid.walkSpeed);
         if (have > keep + 0.01f) { m_velocity.x *= keep / have; m_velocity.z *= keep / have; }
     }
+    // Auto jump: walked into something low enough to hop onto.
+    if ((m_humanoid.autoJump || m_scene->world().avatar.autoJump) && footing && moving && m_grounded && dt > 0.0f) {
+        const glm::vec2 got(res.position.x - pos.x, res.position.z - pos.z), want(delta.x, delta.z);
+        m_blockedTime = glm::length(got) < glm::length(want) * 0.3f ? m_blockedTime + dt : 0.0f;
+        if (m_blockedTime > 0.08f) {
+            const float g = std::max(0.1f, m_scene->world().gravity), v = m_humanoid.launchSpeed(g);
+            const glm::vec3 over = res.position + ahead * (foot.body.z + 0.35f) + glm::vec3(0.0f, v * v / (2.0f * g) * 0.9f, 0.0f);
+            if (!physics.solidAt(over) && !physics.solidAt(over + glm::vec3(0.0f, foot.body.y * 0.5f, 0.0f)) &&
+                !physics.solidAt(over + glm::vec3(0.0f, foot.body.y * 0.95f, 0.0f))) m_scriptJump = true;
+            m_blockedTime = 0.0f;
+        }
+    } else m_blockedTime = 0.0f;
     if (res.grounded) m_coyote = 0.12f;
     else m_coyote = std::max(0.0f, m_coyote - dt);
     if (sliding && dt > 0.0f) {
@@ -1856,7 +1898,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
 
     // Loose parts that crash into us knock us back (a rolling boulder, a swinging
     // wrecking ball), harder the heavier and faster they are.
-    for (const Physics::Shove& s : physics.shoves(res.position, r->transform.rotation.y, kBodyMass, physics.groupOf(r))) {
+    for (const Physics::Shove& s : physics.shoves(res.position, r->transform.rotation.y, kBodyMass, physics.groupOf(r), foot.body)) {
         glm::vec3 dir(s.dir.x, 0.0f, s.dir.z);
         float l = glm::length(dir);
         if (l < 1e-3f) continue;
@@ -1893,7 +1935,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
 
     // Bumped into a free seat (walked into it or landed on it): sit down, like Roblox.
     if (m_seatCooldown <= 0.0f && !m_swimming && !m_climbing && !jump) {
-        const AABB body = Physics::characterBox(res.position);
+        const AABB body = Physics::characterBox(res.position, foot.body);
         SceneNode* found = nullptr;
         m_scene->forEach([&](SceneNode* n) {
             if (found || !isSeat(n) || seatDisabled(n) || m_scene->isCharacterPart(n)) return;
@@ -2122,12 +2164,60 @@ void Player::realismStep(float dt) {
     m_gaze.step(dt);
 }
 
+float Player::tall() const { return Physics::bodyOf(root()).y / Physics::kCharHeight; }
+
+bool Player::lostHead() const {
+    const SceneNode* r = root();
+    if (!r || !m_hadHead) return false;
+    if (!r->findChild("Head")) return true;
+    // Just the neck gone. (A script that lets go of every joint is making a ragdoll, not a corpse.)
+    return m_hadNeck && !m_joints.limp && !m_ragdoll.active() && !r->findChild("Neck", true);
+}
+
+// EvaluateStateMachine = false: no walking, jumping, gravity or animations of our own. A script
+// places the character (character:PivotTo) or gives it a speed (AssemblyLinearVelocity, a
+// BodyVelocity...), which carries it along, stopping at walls and floors.
+void Player::ownControllerStep(float dt, Physics& physics) {
+    SceneNode* r = root();
+    m_climbing = m_swimming = m_underwater = false;
+    m_stepOffset = m_stepShown = 0.0f;
+    m_poseShift = glm::vec3(0.0f);
+    m_scriptJump = false;
+    m_faceLock = false;   // (scripts turn it, not the first person camera)
+    footsteps(false, glm::vec3(0.0f));
+    if (m_seatId || m_sitHere) standUp(false);
+    characterMovers(dt);
+    const glm::vec3 pos = r->transform.position;
+    // (Standing on something counts even when it isn't moving: Grounded is what a jump asks.)
+    const Physics::Footing foot{0.0f, m_humanoid.minGroundY(), Physics::bodyOf(r)};
+    const bool still = glm::length(m_velocity) < 1e-4f;
+    const glm::vec3 delta = still ? glm::vec3(0.0f, -0.02f, 0.0f) : m_velocity * dt;
+    const Physics::MoveResult res = physics.moveCharacter(pos, delta, false, r->transform.rotation.y, m_rootId, physics.groupOf(r), foot);
+    m_grounded = res.grounded;
+    m_groundId = res.grounded ? res.groundId : 0;
+    if (!still) {
+        r->transform.position = res.position;
+        if (dt > 0.0f) {   // what a wall or the floor stopped is gone
+            const glm::vec3 got = (res.position - pos) / dt;
+            for (int i = 0; i < 3; ++i)
+                if (std::abs(got[i]) < std::abs(m_velocity[i]) * 0.98f || got[i] * m_velocity[i] < 0.0f)
+                    m_velocity[i] = got[i] * m_velocity[i] > 0.0f ? got[i] : 0.0f;
+        }
+    }
+    m_shownAt = r->transform.position;
+    m_groundSpeed = glm::length(glm::vec2(m_velocity.x, m_velocity.z));
+    if (r->transform.position.y < m_scene->world().fallenPartsHeight) m_humanoid.health = 0.0f;
+    rememberWornRest();
+    updateGrip();
+}
+
 bool Player::isLimb(const SceneNode* p) {
     for (const char* n : kLimbs) if (p->name == n) return true;
     return false;
 }
 
 bool Player::drivesPart(const SceneNode* p) const {
+    if (!m_humanoid.evaluateStateMachine) return false;   // (nothing swings them: animations put them all)
     for (const char* n : kLimbs) if (p->name == n) return true;
     for (const auto& chain : kB15Limbs)   // (a B15 body: the walk cycle swings every piece of each limb)
         for (const char* n : chain) if (p->name == n) return true;
@@ -2254,7 +2344,7 @@ void Player::getUp() {
     fwd = glm::length(fwd) > 1e-4f ? glm::normalize(fwd) : glm::vec3(0, 0, 1);
     float dist = 0.0f;
     const glm::vec3 from = c + glm::vec3(0.0f, 0.5f, 0.0f);
-    glm::vec3 feet = c - fwd * 1.3f;   // (lying flat, the feet are behind the middle of the body)
+    glm::vec3 feet = c - fwd * (1.3f * tall());   // (lying flat, the feet are behind the middle of the body)
     if (Physics::raycast(*m_scene, from, glm::vec3(0, -1, 0), &dist, r) && dist < 6.0f) feet.y = from.y - dist;
     else feet.y = c.y - 0.6f;
 
@@ -2549,7 +2639,12 @@ void Player::animationPack(const std::string& state, float dt, float groundSpeed
                 n->transform.rotation = it->second.rotation;
             }
     m_packMoved.clear();
-    const Emotes::Pack& pack = Emotes::mine().pack;
+    // (A description's own animations win over the pack you wear; a game can turn packs off.)
+    static const Emotes::Pack none;
+    const Emotes::Pack& worn = m_scene->world().avatar.animations == AvatarRules::Moves::Players ? Emotes::mine().pack : none;
+    Emotes::Pack both;
+    if (!m_lookPack.empty()) { both = m_lookPack; both.insert(worn.begin(), worn.end()); }
+    const Emotes::Pack& pack = m_lookPack.empty() ? worn : both;
     if (!r || pack.empty()) { m_packBlend = 0.0f; m_packState.clear(); return; }
     std::string want = state;
     if (want == "run" && !pack.count("run")) want = "walk";
@@ -2619,14 +2714,17 @@ void Player::startDeath() {
     m_deadTime = 0.0f;
     m_debris.clear();
 
-    if (m_scene->world().deathStyle == DeathStyle::Ragdoll) {
+    // (BreakJointsOnDeath = false: the body falls over in one piece, whatever the death style.)
+    const bool whole = !m_humanoid.breakJointsOnDeath;
+    if (whole) m_pendingForce = std::min(m_pendingForce, 0.2f);
+    if (m_scene->world().deathStyle == DeathStyle::Ragdoll || whole) {
         glm::vec3 vel(m_velocity.x, std::max(m_velocity.y, -30.0f), m_velocity.z);
         m_ragdoll.start(*m_scene, r, vel, m_pendingImpulse, m_pendingForce);
         if (m_humanoid.artery.on)   // bled to death: the hand stays on the wound
             if (SceneNode* wp = part(m_humanoid.artery.part.c_str())) m_ragdoll.setBleeding(Artery::worldPoint(m_humanoid.artery, *wp));
         m_pendingForce = 0.0f;
         m_pendingImpulse = glm::vec3(0.0f);
-        return;
+        if (m_ragdoll.active() || whole) return;
     }
 
     // Move every body part into world space so they can tumble independently.
@@ -2637,6 +2735,7 @@ void Player::startDeath() {
         if (!c->isPart()) continue;
         c->transform.position = glm::vec3(rootM * glm::vec4(c->transform.position, 1.0f));
         c->transform.rotation.y += yaw;
+        c->transform.scale *= r->transform.scale;
         glm::vec3 out = c->transform.position - center;
         out.y = 0.0f;
         if (glm::length(out) > 1e-3f) out = glm::normalize(out);

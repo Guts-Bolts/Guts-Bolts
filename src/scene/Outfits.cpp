@@ -4,12 +4,16 @@
 // again (NetGame), so they all see the new outfit.
 #include "Player.h"
 #include "Scene.h"
+#include "Animation.h"
+#include "Npc.h"
 #include "SceneNode.h"
 #include "../core/Paths.h"
 #include "../online/AssetCache.h"
 #include "../renderer/Textures.h"
 
 #include <algorithm>
+#include <fstream>
+#include <sstream>
 #include <set>
 
 namespace {
@@ -53,6 +57,8 @@ struct Parsed {
     bool        headless = false;
     std::map<std::string, std::string> bodyParts;
     Player::Accessories accessories;
+    std::map<std::string, std::string> animations;   // "walk" -> "gb:<id>"
+    BodyScale scale;
 };
 Parsed parse(const json& j, const BodyColors& now) {
     Parsed p;
@@ -72,6 +78,8 @@ Parsed parse(const json& j, const BodyColors& now) {
     p.headless = j.value("headless", json(false)) == json(true);
     p.bodyParts = serverIds(j, "bodyParts");
     p.accessories = serverIds(j, "accessories");
+    p.animations = serverIds(j, "animations");
+    p.scale = BodyScale::fromJson(j.value("scale", json()));
     return p;
 }
 
@@ -81,15 +89,18 @@ json toJson(const Parsed& p) {
             {"leftLeg", colorJson(p.colors.leftLeg)}, {"rightLeg", colorJson(p.colors.rightLeg)},
             {"hat", (int)p.hat}, {"hatColor", colorJson(p.hatTint)},
             {"shirtImage", p.shirt}, {"pantsImage", p.pants}, {"tshirtImage", p.tshirt}, {"faceImage", p.face},
-            {"headless", p.headless}, {"body", p.body}, {"bodyParts", p.bodyParts}, {"accessories", p.accessories}};
+            {"headless", p.headless}, {"body", p.body}, {"bodyParts", p.bodyParts}, {"accessories", p.accessories},
+            {"animations", p.animations}, {"scale", p.scale.toJson()}};
 }
 
 BodyColors colorsOf(const SceneNode* r) {
-    auto col = [&](const char* n) {
+    auto col = [&](const char* n, const char* b15) {   // (a B15 body: the upper part of each)
         const SceneNode* p = r ? r->findChild(n) : nullptr;
+        if (!p && r) p = r->findChild(b15);
         return p ? p->color : glm::vec3(0.64f);
     };
-    return {col("Head"), col("Torso"), col("Left Arm"), col("Right Arm"), col("Left Leg"), col("Right Leg")};
+    return {col("Head", "Head"), col("Torso", "UpperTorso"), col("Left Arm", "LeftUpperArm"),
+            col("Right Arm", "RightUpperArm"), col("Left Leg", "LeftUpperLeg"), col("Right Leg", "RightUpperLeg")};
 }
 
 // What still has to be downloaded for a look (asset ids, without "gb:").
@@ -101,18 +112,28 @@ std::vector<std::string> missing(const Parsed& p) {
     for (const std::string* s : {&p.shirt, &p.pants, &p.tshirt, &p.face, &p.body}) want(*s);
     for (auto& [k, v] : p.accessories) want(v);
     for (auto& [k, v] : p.bodyParts) want(v);
+    for (auto& [k, v] : p.animations) want(v);
     return {ids.begin(), ids.end()};
 }
 
-// Put a parsed look on a rig (no downloading).
-void dressNow(Scene& scene, SceneNode* r, const Parsed& p) {
+// Put a parsed look on a rig (no downloading). rest / rootRest / limp: BodyScale::apply's.
+void dressNow(Scene& scene, SceneNode* r, const Parsed& p, std::unordered_map<uint64_t, Transform>* rest = nullptr,
+              Transform* rootRest = nullptr, bool limp = false) {
+    if (!rest)
+        if (Npc* n = scene.npcs().find(r->id)) { rest = &n->rest; limp = n->dead || n->ragdoll.active(); }
+    // (Everything is made for the normal size: dress that, then size it.)
+    BodyScale::apply(r, BodyScale{}, rest, rootRest, limp);
     Player::applyColors(r, p.colors);
     Player::applyHat(scene, r, p.hat, p.hatTint);
     Player::applyClothing(r, p.shirt, p.pants, p.tshirt);
-    Player::applyBody(scene, r, p.body, p.bodyParts);
+    Player::applyBody(scene, r, p.body, p.bodyParts, rest);
     Player::applyAccessories(scene, r, p.accessories);
+    if (const float most = scene.world().avatar.biggestAccessory; most > 0.0f && scene.isCharacterRoot(r->id))
+        AvatarRules::dropBigAccessories(scene, r, most);
     Player::applyFace(scene, r, p.face);
     Player::applyHeadless(r, p.headless);
+    if (rest) for (SceneNode* w : Anim::wornParts(r)) rest->try_emplace(w->id, w->transform);
+    BodyScale::apply(r, p.scale, rest, rootRest, limp);
     scene.markDirty();
 }
 
@@ -136,7 +157,8 @@ void fetchThenRedress(Scene& scene, uint64_t rootId, const Parsed& p) {
             auto it = sp->looks().find(rootId);
             SceneNode* r = sp->findById(rootId);
             if (!r || it == sp->looks().end() || it->second.version != version) return;
-            dressNow(*sp, r, p);
+            if (Player* me = sp->player(); me && me->rootId() == rootId) me->wear(toJson(p));
+            else dressNow(*sp, r, p);
             ++it->second.version;   // (changed again: everyone gets it once more)
         });
 }
@@ -153,6 +175,8 @@ void Player::dressRig(Scene& scene, SceneNode* root, const nlohmann::json& look)
     fetchThenRedress(scene, root->id, p);
 }
 
+int Player::lookMissing(const nlohmann::json& look) { return look.is_object() ? (int)missing(parse(look, BodyColors{})).size() : 0; }
+
 void Player::wear(const nlohmann::json& look) {
     if (!look.is_object()) return;
     SceneNode* r = root();
@@ -167,8 +191,12 @@ void Player::wear(const nlohmann::json& look) {
     m_bodyParts = p.bodyParts;
     m_accessories = p.accessories;
     m_headless = p.headless;
+    m_scale = p.scale;
+    m_lookAnimations = p.animations;
+    loadLookAnimations();
     if (!r) return;
-    dressNow(*m_scene, r, p);
+    const bool playing = !m_rest.empty();
+    dressNow(*m_scene, r, p, playing ? &m_rest : nullptr, playing ? &m_rootRest : nullptr, limp());
     rememberWornRest();
     remember(*m_scene, r->id, p);
     Online::fetchSounds(*m_scene);
@@ -191,6 +219,7 @@ nlohmann::json Player::lookOf(Scene& scene, const SceneNode* root) {
         p.bodyParts = me->m_bodyParts;
         p.accessories = me->m_accessories;
         p.headless = me->m_headless;
+        p.animations = me->m_lookAnimations;
     } else {   // never dressed by a script (an NPC from Studio): what's on its parts
         auto tex = [&](const char* n) {
             const SceneNode* part = root->findChild(n);
@@ -202,6 +231,44 @@ nlohmann::json Player::lookOf(Scene& scene, const SceneNode* root) {
         if (const SceneNode* torso = root->findChild("Torso"); torso && torso->tshirt.rfind("gb:", 0) == 0) p.tshirt = torso->tshirt;
         if (const SceneNode* head = root->findChild("Head")) p.headless = head->transparency >= 0.999f;
     }
+    p.scale = BodyScale::of(root);
     p.colors = colorsOf(root);   // (scripts can recolour parts directly too)
     return toJson(p);
+}
+
+void Player::setBodyScale(const BodyScale& s) {
+    m_scale = s.clamped();
+    const bool playing = !m_rest.empty();
+    if (SceneNode* r = root()) BodyScale::apply(r, m_scale, playing ? &m_rest : nullptr, playing ? &m_rootRest : nullptr, limp());
+}
+
+// A description's animations: an Animation or Emote (one set of keyframes), or an animation
+// pack (its clip for that state).
+void Player::loadLookAnimations() {
+    m_lookPack.clear();
+    for (const auto& [state, src] : m_lookAnimations) {
+        const std::filesystem::path file = Paths::downloaded(src.size() > 3 ? src.substr(3) : std::string());
+        if (file.empty()) continue;
+        std::ifstream f(file, std::ios::binary);
+        std::stringstream text;
+        text << f.rdbuf();
+        Anim::Clip clip;
+        Emotes::Pack pack;
+        if (Emotes::parseEmoteFile(text.str(), clip)) {
+            if (state != "jump") clip.loop = true;
+            m_lookPack[state] = std::make_shared<const Anim::Clip>(std::move(clip));
+        } else if (Emotes::parsePackFile(text.str(), pack)) {
+            if (auto it = pack.find(state); it != pack.end()) m_lookPack[state] = it->second;
+        }
+    }
+}
+
+void Player::keepOwnLook() {
+    if (!m_ownLook.is_object()) m_ownLook = lookOf(*m_scene, root());
+}
+
+void Player::restoreOwnLook() {
+    const json look = std::move(m_ownLook);
+    m_ownLook = nullptr;
+    wear(look);
 }

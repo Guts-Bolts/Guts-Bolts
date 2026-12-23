@@ -24,6 +24,8 @@ struct Profile {
     std::string body;                     // wearing a bundle with a new body: "gb:<id>" of it, "" = the normal body
     std::map<std::string, std::string> bodyParts; // independently equipped body-part slot -> "gb:<id>"
     std::map<std::string, std::string> accessories;   // kind -> "gb:<id>" (made in Studio)
+    BodyScale   scale;                       // body sizes picked on the website's Avatar page
+    std::string bodyType;                    // "B15" for games that let you choose your body, "" = B6
     long long   avatarUpdated = 0;        // when the avatar was last saved on the server (to keep the website in step)
     std::string server;                   // Guts&Bolts server to use ("" = offline); new players get the official one
 
@@ -38,6 +40,7 @@ struct Profile {
     }
 
     void applyTo(Player& player) const {
+        player.setBodyScale(BodyScale{});   // (dressed at the normal size, then sized)
         player.setBodyColors(colors);
         player.setHat(hat, hatColor);
         player.setClothing(shirtImage, pantsImage, tshirtImage);
@@ -46,7 +49,12 @@ struct Profile {
         player.setBody(body);
         player.setBodyParts(bodyParts);
         player.setHeadless(headless);
+        player.setBodyScale(scale);
+        player.setBodyChoice(bodyType);
     }
+
+    // Everything about how they look, as Player::wear / dressRig take it (and the network sends it).
+    nlohmann::json look() const;
 
     static Profile& get();
     void load();

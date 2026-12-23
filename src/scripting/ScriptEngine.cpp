@@ -9,6 +9,7 @@
 #include "LuaRealism.h"
 #include "LuauLibs.h"
 #include "RobloxMembers.h"
+#include "AvatarScript.h"
 #include "LuaDisasters.h"
 #include "ServerMemory.h"
 #include "../core/Pad.h"
@@ -1844,7 +1845,13 @@ do
                         LeftLegColor = grey, RightLegColor = grey,
                         Shirt = 0, Pants = 0, GraphicTShirt = 0, Face = 0,
                         HatAccessory = "", HairAccessory = "", FaceAccessory = "", NeckAccessory = "",
-                        ShouldersAccessory = "", WaistAccessory = "" }
+                        ShouldersAccessory = "", WaistAccessory = "",
+                        Head = 0, Torso = 0, LeftArm = 0, RightArm = 0, LeftLeg = 0, RightLeg = 0,
+                        HeightScale = 1, WidthScale = 1, DepthScale = 1, HeadScale = 1,
+                        BodyTypeScale = 0, ProportionScale = 0,
+                        IdleAnimation = 0, WalkAnimation = 0, RunAnimation = 0, JumpAnimation = 0,
+                        FallAnimation = 0, ClimbAnimation = 0, SwimAnimation = 0 }
+            if __gb_descriptionMethods then __gb_descriptionMethods(o) end   -- SetAccessories, GetAccessories (AvatarScript.cpp)
             function o:IsA(c) return c == cls or c == "Instance" end
             function o:Clone() local c = {} for k, v in pairs(self) do c[k] = v end return c end
             function o:Destroy() self.Parent = nil end
@@ -2426,6 +2433,7 @@ do
     local function kick(self, reason)
         playerCmd(rawget(self, "Name"), "kick", reason ~= nil and tostring(reason) or nil)
     end
+    __gb_playerMeta = playerMeta   -- (AvatarScript.cpp adds LoadCharacterWithHumanoidDescription)
     playerMeta.__index = function(t, k)
         if k == "LoadCharacter" then return loadCharacter end
         if k == "Kick" then return kick end
@@ -4000,6 +4008,7 @@ void ScriptEngine::start(bool runScripts) {
     LuaRealism::install(L);       // workspace:FireBullet
     LuauLibs::install(L);         // bit32, buffer, vector, table.clone, debug.traceback, Actors...
     RobloxMembers::install(L);    // Model:MoveTo, Lighting.TimeOfDay, BindToRenderStep, TextBounds...
+    AvatarScript::install(L, m_runMode != RunMode::Client);   // outfits by user id, characters from a description, StarterPlayer's settings
     LuaDisasters::install(L, m_runMode != RunMode::Client);   // game:GetService("Disasters"): lightning, tornadoes, tsunamis, earthquakes
     ServerMemory::install(L, m_runMode != RunMode::Client);   // game.ServerLowMemoryWarning, Stats' memory numbers
     // For Studio's AI tools: an object by its id number (they refer to objects that way).
@@ -5753,6 +5762,27 @@ bool ScriptEngine::checkSyntax(const std::string& source, std::string& error, in
 // saved in its file when it was published.
 std::string ScriptEngine::onlineGameId() const {
     return !m_dataGame.empty() ? m_dataGame : m_scene->info().publishedId;
+}
+
+void ScriptEngine::lookUpAvatar(long long userId) {
+    const auto found = m_avatars.find(userId);
+    if (found != m_avatars.end() && (!found->second.ready || !found->second.look.is_null())) return;   // (asked already; a miss is tried again)
+    m_avatars[userId] = {};
+    // Players in this game are numbered 1, 2, 3...: theirs is their account's. Any other number
+    // is a person's User ID on the website.
+    std::string who = userId == 1 ? Account::id() : "";
+    if (auto it = m_playerAccounts.find((int)userId); userId < 100000 && it != m_playerAccounts.end()) who = it->second;
+    if (who.empty()) who = std::to_string(userId);
+    if (userId <= 0 || !Online::online()) {
+        m_avatars[userId] = {true, nullptr, userId <= 0 ? "that isn't a User ID" : "the game isn't connected to the website"};
+        return;
+    }
+    std::weak_ptr<bool> alive = m_alive;
+    Online::request("profile", {{"id", who}}, [this, alive, userId](const nlohmann::json& r) {
+        if (alive.expired()) return;
+        if (!r.value("ok", false)) m_avatars[userId] = {true, nullptr, r.value("error", std::string("there's nobody with that User ID"))};
+        else m_avatars[userId] = {true, Online::lookOfProfile(r), ""};
+    });
 }
 
 void ScriptEngine::lookUpPasses(int userId) {

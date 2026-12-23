@@ -1,4 +1,5 @@
 #pragma once
+#include "AvatarRules.h"
 #include "../core/IdMap.h"
 #include "SceneNode.h"
 #include "Environment.h"
@@ -178,6 +179,8 @@ struct WorldSettings {
     PlayerListStyle playerList;
     // The body players spawn as: the classic six parts (B6) or fifteen (B15).
     AvatarType avatarType = AvatarType::B6;
+    // The rest of Studio's Avatar Settings: looks, sizes, animations, collisions (AvatarRules.h).
+    AvatarRules avatar;
 };
 
 // Another player's character in a multiplayer game. On the host, scripts can

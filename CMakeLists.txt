@@ -600,6 +600,8 @@ add_library(gb_engine STATIC
     src/scene/Player.cpp
     src/scene/Outfits.cpp
     src/scene/StarterCharacter.cpp
+    src/scene/StarterTemplates.cpp
+    src/scene/AvatarRules.cpp
     src/scene/PlayerVrBody.cpp
     src/scene/Emotes.cpp
     src/scene/Physics.cpp
@@ -668,6 +670,7 @@ add_library(gb_engine STATIC
     src/scripting/LuauLibs.cpp
     src/scripting/StandIns.cpp
     src/scripting/RobloxMembers.cpp
+    src/scripting/AvatarScript.cpp
     src/scripting/Experiments.cpp
     src/scripting/Drawings.cpp
     src/scripting/LuaRealism.cpp
@@ -1945,6 +1948,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(CharacterTests tests/CharacterTests.cpp)
     target_link_libraries(CharacterTests PRIVATE gb_engine)
     add_test(NAME CharacterTests COMMAND CharacterTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Character freedom: sizes, whole outfits, own controllers, templates and Avatar Settings' rules.
+    add_executable(AvatarFreedomTests tests/AvatarFreedomTests.cpp)
+    target_link_libraries(AvatarFreedomTests PRIVATE gb_engine)
+    add_test(NAME AvatarFreedomTests COMMAND AvatarFreedomTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Avatar Settings: B6 / B15 / the game's own StarterCharacter (src/scene/StarterCharacter.h).
     add_executable(StarterCharacterTests tests/StarterCharacterTests.cpp)

@@ -68,11 +68,12 @@ SceneNode* find(Scene& scene) {
 }
 
 bool changesBody(Scene& scene) {
-    return find(scene) || scene.world().avatarType == AvatarType::B15;
+    return find(scene) || scene.world().avatarType == AvatarType::B15 || scene.world().avatar.playersChoice;
 }
 
 const char* describe(Scene& scene) {
     if (find(scene)) return "Custom";
+    if (scene.world().avatar.playersChoice) return "Player's choice";
     return scene.world().avatarType == AvatarType::B15 ? "B15" : "B6";
 }
 
@@ -114,10 +115,13 @@ SceneNode* buildB15(Scene& scene, const std::string& name, const glm::vec3& feet
     return r;
 }
 
-SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet) {
+SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet, bool likesB15) {
     SceneNode* tpl = find(scene);
-    if (!tpl) return scene.world().avatarType == AvatarType::B15 ? buildB15(scene, name, feet)
-                                                                 : Player::buildRig(scene, name, feet);
+    if (!tpl) {
+        const WorldSettings& w = scene.world();
+        const bool b15 = w.avatar.playersChoice ? likesB15 : w.avatarType == AvatarType::B15;
+        return b15 ? buildB15(scene, name, feet) : Player::buildRig(scene, name, feet);
+    }
     auto copy = Serializer::clone(*tpl);
     if (!copy) return Player::buildRig(scene, name, feet);
     copy->name = name;
@@ -163,11 +167,12 @@ SceneNode* build(Scene& scene, const std::string& name, const glm::vec3& feet) {
 }
 
 void useFor(Scene& scene, Player& player) {
-    if (!changesBody(scene)) return;   // the classic body: exactly as before
+    const bool custom = find(scene) != nullptr;
+    const bool b15 = player.bodyChoice() == "B15";
+    if (!changesBody(scene) || (scene.world().avatar.playersChoice && !custom && !b15)) return;   // the classic body: exactly as before
     SceneNode* old = player.root();
     const glm::vec3 feet = old ? old->transform.position : player.spawn();
-    const bool custom = find(scene) != nullptr;
-    SceneNode* rig = build(scene, old ? old->name : std::string("Player"), feet);
+    SceneNode* rig = build(scene, old ? old->name : std::string("Player"), feet, b15);
     // Like Roblox: your own avatar (colours, hats, face) goes on the B15 body, not on a
     // game's own StarterCharacter.
     player.useRig(rig, !custom);

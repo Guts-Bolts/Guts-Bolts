@@ -195,10 +195,7 @@ void wear(const Item& it) {
     applyLook(it);
 }
 
-void applyLook(const Item& it) {
-    if (isEquipped(it.type)) return;   // gear, emotes and packs aren't worn (they're equipped on the server)
-    Profile& me = Profile::get();
-    const std::string previousBodyPart = it.type == Type::BodyPart && me.bodyParts.contains(it.bodyPart) ? me.bodyParts[it.bodyPart] : std::string();
+void wearOn(Profile& me, const Item& it) {
     switch (it.type) {
         case Type::Hat:
             if (!it.model.empty()) { me.hat = HatStyle::None; me.accessories["hat"] = it.model; }
@@ -230,6 +227,13 @@ void applyLook(const Item& it) {
             break;
         default: break;
     }
+}
+
+void applyLook(const Item& it) {
+    if (isEquipped(it.type)) return;   // gear, emotes and packs aren't worn (they're equipped on the server)
+    Profile& me = Profile::get();
+    const std::string previousBodyPart = it.type == Type::BodyPart && me.bodyParts.contains(it.bodyPart) ? me.bodyParts[it.bodyPart] : std::string();
+    wearOn(me, it);
     // Only one item of each type at a time.
     std::vector<std::string> keep;
     const std::string prefix = std::string(typeName(it.type)) + "-";   // server items: "hat-1a2b3c"

@@ -298,11 +298,13 @@ void Liquid::scan(Scene& scene) {
     });
     // People are solid too: the stream parts around them.
     auto person = [&](uint64_t id, const glm::vec3& feet, const glm::vec3& vel) {
+        const glm::vec3 body = Physics::bodyOf(scene.findById(id));
+        const float wide = std::max(body.x, body.z);
         Collider c;
         c.id = id;
-        c.center = feet + glm::vec3(0.0f, Physics::kCharHeight * 0.5f, 0.0f);
+        c.center = feet + glm::vec3(0.0f, body.y * 0.5f, 0.0f);
         c.axis[0] = {1, 0, 0}; c.axis[1] = {0, 1, 0}; c.axis[2] = {0, 0, 1};
-        c.half = glm::vec3(Physics::kCharHalfWidth, Physics::kCharHeight * 0.5f, Physics::kCharHalfWidth);
+        c.half = glm::vec3(wide, body.y * 0.5f, wide);
         c.velocity = vel;
         c.min = c.center - c.half; c.max = c.center + c.half;
         m_colliders.push_back(c);

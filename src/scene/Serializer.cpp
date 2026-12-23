@@ -1506,6 +1506,7 @@ json settingsJson(Scene& scene, bool withTerrain = true) {
     if (!ws.collisionGroups.isDefault())   // (only games that use them)
         j["world"]["collisionGroups"] = Serializer::collisionGroupsToJson(ws.collisionGroups);
     if (ws.avatarType == AvatarType::B15) j["world"]["avatarType"] = "B15";   // (only games that changed it)
+    if (ws.avatar != AvatarRules{}) j["world"]["avatar"] = ws.avatar.toJson();   // (only games that changed them)
     if (ws.playerCamera != CameraOptions{})   // (only games that changed them)
         j["world"]["playerCamera"] = {{"lockFirstPerson", ws.playerCamera.lockFirstPerson},
                                       {"minZoom", ws.playerCamera.minZoom}, {"maxZoom", ws.playerCamera.maxZoom}};
@@ -1563,6 +1564,7 @@ void applySettings(Scene& scene, const json& j) {
             const std::string t = get<std::string>(j["world"], "avatarType", "B6");
             w.avatarType = (t == "B15" || t == "R15") ? AvatarType::B15 : AvatarType::B6;
         }
+        w.avatar = AvatarRules::fromJson(j["world"].value("avatar", nlohmann::json()));
         w.voiceChat         = get<bool>(j["world"], "voiceChat", w.voiceChat);
         w.orthographic      = get<bool>(j["world"], "orthographic", w.orthographic);
         w.orthographicSize  = std::clamp(get<float>(j["world"], "orthographicSize", w.orthographicSize), 0.0f, 2000.0f);

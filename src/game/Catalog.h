@@ -7,6 +7,7 @@
 
 // The avatar shop. Items are small signed files in the "catalog" folder; only
 // ones signed by the official staff account show up, so only staff can add them.
+struct Profile;
 namespace Catalog {
 
 // (Gear: a Tool for games, not worn. Emote / AnimPack: moves for your character, equipped not worn.)
@@ -52,6 +53,8 @@ bool buy(const Item& item, std::string& message);
 void wear(const Item& item);
 // Put it on without checking who owns it (the server checked that already).
 void applyLook(const Item& item);
+// Just what an item changes about how someone looks (any profile, not saved).
+void wearOn(Profile& who, const Item& item);
 // A catalog item from a server upload (hat / shirt / pants).
 Item fromServer(const nlohmann::json& asset);
 bool isWearing(const Item& item);

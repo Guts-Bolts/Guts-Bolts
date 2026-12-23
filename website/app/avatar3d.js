@@ -5,6 +5,8 @@
 // One hidden WebGL canvas does all the drawing (browsers only allow a few);
 // big avatars copy each frame onto their own canvas, small ones become images.
 
+import { bodyStretch } from './bodyscale.js';
+
 const SCALE = 0.5;   // the model is Roblox-sized; characters in the game are half that
 const PART_OF = { Torso: 'torso', Head: 'head', Left_Arm: 'leftArm', Right_Arm: 'rightArm', Left_Leg: 'leftLeg', Right_Leg: 'rightLeg' };
 const HAT_COLORS = { 1: [30, 30, 36], 2: [204, 46, 41], 3: [240, 190, 40], 4: [219, 51, 158] };
@@ -193,7 +195,7 @@ function pieces(model, av, items) {
   for (const [name, part] of Object.entries(model)) {
     const key = PART_OF[name];
     if (!key || (key === 'head' && headless)) continue;
-    const look = { color: col[key], face: name === 'Head', torso: name === 'Torso', cloth: clothFor[key] || 0 };
+    const look = { color: col[key], onHead: key === 'head', face: name === 'Head', torso: name === 'Torso', cloth: clothFor[key] || 0 };
     const instead = slotPiece.get(key);
     out.push(instead ? Object.assign({}, instead, look) : Object.assign({ mesh: part }, look));
   }
@@ -203,7 +205,7 @@ function pieces(model, av, items) {
   const hs = head ? head.min.map((m, i) => head.max[i] - m) : [0.72, 0.65, 0.72];
   // Stack classic hats vertically so multiple owned hats remain visible together.
   const top = hc[1] + hs[1] * 0.5, w = hs[0] / 0.72;
-  const H = (shape, p, size, c, extra = {}) => out.push(Object.assign({ shape, at: [p[0] * w, p[1], p[2] * w], size: [size[0] * w, size[1], size[2] * w], color: c }, extra));
+  const H = (shape, p, size, c, extra = {}) => out.push(Object.assign({ shape, at: [p[0] * w, p[1], p[2] * w], size: [size[0] * w, size[1], size[2] * w], color: c, onHead: true }, extra));
   hatsToDraw.slice(0, 12).forEach(({ style, tint }, index) => {
     const lift = index * 0.16, hatDefault = HAT_COLORS[style] ? HAT_COLORS[style].map(clamp255) : [0.1, 0.1, 0.1];
     const main = (normal) => tint || normal;
@@ -227,7 +229,9 @@ function pieces(model, av, items) {
   });
   for (const it of items || []) {
     const a = isModelAccessory(it) && accessories.get(it.id);
-    if (a && a.pieces) out.push(...a.pieces);
+    // (Things worn on the head go with the head's size, the rest with the body's.)
+    const onHead = !['neck', 'shoulder', 'waist'].includes(it.kind);
+    if (a && a.pieces) out.push(...(onHead ? a.pieces.map((p) => Object.assign({}, p, { onHead })) : a.pieces));
   }
   return out;
 }
@@ -385,10 +389,15 @@ async function loadAccessories(items) {
 // Everything in one list of triangles: position, normal, colour, shine, and the
 // clothing picture's place (uv) and which one (0 none, 1 shirt, 2 pants).
 const STRIDE = 13;
-function build(list) {
+// `stretch` (bodyscale.js): the body's sizes. The body's pieces come first and the head's after,
+// so draw() can stretch each by its own amount.
+function build(list, stretch = null) {
+  if (stretch) list = [...list.filter((p) => !p.onHead), ...list.filter((p) => p.onHead)];
+  let headFrom = -1;
   const data = [];
   const accTex = [];   // up to 4 accessory pictures per draw (aCloth 3..6)
   for (const p of list) {
+    if (stretch && p.onHead && headFrom < 0) headFrom = data.length / STRIDE;
     let slot = -1;
     if (p.tex) {
       slot = accTex.indexOf(p.tex);
@@ -415,6 +424,8 @@ function build(list) {
   }
   const out = new Float32Array(data);
   out.accTex = accTex;
+  out.stretch = stretch;
+  out.headFrom = headFrom;
   return out;
 }
 
@@ -424,12 +435,13 @@ const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol; attribute float aShine;
 attribute vec2 aUV; attribute float aCloth;
 uniform mat4 uMvp; uniform mat3 uRot;
+uniform vec3 uGrow; uniform float uLift;   // the body's (or the head's) size
 varying vec3 vNrm; varying vec3 vCol; varying float vShine; varying float vY;
 varying vec3 vPos; varying vec3 vModelNrm; varying vec2 vUV; varying float vCloth;
 void main() {
-  vNrm = uRot * aNrm; vCol = aCol; vShine = aShine; vY = aPos.y; vUV = aUV; vCloth = aCloth;
+  vNrm = uRot * (aNrm / uGrow); vCol = aCol; vShine = aShine; vY = aPos.y; vUV = aUV; vCloth = aCloth;
   vPos = aPos; vModelNrm = aNrm;
-  gl_Position = uMvp * vec4(aPos, 1.0);
+  gl_Position = uMvp * vec4(aPos * uGrow + vec3(0.0, uLift, 0.0), 1.0);
 }`;
 const FS = `
 precision mediump float;
@@ -501,7 +513,7 @@ function initGl() {
     pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
     col: gl.getAttribLocation(prog, 'aCol'), shine: gl.getAttribLocation(prog, 'aShine'),
     mvp: gl.getUniformLocation(prog, 'uMvp'), rot: gl.getUniformLocation(prog, 'uRot'),
-    shadow: gl.getUniformLocation(prog, 'uShadow'),
+    shadow: gl.getUniformLocation(prog, 'uShadow'), grow: gl.getUniformLocation(prog, 'uGrow'), lift: gl.getUniformLocation(prog, 'uLift'),
     face: gl.getUniformLocation(prog, 'uFace'),
     headC: gl.getUniformLocation(prog, 'uHeadC'), headS: gl.getUniformLocation(prog, 'uHeadS'),
     tshirt: gl.getUniformLocation(prog, 'uTShirt'), hasTShirt: gl.getUniformLocation(prog, 'uHasTShirt'),
@@ -676,10 +688,14 @@ function draw(buffer, count, w, h, yaw, pitch, face = '', tee = '', shirt = '', 
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   // model: turn about Y; view: tilt about X, then back off.
   const rotY = [cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1];
-  const at = cam && cam.at ? cam.at : [0, 1.45, 0];   // what's in the middle of the picture
+  // The body's sizes: the head keeps its own, standing on the (moved) neck.
+  const { body, head } = buffer.stretch || { body: [1, 1, 1], head: 1 };
+  const neck = headBox ? headBox.c[1] - headBox.s[1] / 2 : 2, lift = neck * (body[1] - head);
+  let at = cam && cam.at ? cam.at : [0, 1.45, 0];   // what's in the middle of the picture
+  if (buffer.stretch) at = [at[0], at[1] > neck ? at[1] * head + lift : at[1] * body[1], at[2]];
   const center = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -at[0], -at[1], -at[2], 1];
   const tilt = [1, 0, 0, 0, 0, cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1];
-  const back = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -(cam && cam.dist ? cam.dist : 7.2), 1];
+  const back = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -(cam && cam.dist ? cam.dist : 7.2 * Math.max(1, body[1])), 1];
   const proj = perspective(0.42, w / h, 0.5, 50);
   const view = mul(back, mul(tilt, center));
   const mvp = mul(proj, mul(view, rotY));
@@ -702,6 +718,8 @@ function draw(buffer, count, w, h, yaw, pitch, face = '', tee = '', shirt = '', 
   gl.bindBuffer(gl.ARRAY_BUFFER, shadowVbo);
   attrs();
   gl.uniform1f(loc.shadow, 1);
+  gl.uniform3fv(loc.grow, [body[0], 1, body[2]]);
+  gl.uniform1f(loc.lift, 0);
   if (!(cam && cam.noShadow)) gl.drawArrays(gl.TRIANGLES, 0, 32 * 12);
   gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
@@ -735,7 +753,14 @@ function draw(buffer, count, w, h, yaw, pitch, face = '', tee = '', shirt = '', 
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.bufferData(gl.ARRAY_BUFFER, buffer, gl.DYNAMIC_DRAW);
   attrs();
-  gl.drawArrays(gl.TRIANGLES, 0, count);
+  const headFrom = buffer.headFrom >= 0 ? buffer.headFrom : count;
+  gl.uniform3fv(loc.grow, body);
+  gl.drawArrays(gl.TRIANGLES, 0, headFrom);
+  if (headFrom < count) {
+    gl.uniform3fv(loc.grow, [head, head, head]);
+    gl.uniform1f(loc.lift, lift);
+    gl.drawArrays(gl.TRIANGLES, headFrom, count - headFrom);
+  }
 }
 
 export function supported() { return !!initGl(); }
@@ -792,7 +817,8 @@ export async function mountAvatar(el, avatar, items = [], opts = {}) {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Avatar in 3D');
   const ctx = canvas.getContext('2d');
-  let buffer = build(opts.itemOnly ? itemOnlyPieces(model, items[0]) : pieces(model, avatar, items)), count = buffer.length / STRIDE;
+  const stretch = (av) => (opts.itemOnly ? null : bodyStretch(av));   // (an item on its own has no body)
+  let buffer = build(opts.itemOnly ? itemOnlyPieces(model, items[0]) : pieces(model, avatar, items), stretch(avatar)), count = buffer.length / STRIDE;
   let face = faceOf(items), tee = teeOf(items), shirt = clothOf(items, 'shirt'), pants = clothOf(items, 'pants');
   let curAv = avatar, curIts = items;
   const whenLoaded = () => {   // repaint as the pictures (and Studio accessories) arrive
@@ -800,7 +826,7 @@ export async function mountAvatar(el, avatar, items = [], opts = {}) {
     const gearReady = opts.itemOnly && want[0] && want[0].kind === 'gear' ? loadAccessory(want[0].id).ready : Promise.resolve();
     Promise.all([loadAccessories(want), gearReady]).then(() => {
       if (!canvas.isConnected || want !== curIts) return;
-      buffer = build(opts.itemOnly ? itemOnlyPieces(model, curIts[0]) : pieces(model, curAv, curIts)); count = buffer.length / STRIDE;
+      buffer = build(opts.itemOnly ? itemOnlyPieces(model, curIts[0]) : pieces(model, curAv, curIts), stretch(curAv)); count = buffer.length / STRIDE;
       paint();
     });
     faceTexture(face).ready.then(() => { if (canvas.isConnected) paint(); });
@@ -846,7 +872,7 @@ export async function mountAvatar(el, avatar, items = [], opts = {}) {
   return {
     set(av, its = []) {
       curAv = av; curIts = its;
-      buffer = build(opts.itemOnly ? itemOnlyPieces(model, its[0]) : pieces(model, av, its)); count = buffer.length / STRIDE;
+      buffer = build(opts.itemOnly ? itemOnlyPieces(model, its[0]) : pieces(model, av, its), stretch(av)); count = buffer.length / STRIDE;
       face = faceOf(its);
       tee = teeOf(its);
       shirt = clothOf(its, 'shirt');
@@ -867,7 +893,7 @@ export async function avatarPicture(avatar, items = [], size = 96) {
   if (pictureCache.has(key)) return pictureCache.get(key);
   await loadAccessories(items);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const buffer = build(pieces(model, avatar, items));
+  const buffer = build(pieces(model, avatar, items), bodyStretch(avatar));
   const face = faceOf(items), tee = teeOf(items), shirt = clothOf(items, 'shirt'), pants = clothOf(items, 'pants');
   await faceTexture(face).ready;   // (a still picture: wait for the face and clothes)
   for (const id of [tee, shirt, pants]) if (id) await teeTexture(id).ready;
@@ -889,7 +915,7 @@ export async function avatarHeadshot(avatar, items = [], size = 48) {
   if (pictureCache.has(key)) return pictureCache.get(key);
   await loadAccessories(items);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const buffer = build(pieces(model, avatar, items));
+  const buffer = build(pieces(model, avatar, items), bodyStretch(avatar));
   const face = faceOf(items), tee = teeOf(items), shirt = clothOf(items, 'shirt'), pants = clothOf(items, 'pants');
   await faceTexture(face).ready;
   for (const id of [tee, shirt, pants]) if (id) await teeTexture(id).ready;
