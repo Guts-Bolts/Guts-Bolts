@@ -172,6 +172,10 @@ private:
     // Which parts the liquid touched this frame (one flag per collider), and until when each part is wet.
     std::unique_ptr<std::atomic<uint8_t>[]> m_touched;
     size_t m_touchedCap = 0;
+    // Scans in a row with no liquid about (scan()): after kQuietScans of them the parts'
+    // shapes aren't worked out until some turns up (a second's grace for drops in flight).
+    int m_quietScans = 0;
+    static constexpr int kQuietScans = 60;
     std::unordered_map<uint64_t, float> m_wetUntil;
     float m_time = 0.0f;
     void markWet(uint64_t id) { m_wetUntil[id] = m_time + 20.0f; }

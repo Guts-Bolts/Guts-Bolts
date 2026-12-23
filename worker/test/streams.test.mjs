@@ -172,10 +172,11 @@ test('followers hear when someone goes live (not on every restart), staff can en
   assert.ok(ann.notes.some((n) => n.kind === 'stream' && /Staff ended/.test(n.text)));
 });
 
-test('Live is an open product inside Media, with its own pages', () => {
-  const live = PRODUCTS.find((p) => p.id === 'live');
-  assert.equal(live.status, 'open');
-  assert.deepEqual(live.pages, ['live', 'golive']);
+test('Live is part of Videos (its pages light up Videos and sit in its second bar)', () => {
+  assert.equal(PRODUCTS.find((p) => p.id === 'live'), undefined, 'no top-bar tab of its own');
+  const videos = PRODUCTS.find((p) => p.id === 'videos');
+  for (const page of ['live', 'golive']) assert.ok(videos.pages.includes(page), page);
+  assert.ok(videos.links.some(([, href]) => href === '#/live') && videos.links.some(([, href]) => href === '#/golive'));
   assert.equal(activeLink('live', '#/live'), 'live');
   assert.equal(activeLink('live', '#/live/live-abc'), 'live');
   assert.equal(activeLink('golive', '#/golive'), 'golive');

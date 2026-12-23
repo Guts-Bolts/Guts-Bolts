@@ -4,6 +4,7 @@
 #include "../core/Paths.h"
 #include "../net/Socket.h"
 #include "ServerUtil.h"
+#include "Version.h"
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
@@ -188,11 +189,11 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Guests can also play: download games, find and join servers (they can't chat in games).
     static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "items.worn", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
                                                     "servers.list", "stats", "thumb.get", "icon.get", "updates.list", "comments.list", "item.copies", "shots.get", "roadmap.get", "game.leaderboards", "gamelog.list", "events.list",
-                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
+                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "sub.info", "job.list", "job.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
-                                                    "experiments.forGame", "analytics.log", "share.open"};   // (guests can host games too, and read chat)
+                                                    "experiments.forGame", "analytics.log", "share.open", "search.all"};   // (guests can host games too, and read chat)
     // Finding games (ServerDiscover.cpp): guests can see the Game of the Day, gems and game lists too.
     static const std::set<std::string> kDiscoverLook = {"discover.today", "discover.random", "discover.gems", "gamelist.list", "gamelist.get"};
     if (me.userId == 0 && kDiscoverLook.count(opName)) { out = &me; return nullptr; }
@@ -508,6 +509,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     const std::string today = Online::utcDay(now);
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
     auto num = [&](const char* k) { return args.contains(k) && args[k].is_number() ? args[k].get<long long>() : 0LL; };
+    if (me.userId > 0) subsTick(me);   // ServerSubs.cpp: renew supporter months that ran out
 
     // --- Account -----------------------------------------------------------
     if (name == "hello") {
@@ -817,6 +819,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("audio.", 0) == 0) return audioOp(name, &me, args);   // ServerAudio.cpp
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
     if (name.rfind("feedback.", 0) == 0) return feedbackOp(name, me, args);   // ServerGameFeedback.cpp
+    if (name.rfind("sub.", 0) == 0) return subOp(name, me, args);   // ServerSubs.cpp
+    if (name.rfind("job.", 0) == 0) return jobOp(name, me, args);   // ServerJobs.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
     if (name.rfind("missions.", 0) == 0) return missionsOp(name, me, args);   // ServerMissions.cpp
@@ -825,6 +829,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("space.", 0) == 0) return spaceOp(name, &me, args);   // ServerSpaces.cpp
     if (name.rfind("con.", 0) == 0) return conOp(name, &me, args);   // ServerConvention.cpp
     if (name.rfind("discover.", 0) == 0 || name.rfind("gamelist.", 0) == 0) return discoverOp(name, me, args);   // ServerDiscover.cpp
+    if (name == "search.all") return siteSearchOp(name, me, args);   // ServerSiteSearch.cpp
     if (name.rfind("press.", 0) == 0) return pressOp(name, &me, args);   // ServerPress.cpp
     if (name.rfind("image.", 0) == 0) return imageOp(name, &me, args);   // ServerImage.cpp
     if (name.rfind("board.", 0) == 0) return kanbanOp(name, &me, args);   // ServerBoards.cpp
@@ -2291,10 +2296,20 @@ void GbServer::addChristmasItems() {
 void GbServer::addExampleGames() {
     if (Account::officialId().empty()) return;
     std::error_code ec;
-    static const std::pair<const char*, const char*> kGenres[] = {
-        {"Demolition Yard", "Destruction"}, {"Mega Water Slide", "Adventure"}, {"Night Plaza", "Showcase"}, {"Obby of Doom", "Obby"}};
+    // since: the version a game needs. It stays private (only staff see it) until this server is
+    // that version, then goes public by itself. (worker/server.js EXAMPLE_GAMES)
+    struct Example { const char* title; std::vector<std::string> genres; int maxPlayers = 0; const char* since = nullptr; };
+    static const Example kExamples[] = {
+        {"Ball Bearing Bash", {"Sports", "Fighting"}, 10, "0.8.3"},
+        {"Demolition Yard", {"Destruction"}}, {"Mega Water Slide", {"Adventure"}}, {"Night Plaza", {"Showcase"}}, {"Obby of Doom", {"Obby"}}};
+    auto versionAtLeast = [](const char* v, const std::string& want) {
+        int a[3] = {}, b[3] = {};
+        std::sscanf(v, "%d.%d.%d", &a[0], &a[1], &a[2]);
+        std::sscanf(want.c_str(), "%d.%d.%d", &b[0], &b[1], &b[2]);
+        return !std::lexicographical_compare(a, a + 3, b, b + 3);
+    };
     bool changed = false;
-    for (const auto& [title, genre] : kGenres) {
+    for (const auto& [title, genres, maxPlayers, since] : kExamples) {
         fs::path file = Paths::gamesFolder() / (std::string(title) + ".gbscene");
         std::string text;
         if (!readFile(file, text)) continue;
@@ -2305,7 +2320,14 @@ void GbServer::addExampleGames() {
         Asset& a = m_assets[id];
         if (a.id.empty()) {
             a.id = id; a.kind = "game"; a.creator = Account::officialId(); a.created = Online::unixNow();
-            a.meta = {{"builtin", true}, {"genres", json::array({genre})}, {"access", "public"}};
+            a.meta = {{"builtin", true}, {"genres", genres}, {"access", "public"}};
+            if (maxPlayers) a.meta["maxPlayers"] = maxPlayers;
+            if (since) { a.meta["access"] = "private"; a.meta["waitsFor"] = since; }
+        }
+        // (if staff picked who can play it meanwhile, that's kept)
+        if (const std::string waits = a.meta.value("waitsFor", std::string()); !waits.empty() && versionAtLeast(GB_VERSION, waits)) {
+            if (a.meta.value("access", std::string()) == "private") { a.meta["access"] = "public"; a.created = Online::unixNow(); }
+            a.meta.erase("waitsFor");
         }
         const json& info = j.contains("info") ? j["info"] : json::object();
         a.name = Online::cleanText(info.value("title", std::string(title)), 50);
@@ -2574,6 +2596,8 @@ void GbServer::load() {
     loadShareLinks();
     loadPastes();
     loadFeedback();
+    loadSubs();
+    loadJobs();
     loadCalendar();
     loadTournaments();
     loadDiscover();

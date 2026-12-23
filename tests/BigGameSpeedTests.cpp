@@ -9,17 +9,21 @@
 //     the quick fingerprint Studio uses on big games instead (ChangeWatch.h),
 //   - working out where every part is (drawing and picking do it all the time),
 //   - a click in the 3D view (which part is under the mouse),
-//   - drawing the Explorer.
+//   - drawing the Explorer,
+//   - one step of the game after pressing Play.
 // It prints the numbers, and fails if any of them is far over its budget, so Studio can't
 // quietly get slow again with big games.
 //
-//   BigGameSpeedTests [parts, default 20000] [--report] [--keep <file.rbxlx>]
+//   BigGameSpeedTests [parts, default 20000] [--report] [--keep <file.rbxlx>] [--play-frames N]
 // The budgets are loose on purpose (a slow, shared test machine passes). --report only
 // prints the numbers and never fails.
 #include "editor/ChangeWatch.h"
+#include "core/FrameProfile.h"
+#include "game/GameSession.h"
 #include "editor/panels/OutlinerPanel.h"
 #include "renderer/Mesh.h"
 #include "renderer/MeshLibrary.h"
+#include "scene/Acoustics.h"
 #include "scene/EditMesh.h"
 #include "scene/Physics.h"
 #include "scene/RobloxFile.h"
@@ -149,10 +153,12 @@ void buildCity(Scene& scene, int parts) {
 
 int main(int argc, char** argv) {
     int parts = 20000;
+    int playFrames = 60;   // --play-frames: steps of Play to time
     std::string keep;   // --keep: also leave the test place here (to open it in Studio)
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--report")) reportOnly = true;
         else if (!std::strcmp(argv[i], "--keep") && i + 1 < argc) keep = argv[++i];
+        else if (!std::strcmp(argv[i], "--play-frames") && i + 1 < argc) playFrames = std::max(1, std::atoi(argv[++i]));
         else parts = std::max(100, std::atoi(argv[i]));
     }
     Mesh::headless = true;
@@ -298,6 +304,64 @@ int main(int argc, char** argv) {
         if (Physics::raycast(scene, {5.0f, 60.0f, 5.0f}, glm::normalize(glm::vec3(0.3f, -1.0f, 0.4f)), &d)) sink += d;
     });
     line("find the part under the mouse", rayMs, 15 * scale);
+    // Rays still hit exactly what they did. A plain check of every box part against each
+    // ray (the slow way: each part's own matrix and inverse) is the answer to match, and
+    // the room's 18 echo rays cast together must match them cast one at a time.
+    {
+        auto boxes = [](const SceneNode* n) {   // (only box-shaped parts, so the plain check is short)
+            return !n->isPart() || n->primitiveType == PrimitiveType::Cube;
+        };
+        auto plain = [&](const glm::vec3& ro, const glm::vec3& rd, float& best) {
+            SceneNode* hit = nullptr;
+            best = 1e30f;
+            std::function<void(SceneNode*)> walk = [&](SceneNode* n) {
+                if (!n->shown() || !boxes(n) || n->isViewportFrame()) return;
+                for (auto& c : n->children) walk(c.get());
+                if (!n->isPart() || n->internal) return;
+                const glm::mat4 world = n->worldMatrix(), inv = glm::inverse(world);
+                const glm::vec3 lro(inv * glm::vec4(ro, 1.0f)), lrd(inv * glm::vec4(rd, 0.0f));
+                float t0 = -1e30f, t1 = 1e30f;
+                for (int i = 0; i < 3; ++i) {
+                    if (std::fabs(lrd[i]) < 1e-8f) {
+                        if (lro[i] < -0.5f || lro[i] > 0.5f) return;
+                        continue;
+                    }
+                    float ta = (-0.5f - lro[i]) / lrd[i], tb = (0.5f - lro[i]) / lrd[i];
+                    if (ta > tb) std::swap(ta, tb);
+                    t0 = std::max(t0, ta);
+                    t1 = std::min(t1, tb);
+                    if (t0 > t1) return;
+                }
+                const float t = t0 >= 0.0f ? t0 : t1;
+                if (t < 0.0f) return;
+                const float d = glm::dot(glm::vec3(world * glm::vec4(lro + lrd * t, 1.0f)) - ro, rd);
+                if (d > 0.0f && d < best) { best = d; hit = n; }
+            };
+            walk(scene.root());
+            return hit;
+        };
+        const std::vector<glm::vec3>& rays = Acoustics::roomRays();
+        int checked = 0, differ = 0, hits = 0;
+        for (const glm::vec3 from : {glm::vec3(5, 3, 5), glm::vec3(-40, 12, 30), glm::vec3(80, 2, -60), glm::vec3(0, 60, 0)}) {
+            std::vector<SceneNode*> together(rays.size());
+            std::vector<float> togetherDist(rays.size());
+            Physics::raycastManyIf(scene, from, rays.data(), (int)rays.size(), together.data(), togetherDist.data(), boxes);
+            for (size_t i = 0; i < rays.size(); ++i) {
+                float one = 0.0f, slow = 0.0f;
+                SceneNode* alone = Physics::raycastIf(scene, from, rays[i], &one, boxes);
+                SceneNode* reference = plain(from, rays[i], slow);
+                if (reference && scene.terrainNode() && alone == scene.terrainNode()) continue;   // (a hill nearer)
+                ++checked;
+                if (reference) ++hits;
+                if (alone != reference || together[i] != alone || togetherDist[i] != one ||
+                    (reference && std::fabs(one - slow) > 1e-3f * std::max(1.0f, slow)))
+                    ++differ;
+            }
+        }
+        std::printf("%s rays hit the same parts as before, one at a time or together (%d rays, %d hit, %d different)\n",
+                    differ ? "FAIL " : "ok   ", checked, hits, differ);
+        if (differ) ++failures;
+    }
 
     // 6. The Explorer, with the imported game opened out (as it is after an import).
     OutlinerPanel outliner(&scene, [](SceneNode*) {}, [](SceneNode*) {});
@@ -336,6 +400,28 @@ int main(int argc, char** argv) {
     const double searchMs = best(3, frame);
     line("search the Explorer (\"Window\"), once a frame", searchMs, 60 * scale);
     outliner.setFilter("");
+
+    // 7. Pressing Play: one step of the game (physics, the character, water, sounds...), with
+    //    every part anchored, as in most imported maps. (GB_FRAME_PROFILE=1 also prints each
+    //    part of the step.)
+    {
+        GameSession session(&scene);
+        session.start();
+        std::vector<double> steps;
+        for (int i = 0; i < playFrames + 20; ++i) {
+            ImGui::NewFrame();
+            const auto t0 = Clock::now();
+            session.update(1.0f / 60.0f, 0.0f, false);
+            if (i >= 20) steps.push_back(msSince(t0));   // (the first few settle in)
+            ImGui::EndFrame();
+        }
+        std::sort(steps.begin(), steps.end());
+        line("one step of Play (the middle one)", steps[steps.size() / 2], 40 * scale);
+        // The slowest one: a check that runs now and then (the echo of the room, twice a
+        // second) shows up as a stutter, even when the middle step is fast.
+        line("one step of Play (the slowest one)", steps.back(), 100 * scale);
+        FrameProfile::report();
+    }
 
     volatile float used = sink;   // (so the timed work isn't optimised away)
     (void)used;

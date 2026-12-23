@@ -4755,8 +4755,21 @@ int hum_index(lua_State* L) {
     }
     if (is(k, "Move"))       { lua_pushcfunction(L, hum_move); return 1; }
     if (is(k, "MoveToFinished")) { LuaApi::pushSignal(L, SignalKind::MoveToFinished, humRoot(L)); return 1; }
-    if (is(k, "Jump"))       { Npc* n = npcOf(L); lua_pushboolean(L, n && n->jump); return 1; }
-    if (is(k, "MoveDirection")) { Npc* n = npcOf(L); LuaApi::pushVector3(L, n ? n->moveDir : glm::vec3(0.0f)); return 1; }
+    // (This computer's own character: what its player is pushing, keys / touch stick / controller.)
+    if (is(k, "Jump")) {
+        if (Npc* n = npcOf(L)) { lua_pushboolean(L, n->jump); return 1; }
+        Player* p = E(L)->scene()->player();
+        lua_pushboolean(L, p && p->rootId() == humRoot(L) && p->jumpInput());
+        return 1;
+    }
+    if (is(k, "MoveDirection")) {
+        if (Npc* n = npcOf(L)) { LuaApi::pushVector3(L, n->moveDir); return 1; }
+        Player* p = E(L)->scene()->player();
+        glm::vec3 d = p && p->rootId() == humRoot(L) ? p->moveInput() : glm::vec3(0.0f);
+        if (glm::length(d) > 1.0f) d = glm::normalize(d);
+        LuaApi::pushVector3(L, d);
+        return 1;
+    }
     if (is(k, "WalkToPoint")) { Npc* n = npcOf(L); LuaApi::pushVector3(L, n && n->hasTarget ? n->target : glm::vec3(0.0f)); return 1; }
     if (is(k, "RootPart")) {
         SceneNode* r = E(L)->scene()->findById(humRoot(L));
