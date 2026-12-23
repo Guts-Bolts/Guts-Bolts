@@ -30,19 +30,19 @@ when something is fixed, mark it done with its pull request and move on.
    vehicles, doors and tools break.
    Test needed: `tests/RobloxJointImportTests.cpp` importing an `.rbxmx` with a Motor6D and an offset
    Weld; check `legacyJoint`, C0/C1 (scaled) and the part's position after a physics step.
-   **Status: next.**
+   **Status: fixed in PR #528** (`tests/RobloxJointImportTests.cpp`).
 
 4. **The C++ server is missing 31 rate limits the website server has** (abuse).
    `src/server/ServerShield.cpp` `kCostly` lacks party, calendar, jam, events/missions claim, watch,
    tourney, press, gamelist, poll votes, gamelog, con, space and journeys limits that
    `worker/server.js` (`COSTLY`, ~518-576, plus module tables) defines.
    Fix: add the rows; better, a node test that parses both tables and fails on a difference.
-   **Status: open.**
+   **Status: fixed in PR #529** (`worker/test/server-rate-limit-parity.test.mjs`).
 
 5. **Imported pictures don't show, and the import report hides what was skipped** (compatibility).
    Decals, Textures, GUI images and skies keep `rbxassetid://` links that nothing loads; Terrain,
    `Animation` objects and unknown classes are dropped without a note; the report only goes to
-   Output and is capped at 30 notes; `README.md` (~191-200) overstates what imports.
+   Output and is capped at 30 notes. (`README.md`'s import notes are corrected in PR #528.)
    Also `LuaInstance.cpp` ~1622 turns `rbxassetid://N` into a Library id (wrong asset).
    **Status: open.**
 
