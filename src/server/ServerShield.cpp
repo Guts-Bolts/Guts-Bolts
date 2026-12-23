@@ -133,6 +133,7 @@ constexpr Rule kCostly[] = {
     {"press.write", 30, 90, 3600},
     {"press.edit", 120, 360, 3600},
     {"journeys.create", 20, 60, 3600},
+    {"search.all", 240, 600, 600},         // the site-wide search box (ServerSiteSearch.cpp)
 };
 // One connection can send this many requests every 10 seconds (games use it to send
 // messages and save data too, so it's roomy).
