@@ -178,6 +178,9 @@ struct WorldSettings {
     PlayerListStyle playerList;
     // The body players spawn as: the classic six parts (B6) or fifteen (B15).
     AvatarType avatarType = AvatarType::B6;
+    // B15 bodies drawn as one smooth skin that bends at the elbows, knees, wrists, ankles and
+    // waist (SmoothBody.h), instead of fifteen separate blocks. On unless a game turns it off.
+    bool smoothB15 = true;
 };
 
 // Another player's character in a multiplayer game. On the host, scripts can

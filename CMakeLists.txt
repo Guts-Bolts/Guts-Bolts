@@ -644,6 +644,7 @@ add_library(gb_engine STATIC
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
     src/scene/Skin.cpp
+    src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
     src/scene/BundleB15.cpp
     src/scene/Cloth.cpp
@@ -2100,6 +2101,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
     add_test(NAME B15RagdollTests COMMAND B15RagdollTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # B15 bodies drawn as one smooth skin that bends at the joints; B6 emotes play on B15.
+    add_executable(SmoothB15Tests tests/SmoothB15Tests.cpp)
+    target_include_directories(SmoothB15Tests PRIVATE src/)
+    target_link_libraries(SmoothB15Tests PRIVATE gb_engine)
+    add_test(NAME SmoothB15Tests COMMAND SmoothB15Tests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
     target_link_libraries(RagdollCalmTests PRIVATE gb_engine)
     add_test(NAME RagdollCalmTests COMMAND RagdollCalmTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
