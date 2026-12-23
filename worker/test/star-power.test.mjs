@@ -1,10 +1,9 @@
-// "Star Power": the Products page redo, Starstruck OS (in development), G&B Radio and
-// G&B Wallpapers (website/app/radio.js, wallpapers.js), and website Fyxa's gb_products.
+// "Star Power": the Products page redo, Starstruck OS (in development), G&B Wallpapers
+// (wallpapers.js), and website Fyxa's gb_products. (G&B Radio was taken down in 2026-12.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { PRODUCTS, APPS, GROUPS, productOf, activeLink } from '../../website/app/products.js';
-import { STATIONS, shuffled } from '../../website/app/radio.js';
 import { shapeOf, kWallpaperTag } from '../../website/app/wallpapers.js';
 import { productsText, FYXA_WEB_TOOLS, runTool } from '../../website/app/fyxaweb.js';
 
@@ -33,34 +32,19 @@ test('Starstruck OS is honest: in development, no download, logo on a see-throug
   assert.match(productsText(), /Starstruck OS[^\n]*NO download yet/);
 });
 
-test('Radio and Wallpapers are open products with their own pages', () => {
+test('Wallpapers is an open product with its own page; Radio is gone (old links go to Audio)', () => {
   const app = read('website/app/app.js');
-  for (const id of ['radio', 'wallpapers']) {
-    const p = PRODUCTS.find((x) => x.id === id);
-    assert.equal(p.status, 'open');
-    assert.equal(productOf(id).id, id);
-    assert.match(app, new RegExp('pages\\.' + id + ' = '));
-  }
-  assert.ok(GROUPS.find((g) => g.id === 'media').products.includes('radio'));
+  const p = PRODUCTS.find((x) => x.id === 'wallpapers');
+  assert.equal(p.status, 'open');
+  assert.equal(productOf('wallpapers').id, 'wallpapers');
+  assert.match(app, /pages\.wallpapers = /);
+  assert.equal(PRODUCTS.find((x) => x.id === 'radio'), undefined);
+  assert.match(app, /pages\.radio = async \(\) => \{ location\.replace\('#\/audio'\)/);
+  assert.ok(!existsSync(new URL('../../website/app/radio.js', import.meta.url)));
   assert.ok(GROUPS.find((g) => g.id === 'creation').products.includes('wallpapers'));
   assert.equal(activeLink('wallpapers', '#/wallpapers?sort=top'), 'wallpapers-top');
   assert.equal(activeLink('wallpapers', '#/wallpapers'), 'wallpapers');
-  assert.match(read('website/app/index.html'), /href="radio\.css"/);
-});
-
-test('Radio stations only use Audio lists (no new server calls)', () => {
-  const ids = new Set();
-  for (const s of STATIONS) {
-    assert.match(s.id, /^[a-z]+$/); assert.ok(!ids.has(s.id)); ids.add(s.id);
-    assert.ok(s.name && s.about && s.args && /^#[0-9a-f]{6}$/.test(s.color), s.id);
-  }
-  const src = read('website/app/radio.js');
-  const ops = [...src.matchAll(/pageCall\('([a-z.]+)'/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(ops)], ['audio.list']);
-  const list = [1, 2, 3, 4, 5, 6];
-  const mixed = shuffled(list, () => 0.3);
-  assert.deepEqual([...mixed].sort(), list, 'shuffle keeps every song');
-  assert.deepEqual(list, [1, 2, 3, 4, 5, 6], 'and leaves the original alone');
+  assert.doesNotMatch(read('website/app/index.html'), /radio/i);
 });
 
 test('Wallpapers are Art pieces with the wallpaper tag, sorted into PC and phone shapes', () => {
@@ -81,5 +65,4 @@ test('website Fyxa can list the products without any server call', async () => {
   const r = await runTool('gb_products', {}, { call: async () => { calls++; return { ok: true }; }, me: () => null });
   assert.equal(calls, 0);
   for (const p of PRODUCTS) assert.ok(r.text.includes(p.name), p.name);
-  assert.match(r.text, /Radio/);
 });
