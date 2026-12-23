@@ -188,7 +188,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
     // Guests can also play: download games, find and join servers (they can't chat in games).
     static const std::set<std::string> kLookOnly = {"forum.boards", "forum.list", "forum.thread", "forum.search", "pass.list", "pass.owned", "list", "asset.info", "items.worn", "profile", "profile.inventory", "people.list", "users.search", "groups.list", "groups.get", "groups.members",
                                                     "servers.list", "stats", "thumb.get", "icon.get", "updates.list", "comments.list", "item.copies", "shots.get", "roadmap.get", "game.leaderboards", "gamelog.list", "events.list",
-                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
+                                                    "art.list", "art.get", "art.picture", "audio.list", "audio.get", "audio.listen", "audio.file", "leaders.get", "video.list", "video.get", "video.playlists", "video.playlist", "video.watched", "stream.list", "stream.get", "paste.list", "paste.get", "wall.list", "line.get", "image.list", "image.get", "image.picture", "board.list", "board.get", "calendar.list", "calendar.get", "jam.list", "jam.get", "sub.info", "job.list", "job.get", "press.list", "press.get", "academy.list", "academy.get", "academy.lesson",
                                                     "get", "servers.play", "servers.private", "relay.host", "relay.join", "product.pending", "product.grant",
                                                     "msg.publish", "msg.poll", "chat.translate", "http.request",
                                                     "mem.get", "mem.set", "mem.remove", "mem.range", "mem.qadd", "mem.qread", "mem.qremove",
@@ -508,6 +508,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     const std::string today = Online::utcDay(now);
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
     auto num = [&](const char* k) { return args.contains(k) && args[k].is_number() ? args[k].get<long long>() : 0LL; };
+    if (me.userId > 0) subsTick(me);   // ServerSubs.cpp: renew supporter months that ran out
 
     // --- Account -----------------------------------------------------------
     if (name == "hello") {
@@ -817,6 +818,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("audio.", 0) == 0) return audioOp(name, &me, args);   // ServerAudio.cpp
     if (name.rfind("paste.", 0) == 0) return pasteOp(name, &me, args);   // ServerPaste.cpp
     if (name.rfind("feedback.", 0) == 0) return feedbackOp(name, me, args);   // ServerGameFeedback.cpp
+    if (name.rfind("sub.", 0) == 0) return subOp(name, me, args);   // ServerSubs.cpp
+    if (name.rfind("job.", 0) == 0) return jobOp(name, me, args);   // ServerJobs.cpp
     if (name.rfind("calendar.", 0) == 0) return calendarOp(name, &me, args);   // ServerCalendar.cpp
     if (name.rfind("jam.", 0) == 0) return jamOp(name, &me, args);   // ServerJams.cpp
     if (name.rfind("missions.", 0) == 0) return missionsOp(name, me, args);   // ServerMissions.cpp
@@ -2574,6 +2577,8 @@ void GbServer::load() {
     loadShareLinks();
     loadPastes();
     loadFeedback();
+    loadSubs();
+    loadJobs();
     loadCalendar();
     loadTournaments();
     loadDiscover();
