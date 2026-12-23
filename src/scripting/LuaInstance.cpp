@@ -4791,7 +4791,7 @@ int hum_index(lua_State* L) {
     if (is(k, "Health"))     { lua_pushnumber(L, h.health);     return 1; }
     if (is(k, "MaxHealth"))  { lua_pushnumber(L, h.maxHealth);  return 1; }
     if (is(k, "RigType")) {   // B6 (Torso, Right Arm...) or B15 (UpperTorso, RightUpperArm...): Avatar Settings
-        const SceneNode* rig = E(L)->scene()->findById(humRoot(L));
+        const SceneNode* rig = E(L)->resolve(humRoot(L));
         const char* type = rig && rig->findChild("UpperTorso") ? "B15" : "B6";
         lua_getglobal(L, "Enum");
         if (lua_istable(L, -1) || lua_isuserdata(L, -1)) {

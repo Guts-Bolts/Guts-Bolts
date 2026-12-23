@@ -89,6 +89,9 @@ struct AvatarRules {
 
     // This computer's player is entering the game: their look and animations by the rules.
     static void enter(Scene& scene, Player& player);
+    // The rest of the rules, for a character that's dressed already (this computer's player or
+    // one who joined): no huge accessories, the box it bumps with, the game's own animations.
+    static void settle(Scene& scene, SceneNode* rig);
     // Take off accessories bigger than the game allows (after they're put on).
     static void dropBigAccessories(Scene& scene, SceneNode* rig, float biggest);
     // Give a character the box it bumps into things with, fitted round its parts.

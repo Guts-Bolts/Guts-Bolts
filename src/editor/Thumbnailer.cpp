@@ -72,7 +72,7 @@ bool bounds(Scene& scene, glm::vec3& lo, glm::vec3& hi) {
 Thumbnailer::Thumbnailer() = default;
 Thumbnailer::~Thumbnailer() = default;
 
-void Thumbnailer::shoot(Scene& scene, Framebuffer& fb, int size) {
+void Thumbnailer::shoot(Scene& scene, Framebuffer& fb, int size, float yaw, float pitch) {
     if (!m_renderer) m_renderer = std::make_unique<SceneRenderer>();
     glm::vec3 lo, hi;
     if (!bounds(scene, lo, hi)) { lo = glm::vec3(-1.0f); hi = glm::vec3(1.0f); }
@@ -81,8 +81,8 @@ void Thumbnailer::shoot(Scene& scene, Framebuffer& fb, int size) {
     Camera cam;
     cam.resize(size, size);
     cam.pivot = (lo + hi) * 0.5f;
-    cam.yaw = 35.0f;
-    cam.pitch = 25.0f;
+    cam.yaw = yaw;
+    cam.pitch = pitch;
     cam.distance = radius / std::sin(glm::radians(cam.fov * 0.5f)) * 1.02f;
     fb.resize(size, size);
     m_renderer->render(scene, cam, fb, false);
@@ -125,7 +125,7 @@ unsigned Thumbnailer::texture(const std::string& key, const std::function<void(S
     return tex;
 }
 
-unsigned Thumbnailer::live(const std::string& slot, const std::string& key, const std::function<void(Scene&)>& build, int size) {
+unsigned Thumbnailer::live(const std::string& slot, const std::string& key, const std::function<void(Scene&)>& build, int size, float yaw, float pitch) {
     Live& l = m_live[slot];
     if (l.fb && l.key == key) return l.fb->colorTexture();
     if (m_madeThisFrame >= 2) return l.fb ? l.fb->colorTexture() : 0;   // (the old one until next frame)
@@ -134,7 +134,7 @@ unsigned Thumbnailer::live(const std::string& slot, const std::string& key, cons
     makeStudio(scene);
     if (build) build(scene);
     if (!l.fb) l.fb = std::make_unique<Framebuffer>();
-    shoot(scene, *l.fb, size);
+    shoot(scene, *l.fb, size, yaw, pitch);
     l.key = key;
     return l.fb->colorTexture();
 }

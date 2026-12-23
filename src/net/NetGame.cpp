@@ -1208,6 +1208,7 @@ void NetServer::handle(Client& c, const std::string& text) {
         const AvatarRules& rules = m_scene->world().avatar;
         if (m.contains("avatar") && !StarterCharacter::find(*m_scene))
             Player::dressRig(*m_scene, rig, rules.filter(m["avatar"]));   // (downloads what's missing)
+        AvatarRules::settle(*m_scene, rig);
         c.lookSent[rig->id] = m_scene->looks()[rig->id].version;   // (they have their own look already)
         c.rootId = rig->id;
         RemoteCharacter rc;

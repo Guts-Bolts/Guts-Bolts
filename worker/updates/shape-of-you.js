@@ -9,7 +9,7 @@ export default {
     'Ready-made characters that aren\'t people: a dog, a rolling ball and a car, each with a script to take apart',
     'My own controller: switch the built-in walking off and move the character with your own script (humanoid.EvaluateStateMachine)',
     'Scripts: HumanoidDescription holds sizes, body parts and animations, plus SetAccessories and GetAccessories',
-    'Scripts: Players:CreateHumanoidModelFromDescription makes a dressed NPC, GetHumanoidDescriptionFromUserId looks up what somebody wears, and player:LoadCharacterWithHumanoidDescription respawns them in an outfit',
+    'Scripts: Players:CreateHumanoidModelFromDescription makes a dressed NPC (B6 or B15), GetHumanoidDescriptionFromUserId looks up what somebody wears, and player:LoadCharacterWithHumanoidDescription respawns them in an outfit',
     'StarterPlayer settings work in scripts: CharacterWalkSpeed, CharacterJumpHeight, CameraMode, LoadCharacterAppearance and more',
     'Auto jump, CameraOffset, BreakJointsOnDeath and RequiresNeck do what they say now',
   ],

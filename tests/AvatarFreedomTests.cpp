@@ -41,7 +41,7 @@ void play(GameSession& session, float seconds, ImGuiKey hold = ImGuiKey_None) {
     if (hold != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(hold, true);
     for (int i = 0; i < (int)(seconds * 60.0f); ++i) {
         ImGui::NewFrame();
-        session.update(1.0f / 60.0f, 0.0f, true);
+        session.update(1.0f / 60.0f, 90.0f, true);   // (looking along -Z)
         ImGui::EndFrame();
     }
     if (hold != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(hold, false);
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
         check(near(Physics::bodyOf(p.root()).y, Physics::kCharHeight * 2.0f), "and so is the box it bumps into things with");
         // A gap a normal character fits under and the giant doesn't.
         run(session, "local w = Instance.new('Part') w.Name = 'Beam' w.Anchored = true w.Size = Vector3.new(20, 1, 1) "
-                     "w.Position = game.Players.LocalPlayer.Character:GetPivot().Position + Vector3.new(0, 4, -4) w.Parent = workspace");
+                     "w.Position = Vector3.new(900, 104.5, 896) w.Parent = workspace");
         const float zWas = p.root()->transform.position.z;
         play(session, 1.6f, ImGuiKey_W);
         const float bigWent = std::abs(p.root()->transform.position.z - zWas);
@@ -150,6 +150,19 @@ int main(int argc, char** argv) {
             print(a.Humanoid.BodyHeightScale.Value, a.Humanoid.Health > 0)
         )");
         check(out == "nil 1.0 true true 1.01.5 true" || out == "nil 1 true true 11.5 true", "CreateHumanoidModelFromDescription, B6 and B15: " + out);
+        // A B15 one is alive too: it walks, swings its arms and dies.
+        floorUnder(session, scene);
+        run(session, "local g = game.Players:CreateHumanoidModelFromDescription(Instance.new('HumanoidDescription'), Enum.HumanoidRigType.B15) "
+                     "g.Name = 'Walker' g.Parent = workspace g:PivotTo(CFrame.new(910, 101.5, 900)) g.Humanoid:MoveTo(Vector3.new(910, 100, 920))");
+        SceneNode* walker = nullptr;
+        scene.forEach([&](SceneNode* n) { if (n->name == "Walker") walker = n; });
+        const glm::vec3 from = walker ? walker->transform.position : glm::vec3(0.0f);
+        play(session, 0.8f);
+        check(walker && walker->transform.position.z > from.z + 3.0f && near(walker->transform.position.y, 100.0f, 0.1f), "a B15 character nobody plays walks on the floor");
+        check(walker && std::abs(walker->findChild("LeftLowerArm")->transform.position.z) > 0.02f, "and swings its arms");
+        out = run(session, "workspace.Walker.Humanoid.Health = 0");
+        play(session, 0.5f);
+        check(out.empty(), "and can die: " + out);
         out = run(session, "local p = game.Players.LocalPlayer local d = Instance.new('HumanoidDescription') d.HeadColor = Color3.new(0, 1, 0) "
                            "p:LoadCharacterWithHumanoidDescription(d) print(p.Character.Head.Color.G)");
         check(out == "1.0" || out == "1", "LoadCharacterWithHumanoidDescription: " + out);
@@ -167,9 +180,10 @@ int main(int argc, char** argv) {
         floorUnder(session, scene);
         Player& p = *scene.player();
         run(session, me + "hum.EvaluateStateMachine = false me.Character:PivotTo(CFrame.new(900, 110, 900))");
+        const float up = p.root()->transform.position.y;
         play(session, 0.5f, ImGuiKey_W);
         const glm::vec3 at = p.root()->transform.position;
-        check(near(at.y, 110.0f, 0.05f) && near(at.z, 900.0f, 0.05f), "EvaluateStateMachine = false: no falling and no walking");
+        check(up > 105.0f && near(at.y, up, 0.05f) && near(at.z, 900.0f, 0.05f), "EvaluateStateMachine = false: no falling and no walking (" + std::to_string(at.x) + ", " + std::to_string(at.y) + ", " + std::to_string(at.z) + ")");
         run(session, me + "me.Character.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(6, 0, 0)");
         play(session, 0.5f);
         check(near(p.root()->transform.position.x - at.x, 3.0f, 0.4f), "a script's speed carries it");

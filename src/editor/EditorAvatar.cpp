@@ -177,12 +177,21 @@ void Editor::renderAvatarLineup() {
             stand(gap, rules.biggest, likesB15);
         }
         if (rules.playersChoice) stand(2.0f * gap, mine, !likesB15);
-    }, 420);
-    const float wide = std::min(ImGui::GetContentRegionAvail().x, 420.0f), tall = wide * 0.5f;
-    if (tex) ImGui::Image((ImTextureID)(intptr_t)tex, ImVec2(wide, tall), ImVec2(0.0f, 0.75f), ImVec2(1.0f, 0.25f));
+    }, 640, 72.0f, 10.0f);   // (nearly from the front)
+    // A row of people is wide: only the middle of the square picture. One person needs all of it.
+    const bool several = custom == nullptr && (rules.smallest != rules.biggest || rules.playersChoice);
+    const float room = std::min(ImGui::GetContentRegionAvail().x, 420.0f), tall = 210.0f;
+    const bool row = several && rules.biggest.body().y <= 2.0f * rules.biggest.body().x;   // (tall thin giants don't fit in the middle)
+    const float wide = row ? room : tall;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (room - wide) * 0.5f);
+    const float cut = row ? 0.5f * (1.0f - tall / room) : 0.0f;
+    if (tex) ImGui::Image((ImTextureID)(intptr_t)tex, ImVec2(wide, tall), ImVec2(0.0f, 1.0f - cut), ImVec2(1.0f, cut));
     else ImGui::Dummy(ImVec2(wide, tall));
-    ImGui::TextDisabled("%s", custom ? "Your StarterCharacter: everyone looks like this."
-                              : rules.smallest == rules.biggest ? "You, in this game." : "The smallest allowed, you, and the biggest allowed.");
+    const char* says = custom ? "Your StarterCharacter: everyone looks like this."
+                     : rules.smallest == rules.biggest ? (rules.playersChoice ? "You, and the other body players can pick." : "You, in this game.")
+                     : rules.playersChoice ? "The smallest allowed, you, the biggest allowed, and the other body players can pick."
+                                           : "The smallest allowed, you, and the biggest allowed.";
+    ImGui::TextDisabled("%s", says);
 }
 
 void Editor::avatarBodyTab(SceneNode* custom, SceneNode* editing, bool building) {

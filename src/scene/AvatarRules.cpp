@@ -98,9 +98,10 @@ BodyScale BodyScale::fromJson(const json& j) {
 
 BodyScale BodyScale::of(const SceneNode* rig) {
     BodyScale s;
-    if (rig)
-        for (const Field& f : kFields)
-            if (const Attribute* a = rig->findAttribute(f.attribute); a && a->type == Attribute::Number) s.*f.value = (float)a->n;
+    if (rig)   // (asked every frame: compared as they are, without making strings)
+        for (const Attribute& a : rig->attributes)
+            if (a.type == Attribute::Number)
+                for (const Field& f : kFields) if (a.name == f.attribute) s.*f.value = (float)a.n;
     return s.clamped();
 }
 
@@ -250,8 +251,15 @@ void AvatarRules::enter(Scene& scene, Player& player) {
         if (rules.changesLooks() || BodyScale::fromJson(mine.value("scale", json())) != BodyScale::fromJson(allowed["scale"])) {
             player.keepOwnLook();
             player.wear(allowed);
-        } else if (rules.biggestAccessory > 0.0f) dropBigAccessories(scene, r, rules.biggestAccessory);
+        }
     }
+    settle(scene, r);
+}
+
+void AvatarRules::settle(Scene& scene, SceneNode* r) {
+    const AvatarRules& rules = scene.world().avatar;
+    if (!r) return;
+    if (!StarterCharacter::find(scene)) dropBigAccessories(scene, r, rules.biggestAccessory);
     if (rules.collision == Shape::FitBody) fitCollision(r);
     // The game's own animations go in the character's Animate script, where a game could
     // already put them by hand (one already made there stays).
