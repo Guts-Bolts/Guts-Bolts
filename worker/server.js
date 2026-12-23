@@ -3856,7 +3856,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('groups.')) return this.groupOp(name, me, args);
     if (name.startsWith('forum.')) return this.forumOp(name, me, args);
     if (name.startsWith('friends.') || name.startsWith('follow.')) return this.friendOp(name, me, args);
-    if (name.startsWith('banlist.') || name === 'game.banLists' || name === 'game.ban') return this.banListOp(name, me, args);   // banlists.js
+    if (name.startsWith('banlist.') || name === 'game.banLists' || name === 'game.ban' || name === 'game.letIn') return this.banListOp(name, me, args);   // banlists.js
     if (name === 'profile.background') return this.backgroundOp(name, me, args);   // backgrounds.js
     if (name.startsWith('experiments.') || name === 'analytics.log') return this.experimentsOp(name, me, args);   // experiments.js
     if (name.startsWith('journeys.')) return this.journeysOp(name, me, args);   // journeys.js

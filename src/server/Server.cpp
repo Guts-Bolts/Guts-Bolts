@@ -802,7 +802,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         json r = okay(); r["progress"] = me.learnProgress; return r;
     }
     if (name.rfind("roadmap.", 0) == 0) return roadmapOp(name, me, args);
-    if (name.rfind("banlist.", 0) == 0 || name == "game.banLists" || name == "game.ban") return banListOp(name, me, args);   // ServerBanLists.cpp
+    if (name.rfind("banlist.", 0) == 0 || name == "game.banLists" || name == "game.ban" || name == "game.letIn") return banListOp(name, me, args);   // ServerBanLists.cpp
     // Launchpad (worker/launchpad.js) is a staff-run program on the main website only.
     if (name.rfind("launchpad.", 0) == 0) {
         if (name == "launchpad.games") { json r = okay(); r["games"] = json::array(); return r; }
@@ -2179,6 +2179,7 @@ void GbServer::saveAssets() {
         if (!a.shots.empty()) all[id]["shots"] = a.shots;
         if (!a.versions.empty()) all[id]["versions"] = a.versions;
         if (!a.banLists.empty()) all[id]["banLists"] = a.banLists;
+        if (!a.banPasses.empty()) all[id]["banPasses"] = a.banPasses;
         if (!a.testers.empty()) all[id]["testers"] = a.testers;
         if (!a.testerNotes.empty()) all[id]["testerNotes"] = a.testerNotes;
         if (!a.updateLog.empty()) { all[id]["updateLog"] = a.updateLog; all[id]["updateLogDay"] = a.updateLogDay; all[id]["updateLogToday"] = a.updateLogToday; }
@@ -2568,6 +2569,8 @@ void GbServer::load() {
                     for (const json& x : j["updateLog"]) if (x.is_object()) a.updateLog.push_back(x);
                 if (j.contains("banLists") && j["banLists"].is_array())
                     for (const json& x : j["banLists"]) if (x.is_string()) a.banLists.push_back(x.get<std::string>());
+                if (j.contains("banPasses") && j["banPasses"].is_array())
+                    for (const json& x : j["banPasses"]) if (x.is_string()) a.banPasses.push_back(x.get<std::string>());
                 if (j.contains("testers") && j["testers"].is_array())
                     for (const json& x : j["testers"]) if (x.is_string()) a.testers.push_back(x.get<std::string>());
                 if (j.contains("testerNotes") && j["testerNotes"].is_object()) a.testerNotes = j["testerNotes"];
