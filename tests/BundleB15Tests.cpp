@@ -6,6 +6,9 @@
 //    B15 blocks (no bundle) don't get a squashed shirt.
 //  * Taking the bundle off puts the plain blocks back. B6 characters wear bundles as before.
 //  * Every built-in body bundle (assets/bundles/body-bundles.gbitems) fits B15 this way.
+//  * On a smooth B15 body (SmoothBody.h), only the limbs wearing bundle slices step out of
+//    the smooth skin; the rest of the body stays smooth, and the skin comes back when the
+//    bundle comes off.
 //
 //   BundleB15Tests <repository folder>
 #include "renderer/Mesh.h"
@@ -15,6 +18,7 @@
 #include "scene/Player.h"
 #include "scene/Scene.h"
 #include "scene/SceneNode.h"
+#include "scene/SmoothBody.h"
 #include "scene/StarterCharacter.h"
 
 #include <nlohmann/json.hpp>
@@ -25,6 +29,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 int failures = 0;
@@ -159,6 +164,49 @@ int main(int argc, char** argv) {
         else std::cout << "      " << it.value("name", std::string()) << ": " << n << " pieces\n";
     }
     check(fit == (int)file["items"].size(), "every body bundle fits B15 (" + std::to_string(fit) + ")");
+
+    // A smooth B15 body: a bundle's left leg steps out of the skin, the rest stays smooth.
+    {
+        Scene s3;
+        s3.world().avatarType = AvatarType::B15;
+        SceneNode* r = StarterCharacter::build(s3, "Smooth", glm::vec3(0.0f));
+        std::vector<SceneNode*> skin = SmoothBody::skins(r);
+        check(skin.size() == 5 && SmoothBody::active(skin[0]), "a B15 body starts with its smooth skin");
+        if (skin.size() == 5) {
+            Player::applyBody(s3, r, "", {{"Left Leg", dogFile}});
+            Player::applyClothing(r, "shirt.png", "pants.png", "");
+            SmoothBody::update(s3);
+            SceneNode* foot = r->findChild("LeftFoot");
+            SceneNode* arm = r->findChild("RightLowerArm");
+            check(SmoothBody::active(skin[0]), "with a bundle leg on, the smooth skin stays on");
+            check(!skin[3]->visible && skin[0]->visible && skin[1]->visible && skin[4]->visible,
+                  "only the left leg's skin steps aside");
+            check(foot && !foot->skinCovered && foot->texture == "pants.png", "the bundle's leg pieces are drawn, wearing the pants");
+            check(arm && arm->skinCovered, "the arms are still under the smooth skin");
+
+            // The whole bundle: every limb steps aside, the parts all drawn.
+            Player::applyBody(s3, r, dogFile);
+            Player::applyClothing(r, "shirt.png", "pants.png", "");
+            SmoothBody::update(s3);
+            int drawn = 0;
+            for (const char* n : kPieces) if (SceneNode* q = r->findChild(n); q && !q->skinCovered) ++drawn;
+            int skinShown = 0;
+            for (SceneNode* k : skin) if (k->visible) ++skinShown;
+            check(drawn == 14 && skinShown == 0, "a whole bundle: all 14 bundle pieces drawn, no skin (" + std::to_string(drawn) + ", " +
+                                                     std::to_string(skinShown) + ")");
+
+            // Off again: back to one smooth skin.
+            Player::applyBody(s3, r, "");
+            Player::applyClothing(r, "shirt.png", "pants.png", "");
+            SmoothBody::update(s3);
+            int covered = 0;
+            for (const char* n : kPieces) if (SceneNode* q = r->findChild(n); q && q->skinCovered) ++covered;
+            skinShown = 0;
+            for (SceneNode* k : skin) if (k->visible) ++skinShown;
+            check(SmoothBody::active(skin[0]) && covered == 14 && skinShown == 5, "taking the bundle off brings the smooth skin back");
+            check(skin[1]->texture == "shirt.png" && skin[3]->texture == "pants.png", "the skin wears the shirt and pants");
+        }
+    }
 
     std::cout << (failures ? "FAILED" : "all passed") << "\n";
     return failures ? 1 : 0;
