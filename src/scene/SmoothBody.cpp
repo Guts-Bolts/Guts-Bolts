@@ -1,7 +1,7 @@
 #include "SmoothBody.h"
 #include "BundleB15.h"
 #include "EditMesh.h"
-#include "MeshLibrary.h"
+#include "../renderer/MeshLibrary.h"
 #include "PlayerModel.h"
 #include "Scene.h"
 #include "SceneNode.h"
