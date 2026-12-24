@@ -39,8 +39,10 @@ export const PRODUCTS = [
     pages: ['videos', 'watch', 'videoupload', 'playlists', 'playlist', 'videostats', 'live', 'golive'],   // (Live is part of Videos)
     links: [
       ['Home', '#/videos', 'videos'],
+      ['Shorts', '#/shorts', 'shorts'],
       ['Trending', '#/videos?sort=week', 'videos-week'],
       ['Most liked', '#/videos?sort=top', 'videos-top'],
+      ['Most watched', '#/videos?sort=views', 'videos-views'],
       ['My videos', '#/videos?by=me', 'videos-mine'],
       ['Playlists', '#/playlists?by=me', 'videos-playlists'],
       ['Stats', '#/videostats', 'videos-stats'],
@@ -232,7 +234,7 @@ export function activeLink(page, hash) {
   if (page === 'wallpapers') return /[?&]sort=top/.test(String(hash || '')) ? 'wallpapers-top' : 'wallpapers';   // wallpapers.js
   if (page === 'videos') {   // (videos.js) like the art gallery's tabs
     const h = String(hash || '');
-    return /[?&]sort=week/.test(h) ? 'videos-week' : /[?&]sort=top/.test(h) ? 'videos-top' : /[?&]by=me/.test(h) ? 'videos-mine' : 'videos';
+    return /[?&]sort=week/.test(h) ? 'videos-week' : /[?&]sort=top/.test(h) ? 'videos-top' : /[?&]sort=views/.test(h) ? 'videos-views' : /[?&]by=me/.test(h) ? 'videos-mine' : 'videos';
   }
   if (page === 'watch') return 'videos';
   if (page === 'playlists' || page === 'playlist') return 'videos-playlists';   // (videos.js)
