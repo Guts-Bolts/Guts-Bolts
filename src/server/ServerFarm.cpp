@@ -8,6 +8,8 @@
 //   admin.farmList {}, admin.farmWho {to}, admin.farmRelease {to}, admin.farmDrop {to}, admin.farmTrust {to, on}
 //   admin.farmBanAll {to, reason, note, days, network}: a poison ban (ban everyone on their device, or network too,
 //   and block new accounts there until the ban ends); admin.farmUnpoison {to} lifts the block.
+//   Any staff member can poison-ban, though a single admin.ban is owner only: the owner chose that on purpose
+//   (Dec 2026), so staff can clear farms without waiting.
 #include "Server.h"
 #include "ServerUtil.h"
 #include "../core/Account.h"
