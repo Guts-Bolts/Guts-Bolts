@@ -1183,7 +1183,8 @@ end)
 -- name tags over the marbles. Everything is sized for a 1280 x 720 screen and scaled
 -- to fit yours. On phones (and other short screens) it gets more compact: a shorter
 -- scoreboard and feed, a smaller banner that stays clear of the touch stick and the
--- jump button, and nothing sitting on top of anything else.
+-- jump button, and nothing sitting on top of anything else. The scoreboard folds away
+-- with the little button along its bottom, or Tab.
 local HudEvent = game:GetService("ReplicatedStorage"):WaitForChild("BashHud")
 pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) end)   -- (ours shows bots too)
 
@@ -1234,7 +1235,7 @@ end
 local touch = game:GetService("UserInputService").TouchEnabled
 -- compact: a phone, or any short screen. s: how much everything is scaled.
 local view = { compact = false, s = 1 }
-local CONTROLS = 240   -- room the touch stick (bottom left) and jump button (bottom right) take
+local CONTROLS = 250   -- room the touch stick (bottom left) and the jump and USE buttons (bottom right) take
 
 -- Top: which game, and the clock.
 local top = panel({ Name = "Mode", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(320, 58) })
@@ -1275,10 +1276,18 @@ local board = panel({ Name = "Scoreboard", AnchorPoint = Vector2.new(1, 0), Posi
 round(board, 14)
 local boardTitle = text({ Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -28, 0, 34), TextSize = 13,
                           TextXAlignment = Enum.TextXAlignment.Left, Text = "SCOREBOARD" }, board)
-text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -54, 0, 0), Size = UDim2.fromOffset(44, 34), TextSize = 11,
-       TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "PTS" }, board)
-text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.fromOffset(40, 34), TextSize = 11,
-       TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "WINS" }, board)
+local ptsLabel = text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -54, 0, 0), Size = UDim2.fromOffset(44, 34), TextSize = 11,
+                        TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "PTS" }, board)
+local winsLabel = text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.fromOffset(40, 34), TextSize = 11,
+                         TextColor3 = GREY, TextXAlignment = Enum.TextXAlignment.Right, Text = "WINS" }, board)
+-- A little button along the bottom folds the scoreboard away (and back); so does Tab, or
+-- Back / Select on a controller.
+local FOLD_H = 20
+local boardOpen = true
+local foldButton = make("TextButton", { Name = "Fold", Size = UDim2.new(1, -12, 0, FOLD_H), Position = UDim2.fromOffset(6, 34),
+                                        BackgroundColor3 = WHITE, BackgroundTransparency = 0.9, BorderSizePixel = 0,
+                                        Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GREY, Text = "HIDE" }, board)
+round(foldButton, 6)
 local rows = {}
 for i = 1, MAX_ROWS do
     local r = make("Frame", { Position = UDim2.fromOffset(6, 34 + (i - 1) * ROW_H), Size = UDim2.new(1, -12, 0, ROW_H - 2),
@@ -1339,6 +1348,7 @@ local function drawBoard()
     local list = state.board or {}
     -- (compact: the top two and you; a short screen: the top few and you)
     local show = math.min(#list, view.compact and 3 or screenSize().Y < 560 and 5 or MAX_ROWS)
+    if not boardOpen then show = 0 end
     -- (on a small screen: the top few, and you)
     local picks = {}
     local mine = nil
@@ -1365,9 +1375,25 @@ local function drawBoard()
             row.wins.Text = tostring(r.wins)
         end
     end
-    board.Size = UDim2.fromOffset(view.compact and 240 or 280, 34 + math.max(1, #picks) * ROW_H + 8)
+    -- (folded: just the title and the button to open it again)
+    local rowsH = boardOpen and math.max(1, #picks) * ROW_H + 4 or 0
+    foldButton.Position = UDim2.fromOffset(6, 34 + rowsH)
+    foldButton.Text = boardOpen and "HIDE" or "SHOW SCORES"
+    ptsLabel.Visible = boardOpen
+    winsLabel.Visible = boardOpen
+    board.Size = UDim2.fromOffset(view.compact and 240 or 280, 34 + rowsH + FOLD_H + 6)
     boardTitle.TextColor3 = state.accent
 end
+
+local function foldBoard()
+    boardOpen = not boardOpen
+    drawBoard()
+end
+foldButton.MouseButton1Click:Connect(foldBoard)
+game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+    if processed then return end   -- (typing in the chat)
+    if input.KeyCode == Enum.KeyCode.Tab or input.KeyCode == Enum.KeyCode.ButtonSelect then foldBoard() end
+end)
 
 local function drawVotes()
     local v = state.votes or {}
@@ -1540,6 +1566,7 @@ RunService.RenderStepped:Connect(function(dt)
     if compact ~= view.compact then view.compact = compact drawBoard() end
     view.s = s
     for _, sc in pairs(scales) do sc.Scale = s end
+    statusBox.Position = UDim2.new(0.5, 0, 0, 16 + 58 * s)   -- (just under the mode box, whatever its size)
     -- Feed: top left, under the menu buttons (phones) and below the mode and status boxes.
     feedBox.Position = UDim2.fromOffset(12, compact and math.max(touch and 100 or 60, 114 * s) or 60)
     feedBox.Size = UDim2.fromOffset(compact and 260 or 330, (compact and 3 or FEED_MAX) * 34)

@@ -85,9 +85,10 @@ std::vector<Box> probe(GameSession& session, bool& hud) {
 std::string checkBoxes(const Screen& sc, const char* when, const std::vector<Box>& boxes) {
     const std::string tag = std::string(sc.what) + ", " + when + ": ";
     std::string names, offScreen, onTop, onControls;
-    // The touch stick (bottom left) and the jump button (bottom right), as drawn on phones.
-    const Box stick{"stick", 0, sc.h - 190, 250, sc.h};
-    const Box jump{"jump", sc.w - 190, sc.h - 170, sc.w, sc.h};
+    // The touch stick (bottom left), and the jump button with a script's USE button to its
+    // left (bottom right), as game/TouchControls.cpp draws them at the normal size.
+    const Box stick{"stick", 50, sc.h - 190, 190, sc.h};
+    const Box jump{"jump", sc.w - 240, sc.h - 160, sc.w, sc.h};
     for (size_t i = 0; i < boxes.size(); ++i) {
         const Box& b = boxes[i];
         names += b.name + " ";
@@ -119,11 +120,11 @@ void play(const char* file, const Screen& sc) {
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(sc.w, sc.h);
     constexpr float kStep = 1.0f / 30.0f;
-    auto frame = [&] {
+    auto frame = [&](bool keys = false) {
         io.DeltaTime = kStep;
         ImGui::NewFrame();
         Log::setCapture(&errors);
-        session.update(kStep, 0.0f, false);
+        session.update(kStep, 0.0f, keys);
         GameGui::draw(ImGui::GetForegroundDrawList(), ImVec2(0, 0), ImVec2(sc.w, sc.h), scene);
         Log::setCapture(nullptr);
         ImGui::EndFrame();
@@ -136,6 +137,27 @@ void play(const char* file, const Screen& sc) {
     const std::string lobbyNames = checkBoxes(sc, "in the lobby", lobby);
     check(lobbyNames.find("Scoreboard") != std::string::npos && lobbyNames.find("Mode") != std::string::npos,
           std::string(sc.what) + ": the lobby shows the clock and the scoreboard (" + lobbyNames + ")");
+    // Tab folds the scoreboard away, and back.
+    auto boardHeight = [&] {
+        for (const Box& b : probe(session, hud))
+            if (b.name == "Scoreboard") return b.y1 - b.y0;
+        return -1.0f;
+    };
+    auto tab = [&] {
+        io.AddKeyEvent(ImGuiKey_Tab, true);
+        frame(true);
+        io.AddKeyEvent(ImGuiKey_Tab, false);
+        frame(true);
+        frame();
+    };
+    const float open = boardHeight();
+    tab();
+    const float folded = boardHeight();
+    tab();
+    const float again = boardHeight();
+    check(folded > 0 && folded < open * 0.5f && folded < 90, std::string(sc.what) + ": Tab folds the scoreboard down to its title and button (" +
+          std::to_string((int)open) + " -> " + std::to_string((int)folded) + ")");
+    check(again > open - 1 && again < open + 1, std::string(sc.what) + ": and Tab opens it again (" + std::to_string((int)again) + ")");
     // Into the first round: its big banner pops up.
     bool sawBanner = false;
     for (int i = 0; i < 30 * 12 && !sawBanner; ++i) {
