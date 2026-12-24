@@ -10,6 +10,7 @@
 //               that passes game messages straight through).
 //
 // If you change a rule here, change it in src/server too (and the other way round).
+import { bodyChoices } from './bodyscale.js';
 import { DurableObject } from 'cloudflare:workers';
 import { readLimitedText } from './http.js';
 import { screenFyxaTrainingSource } from './fyxa-dataset-screening.js';
@@ -3948,7 +3949,7 @@ export class GbServerObject extends DurableObject {
       const hat = Number.isInteger(a.hat) ? clamp(a.hat, 0, 4) : 0;
       const hatColor = rgb(a.hatColor, true) || [-1, -1, -1];
       const wearing = Array.isArray(a.wearing) ? a.wearing.filter((w) => typeof w === 'string' && this.canWear(me, w)).slice(0, 12) : [];
-      me.avatar = Object.assign(colors, { hat, hatColor, wearing, updated: t });
+      me.avatar = Object.assign(colors, { hat, hatColor, wearing, updated: t }, bodyChoices(a, me.avatar));   // (bodyscale.js: sizes, B6 or B15)
       this.saveUser(me);
       return okay({ me: this.meJson(me) });
     }

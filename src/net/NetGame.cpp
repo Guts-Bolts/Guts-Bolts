@@ -274,6 +274,8 @@ json humanoidJson(const Humanoid& h) {
             {"jumpPower", h.jumpPower}, {"jumpHeight", h.jumpHeight}, {"useJumpPower", h.useJumpPower},
             {"hipHeight", h.hipHeight}, {"maxSlopeAngle", h.maxSlopeAngle},
             {"art", arteryJson(h.artery)}, {"held", h.heldByHost},
+            {"body", {h.evaluateStateMachine, h.breakJointsOnDeath, h.requiresNeck, h.autoJump, h.automaticScaling}},
+            {"camOff", vec3(h.cameraOffset)},
             {"tag", {h.displayDistanceType, h.nameDisplayDistance, h.healthDisplayDistance, h.healthDisplayType, h.displayName}}};
 }
 void humanoidFrom(Humanoid& h, const json& j) {
@@ -287,6 +289,15 @@ void humanoidFrom(Humanoid& h, const json& j) {
     h.maxSlopeAngle = j.value("maxSlopeAngle", h.maxSlopeAngle);
     if (j.contains("art")) arteryFrom(h.artery, j["art"]);   // (an older host never sends one)
     h.heldByHost = j.value("held", false);
+    if (const auto b = j.find("body"); b != j.end() && b->is_array() && b->size() == 5 &&
+        std::all_of(b->begin(), b->end(), [](const json& x) { return x.is_boolean(); })) {
+        h.evaluateStateMachine = (*b)[0].get<bool>();
+        h.breakJointsOnDeath = (*b)[1].get<bool>();
+        h.requiresNeck = (*b)[2].get<bool>();
+        h.autoJump = (*b)[3].get<bool>();
+        h.automaticScaling = (*b)[4].get<bool>();
+    }
+    if (const auto o = j.find("camOff"); o != j.end() && o->is_array() && o->size() == 3) h.cameraOffset = vec3(*o);
     // The name tag settings (DisplayDistanceType...); an older host never sends them.
     if (const auto t = j.find("tag"); t != j.end() && t->is_array() && t->size() == 5 && (*t)[0].is_string() &&
         (*t)[1].is_number() && (*t)[2].is_number() && (*t)[3].is_string() && (*t)[4].is_string()) {
@@ -312,15 +323,7 @@ CameraOptions cameraFrom(const json& j) {
     return o;
 }
 
-json avatarJson(const Profile& p) {
-    const BodyColors& c = p.colors;
-    return {{"head", vec3(c.head)}, {"torso", vec3(c.torso)}, {"leftArm", vec3(c.leftArm)},
-            {"rightArm", vec3(c.rightArm)}, {"leftLeg", vec3(c.leftLeg)}, {"rightLeg", vec3(c.rightLeg)},
-            {"hat", (int)p.hat}, {"hatColor", vec3(p.hatColor)},
-            {"shirtImage", p.shirtImage}, {"pantsImage", p.pantsImage}, {"tshirtImage", p.tshirtImage},
-            {"faceImage", p.faceImage}, {"headless", p.headless}, {"body", p.body}, {"bodyParts", p.bodyParts},
-            {"accessories", p.accessories}};
-}
+json avatarJson(const Profile& p) { return p.look(); }
 
 // Part physics, a SpawnLocation's team and a Model's PrimaryPart (nodeUpdate sends these too).
 json nodeExtras(const SceneNode* n) {
@@ -958,6 +961,7 @@ void NetServer::guardMove(Client& c, RemoteCharacter& rc, const glm::vec3& pos, 
             rules.slack = std::clamp((float)a->n, 0.25f, 100.0f);
     }
     m_guard.setRules(rules);
+    if (!rc.humanoid.evaluateStateMachine) free = true;   // (the game's own controller moves them: it isn't walking)
     if (!m_guard.nearSomething) {
         // Anything solid within reach: under their feet (a jump's height), or beside them (ladders, walls).
         m_guard.nearSomething = [this](const glm::vec3& at) {
@@ -1198,9 +1202,13 @@ void NetServer::handle(Client& c, const std::string& text) {
         // Build their character here, dressed in their avatar.
         // (The body the game picked in its Avatar Settings. A game's own StarterCharacter is
         // worn as it is, like Roblox: no avatar on it.)
-        SceneNode* rig = StarterCharacter::build(*m_scene, name, spawnPoint(*m_scene));
+        SceneNode* rig = StarterCharacter::build(*m_scene, name, spawnPoint(*m_scene),
+                                                 m.contains("avatar") && m["avatar"].is_object() &&
+                                                     m["avatar"].value("bodyType", json()) == json("B15"));
+        const AvatarRules& rules = m_scene->world().avatar;
         if (m.contains("avatar") && !StarterCharacter::find(*m_scene))
-            Player::dressRig(*m_scene, rig, m["avatar"]);   // (downloads what's missing)
+            Player::dressRig(*m_scene, rig, rules.filter(m["avatar"]));   // (downloads what's missing)
+        AvatarRules::settle(*m_scene, rig);
         c.lookSent[rig->id] = m_scene->looks()[rig->id].version;   // (they have their own look already)
         c.rootId = rig->id;
         RemoteCharacter rc;
@@ -1211,6 +1219,7 @@ void NetServer::handle(Client& c, const std::string& text) {
             rc.humanoid = host->humanoid();
             rc.humanoid.health = rc.humanoid.maxHealth;
         }
+        rc.humanoid.evaluateStateMachine = !rules.ownController;
         m_scene->remotes().push_back(rc);
         c.joined = true;
         c.knownChars.insert(rig->id);

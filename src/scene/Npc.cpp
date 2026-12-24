@@ -11,6 +11,14 @@
 namespace {
 
 const char* kLimbs[] = {"Left Arm", "Right Arm", "Left Leg", "Right Leg"};
+const char* const kB15Limbs[4][3] = {{"LeftUpperArm", "LeftLowerArm", "LeftHand"}, {"RightUpperArm", "RightLowerArm", "RightHand"},
+                                     {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"}, {"RightUpperLeg", "RightLowerLeg", "RightFoot"}};
+
+// The Torso (a B15 body's is its UpperTorso).
+SceneNode* torsoOf(const SceneNode* m) {
+    SceneNode* t = m->findChild("Torso");
+    return t ? t : m->findChild("UpperTorso");
+}
 
 float approach(float cur, float target, float rate, float dt) {
     return cur + (target - cur) * std::min(1.0f, rate * dt);
@@ -40,7 +48,7 @@ bool NpcSystem::isRig(Scene& scene, const SceneNode* m) {
     if (!m || m->kind != NodeKind::Model || m->internal || !m->parent) return false;
     if (scene.isCharacterRoot(m->id) || scene.isCharacterPart(m)) return false;
     const SceneNode* hrp = m->findChild("HumanoidRootPart");
-    const SceneNode* torso = m->findChild("Torso");
+    const SceneNode* torso = torsoOf(m);
     const SceneNode* head = m->findChild("Head");
     if (!hrp || !torso || !head || !hrp->isPart() || !torso->isPart() || !head->isPart()) return false;
     // Hidden = kept in storage (ServerStorage, ReplicatedStorage) as a template.
@@ -55,7 +63,7 @@ bool NpcSystem::isRig(Scene& scene, const SceneNode* m) {
 bool NpcSystem::builtLikeRig(const SceneNode* m) {
     if (!m || m->kind != NodeKind::Model) return false;
     const SceneNode* hrp = m->findChild("HumanoidRootPart");
-    const SceneNode* torso = m->findChild("Torso");
+    const SceneNode* torso = torsoOf(m);
     const SceneNode* head = m->findChild("Head");
     return hrp && torso && head && hrp->isPart() && torso->isPart() && head->isPart();
 }
@@ -228,7 +236,7 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
             if (look.on()) {
                 scene.particles().spray(look.kind(), at, glm::vec3(0, 1, 0),
                                         (int)std::clamp(lost * 0.3f, 3.0f, 20.0f), 3.0f);
-                if (SceneNode* torso = r->findChild("Torso"))
+                if (SceneNode* torso = torsoOf(r))
                     scene.particles().stain(look.kind(), torso, at,
                                             std::clamp(0.3f + lost * 0.02f, 0.3f, 1.0f));
             }
@@ -242,13 +250,17 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
         }
     }
     n.impacts.clear();
+    // (RequiresNeck: an NPC that had a head and lost it is dead.)
+    if (h.requiresNeck && h.stateOn("Dead") && !r->findChild("Head")) h.health = 0.0f;
     n.lastHealth = h.health;
     if (h.health <= 0.0f) { startDeath(n, r, scene); return; }
 
     // Held down: PlatformStand, the Ragdoll / Physics state, or its Motor6Ds switched off.
     const bool limp = n.joints.update(r);
-    const bool hold = (h.platformStand || !n.heldState.empty() || limp) && r->findChild("Torso") && r->findChild("Head");
+    const bool hold = (h.platformStand || !n.heldState.empty() || limp) && torsoOf(r) && r->findChild("Head");
     if (hold || n.ragdoll.active()) { holdDown(n, r, hold, dt, scene, physics); return; }
+
+    if (!h.evaluateStateMachine) { n.groundSpeed = 0.0f; return; }   // (a script moves it by itself)
 
     glm::vec3 pos = r->transform.position;
 
@@ -317,7 +329,7 @@ void NpcSystem::step(Npc& n, SceneNode* r, float dt, Scene& scene, Physics& phys
     n.velocity.z *= drag;
 
     Physics::MoveResult res = physics.moveCharacter(pos, delta, n.grounded, r->transform.rotation.y, r->id, physics.groupOf(r),
-                                                    Physics::Footing{h.stepHeight(), h.minGroundY()});
+                                                    Physics::Footing{h.stepHeight() * BodyScale::of(r).body().y, h.minGroundY(), Physics::bodyOf(r)});
     glm::vec2 wanted(delta.x, delta.z), got(res.position.x - pos.x, res.position.z - pos.z);
     if (moving && n.grounded && glm::length(wanted) > 1e-4f && glm::length(got) < glm::length(wanted) * 0.3f)
         n.stuckTime += dt;
@@ -352,7 +364,22 @@ void NpcSystem::animate(Npc& n, SceneNode* r, float dt, float groundSpeed) {
     }
     for (int i = 0; i < 4; ++i) {
         SceneNode* limb = r->findChild(kLimbs[i]);
-        if (!limb) continue;
+        if (!limb) {   // a B15 body: the three pieces of the limb turn together
+            const SceneNode* upper = r->findChild(kB15Limbs[i][0]);
+            auto ur = upper ? n.rest.find(upper->id) : n.rest.end();
+            if (ur == n.rest.end()) continue;
+            const glm::vec3 top = ur->second.position + glm::vec3(0.0f, ur->second.scale.y * 0.5f, 0.0f);
+            const float a = glm::radians(angles[i]), c = std::cos(a), sn = std::sin(a);
+            for (const char* name : kB15Limbs[i]) {
+                SceneNode* p = r->findChild(name);
+                auto pr = p ? n.rest.find(p->id) : n.rest.end();
+                if (pr == n.rest.end()) continue;
+                const glm::vec3 d = pr->second.position - top;
+                p->transform.position = top + glm::vec3(d.x, d.y * c - d.z * sn, d.y * sn + d.z * c);
+                p->transform.rotation = pr->second.rotation + glm::vec3(angles[i], 0.0f, 0.0f);
+            }
+            continue;
+        }
         auto it = n.rest.find(limb->id);
         if (it == n.rest.end()) continue;
         const Transform& rest = it->second;
@@ -412,7 +439,9 @@ void NpcSystem::startDeath(Npc& n, SceneNode* r, Scene& scene) {
     glm::vec3 at = r->transform.position + glm::vec3(0, 2, 0);
     Audio::play("oof", 0.6f, n.zombie ? 0.8f : 1.0f, false, &at);
 
-    if (scene.world().deathStyle == DeathStyle::Ragdoll) {
+    const bool whole = !n.humanoid.breakJointsOnDeath;   // (BreakJointsOnDeath = false: in one piece)
+    if (whole) n.pendingForce = std::min(n.pendingForce, 0.2f);
+    if ((scene.world().deathStyle == DeathStyle::Ragdoll || whole) && r->findChild("Head")) {
         n.ragdoll.start(scene, r, n.velocity, n.pendingImpulse, n.pendingForce);
         if (n.humanoid.artery.on)   // bled to death: a hand stays on the wound
             if (SceneNode* wp = r->findChild(n.humanoid.artery.part, true))
@@ -427,6 +456,7 @@ void NpcSystem::startDeath(Npc& n, SceneNode* r, Scene& scene) {
         if (!c->isPart()) continue;
         c->transform.position = glm::vec3(rootM * glm::vec4(c->transform.position, 1.0f));
         c->transform.rotation.y += yaw;
+        c->transform.scale *= r->transform.scale;
         glm::vec3 out = c->transform.position - center;
         out.y = 0.0f;
         if (glm::length(out) > 1e-3f) out = glm::normalize(out);

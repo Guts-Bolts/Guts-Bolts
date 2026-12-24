@@ -142,6 +142,42 @@ bool owns(const std::string& id) {
 
 static bool isServerItem(const std::string& id);
 
+// The website's avatar (colours 0-255, the built-in hat, body sizes) onto a profile.
+static void readAvatar(Profile& p, const json& a) {
+    auto color = [&](const char* k, glm::vec3 fallback) {
+        if (!a.contains(k) || !a[k].is_array() || a[k].size() != 3) return fallback;
+        for (const json& v : a[k]) if (!v.is_number()) return fallback;
+        if (a[k][0].get<double>() < 0) return glm::vec3(-1.0f);
+        return glm::vec3(a[k][0].get<float>(), a[k][1].get<float>(), a[k][2].get<float>()) / 255.0f;
+    };
+    p.colors.head = color("head", p.colors.head);
+    p.colors.torso = color("torso", p.colors.torso);
+    p.colors.leftArm = color("leftArm", p.colors.leftArm);
+    p.colors.rightArm = color("rightArm", p.colors.rightArm);
+    p.colors.leftLeg = color("leftLeg", p.colors.leftLeg);
+    p.colors.rightLeg = color("rightLeg", p.colors.rightLeg);
+    p.hat = (HatStyle)std::clamp(a.value("hat", 0), 0, kHatStyleCount - 1);
+    p.hatColor = color("hatColor", glm::vec3(-1.0f));
+    // Sizes are whole percents there (height 105 = 1.05).
+    BodyScale size;
+    const json sc = a.value("scale", json());
+    if (sc.is_object()) {
+        auto percent = [&](const char* k, float normal) { const json v = sc.value(k, json()); return v.is_number() ? v.get<float>() / 100.0f : normal; };
+        size = {percent("height", 1.0f), percent("width", 1.0f), percent("depth", 1.0f), percent("head", 1.0f),
+                percent("bodyType", 0.0f), percent("proportion", 0.0f)};
+    }
+    p.scale = size.within(BodyScale::playerMin(), BodyScale::playerMax());
+    p.bodyType = a.value("rig", json()) == json("B15") ? "B15" : "";
+}
+
+json lookOfProfile(const json& r) {
+    Profile p;   // (a blank one, never saved)
+    if (const json u = r.value("user", json()); u.is_object() && u.contains("avatar") && u["avatar"].is_object()) readAvatar(p, u["avatar"]);
+    if (const json w = r.value("wearing", json()); w.is_array())
+        for (const json& a : w) if (a.is_object()) Catalog::wearOn(p, Catalog::fromServer(a));
+    return p.look();
+}
+
 void takeMe(const json& reply) {
     if (!reply.contains("me") || !reply["me"].is_object()) return;
     S().me = reply["me"];
@@ -171,19 +207,7 @@ void takeMe(const json& reply) {
         Profile& p = Profile::get();
         long long updated = a.value("updated", 0LL);
         if (updated > p.avatarUpdated) {
-            auto color = [&](const char* k, glm::vec3 fallback) {
-                if (!a.contains(k) || !a[k].is_array() || a[k].size() != 3) return fallback;
-                if (a[k][0].get<double>() < 0) return glm::vec3(-1.0f);
-                return glm::vec3(a[k][0].get<float>(), a[k][1].get<float>(), a[k][2].get<float>()) / 255.0f;
-            };
-            p.colors.head = color("head", p.colors.head);
-            p.colors.torso = color("torso", p.colors.torso);
-            p.colors.leftArm = color("leftArm", p.colors.leftArm);
-            p.colors.rightArm = color("rightArm", p.colors.rightArm);
-            p.colors.leftLeg = color("leftLeg", p.colors.leftLeg);
-            p.colors.rightLeg = color("rightLeg", p.colors.rightLeg);
-            p.hat = (HatStyle)std::clamp(a.value("hat", 0), 0, kHatStyleCount - 1);
-            p.hatColor = color("hatColor", glm::vec3(-1.0f));
+            readAvatar(p, a);
             if (a.contains("wearing") && a["wearing"].is_array()) {
                 // Keep things worn from the built-in catalog; take the server's list for the rest.
                 std::vector<std::string> keep;
@@ -251,6 +275,10 @@ void pushAvatar(std::function<void(const json&)> done) {
     json avatar = {{"head", rgb(p.colors.head)}, {"torso", rgb(p.colors.torso)}, {"leftArm", rgb(p.colors.leftArm)},
                    {"rightArm", rgb(p.colors.rightArm)}, {"leftLeg", rgb(p.colors.leftLeg)}, {"rightLeg", rgb(p.colors.rightLeg)},
                    {"hat", (int)p.hat}, {"hatColor", rgb(p.hatColor)}, {"wearing", wearing}};
+    auto percent = [](float v) { return (int)std::lround(v * 100.0f); };
+    avatar["scale"] = {{"height", percent(p.scale.height)}, {"width", percent(p.scale.width)}, {"depth", percent(p.scale.depth)},
+                       {"head", percent(p.scale.head)}, {"bodyType", percent(p.scale.bodyType)}, {"proportion", percent(p.scale.proportion)}};
+    avatar["rig"] = p.bodyType == "B15" ? "B15" : "B6";
     request("avatar.set", {{"avatar", avatar}}, [done](const json& r) {
         if (r.value("ok", false) && r.contains("me") && r["me"].contains("avatar") && r["me"]["avatar"].is_object()) {
             Profile& p = Profile::get();

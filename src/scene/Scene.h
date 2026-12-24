@@ -1,4 +1,5 @@
 #pragma once
+#include "AvatarRules.h"
 #include "../core/IdMap.h"
 #include "SceneNode.h"
 #include "Environment.h"
@@ -181,6 +182,8 @@ struct WorldSettings {
     CoreUiStyle coreUi;
     // The body players spawn as: the classic six parts (B6) or fifteen (B15).
     AvatarType avatarType = AvatarType::B6;
+    // The rest of Studio's Avatar Settings: looks, sizes, animations, collisions (AvatarRules.h).
+    AvatarRules avatar;
     // B15 bodies drawn as one smooth skin that bends at the elbows, knees, wrists, ankles and
     // waist (SmoothBody.h), instead of fifteen separate blocks. On unless a game turns it off.
     bool smoothB15 = true;

@@ -1,6 +1,7 @@
 // The Guts&Bolts web app: the Player app's site pages (games, catalog,
 // create, friends, people, groups, Bolts, sign up / log in) in a browser.
 // Pages are picked by the address after '#', like #/games or #/user/12.
+import { BODY_SLIDERS, bodyScale } from './bodyscale.js';
 import * as gb from './gb.js';
 import * as RK from './recoverykey.js';   // recovery keys: the text format and the "I saved it" check
 import { openMediaPicker, safeMediaUrl, REACTIONS } from './media-picker.js';
@@ -3225,6 +3226,12 @@ pages.friends = async () => {
   mountFriendsRow(view.querySelector('.friends-row'), r.friends, friendsRowOptions);
 };
 
+// The avatar as the server takes it: whole numbers, with the body sizes and body picked.
+function avatarToSave(a) {
+  const avatar = { hat: a.hat, hatColor: a.hatColor.map((x) => x | 0), wearing: a.wearing, scale: bodyScale(a), rig: a.rig === 'B15' ? 'B15' : 'B6' };
+  PARTS.forEach((p) => { avatar[p] = a[p].map((x) => x | 0); });
+  return avatar;
+}
 let avatarDraft = null;   // the avatar being edited (saved with the Save button)
 let avatarOwned = [];     // the clothes we own (on the Avatar page), so Wear knows each one's kind
 let avatarTab = 'body';   // which section of the Avatar page is open
@@ -3370,6 +3377,18 @@ pages.avatar = async () => {
         <input type="color" data-avatar-part="${p}" value="${hexOf(a[p])}"> ${PART_NAMES[p]}</label>`)}</div>
       ${a.hat ? html`<p class="row small muted" style="margin-top:14px">You still have an old built-in hat on (from before the catalog).
         <button class="btn small" data-act="avatarHat" data-i="0">Take it off</button></p>` : ''}
+      <h2>Body size</h2>
+      <p class="small muted">Games can set their own limits, so you may be a different size in some of them.</p>
+      <div class="body-sliders">${BODY_SLIDERS.map((b) => html`<label><span>${b.name}</span>
+        <input type="range" min="${b.min}" max="${b.max}" step="1" value="${bodyScale(a)[b.key]}" data-body-size="${b.key}">
+        <output data-body-value="${b.key}">${bodyScale(a)[b.key]}%</output></label>`)}</div>
+      <button class="btn small" type="button" data-body-reset>Normal size</button>
+      <h2>Body in games</h2>
+      <p class="small muted">For games that let you choose. B6 is the classic body with six parts, and it shows all your clothes.
+        B15 bends at the elbows and knees, but shirts, pants and body bundles don't show on it yet.</p>
+      <div class="row" role="group" aria-label="Body in games">${['B6', 'B15'].map((rig) => html`<button type="button"
+        class="btn small ${(a.rig === 'B15' ? 'B15' : 'B6') === rig ? 'blue' : ''}" data-body-rig="${rig}"
+        aria-pressed="${(a.rig === 'B15' ? 'B15' : 'B6') === rig ? 'true' : 'false'}">${rig}</button>`)}</div>
       <h2>Bundles</h2>
       ${ofKind('bundle').length ? grid(ofKind('bundle')) : none('bundle')}
       <h2>Body parts</h2>
@@ -3498,6 +3517,25 @@ pages.avatar = async () => {
   showAvatarView('2d');
   view.querySelectorAll('[data-avatar-part]').forEach((inp) => inp.addEventListener('input', () => {
     a[inp.dataset.avatarPart] = fromHex(inp.value); preview();
+  }));
+  // Body sizes: the picture follows the slider.
+  const showSize = (key) => { const el = view.querySelector(`[data-body-value="${key}"]`); if (el) el.textContent = bodyScale(a)[key] + '%'; };
+  view.querySelectorAll('[data-body-size]').forEach((inp) => inp.addEventListener('input', () => {
+    a.scale = Object.assign(bodyScale(a), { [inp.dataset.bodySize]: Number(inp.value) });
+    showSize(inp.dataset.bodySize); preview();
+  }));
+  const sizeReset = view.querySelector('[data-body-reset]');
+  if (sizeReset) sizeReset.addEventListener('click', () => {
+    a.scale = bodyScale(null);
+    view.querySelectorAll('[data-body-size]').forEach((inp) => { inp.value = a.scale[inp.dataset.bodySize]; showSize(inp.dataset.bodySize); });
+    preview();
+  });
+  view.querySelectorAll('[data-body-rig]').forEach((button) => button.addEventListener('click', () => {
+    a.rig = button.dataset.bodyRig;
+    view.querySelectorAll('[data-body-rig]').forEach((b) => {
+      b.classList.toggle('blue', b === button);
+      b.setAttribute('aria-pressed', String(b === button));
+    });
   }));
   const hc = view.querySelector('[data-avatar-hatcolor]'), hcOn = view.querySelector('[data-avatar-hatcolor-on]');
   if (hc) hc.addEventListener('input', () => { a.hatColor = fromHex(hc.value); if (hcOn) hcOn.checked = true; preview(); });
@@ -5645,8 +5683,7 @@ const actions = {
     render();
   },
   async saveAvatar() {
-    const a = avatarDraft, avatar = { hat: a.hat, hatColor: a.hatColor.map((x) => x | 0), wearing: a.wearing };
-    PARTS.forEach((p) => { avatar[p] = a[p].map((x) => x | 0); });
+    const avatar = avatarToSave(avatarDraft);
     const r = await call('avatar.set', { avatar });
     toast(r.ok ? 'Saved! You\'ll look like this in every game.' : r.error);
     if (r.ok) { avatarDraft = null; render(); connectPicture().then((picture) => picture && call('connect.picture', { picture })); }   // (for connected apps)
@@ -5913,9 +5950,7 @@ const forms = {
   async outfitSave(f) {
     // Save the look on screen first (it may have unsaved changes), then keep it as an outfit.
     if (avatarDraft) {
-      const a = avatarDraft, avatar = { hat: a.hat, hatColor: a.hatColor.map((x) => x | 0), wearing: a.wearing };
-      PARTS.forEach((p) => { avatar[p] = a[p].map((x) => x | 0); });
-      const s = await call('avatar.set', { avatar });
+      const s = await call('avatar.set', { avatar: avatarToSave(avatarDraft) });
       if (!s.ok) { toast(s.error); return; }
     }
     const r = await call('outfit.save', { name: f.name.value });

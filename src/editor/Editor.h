@@ -115,6 +115,10 @@ private:
     void renderDialogs();
     void renderTeamPanel();
     void renderPerformanceWindow();
+    void renderAvatarLineup();          // its picture: who could turn up in this game
+    void avatarBodyTab(SceneNode* custom, SceneNode* editing, bool building);
+    void avatarClothingTab(bool custom);
+    void avatarMovementTab();
     void renderAvatarSettings();        // Avatar Settings: B6, B15 or the game's own StarterCharacter (EditorAvatar.cpp)
     void hideCharacterWhileBuilding();  // like Roblox: no character in the world until the game runs
     void renderLearn();
@@ -420,6 +424,7 @@ private:
     bool        m_showAccessory = false;
     bool        m_showArmature = false;
     bool        m_showAvatarSettings = false;
+    std::string m_avatarTab;                    // switch to this tab next frame
     uint64_t    m_armBone = 0;   // the bone picked in the Armature window
     bool        m_armPreview = false;   // Jiggle / LookAt / IK bones move in Studio too (not just playing)
     struct UVEditorState {

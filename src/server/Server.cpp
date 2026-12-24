@@ -1,4 +1,5 @@
 #include "Server.h"
+#include "BodyScale.h"
 #include "../online/Protocol.h"
 #include "../core/Account.h"
 #include "../core/Paths.h"
@@ -911,6 +912,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
                 if (w.is_string() && canWear(me, w.get<std::string>()) && wearing.size() < 12) wearing.push_back(w);
         av["wearing"] = wearing;
         av["updated"] = now;
+        BodyScaleRules::choose(a, me.avatar, av);   // sizes, B6 or B15
         me.avatar = av;
         saveUsers();
         json r = okay(); r["me"] = meJson(me); return r;

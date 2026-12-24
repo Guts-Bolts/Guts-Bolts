@@ -16,6 +16,7 @@
 #include "../scene/Player.h"
 #include "../scene/Npc.h"
 #include "../scene/Scene.h"
+#include "../scene/StarterCharacter.h"
 #include "../scene/SceneNode.h"
 #include "../scene/Serializer.h"
 #include "../scene/RobloxMesh.h"
@@ -4292,7 +4293,11 @@ int hum_playing(lua_State* L) { return pushPlaying(L, humRoot(L)); }
 // humanoid:WaitForChild("Animator") / FindFirstChildOfClass("Animator"), like Roblox code does.
 int hum_findChild(lua_State* L) {
     const char* n = luaL_checkstring(L, 2);
+    const size_t len = std::strlen(n);
     if (is(n, "Animator")) pushAnimator(L, humRoot(L));
+    else if (len > 5 && is(n + len - 5, "Scale")) {   // the size values: BodyHeightScale, HeadScale...
+        if (!extraGet(L, n)) lua_pushnil(L);
+    }
     else lua_pushnil(L);
     return 1;
 }
@@ -4308,6 +4313,19 @@ constexpr DescField kDescIds[] = {
     {"Face", "faceImage", nullptr},
     {"HatAccessory", nullptr, "hat"}, {"HairAccessory", nullptr, "hair"}, {"FaceAccessory", nullptr, "faceacc"},
     {"NeckAccessory", nullptr, "neck"}, {"ShouldersAccessory", nullptr, "shoulder"}, {"WaistAccessory", nullptr, "waist"},
+};
+// Its body parts (the Library's single parts), sizes and animations, by their name in a look.
+constexpr std::pair<const char*, const char*> kDescParts[] = {
+    {"Head", "Head"}, {"Torso", "Torso"}, {"LeftArm", "Left Arm"},
+    {"RightArm", "Right Arm"}, {"LeftLeg", "Left Leg"}, {"RightLeg", "Right Leg"},
+};
+constexpr std::pair<const char*, float BodyScale::*> kDescScales[] = {
+    {"HeightScale", &BodyScale::height}, {"WidthScale", &BodyScale::width}, {"DepthScale", &BodyScale::depth},
+    {"HeadScale", &BodyScale::head}, {"BodyTypeScale", &BodyScale::bodyType}, {"ProportionScale", &BodyScale::proportion},
+};
+constexpr std::pair<const char*, const char*> kDescAnims[] = {
+    {"IdleAnimation", "idle"}, {"WalkAnimation", "walk"}, {"RunAnimation", "run"}, {"JumpAnimation", "jump"},
+    {"FallAnimation", "fall"}, {"ClimbAnimation", "climb"}, {"SwimAnimation", "swim"},
 };
 constexpr std::pair<const char*, const char*> kDescColors[] = {
     {"HeadColor", "head"}, {"TorsoColor", "torso"}, {"LeftArmColor", "leftArm"},
@@ -4347,15 +4365,19 @@ SceneNode* humRig(lua_State* L) {
     return r;
 }
 
-int hum_getAppliedDescription(lua_State* L) {
-    const nlohmann::json look = Player::lookOf(*E(L)->scene(), humRig(L));
+void pushDescription(lua_State* L, nlohmann::json look) {
+    if (!look.is_object()) look = nlohmann::json::object();
+    if (!look["accessories"].is_object()) look["accessories"] = nlohmann::json::object();
+    if (!look["bodyParts"].is_object()) look["bodyParts"] = nlohmann::json::object();
+    if (!look["animations"].is_object()) look["animations"] = nlohmann::json::object();
     lua_getglobal(L, "Instance");
     lua_getfield(L, -1, "new");
     lua_pushstring(L, "HumanoidDescription");
     lua_call(L, 1, 1);
     const int d = lua_gettop(L);
     for (const auto& [field, key] : kDescColors) {
-        const auto& c = look[key];
+        const nlohmann::json c = look.value(key, nlohmann::json());
+        if (!c.is_array() || c.size() != 3 || !c[0].is_number() || !c[1].is_number() || !c[2].is_number()) continue;
         LuaApi::pushColor3(L, {c[0].get<float>(), c[1].get<float>(), c[2].get<float>()});
         lua_setfield(L, d, field);
     }
@@ -4364,6 +4386,22 @@ int hum_getAppliedDescription(lua_State* L) {
         pushDescId(L, v.is_string() ? v.get<std::string>() : std::string());
         lua_setfield(L, d, f.lua);
     }
+    auto id = [&](const nlohmann::json& from, const char* key, const char* field) {
+        const nlohmann::json v = from.value(key, nlohmann::json(""));
+        pushDescId(L, v.is_string() ? v.get<std::string>() : std::string());
+        lua_setfield(L, d, field);
+    };
+    for (const auto& [field, key] : kDescParts) id(look["bodyParts"], key, field);
+    for (const auto& [field, key] : kDescAnims) id(look["animations"], key, field);
+    const BodyScale scale = BodyScale::fromJson(look.value("scale", nlohmann::json()));
+    for (const auto& [field, member] : kDescScales) { lua_pushnumber(L, std::round(scale.*member * 1000.0) / 1000.0); lua_setfield(L, d, field); }
+    // What a description has no field for (a whole body bundle, the built-in hats) comes along.
+    lua_pushstring(L, look.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).c_str());
+    lua_setfield(L, d, "__look");
+}
+
+int hum_getAppliedDescription(lua_State* L) {
+    pushDescription(L, Player::lookOf(*E(L)->scene(), humRig(L)));
     return 1;
 }
 
@@ -4376,6 +4414,15 @@ int hum_applyDescription(lua_State* L) {
     Scene& scene = *E(L)->scene();
     SceneNode* r = humRig(L);
     nlohmann::json look = Player::lookOf(scene, r);   // (what a description doesn't hold stays: a bundle's body...)
+    const nlohmann::json scaleNow = look.value("scale", nlohmann::json());
+    lua_getfield(L, 2, "__look");
+    if (lua_isstring(L, -1)) {   // (one that came from a character: theirs)
+        const nlohmann::json from = nlohmann::json::parse(lua_tostring(L, -1), nullptr, false);
+        if (from.is_object()) look = from;
+    }
+    lua_pop(L, 1);
+    for (const char* k : {"accessories", "bodyParts", "animations"})
+        if (!look[k].is_object()) look[k] = nlohmann::json::object();
     for (const auto& [field, key] : kDescColors) {
         lua_getfield(L, 2, field);
         if (const glm::vec3* c = LuaApi::toColor3(L, -1)) look[key] = {c->x, c->y, c->z};
@@ -4389,9 +4436,71 @@ int hum_applyDescription(lua_State* L) {
         else if (id.empty()) look["accessories"].erase(f.accessory);
         else look["accessories"][f.accessory] = id;
     }
+    auto pick = [&](const char* field, nlohmann::json& in, const char* key) {
+        lua_getfield(L, 2, field);
+        const std::string id = descId(L, -1);
+        lua_pop(L, 1);
+        if (id.empty()) in.erase(key);
+        else in[key] = id;
+    };
+    for (const auto& [field, key] : kDescParts) pick(field, look["bodyParts"], key);
+    for (const auto& [field, key] : kDescAnims) pick(field, look["animations"], key);
+    BodyScale scale;
+    for (const auto& [field, member] : kDescScales) {
+        lua_getfield(L, 2, field);
+        if (lua_isnumber(L, -1)) scale.*member = (float)lua_tonumber(L, -1);
+        lua_pop(L, 1);
+    }
+    look["scale"] = hum(L).automaticScaling ? scale.clamped().toJson() : scaleNow;
     if (look["accessories"].contains("hat") || look["accessories"].contains("hair")) look["hat"] = 0;   // (instead of the built-in hat)
     Player::dressRig(scene, r, look);
     return 0;
+}
+
+// Humanoid.BodyHeightScale.Value and friends, one number of a character's size (AvatarScript.cpp):
+// __gb_bodyScale(humanoid, "HeightScale" [, new]) -> the number now
+int l_bodyScale(lua_State* L) {
+    SceneNode* r = humRig(L);
+    const std::string which = luaL_checkstring(L, 2);
+    for (const auto& [field, member] : kDescScales) {
+        if (which != field) continue;
+        BodyScale s = BodyScale::of(r);
+        if (lua_isnumber(L, 3)) {
+            s.*member = (float)lua_tonumber(L, 3);
+            nlohmann::json look = Player::lookOf(*E(L)->scene(), r);
+            look["scale"] = s.clamped().toJson();
+            Player::dressRig(*E(L)->scene(), r, look);
+            s = s.clamped();
+        }
+        lua_pushnumber(L, std::round(s.*member * 1000.0) / 1000.0);
+        return 1;
+    }
+    return luaL_error(L, "'%s' isn't one of the body's sizes", which.c_str());
+}
+
+// __gb_avatarOf(userId): what somebody wears on the website -> nil (still asking), false and
+// why not, or a HumanoidDescription and which body they picked ("B6" / "B15").
+int l_avatarOf(lua_State* L) {
+    ScriptEngine* e = E(L);
+    const long long id = (long long)luaL_checknumber(L, 1);
+    if (lua_toboolean(L, 2)) e->lookUpAvatar(id);
+    const auto* a = e->avatarLook(id);
+    if (!a || !a->ready) { lua_pushnil(L); return 1; }
+    if (a->look.is_null()) { lua_pushboolean(L, false); lua_pushstring(L, a->error.c_str()); return 2; }
+    pushDescription(L, a->look);
+    lua_pushstring(L, a->look.value("bodyType", std::string()) == "B15" ? "B15" : "B6");
+    return 2;
+}
+
+// Players:CreateHumanoidModelFromDescription's body: __gb_newRig("B6" / "B15") -> a character
+// nobody plays, in the workspace.
+int l_newRig(lua_State* L) {
+    ScriptEngine* e = E(L);
+    const bool b15 = std::strcmp(luaL_checkstring(L, 1), "B15") == 0;
+    SceneNode* rig = b15 ? StarterCharacter::buildB15(*e->scene(), "Character", glm::vec3(0.0f))
+                         : Player::buildRig(*e->scene(), "Character", glm::vec3(0.0f));
+    LuaApi::pushInstance(L, rig->id);
+    return 1;
 }
 
 int hum_isA(lua_State* L) {
@@ -4768,7 +4877,7 @@ int hum_index(lua_State* L) {
     if (is(k, "Health"))     { lua_pushnumber(L, h.health);     return 1; }
     if (is(k, "MaxHealth"))  { lua_pushnumber(L, h.maxHealth);  return 1; }
     if (is(k, "RigType")) {   // B6 (Torso, Right Arm...) or B15 (UpperTorso, RightUpperArm...): Avatar Settings
-        const SceneNode* rig = E(L)->scene()->findById(humRoot(L));
+        const SceneNode* rig = E(L)->resolve(humRoot(L));
         const char* type = rig && rig->findChild("UpperTorso") ? "B15" : "B6";
         lua_getglobal(L, "Enum");
         if (lua_istable(L, -1) || lua_isuserdata(L, -1)) {
@@ -4793,6 +4902,12 @@ int hum_index(lua_State* L) {
     }
     if (is(k, "UseJumpPower")) { lua_pushboolean(L, h.useJumpPower); return 1; }
     if (is(k, "AutoRotate")) { lua_pushboolean(L, h.autoRotate); return 1; }
+    if (is(k, "EvaluateStateMachine")) { lua_pushboolean(L, h.evaluateStateMachine); return 1; }
+    if (is(k, "BreakJointsOnDeath")) { lua_pushboolean(L, h.breakJointsOnDeath); return 1; }
+    if (is(k, "RequiresNeck")) { lua_pushboolean(L, h.requiresNeck); return 1; }
+    if (is(k, "AutomaticScalingEnabled")) { lua_pushboolean(L, h.automaticScaling); return 1; }
+    if (is(k, "AutoJumpEnabled")) { lua_pushboolean(L, h.autoJump || E(L)->scene()->world().avatar.autoJump); return 1; }
+    if (is(k, "CameraOffset")) { LuaApi::pushVector3(L, h.cameraOffset); return 1; }
     if (is(k, "PlatformStand")) { lua_pushboolean(L, h.platformStand); return 1; }
     if (is(k, "ChangeState")) { lua_pushcfunction(L, hum_changeState); return 1; }
     if (is(k, "PlayEmote"))  { lua_pushcfunction(L, hum_playEmote); return 1; }
@@ -4841,19 +4956,16 @@ int hum_index(lua_State* L) {
     }
     if (is(k, "Move"))       { lua_pushcfunction(L, hum_move); return 1; }
     if (is(k, "MoveToFinished")) { LuaApi::pushSignal(L, SignalKind::MoveToFinished, humRoot(L)); return 1; }
-    // (This computer's own character: what its player is pushing, keys / touch stick / controller.)
-    if (is(k, "Jump")) {
-        if (Npc* n = npcOf(L)) { lua_pushboolean(L, n->jump); return 1; }
+    if (is(k, "Jump") || is(k, "MoveDirection")) {   // (our own player's: what their controls ask for)
         Player* p = E(L)->scene()->player();
-        lua_pushboolean(L, p && p->rootId() == humRoot(L) && p->jumpInput());
-        return 1;
-    }
-    if (is(k, "MoveDirection")) {
-        if (Npc* n = npcOf(L)) { LuaApi::pushVector3(L, n->moveDir); return 1; }
-        Player* p = E(L)->scene()->player();
-        glm::vec3 d = p && p->rootId() == humRoot(L) ? p->moveInput() : glm::vec3(0.0f);
-        if (glm::length(d) > 1.0f) d = glm::normalize(d);
-        LuaApi::pushVector3(L, d);
+        const bool mine = p && p->rootId() == humRoot(L);
+        Npc* n = mine ? nullptr : npcOf(L);
+        if (is(k, "Jump")) lua_pushboolean(L, mine ? p->jumpInput() : n && n->jump);
+        else {
+            glm::vec3 d = mine ? p->moveInput() : n ? n->moveDir : glm::vec3(0.0f);
+            if (mine && glm::length(d) > 1.0f) d = glm::normalize(d);   // (keys / touch stick / controller: at most 1 long)
+            LuaApi::pushVector3(L, d);
+        }
         return 1;
     }
     if (is(k, "WalkToPoint")) { Npc* n = npcOf(L); LuaApi::pushVector3(L, n && n->hasTarget ? n->target : glm::vec3(0.0f)); return 1; }
@@ -4925,6 +5037,12 @@ int hum_newindex(lua_State* L) {
         }
     }
     else if (is(k, "AutoRotate")) h.autoRotate = lua_toboolean(L, 3);
+    else if (is(k, "EvaluateStateMachine")) h.evaluateStateMachine = lua_toboolean(L, 3);
+    else if (is(k, "BreakJointsOnDeath")) h.breakJointsOnDeath = lua_toboolean(L, 3);
+    else if (is(k, "RequiresNeck")) h.requiresNeck = lua_toboolean(L, 3);
+    else if (is(k, "AutomaticScalingEnabled")) h.automaticScaling = lua_toboolean(L, 3);
+    else if (is(k, "AutoJumpEnabled")) h.autoJump = lua_toboolean(L, 3);
+    else if (is(k, "CameraOffset")) h.cameraOffset = glm::clamp(LuaApi::checkVector3(L, 3), glm::vec3(-1000.0f), glm::vec3(1000.0f));
     else if (is(k, "PlatformStand")) h.platformStand = lua_toboolean(L, 3);
     else if (is(k, "Jump")) {
         if (Npc* n = npcOf(L)) n->jump = lua_toboolean(L, 3);
@@ -5433,6 +5551,9 @@ void pushCamera(lua_State* L) {
 }
 
 void registerInstance(lua_State* L) {
+    lua_register(L, "__gb_newRig", l_newRig);         // (AvatarScript.cpp takes these three)
+    lua_register(L, "__gb_avatarOf", l_avatarOf);
+    lua_register(L, "__gb_bodyScale", l_bodyScale);
     static const luaL_Reg instMeta[] = {
         {"__index", inst_index}, {"__newindex", inst_newindex}, {"__eq", inst_eq},
         {"__tostring", inst_tostring}, {nullptr, nullptr}};

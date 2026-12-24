@@ -173,6 +173,10 @@ public:
     // Game passes (MarketplaceService). The engine asks the server who owns which by
     // itself; a purchase prompt needs the app: it takes them, shows the player a Buy
     // window (or sends it to that player's computer) and says how it went.
+    // Players:GetHumanoidDescriptionFromUserId: what somebody wears on the website.
+    struct AvatarLook { bool ready = false; nlohmann::json look; std::string error; };
+    void lookUpAvatar(long long userId);
+    const AvatarLook* avatarLook(long long userId) const { auto it = m_avatars.find(userId); return it == m_avatars.end() ? nullptr : &it->second; }
     void lookUpPasses(int userId);                       // ask the server (once per player)
     std::string onlineGameId() const;
     void setPlayerAccount(int userId, const std::string& accountId) { m_playerAccounts[userId] = accountId; }
@@ -367,6 +371,7 @@ private:
     std::vector<std::pair<std::string, std::string>> m_badgeAwards;
     std::set<std::string> m_knownBadges;      // "player\nbadge"
     std::map<int, std::set<std::string>> m_passOwned;   // user number -> pass ids and numbers they own
+    std::map<long long, AvatarLook> m_avatars;
     std::set<int> m_passReady, m_passAsked;
     std::map<int, std::string> m_playerAccounts;   // script UserId -> account (the local player is 1: us)
     std::vector<std::pair<int, std::string>> m_passPrompts;

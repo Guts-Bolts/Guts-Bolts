@@ -111,6 +111,13 @@ const char* const kWords[] = {
     "PlayEmote", "SetCoreGuiEnabled", "GetCoreGuiEnabled", "CoreGuiType", "EmotesMenu", "GuiService",
     "SetEmotesMenuOpen", "GetEmotesMenuOpen", "GetPlayingAnimationTracks", "HumanoidDescription", "ApplyDescription",
     "GetAppliedDescription", "GraphicTShirt", "HatAccessory", "HairAccessory",
+    // Characters: outfits, sizes, your own controller
+    "SetAccessories", "GetAccessories", "HeightScale", "WidthScale", "DepthScale", "HeadScale", "BodyTypeScale", "ProportionScale",
+    "BodyHeightScale", "BodyWidthScale", "BodyDepthScale", "WalkAnimation", "IdleAnimation", "RunAnimation", "JumpAnimation",
+    "GetHumanoidDescriptionFromUserId", "CreateHumanoidModelFromDescription", "CreateHumanoidModelFromUserId",
+    "LoadCharacterWithHumanoidDescription", "EvaluateStateMachine", "BreakJointsOnDeath", "RequiresNeck", "CameraOffset",
+    "AutoJumpEnabled", "AutomaticScalingEnabled", "CharacterWalkSpeed", "CharacterJumpHeight", "CharacterJumpPower",
+    "CharacterMaxSlopeAngle", "LoadCharacterAppearance",
 };
 
 bool wordChar(char c) { return std::isalnum((unsigned char)c) || c == '_'; }

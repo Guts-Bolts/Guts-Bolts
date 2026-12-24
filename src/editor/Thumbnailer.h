@@ -29,13 +29,13 @@ public:
 
     // A picture that changes (a live preview): one texture per slot, made again when
     // the key changes. 0 until the first one is made.
-    unsigned live(const std::string& slot, const std::string& key, const std::function<void(Scene&)>& build, int size = 160);
+    unsigned live(const std::string& slot, const std::string& key, const std::function<void(Scene&)>& build, int size = 160, float yaw = 35.0f, float pitch = 25.0f);
 
     void newFrame() { m_madeThisFrame = 0; }
 
 private:
     // Renders `scene` framed on everything in it into `fb`.
-    void shoot(Scene& scene, Framebuffer& fb, int size);
+    void shoot(Scene& scene, Framebuffer& fb, int size, float yaw = 35.0f, float pitch = 25.0f);
     std::string toPng(Framebuffer& fb);
 
     std::unique_ptr<SceneRenderer> m_renderer;

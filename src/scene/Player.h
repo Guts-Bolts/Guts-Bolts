@@ -13,6 +13,8 @@
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 #include "SceneNode.h"
+#include "AvatarRules.h"
+#include "Emotes.h"
 #include "Ragdoll.h"
 #include "JointRagdoll.h"
 
@@ -46,6 +48,15 @@ struct Humanoid {
     float maxSlopeAngle = 56.6f;
     float stepHeight() const { return std::max(0.0f, hipHeight) * 0.75f; }
     float minGroundY() const { return std::cos(glm::radians(std::clamp(maxSlopeAngle, 0.0f, 89.0f))); }
+    // EvaluateStateMachine = false: the built-in walking, jumping, falling and animations are
+    // off, and scripts move the character themselves (a car, a ball, a bird). It still bumps
+    // into things: HumanoidRootPart.AssemblyLinearVelocity carries it.
+    bool  evaluateStateMachine = true;
+    // BreakJointsOnDeath = false: a dead body stays in one piece. RequiresNeck: losing your
+    // head kills you. AutomaticScalingEnabled = false: ApplyDescription doesn't resize it.
+    bool  breakJointsOnDeath = true, requiresNeck = true, automaticScaling = true;
+    bool  autoJump = false;               // AutoJumpEnabled: hops over low things walked into
+    glm::vec3 cameraOffset{0.0f};         // CameraOffset: moves what the camera looks at (turns with the body)
     // An open artery (Artery.h): bleeding out. The host decides it and sends it along.
     ArteryWound artery;
     // Multiplayer: the server's script holds this player's character down (PlatformStand, or
@@ -303,7 +314,20 @@ public:
     // wear: put a look on this computer's own character (it stays on after respawning).
     void                  wear(const nlohmann::json& look);
     // A character's look now: what dressRig / wear last put on, with the colours it has now.
+    static int            lookMissing(const nlohmann::json& look);   // how many of its things aren't downloaded yet
     static nlohmann::json lookOf(Scene& scene, const SceneNode* root);
+    // How big this player's body is (from their avatar, a script, or the game's rules).
+    void                  setBodyScale(const BodyScale& s);
+    // The body this player picked for games that let them choose ("B15", or "" = B6).
+    void                  setBodyChoice(const std::string& type) { m_bodyChoice = type; }
+    const std::string&    bodyChoice() const { return m_bodyChoice; }
+    // The game's rules are about to change what we wear: remember our own look, so leaving
+    // the game (Studio's Stop) gives it back.
+    void                  keepOwnLook();
+    void                  restoreOwnLook();
+    nlohmann::json        ownLook() const { return m_ownLook; }   // (null: the same as we look now)
+    // How tall this character is next to the classic one (1 = the same): chest, eyes, seats.
+    float                 tall() const;
 
     // An accessory file's contents -> its objects (placed relative to the character's feet).
     // Always a Model (an accessory saved as a single Part is put inside one).
@@ -347,6 +371,10 @@ private:
     void startDeath();
     void bleed(float damage);
     void updateDeath(float dt, Physics& physics);
+    void ownControllerStep(float dt, Physics& physics);   // EvaluateStateMachine = false
+    bool lostHead() const;             // the head (or just the neck holding it) is gone
+    void loadLookAnimations();         // m_lookAnimations' files -> m_lookPack
+    bool limp() const { return m_dead || m_ragdoll.active(); }   // (the root isn't where the body is)
     void respawn(bool firstSpawn = false);   // firstSpawn: arriving in the game (a different sound)
     void applyVrBody();               // VR: head and arms to the headset (PlayerVrBody.cpp)
     VrBody m_vr;
@@ -406,6 +434,13 @@ private:
     std::string m_body;
     std::map<std::string, std::string> m_bodyParts;
     Accessories m_accessories;
+    BodyScale   m_scale;
+    std::string m_bodyChoice;
+    std::map<std::string, std::string> m_lookAnimations;   // a description's animations: "walk" -> "gb:<id>"
+    Emotes::Pack   m_lookPack;                             // ... their keyframes
+    nlohmann::json m_ownLook;                              // what we wore before the game's rules (null = the same)
+    bool      m_hadHead = false, m_hadNeck = false;
+    float     m_blockedTime = 0.0f;                        // walking into something (AutoJumpEnabled)
 
     glm::vec3 m_spawn{0.0f};
     glm::vec3 m_velocity{0.0f};

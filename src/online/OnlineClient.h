@@ -42,6 +42,8 @@ void update();
 void takeMe(const nlohmann::json& reply);
 // Save your avatar (Profile) on the server, so the website and your other devices
 // show it too. (The server's copy comes back by itself: see takeMe.)
+// What somebody looks like, from the server's answer to "profile" (as Player::dressRig takes it).
+nlohmann::json lookOfProfile(const nlohmann::json& profile);
 void pushAvatar(std::function<void(const nlohmann::json&)> done = nullptr);
 // Requests still waiting for an answer (for "Working..." spinners).
 int  pending();

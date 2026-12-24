@@ -309,19 +309,27 @@ bool Physics::obbOverlap(const OBB& a, const OBB& b, glm::vec3& normal, float& d
     return true;
 }
 
-OBB Physics::charOBB(const glm::vec3& f, float yaw) {
+glm::vec3 Physics::bodyOf(const SceneNode* root) {
+    glm::vec3 body = classicBody();
+    if (!root) return body;
+    if (const Attribute* a = root->findAttribute(kBodyBox); a && a->type == Attribute::Vector3)
+        body = glm::clamp(glm::vec3(a->v.x * 0.5f, a->v.y, a->v.z * 0.5f), glm::vec3(0.05f), glm::vec3(100.0f));
+    return body * BodyScale::of(root).body();
+}
+
+OBB Physics::charOBB(const glm::vec3& f, float yaw, const glm::vec3& body) {
     OBB o;
-    o.center = f + glm::vec3(0.0f, kCharHeight * 0.5f, 0.0f);
-    o.half = {kCharHalfWidth, kCharHeight * 0.5f, kCharHalfDepth};
+    o.center = f + glm::vec3(0.0f, body.y * 0.5f, 0.0f);
+    o.half = {body.x, body.y * 0.5f, body.z};
     const float a = glm::radians(yaw);
     o.axis[0] = {std::cos(a), 0.0f, -std::sin(a)};   // the shoulders' direction
     o.axis[2] = {std::sin(a), 0.0f, std::cos(a)};    // facing
     return o;
 }
 
-std::vector<Physics::Shove> Physics::shoves(const glm::vec3& feet, float yaw, float charMass, int group) const {
+std::vector<Physics::Shove> Physics::shoves(const glm::vec3& feet, float yaw, float charMass, int group, const glm::vec3& body) const {
     std::vector<Shove> out;
-    OBB me = charOBB(feet, yaw);
+    OBB me = charOBB(feet, yaw, body);
     me.half += glm::vec3(0.06f);
     AABB mine = bounds(me);
     for (const auto& c : m_colliders) {
@@ -351,9 +359,9 @@ AABB Physics::bounds(const OBB& o) {
     return {o.center - e, o.center + e};
 }
 
-AABB Physics::characterBox(const glm::vec3& f) {
-    return {{f.x - kCharHalfWidth, f.y, f.z - kCharHalfWidth},
-            {f.x + kCharHalfWidth, f.y + kCharHeight, f.z + kCharHalfWidth}};
+AABB Physics::characterBox(const glm::vec3& f, const glm::vec3& body) {
+    const float w = std::max(body.x, body.z);
+    return {{f.x - w, f.y, f.z - w}, {f.x + w, f.y + body.y, f.z + w}};
 }
 
 void Physics::reset() {
@@ -420,7 +428,7 @@ void Physics::gather(Scene& scene) {
     if (!scene.world().playerCollisions) return;
     auto addBody = [&](SceneNode* root) {
         if (!root || !root->visible) return;
-        OBB o = charOBB(root->transform.position, root->transform.rotation.y);
+        OBB o = charOBB(root->transform.position, root->transform.rotation.y, bodyOf(root));
         m_bodies.push_back({root, bounds(o), true, false, true, o, groups ? groupOf(root) : 0});
     };
     if (Player* p = scene.player(); p && !p->isDead()) addBody(p->root());
@@ -666,7 +674,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     };
     const bool useTerrain = m_terrain && m_groups.collides(group, 0);
     auto fits = [&](const glm::vec3& p) {
-        OBB me = charOBB(p, yaw);
+        OBB me = charOBB(p, yaw, foot.body);
         AABB mine = bounds(me);
         bool ok = true;
         each(mine, [&](const Collider& c) {
@@ -681,7 +689,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     const float minY = std::clamp(foot.minGroundY, 0.0f, 1.0f);
     // Could the character stand here: is there a walkable surface right under its feet?
     auto standable = [&](const glm::vec3& p) {
-        OBB me = charOBB(p - glm::vec3(0.0f, 0.04f, 0.0f), yaw);
+        OBB me = charOBB(p - glm::vec3(0.0f, 0.04f, 0.0f), yaw, foot.body);
         AABB mine = bounds(me);
         bool found = false;
         each(mine, [&](const Collider& c) {
@@ -720,7 +728,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
         for (int iter = 0; iter < 4; ++iter) {
             bool any = false;
             auto push = [&](const Collider& c) {
-                OBB me = charOBB(pos, yaw);
+                OBB me = charOBB(pos, yaw, foot.body);
                 if (!bounds(me).overlaps(c.box)) return;
                 glm::vec3 n; float d;
                 if (!overlaps(me, c, n, d)) return;
@@ -770,12 +778,12 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     // The terrain under us: climb gentle slopes, stop at cliffs.
     auto onTerrain = [&](const glm::vec3& before) {
         float g;
-        if (!useTerrain || !terrainGround(pos, yaw, g) || g <= pos.y) return;
+        if (!useTerrain || !terrainGround(pos, yaw, foot.body, g) || g <= pos.y) return;
         const glm::vec3 n = m_terrain->normalAt(pos.x, pos.z);
         if (n.y < 0.6f && g - before.y > 0.05f) {   // too steep to walk up (over about 53 degrees)
             pos.x = before.x;
             pos.z = before.z;
-            if (terrainGround(pos, yaw, g) && g > pos.y) pos.y = g;
+            if (terrainGround(pos, yaw, foot.body, g) && g > pos.y) pos.y = g;
             return;
         }
         pos.y = g;
@@ -809,7 +817,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     }
     if (useTerrain) {
         float g;
-        if (terrainGround(pos, yaw, g) && g >= pos.y) { pos.y = g; r.grounded = true; r.groundId = 0; }
+        if (terrainGround(pos, yaw, foot.body, g) && g >= pos.y) { pos.y = g; r.grounded = true; r.groundId = 0; }
     }
     if (delta.y > 0.0f && r.grounded && !wasGround) r.grounded = false;   // brushing a ledge on the way up isn't landing
     if (wasGround && delta.y <= 0.0f) r.grounded = true;
@@ -820,7 +828,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
         // (as far down as we could step up: walking down stairs follows them)
         const float reach = std::max(0.4f, foot.stepHeight);
         glm::vec3 probe = pos - glm::vec3(0.0f, reach, 0.0f);
-        OBB me = charOBB(probe, yaw);
+        OBB me = charOBB(probe, yaw, foot.body);
         float bestY = -1e30f;
         uint64_t bestId = 0;
         each(bounds(me), [&](const Collider& c) {
@@ -831,7 +839,7 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
             return true;
         });
         float g;
-        if (useTerrain && terrainGround(pos, yaw, g) && g <= pos.y + 0.01f && g >= pos.y - std::max(0.6f, reach) && g > bestY) { bestY = g; bestId = 0; }
+        if (useTerrain && terrainGround(pos, yaw, foot.body, g) && g <= pos.y + 0.01f && g >= pos.y - std::max(0.6f, reach) && g > bestY) { bestY = g; bestId = 0; }
         if (bestY > -1e29f) {
             r.dropped += pos.y - bestY;
             pos.y = bestY;
@@ -844,11 +852,12 @@ Physics::MoveResult Physics::moveCharacter(const glm::vec3& feet, const glm::vec
     return r;
 }
 
-bool Physics::terrainGround(const glm::vec3& feet, float yaw, float& y) const {
+bool Physics::terrainGround(const glm::vec3& feet, float yaw, const glm::vec3& body, float& y) const {
     if (!m_terrain) return false;
-    AABB b = bounds(charOBB(feet, yaw));
+    AABB b = bounds(charOBB(feet, yaw, body));
     // (a little smaller than the body, so brushing past a hill doesn't climb it)
-    return m_terrain->highestUnder(b.min.x + 0.15f, b.min.z + 0.15f, b.max.x - 0.15f, b.max.z - 0.15f, y);
+    const float in = std::min(0.15f, std::min(body.x, body.z) * 0.6f);
+    return m_terrain->highestUnder(b.min.x + in, b.min.z + in, b.max.x - in, b.max.z - in, y);
 }
 
 // stepParts (rigid bodies + constraints) lives in RigidBodies.cpp.
@@ -870,7 +879,7 @@ void Physics::collectTouches(Scene& scene, std::vector<TouchEvent>& out, std::ve
     Player* player = scene.player();
     SceneNode* charRoot = player ? player->root() : nullptr;
     if (charRoot && !player->isDead()) {
-        AABB body = characterBox(player->position()).inflated(1.2f);   // everything the limbs could reach
+        AABB body = characterBox(player->position(), bodyOf(charRoot)).inflated(1.2f);   // everything the limbs could reach
         static thread_local std::vector<std::pair<SceneNode*, OBB>> limbs;
         limbs.clear();
         for (auto& ch : charRoot->children) {

@@ -644,13 +644,9 @@ end)
 -- ===== Humanoid ======================================================================
 
 local function isHumanoid(o) return classOf(o) == "Humanoid" end
-keptProperty("BreakJointsOnDeath", isHumanoid, true, boolean)
-keptProperty("RequiresNeck", isHumanoid, true, boolean)
-keptProperty("EvaluateStateMachine", isHumanoid, true, boolean)
-keptProperty("UseJumpPower", isHumanoid, true, boolean)
-keptProperty("AutomaticScalingEnabled", isHumanoid, true, boolean)
+-- (BreakJointsOnDeath, RequiresNeck, EvaluateStateMachine, UseJumpPower, AutomaticScalingEnabled,
+-- AutoJumpEnabled and CameraOffset are real: scripting/LuaInstance.cpp hum_index.)
 keptProperty("NameOcclusion", isHumanoid, "OccludeAll", enum)
-keptProperty("CameraOffset", isHumanoid, Vector3.new(0, 0, 0))
 -- (DisplayDistanceType, NameDisplayDistance, HealthDisplayType/Distance, DisplayName and
 -- SetStateEnabled / GetStateEnabled are real now: scripting/LuaInstance.cpp hum_index.)
 method("GetAccessories", isHumanoid, "Humanoid", function(self)

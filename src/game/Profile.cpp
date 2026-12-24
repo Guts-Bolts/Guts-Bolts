@@ -54,6 +54,8 @@ void Profile::load() {
     body = safeImage(j.value("body", std::string()));
     if (j.contains("bodyParts") && j["bodyParts"].is_object())
         for (auto& [k, v] : j["bodyParts"].items()) if (v.is_string() && !safeImage(v.get<std::string>()).empty()) bodyParts[k] = v.get<std::string>();
+    scale = BodyScale::fromJson(j.value("scale", nlohmann::json())).within(BodyScale::playerMin(), BodyScale::playerMax());
+    bodyType = j.value("bodyType", std::string()) == "B15" ? "B15" : "";
     if (j.contains("accessories") && j["accessories"].is_object())
         for (auto& [k, v] : j["accessories"].items())
             if (v.is_string() && !safeImage(v.get<std::string>()).empty()) accessories[k] = v.get<std::string>();
@@ -77,6 +79,7 @@ void Profile::save() const {
         {"recent", recent}, {"grants", grants}, {"inventory", inventory}, {"wearing", wearing}, {"server", server}, {"serverChecked", true},
         {"avatarUpdated", avatarUpdated}, {"shirtImage", shirtImage}, {"pantsImage", pantsImage}, {"tshirtImage", tshirtImage},
         {"faceImage", faceImage}, {"headless", headless}, {"body", body}, {"bodyParts", bodyParts}, {"accessories", accessories},
+        {"scale", scale.toJson()}, {"bodyType", bodyType},
     };
     std::ofstream f(Paths::file("profile.json"));
     if (f) f << j.dump(2);
@@ -96,4 +99,15 @@ bool Profile::rename(const std::string& newName, std::string& error) {
     name = n;
     save();
     return true;
+}
+
+nlohmann::json Profile::look() const {
+    auto vec3 = [](const glm::vec3& v) { return nlohmann::json::array({v.x, v.y, v.z}); };
+    const BodyColors& c = colors;
+    return {{"head", vec3(c.head)}, {"torso", vec3(c.torso)}, {"leftArm", vec3(c.leftArm)},
+            {"rightArm", vec3(c.rightArm)}, {"leftLeg", vec3(c.leftLeg)}, {"rightLeg", vec3(c.rightLeg)},
+            {"hat", (int)hat}, {"hatColor", vec3(hatColor)},
+            {"shirtImage", shirtImage}, {"pantsImage", pantsImage}, {"tshirtImage", tshirtImage},
+            {"faceImage", faceImage}, {"headless", headless}, {"body", body}, {"bodyParts", bodyParts},
+            {"accessories", accessories}, {"scale", scale.toJson()}, {"bodyType", bodyType}};
 }
