@@ -804,7 +804,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         json r = okay(); r["progress"] = me.learnProgress; return r;
     }
     if (name.rfind("roadmap.", 0) == 0) return roadmapOp(name, me, args);
-    if (name.rfind("banlist.", 0) == 0 || name == "game.banLists" || name == "game.ban") return banListOp(name, me, args);   // ServerBanLists.cpp
+    if (name.rfind("banlist.", 0) == 0 || name == "game.banLists" || name == "game.ban" || name == "game.letIn") return banListOp(name, me, args);   // ServerBanLists.cpp
     // Launchpad (worker/launchpad.js) is a staff-run program on the main website only.
     if (name.rfind("launchpad.", 0) == 0) {
         if (name == "launchpad.games") { json r = okay(); r["games"] = json::array(); return r; }
@@ -1234,6 +1234,13 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         meta.erase("reviewNote");
         meta.erase("color");   // items don't have a colour: hats are Studio models, clothes are template pictures
         meta.erase("style");
+        // Extra information only the server or staff set (gift boxes, featuring, ratings, groups,
+        // Boltworks Club items, Limiteds...): an upload can't bring its own. Without this, an upload
+        // with {giftItem, offsaleAt} handed its creator any item. (worker/server.js SERVER_META is
+        // the same list; worker/test/upload-meta-guard.test.mjs checks they match.)
+        static const char* const kServerMeta[] = {
+            "access", "auction", "award", "builtin", "clubGift", "commentsOff", "exclusive", "favorites", "featured", "giftItem", "group", "limitedType", "lyreto", "offsaleAt", "privatePrice", "promo", "promoLog", "promoOnly", "rating", "ratingAnswers", "ratingLog", "review", "reviewNote", "reviewedBy", "staffOffsale", "timedFor", "updated"};
+        for (const char* key : kServerMeta) meta.erase(key);
         if (reviewedKind(kind) && !verified && !isStaff(me)) meta["review"] = "pending";
         // A plugin's version ("1.2"), shown in the Library. (worker/server.js has the same.)
         if (kind == "plugin") {
@@ -1252,11 +1259,20 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         meta.erase("access");
         if (Online::hasAccess(kind)) meta["access"] = str("access") == "public" ? "public" : "private";   // private unless they ticked "Public"
         // Public models: a few a week, unless you're Verified (worker/server.js publicModelOk).
+        if (kind == "model" && !json::accept(data)) return fail("That isn't a Guts&Bolts model.");   // (worker/server.js has the same)
         if (kind == "model" && meta["access"] == "public" && publicModelsLeft(me) == 0) return fail(publicModelLimitText());
         if (Online::isAccessory(kind)) {   // made in Studio's Accessory window
             if (data.empty()) return fail("Make hats and accessories in Studio's Accessory window, then upload them from there.");
             json acc = json::parse(data, nullptr, false);
-            if (!acc.is_object() || acc.value("format", std::string()) != "gbaccessory")
+            // (worker/server.js: `!acc.node`; a missing, empty or false node is no accessory)
+            auto truthy = [](const json& v) {
+                if (v.is_null()) return false;
+                if (v.is_boolean()) return v.get<bool>();
+                if (v.is_number()) return v.get<double>() != 0.0;
+                if (v.is_string()) return !v.get<std::string>().empty();
+                return true;
+            };
+            if (!acc.is_object() || acc.value("format", std::string()) != "gbaccessory" || !acc.contains("node") || !truthy(acc["node"]))
                 return fail("That isn't a Guts&Bolts accessory. Make it in Studio's Accessory window.");
             meta["model"] = true;
         }
@@ -1296,7 +1312,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         }
         if (kind == "face") {
             if (!isOfficial(me)) return fail("Only Guts can make faces.");
-            if (data.size() < 8 || data.compare(1, 3, "PNG") != 0) return fail("Faces must be .png pictures.");
+            // A real PNG header with its size in it, like worker/server.js pngSize.
+            if (data.size() <= 24 || data.compare(0, 4, "\x89PNG") != 0) return fail("Faces must be .png pictures (see-through around the face).");
             meta["image"] = true;
             meta["ext"] = "png";
         }
@@ -2182,6 +2199,7 @@ void GbServer::saveAssets() {
         if (!a.shots.empty()) all[id]["shots"] = a.shots;
         if (!a.versions.empty()) all[id]["versions"] = a.versions;
         if (!a.banLists.empty()) all[id]["banLists"] = a.banLists;
+        if (!a.banPasses.empty()) all[id]["banPasses"] = a.banPasses;
         if (!a.testers.empty()) all[id]["testers"] = a.testers;
         if (!a.testerNotes.empty()) all[id]["testerNotes"] = a.testerNotes;
         if (!a.updateLog.empty()) { all[id]["updateLog"] = a.updateLog; all[id]["updateLogDay"] = a.updateLogDay; all[id]["updateLogToday"] = a.updateLogToday; }
@@ -2572,6 +2590,8 @@ void GbServer::load() {
                     for (const json& x : j["updateLog"]) if (x.is_object()) a.updateLog.push_back(x);
                 if (j.contains("banLists") && j["banLists"].is_array())
                     for (const json& x : j["banLists"]) if (x.is_string()) a.banLists.push_back(x.get<std::string>());
+                if (j.contains("banPasses") && j["banPasses"].is_array())
+                    for (const json& x : j["banPasses"]) if (x.is_string()) a.banPasses.push_back(x.get<std::string>());
                 if (j.contains("testers") && j["testers"].is_array())
                     for (const json& x : j["testers"]) if (x.is_string()) a.testers.push_back(x.get<std::string>());
                 if (j.contains("testerNotes") && j["testerNotes"].is_object()) a.testerNotes = j["testerNotes"];

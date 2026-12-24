@@ -8,6 +8,8 @@
 //   reactionChoices(base)                    the reactions you can add: the normal ones, then your earned emojis
 //   setMyEmojis(ids)                         app.js tells this file which emojis you earned (meJson's `emojis`)
 //   mountCosmeticsPicker(box, call, toast, view)   your own profile: pick which ones to show
+//   galleryHtml({avatar, smallAvatar, where})  every reward at once, for the gallery page (#/line/rewards)
+//   mountGallery(box)                        puts the gallery's backgrounds and decorations on (after galleryHtml)
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const okId = (id) => /^[a-z0-9-]{1,40}$/.test(String(id || ''));
@@ -74,6 +76,11 @@ export const EMOJIS = {
 export const EMOJI_NAMES = { 'emo-bolt': 'Bolt', 'emo-gear': 'Gear', 'emo-wrench': 'Wrench', 'emo-hex-nut': 'Hex Nut', 'emo-spark': 'Spark',
   'emo-bot-grin': 'Grinning Bot', 'emo-bot-wow': 'Shocked Bot', 'emo-bot-sad': 'Rusty Tear', 'emo-hammer': 'Hammer', 'emo-magnet': 'Magnet',
   'emo-battery': 'Full Charge', 'emo-oil-heart': 'Oil Heart' };
+// Every reward's name, the same as COSMETICS in worker/cosmetics.js (a test checks they match).
+export const NAMES = { 'bg-blueprint': 'Blueprint Grid', 'bg-foundry': 'Foundry Glow', 'bg-night-shift': 'Night Shift', 'bg-hazard-bay': 'Hazard Bay',
+  'bg-circuit': 'Circuit Board', 'bg-chrome': 'Brushed Chrome', 'bg-overclocked': 'Overclocked Surge', 'bg-rust-belt': 'Rust Belt',
+  'deco-gear-ring': 'Gear Ring', 'deco-hazard-tape': 'Hazard Tape', 'deco-gold-rivets': 'Gold Rivets', 'deco-neon-tube': 'Neon Tube',
+  'deco-circuit-trace': 'Circuit Trace', 'deco-spark-burst': 'Spark Burst', ...EMOJI_NAMES };
 export const EMOJI_KEYS = Object.keys(EMOJIS);   // in the servers' order (EMOJI_IDS in worker/cosmetics.js)
 // A reaction as HTML: an earned emoji's picture, or the normal emoji as text.
 export const emojiFace = (e) => EMOJIS[e] ? '<span class="cos-emoji" title="' + esc(EMOJI_NAMES[e]) + '">' + EMOJIS[e] + '</span>' : esc(e);
@@ -122,6 +129,35 @@ export function applyProfileBackground(view, bg) {
   label.className = 'cos-page-label small';
   label.textContent = 'Showcase background: ' + bg.name;
   page.appendChild(label);
+}
+
+// The gallery (#/line/rewards): every Showcase background, avatar decoration and emoji, drawn the
+// same way a profile draws them. `avatar` / `smallAvatar` are HTML for a sample avatar, and `where`
+// says which stations give each one this month ({id: ['Main Line, station 30']}, from line.get).
+export function galleryHtml({ avatar = '', smallAvatar = '', where = {} } = {}) {
+  const when = (id) => '<span class="cosg-where small' + ((where[id] || []).length ? '' : ' muted') + '">' +
+    ((where[id] || []).length ? 'This month: ' + esc(where[id].join(' and ')) : 'Not on this month\'s line') + '</span>';
+  const bgs = Object.keys(BACKGROUNDS).map((id) => '<figure class="cosg-bg" data-cosg-bg="' + id + '">' +
+    '<div class="profile-head"><span class="cosg-av" aria-hidden="true">' + smallAvatar + '</span><b>Your name</b></div>' +
+    '<div class="profile"><div class="box cosg-fake"><i></i><i></i></div><div class="box cosg-fake"><i></i><i></i><i></i></div></div>' +
+    '<figcaption><b>' + esc(NAMES[id]) + '</b>' + when(id) + '</figcaption></figure>').join('');
+  const decos = Object.keys(DECORATIONS).map((id) => '<figure class="cosg-deco"><div class="cosg-stage"><div class="cosg-frame" data-cosg-deco="' + id + '">' + avatar + '</div></div>' +
+    '<figcaption><b>' + esc(NAMES[id]) + '</b>' + when(id) + '</figcaption></figure>').join('');
+  const emojis = EMOJI_KEYS.map((id) => '<figure class="cosg-emo"><span class="cos-emoji big" aria-hidden="true">' + EMOJIS[id] + '</span>' +
+    '<figcaption><b>' + esc(NAMES[id]) + '</b>' + when(id) + '</figcaption></figure>').join('');
+  const sample = '<div class="cosg-post box"><p class="small"><b>Your name</b> &middot; how they look as reactions on a forum post</p><div class="fx-reacts">' +
+    ['👍', 'emo-bolt', 'emo-bot-grin', 'emo-gear', 'emo-oil-heart', 'emo-spark'].map((e, i) => '<span class="fx-react' + (i === 1 ? ' mine' : '') + '" title="' + esc(emojiName(e)) + '">' +
+      emojiFace(e) + '<span>' + [12, 7, 5, 3, 2, 1][i] + '</span></span>').join('') + '</div></div>';
+  const part = (title, n, what, body) => '<section class="box cosg-part"><h2 class="boxhead">' + title + ' (' + n + ')</h2><p class="small muted">' + what + '</p>' + body + '</section>';
+  return part('Showcase backgrounds', Object.keys(BACKGROUNDS).length, 'A backdrop behind your whole profile page.', '<div class="cosg-bgs">' + bgs + '</div>') +
+    part('Avatar decorations', Object.keys(DECORATIONS).length, 'A frame around your avatar on your profile.', '<div class="cosg-decos">' + decos + '</div>') +
+    part('Emojis', EMOJI_KEYS.length, 'React with them on forum posts, chats and group channels. Everyone sees them.', '<div class="cosg-emos">' + emojis + '</div>' + sample);
+}
+// Puts each background and decoration on in the gallery, with the same code a profile uses.
+export function mountGallery(box) {
+  if (!box) return;
+  for (const f of box.querySelectorAll('[data-cosg-bg]')) applyProfileBackground(f, { id: f.dataset.cosgBg, name: NAMES[f.dataset.cosgBg] });
+  for (const f of box.querySelectorAll('[data-cosg-deco]')) applyAvatarDecoration(f, { id: f.dataset.cosgDeco, name: NAMES[f.dataset.cosgDeco] });
 }
 
 // Your own profile: the rewards you've earned, and which ones show.

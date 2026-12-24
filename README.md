@@ -193,10 +193,13 @@ Drop several files at once and they're lined up side by side.
 Open a Roblox place (`.rbxl` / `.rbxlx`) and it becomes a Guts and Bolts
 game. Import a model (`.rbxm` / `.rbxmx`) and it's added to your game. Both
 the binary and XML kinds work. What comes across: parts (blocks, spheres,
-cylinders, wedges, trusses), models (with their PrimaryPart) and folders, SpawnLocations
-and Teams, CustomPhysicalProperties, scripts (Roblox's **Luau** code works as it is), lights, sounds, attachments and
-constraints, value objects, attributes and tags. Things we don't have yet
-(meshes, terrain, GUIs) are skipped, and Output tells you what was left out.
+cylinders, trusses), MeshParts (the mesh is downloaded), models (with their PrimaryPart) and folders, SpawnLocations
+and Teams, CustomPhysicalProperties, scripts (Roblox's **Luau** code is turned into ours, with notes in Output
+for anything it changed), lights, sounds, attachments, constraints and the older joints (Weld, Motor6D and
+friends, with their C0 / C1), ScreenGuis, SurfaceGuis and BillboardGuis, value objects, attributes and tags.
+Wedges and unions come in as blocks. Not yet: terrain, Animation objects, and pictures on decals, textures and
+GUIs (they keep their Roblox link but don't show). Output lists notes about what changed, though not yet
+everything that was skipped.
 
 **File > Export Roblox** saves your game (or just the selection) as a Roblox
 file that Roblox Studio can open, so you can take your work either way.

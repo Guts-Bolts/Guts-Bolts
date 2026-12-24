@@ -87,20 +87,54 @@ export function watchHours(secs) {
   return s < 60 ? s + ' s' : Math.round(s / 60) + ' min';
 }
 export function videoPages(ctx) {
-  const { html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified } = ctx;
+  const { html, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified } = ctx;
   const me = () => ctx.me();
   const person = (p) => html`<a href="#/videos?by=${p.userId}">${p.name}</a>${verified(p.verified)}`;
+  // The round avatar picture (headshots.js through app.js), or a plain letter where there isn't one.
+  const face = (p, size) => ctx.headshot ? ctx.headshot(p, size)
+    : html`<span class="video-face-letter" style="width:${size}px;height:${size}px">${String((p && p.name) || '?').slice(0, 1).toUpperCase()}</span>`;
 
-  const hero = html`<div class="portal-hero video-hero"><div><span class="portal-kicker">G&amp;B VIDEOS</span><h1>Videos</h1>
-      <p>Watch videos about anything: games, music, how-tos, funny stuff. Upload your own for free, and follow people to hear about their new ones.</p>
-      <p><a class="btn green" href="#/videoupload">Upload a video</a> <a class="btn red" href="#/golive">&#9679; Go live</a> <a class="btn" href="#/live">Watch live</a> <a class="btn" href="#/shorts">&#9889; Shorts</a></p></div></div>`;
+  // Every Videos page except the watch and playlist pages has a simple menu on the left, like a
+  // video site's sidebar. It stays inside the page body: the site's top bar is app.js's. While
+  // the menu is on screen, the Videos links bar under the top bar steps aside (videos.css), so
+  // the same links aren't shown twice; on phones the menu hides and that bar is back.
+  const sideLink = (href, icon, label, on) => html`<a class="video-side-link ${on ? 'on' : ''}" href="${href}"><span class="video-side-icon" aria-hidden="true">${icon}</span><span>${label}</span></a>`;
+  const sideNav = () => {
+    const h = location.hash || '#/videos', q = params(), page = (h.split('?')[0] || '').replace(/^#\//, '');
+    const homeOn = page === 'videos' && !q.get('by') && !q.get('sort') && !q.get('q') && !q.get('tag');
+    const staff = signedIn() && me().staff;
+    return html`<nav class="video-side" aria-label="Videos menu">
+      ${sideLink('#/videos', '⌂', 'Home', homeOn)}
+      ${sideLink('#/shorts', '⚡', 'Shorts', page === 'shorts')}
+      ${sideLink('#/live', '●', 'Live', page === 'live')}
+      <hr class="video-side-line">
+      <span class="video-side-head">Explore</span>
+      ${SORTS.filter(([k]) => k !== 'new').map(([k, label]) => sideLink('#/videos?sort=' + k, k === 'week' ? '🔥' : k === 'top' ? '👍' : '👁', label, page === 'videos' && q.get('sort') === k && !q.get('by')))}
+      <hr class="video-side-line">
+      <span class="video-side-head">You</span>
+      ${sideLink('#/videos?by=me', '▶', 'My videos', page === 'videos' && q.get('by') === 'me')}
+      ${sideLink('#/playlists?by=me', '☰', 'Playlists', page === 'playlists')}
+      ${sideLink('#/videostats', '📈', 'My stats', page === 'videostats')}
+      <hr class="video-side-line">
+      ${sideLink('#/videoupload', '✚', 'Upload', page === 'videoupload')}
+      ${sideLink('#/golive', '🔴', 'Go live', false)}
+      ${staff ? sideLink('#/videos?sort=pending', '🛡', 'Waiting for a check', page === 'videos' && q.get('sort') === 'pending') : ''}
+    </nav>`;
+  };
+  // show() with the menu. (The old big banner at the top is gone: the videos come first now.)
+  const show = (body) => ctx.show(html`<div class="video-page">${sideNav()}<div class="video-body">${body}</div></div>`);
+  const showBare = (body) => ctx.show(body);   // the watch and playlist pages: the video gets the room
+  const hero = '';
 
   const flag = (v) => v.state === 'uploading' ? 'Upload didn\'t finish' : v.review === 'pending' ? 'Waiting for a check' : v.review ? 'Didn\'t pass' : '';
+  // One video in a grid: a big picture with its length, then the uploader's face, the title,
+  // who made it and "views · when".
   const card = (v) => html`<a class="video-card" href="#/watch/${v.id}">
       <span class="video-thumb">${v.poster ? html`<img loading="lazy" src="${v.poster}" alt="${v.title}">` : html`<span class="video-nopic">&#9654;</span>`}
         ${v.secs ? html`<span class="video-time">${videoTime(v.secs)}</span>` : ''}</span>
-      <span class="video-card-text"><b>${v.title}</b><span class="small muted">${v.by.name}</span>
-        <span class="small muted">${videoCount(v.views)} views &middot; ${ago(v.at)}${flag(v) ? html` &middot; <span class="video-flag">${flag(v)}</span>` : ''}</span></span></a>`;
+      <span class="video-card-meta"><span class="video-card-face">${face(v.by, 36)}</span>
+      <span class="video-card-text"><b>${v.title}</b><span class="small muted">${v.by.name}${v.by.verified ? html` <span class="video-check" title="Verified">&#10004;</span>` : ''}</span>
+        <span class="small muted">${videoCount(v.views)} views &middot; ${ago(v.at)}${flag(v) ? html` &middot; <span class="video-flag">${flag(v)}</span>` : ''}</span></span></span></a>`;
 
   const feedLink = (cur, change) => {
     const q = new URLSearchParams(cur);
@@ -204,25 +238,31 @@ export function videoPages(ctx) {
     const args = { sort: q.get('sort') || 'new', cat: q.get('cat') || '', tag: q.get('tag') || '', q: q.get('q') || '', by, page: Number(q.get('page') || 1) };
     const r = await pageCall('video.list', args);
     if (!r.ok) { show(html`${hero}<div class="box"><p class="error">${r.error}</p></div>`); return; }
-    const sortBar = html`<div class="video-tabs">${SORTS.map(([k, label]) =>
-      html`<a class="btn small ${args.sort === k ? 'blue' : ''}" href="${feedLink(q, { sort: k === 'new' ? '' : k })}">${label}</a> `)}
-      ${staff ? html`<a class="btn small" href="#/videos?sort=pending">Waiting for a check</a>` : ''}</div>`;
-    const catBar = html`<div class="video-cats"><a class="${args.cat ? '' : 'on'}" href="${feedLink(q, { cat: '' })}">All</a>${Object.entries(VIDEO_CAT_NAMES).map(([k, n]) =>
-      html`<a class="${args.cat === k ? 'on' : ''}" href="${feedLink(q, { cat: k })}">${n}</a>`)}</div>`;
+    // A row of pill "chips" for the categories (it scrolls sideways when there are too many).
+    const sortName = (SORTS.find(([k]) => k === args.sort) || SORTS[0])[1];
+    const chips = html`<div class="video-chips" role="list">
+      <a role="listitem" class="video-chip ${args.cat ? '' : 'on'}" href="${feedLink(q, { cat: '' })}">All</a>${Object.entries(VIDEO_CAT_NAMES).map(([k, n]) =>
+      html`<a role="listitem" class="video-chip ${args.cat === k ? 'on' : ''}" href="${feedLink(q, { cat: k })}">${n}</a>`)}</div>`;
+    const sortPick = html`<div class="video-sorts">${SORTS.map(([k, label]) =>
+      html`<a class="video-sort ${args.sort === k ? 'on' : ''}" href="${feedLink(q, { sort: k === 'new' ? '' : k })}">${label}</a>`)}</div>`;
     const channel = by && r.videos[0] ? r.videos[0].by : null;
-    const title = q.get('by') === 'me' ? 'My videos' : channel ? channel.name + '\'s videos' : args.tag ? 'Tagged #' + args.tag : args.q ? 'Search: ' + args.q : 'Home';
-    show(html`${hero}<div id="videoLiveRow"></div><div id="videoShortsRow"></div><div class="box"><h2 class="boxhead">${title} <span class="small muted">(${r.total})</span></h2>
-      ${channel && q.get('by') !== 'me' ? html`<p class="small">${videoCount(channel.followers)} follower${channel.followers === 1 ? '' : 's'} &middot; <a href="#/user/${channel.userId}">Profile</a>
-        &middot; <a href="#/playlists?by=${channel.userId}">Playlists</a></p>` : ''}
-      ${q.get('by') === 'me' ? html`<p class="small"><a href="#/playlists?by=me">My playlists</a> &middot; <a href="#/videostats">My stats</a></p>` : ''}
-      <form class="row video-search" data-video-search><input type="search" name="q" value="${args.q}" placeholder="Search videos" style="flex:1">
-        <button class="btn small">Search</button></form>
-      ${sortBar}${catBar}
+    const title = q.get('by') === 'me' ? 'My videos' : channel ? channel.name : args.tag ? 'Tagged #' + args.tag : args.q ? 'Results for "' + args.q + '"'
+      : args.sort !== 'new' ? sortName : '';
+    show(html`<form class="video-search" data-video-search role="search"><input type="search" name="q" value="${args.q}" placeholder="Search videos" aria-label="Search videos">
+        <button class="video-search-go" title="Search" aria-label="Search">&#128269;</button></form>
+      ${chips}
+      ${channel && q.get('by') !== 'me' ? html`<div class="video-channel-head">${face(channel, 72)}<div><h1>${channel.name}${verified(channel.verified)}</h1>
+        <p class="small muted">${videoCount(channel.followers)} follower${channel.followers === 1 ? '' : 's'} &middot; ${r.total} video${r.total === 1 ? '' : 's'}</p>
+        <p class="small"><a href="#/user/${channel.userId}">Profile</a> &middot; <a href="#/playlists?by=${channel.userId}">Playlists</a></p></div></div>`
+        : title ? html`<h1 class="video-feed-title">${title} <span class="small muted">(${r.total})</span></h1>` : ''}
+      ${q.get('by') === 'me' ? html`<p class="small"><a href="#/playlists?by=me">My playlists</a> &middot; <a href="#/videostats">My stats</a> &middot; <a href="#/videoupload">Upload a video</a></p>` : ''}
       ${(args.tag || by || args.q) ? html`<p class="small"><a href="#/videos">&laquo; Back to all videos</a></p>` : ''}
+      ${sortPick}
+      <div id="videoLiveRow"></div><div id="videoShortsRow"></div>
       ${r.videos.length ? html`<div class="video-grid">${r.videos.map(card)}</div>`
-        : html`<p class="muted">No videos here yet. <a href="#/videoupload">Be the first to upload one!</a></p>`}
-      <p class="video-pages">${r.page > 1 ? html`<a class="btn small" href="${feedLink(q, { page: r.page - 1 })}">&laquo; Back</a> ` : ''}
-        ${r.more ? html`<a class="btn small" href="${feedLink(q, { page: r.page + 1 })}">More &raquo;</a>` : ''}</p></div>`);
+        : html`<p class="muted video-empty">No videos here yet. <a href="#/videoupload">Be the first to upload one!</a></p>`}
+      <p class="video-pages">${r.page > 1 ? html`<a class="video-sort" href="${feedLink(q, { page: r.page - 1 })}">&laquo; Back</a> ` : ''}
+        ${r.more ? html`<a class="video-sort" href="${feedLink(q, { page: r.page + 1 })}">More videos &raquo;</a>` : ''}</p>`);
     if (ctx.liveRow && !by && !args.q && !args.tag && args.page === 1) ctx.liveRow(document.getElementById('videoLiveRow'));   // (streams.js)
     if (!by && !args.q && !args.tag && !args.cat && args.page === 1) shortsRow(ctx, document.getElementById('videoShortsRow')).catch(() => {});   // (shorts.js)
     document.querySelector('[data-video-search]').addEventListener('submit', (e) => {
@@ -244,21 +284,22 @@ export function videoPages(ctx) {
         ${staff && v.review === 'pending' ? html`<p><button class="btn green small" data-video="ok">Let it through</button>
           <button class="btn red small" data-video="no">Turn it down</button></p>` : ''}</div>` : '';
     const open = v.state === 'ready' && !v.review;
-    const comments = v.commentList.map((c) => html`<div class="video-comment"><p><a href="#/user/${c.by.userId}">${c.by.name}</a>${verified(c.by.verified)}
+    const comments = v.commentList.map((c) => html`<div class="video-comment"><a class="video-comment-face" href="#/user/${c.by.userId}">${face(c.by, 36)}</a><div class="video-comment-body"><p><a href="#/user/${c.by.userId}">${c.by.name}</a>${verified(c.by.verified)}
         <span class="small muted">${ago(c.at)}</span>
         ${c.canDelete ? html` <a href="#" class="small" data-video-uncomment="${c.id}">Delete</a>` : ''}
         ${signedIn() && c.by.id !== me().id ? reportLink('video', v.id + ':' + c.id, 'this comment by ' + c.by.name) : ''}</p>
-      <p class="video-comment-text">${c.text}</p></div>`);
+      <p class="video-comment-text">${c.text}</p></div></div>`);
     const followBtn = signedIn() && !v.mine
       ? html`<button class="btn small ${v.following ? '' : 'blue'}" data-act="follow" data-op="${v.following ? 'follow.remove' : 'follow.add'}" data-user="${v.by.id}">${v.following ? 'Following' : 'Follow'}</button>` : '';
-    show(html`<p class="small"><a href="#/videos">&laquo; Videos</a></p>${reviewBox}
+    showBare(html`<p class="small video-back"><a href="#/videos">&laquo; Videos</a></p>${reviewBox}
       <div class="video-watch video-watch-areas" id="videoWatch">
         <div class="video-stage video-player-stage">${v.src ? html`<video id="videoPlayer" playsinline preload="metadata" src="${v.src}" ${v.poster ? html`poster="${v.poster}"` : ''}></video>`
           : html`<span class="video-nopic">&#9654;</span>`}</div>
         <div class="video-main">
           <h1 class="video-title">${v.title}</h1>
           <div class="video-bar">
-            <span class="video-channel">${person(v.by)} <span class="small muted">${videoCount(v.by.followers)} follower${v.by.followers === 1 ? '' : 's'}</span> ${followBtn}</span>
+            <span class="video-channel"><a class="video-channel-face" href="#/videos?by=${v.by.userId}">${face(v.by, 40)}</a>
+              <span class="video-channel-words">${person(v.by)}<span class="small muted">${videoCount(v.by.followers)} follower${v.by.followers === 1 ? '' : 's'}</span></span> ${followBtn}</span>
             <span class="video-actions"><button class="btn small ${v.liked ? 'red' : ''}" data-video="like" ${open ? '' : 'disabled'}>&#128077; ${v.liked ? 'Liked' : 'Like'} (${videoCount(v.likes)})</button>
               <button class="btn small" data-video="save" ${open || v.mine ? '' : 'disabled'}>&#10010; Save</button>
               <button class="btn small" data-video="share" ${open ? '' : 'disabled'}>Share</button>
@@ -270,7 +311,7 @@ export function videoPages(ctx) {
             <div class="video-game-words"><span class="small muted">Game in this video</span><br><a href="#/game/${v.game.id}"><b>${v.game.name}</b></a>
               <span class="small muted">by ${v.game.by} &middot; ${videoCount(v.game.plays)} visit${v.game.plays === 1 ? '' : 's'}</span></div>
             <a class="btn green" href="#/game/${v.game.id}">&#9654; Play this game</a></div>` : ''}
-          <div class="video-about box">
+          <div class="video-about">
             <p class="small"><b>${videoCount(v.views)} views</b> &middot; ${ago(v.at)}${v.edited ? ' (edited)' : ''} &middot;
               <a href="#/videos?cat=${v.cat}">${VIDEO_CAT_NAMES[v.cat] || 'Other'}</a>
               ${v.tags.map((t) => html` <a class="video-tag" href="#/videos?tag=${t}">#${t}</a>`)}</p>
@@ -280,13 +321,13 @@ export function videoPages(ctx) {
               ${v.canDelete ? html` &middot; <a href="#" data-video="delete">Delete</a>` : ''}
               ${signedIn() && !v.mine ? html` &middot; ${reportLink('video', v.id, 'the video "' + v.title + '"')}` : ''}</p>
           </div>
-          <div class="box"><h2 class="boxhead">Comments (${v.commentList.length})</h2>
+          <div class="video-comments"><h2 class="video-comments-head">${v.commentList.length} Comment${v.commentList.length === 1 ? '' : 's'}</h2>
             ${!open ? html`<p class="muted small">Comments open once everyone can watch it.</p>`
               : signedIn() ? html`<form class="form" data-video-comment><textarea name="text" maxlength="1000" rows="3" placeholder="Say something nice (or useful)" required></textarea>
                 <p><button class="btn green">Post comment</button></p></form>` : needSignIn('comment')}
             ${comments.length ? comments : html`<p class="muted small">No comments yet.</p>`}</div>
         </div>
-        <aside class="video-next box">${list ? playlistPanel(list, v.id) : ''}<h2 class="boxhead">Up next</h2><div id="videoNext" class="small muted">Loading...</div></aside>
+        <aside class="video-next">${list ? playlistPanel(list, v.id) : ''}<h2 class="video-next-head">Up next</h2><div id="videoNext" class="small muted">Loading...</div></aside>
       </div>`);
 
     // The player (videoplayer.js): its own controls, keys, theater mode, and picking up where you left off.
@@ -399,7 +440,7 @@ export function videoPages(ctx) {
     if (!r.ok) { show(html`<h1>Playlist</h1><p class="error">${r.error}</p><p><a href="#/videos">&laquo; Back to videos</a></p>`); return; }
     const p = r.playlist;
     const canDelete = p.mine || (signedIn() && me().staff);
-    show(html`<p class="small"><a href="#/videos">&laquo; Videos</a></p>
+    showBare(html`<p class="small video-back"><a href="#/videos">&laquo; Videos</a></p>
       <div class="video-playlist-page">
         <div class="box video-playlist-head">
           <span class="video-thumb">${p.poster ? html`<img src="${p.poster}" alt="${p.title}">` : html`<span class="video-nopic">&#9776;</span>`}</span>

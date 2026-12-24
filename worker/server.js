@@ -138,6 +138,11 @@ const ACCESSORIES = ['hat', 'hair', 'faceacc', 'neck', 'shoulder', 'waist'];
 const isAccessory = (k) => ACCESSORIES.includes(k);
 // Only Guts' own accessories and faces can become Limited.
 const canBeLimited = (k) => isAccessory(k) || k === 'face';
+// Extra information on an item that only the server or staff set (gift boxes, featuring, ratings,
+// groups, Boltworks Club items, Limiteds...). An upload can't bring its own: the upload handler drops
+// these from "meta". src/server/Server.cpp has the same list (kServerMeta); worker/test/upload-meta-guard
+// checks the two match.
+export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'timedFor', 'updated'];
 const limitedTypeOf = (a) => a && a.meta && a.meta.limitedType === 'limited' ? 'limited' : 'limited_u';
 // Models (objects published from Studio to the Library) are public or private. Verified
 // creators can make as many public as they like; everyone else 5 a week.
@@ -531,7 +536,7 @@ const kMaxWrongPasswords = 5, kLockoutSeconds = 600;
 // Only requests that worked count, except GUESSES (where every wrong guess counts, so nobody
 // can try passwords or codes over and over). Accounts less than a day old get half. Staff have
 // no limit. The IP numbers are bigger because a school or a house shares one IP between lots of people.
-const COSTLY = {
+export const COSTLY = {
   'account.signup':      [3, 20, 3600],
   'account.recover.start':  [10, 30, 3600],   // recovery keys: every try counts (GUESSES)
   'account.recover.finish': [10, 30, 3600],
@@ -3859,7 +3864,7 @@ export class GbServerObject extends DurableObject {
     if (name.startsWith('groups.')) return this.groupOp(name, me, args);
     if (name.startsWith('forum.')) return this.forumOp(name, me, args);
     if (name.startsWith('friends.') || name.startsWith('follow.')) return this.friendOp(name, me, args);
-    if (name.startsWith('banlist.') || name === 'game.banLists' || name === 'game.ban') return this.banListOp(name, me, args);   // banlists.js
+    if (name.startsWith('banlist.') || name === 'game.banLists' || name === 'game.ban' || name === 'game.letIn') return this.banListOp(name, me, args);   // banlists.js
     if (name === 'profile.background') return this.backgroundOp(name, me, args);   // backgrounds.js
     if (name.startsWith('experiments.') || name === 'analytics.log') return this.experimentsOp(name, me, args);   // experiments.js
     if (name.startsWith('journeys.')) return this.journeysOp(name, me, args);   // journeys.js
@@ -4726,6 +4731,7 @@ export class GbServerObject extends DurableObject {
       if (data.length > maxSize(kind)) return fail('That\'s too big (the most is ' + sizeText(maxSize(kind)) + ').');
       const meta = args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta) ? args.meta : {};
       if (JSON.stringify(meta).length > 4096) return fail('Too much extra information.');
+      for (const k of SERVER_META) delete meta[k];
       if (kind === 'audio') {
         const ext = lower(typeof meta.ext === 'string' ? meta.ext : '');
         if (!['mp3', 'wav', 'ogg', 'flac'].includes(ext)) return fail('Audio must be .mp3, .wav, .ogg or .flac.');

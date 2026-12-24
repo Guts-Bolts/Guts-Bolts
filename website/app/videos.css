@@ -1,55 +1,142 @@
 /* G&B Videos (videos.js). Only uses app.css's colour tokens, so dark mode and themes keep working. */
+/* "Clean Cut" (2026-12): a calmer, video-site look. A simple menu on the left, a row of pill chips,
+   a roomy grid of big rounded pictures with the uploader's face under each, and a watch page
+   without boxes. G&B's red is the one bright colour (active chips, menu, buttons). */
 .video-tabs { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.video-cats { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 6px 0 12px; font-size: 12px; }
-.video-cats a.on { font-weight: bold; color: var(--text); text-decoration: none; }
-.video-search { gap: 6px; }
-.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.video-page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 22px; align-items: start; }
+.video-body { min-width: 0; }
+.video-side { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 1px; padding: 4px 0; }
+/* The left menu has every link of the Videos bar under the site's top bar (products.js), so
+   that bar steps aside while the menu shows. Pages without the menu (watch, playlist, Shorts,
+   Live) and narrow screens (no menu, see below) keep the bar. */
+@media (min-width: 961px) { body:has(.video-page) #sectionBar.product-videos { display: none; } }
+.video-side-link { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 10px; color: var(--text); text-decoration: none;
+  font-size: 14px; white-space: nowrap; }
+.video-side-link:hover { background: var(--panel2); text-decoration: none; }
+.video-side-link.on { background: var(--panel2); font-weight: bold; }
+.video-side-link.on .video-side-icon { color: var(--gb-red, #d4202a); }
+.video-side-icon { width: 22px; text-align: center; font-size: 16px; line-height: 1; }
+.video-side-line { border: 0; border-top: 1px solid var(--line); margin: 8px 6px; width: auto; }
+.video-side-head { padding: 4px 12px 2px; font-size: 12px; font-weight: bold; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.video-face-letter { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--gb-red, #d4202a); color: #fff; font-weight: bold; }
+
+.video-search { display: flex; max-width: 620px; margin: 2px auto 14px; }
+.video-search input { flex: 1; min-width: 0; padding: 9px 16px; border: 1px solid var(--line); border-right: 0; border-radius: 999px 0 0 999px;
+  background: var(--panel); color: var(--text); font: inherit; }
+.video-search input:focus { outline: none; border-color: var(--gb-red, #d4202a); }
+.video-search-go { width: 62px; border: 1px solid var(--line); border-radius: 0 999px 999px 0; background: var(--panel2); color: var(--text); cursor: pointer; font-size: 15px; }
+.video-search-go:hover { background: var(--line); }
+.video-chips { display: flex; gap: 10px; overflow-x: auto; padding: 2px 0 10px; margin-bottom: 6px; scrollbar-width: thin; }
+.video-chip { flex: none; padding: 6px 13px; border-radius: 8px; background: var(--panel2); color: var(--text); font-size: 14px; font-weight: bold;
+  text-decoration: none; white-space: nowrap; }
+.video-chip:hover { background: var(--line); text-decoration: none; }
+.video-chip.on { background: var(--gb-red, #d4202a); color: #fff; }
+.video-sorts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 14px; font-size: 13px; }
+.video-sort { color: var(--muted); text-decoration: none; padding-bottom: 3px; border-bottom: 2px solid transparent; }
+.video-sort:hover { color: var(--text); text-decoration: none; }
+.video-sort.on { color: var(--text); font-weight: bold; border-bottom-color: var(--gb-red, #d4202a); }
+.video-feed-title { font-size: 22px; margin: 4px 0 10px; }
+.video-channel-head { display: flex; align-items: center; gap: 16px; margin: 4px 0 14px; }
+.video-channel-head h1 { margin: 0 0 2px; font-size: 24px; }
+.video-channel-head p { margin: 2px 0; }
+.video-empty { padding: 30px 0; text-align: center; }
+/* Live now and Shorts rows sit on the page like the grid does: no box around them. */
+.video-body .live-row, .video-body .shorts-row { background: none; border: 0; padding: 0; margin: 0 0 22px; }
+.video-body .live-row .boxhead, .video-body .shorts-row .boxhead { margin: 0 0 10px; padding: 0; background: none; border: 0; font-size: 18px; }
+
+.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 30px 16px; }
 .video-card { display: flex; flex-direction: column; color: var(--text); text-decoration: none; min-width: 0; }
 .video-card:hover { text-decoration: none; }
-.video-card:hover .video-thumb { border-color: var(--gb-red, #d4202a); }
-.video-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: #11161e; border: 2px solid var(--line); overflow: hidden; }
-.video-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: #11161e; border-radius: 12px; overflow: hidden; }
+.video-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
+.video-card:hover .video-thumb img { transform: scale(1.03); }
+.video-card:focus-visible .video-thumb { outline: 3px solid var(--gb-red, #d4202a); outline-offset: 2px; }
 .video-nopic { display: grid; place-items: center; width: 100%; height: 100%; min-height: 120px; color: #fff; font-size: 34px; opacity: .6; }
-.video-time { position: absolute; right: 5px; bottom: 5px; background: rgba(0, 0, 0, .82); color: #fff; font-size: 11px; font-weight: bold;
-  padding: 1px 5px; border-radius: 3px; }
-.video-card-text { display: flex; flex-direction: column; gap: 1px; padding: 6px 2px; min-width: 0; }
-.video-card-text b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.video-time { position: absolute; right: 6px; bottom: 6px; background: rgba(0, 0, 0, .8); color: #fff; font-size: 12px; font-weight: bold;
+  padding: 1px 5px; border-radius: 4px; }
+.video-card-meta { display: flex; gap: 12px; padding-top: 10px; min-width: 0; }
+.video-card-face { flex: none; line-height: 0; }
+.video-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.video-card-text b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; font-size: 15px; margin-bottom: 2px; }
+.video-check { font-size: 10px; }
 .video-flag { color: #b06a00; font-weight: bold; }
-.video-pages { margin-top: 12px; }
-.video-watch { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
-.video-stage { background: #000; border: 2px solid var(--line); aspect-ratio: 16 / 9; display: grid; place-items: center; }
+.video-pages { margin-top: 22px; display: flex; gap: 18px; justify-content: center; }
+.video-back { margin: 0 0 8px; }
+
+.video-watch { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 0 24px; align-items: start; }
+.video-stage { background: #000; aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 12px; overflow: hidden; }
 .video-stage video { width: 100%; height: 100%; display: block; background: #000; }
 /* The watch page: player on top-left, Up next on the right. Theater mode (videoplayer.js) makes the player full width. */
-.video-watch-areas { grid-template-areas: "stage next" "main next"; row-gap: 0; }
+.video-watch-areas { grid-template-areas: "stage next" "main next"; grid-template-rows: auto 1fr; row-gap: 0; }
 .video-watch-areas > .video-player-stage { grid-area: stage; }
 .video-watch-areas > .video-main { grid-area: main; min-width: 0; }
 .video-watch-areas > .video-next { grid-area: next; }
 .video-watch-areas.theater { grid-template-areas: "stage stage" "main next"; }
-.video-watch-areas.theater > .video-player-stage { max-height: calc(100vh - 150px); border-color: #000; }
-.video-watch-areas.theater > .video-next { margin-top: 10px; }
-.video-title { margin: 10px 0 6px; font-size: 21px; overflow-wrap: anywhere; }
-.video-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-.video-channel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: bold; }
-.video-actions { display: flex; gap: 6px; }
-.video-about { margin: 0 0 12px; }
+.video-watch-areas.theater > .video-player-stage { max-height: calc(100vh - 150px); border-radius: 0; }
+.video-watch-areas.theater > .video-next { margin-top: 14px; }
+.video-title { margin: 12px 0 10px; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.video-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.video-channel { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.video-channel-face { line-height: 0; }
+.video-channel-words { display: flex; flex-direction: column; min-width: 0; font-weight: bold; }
+.video-channel-words a { color: var(--text); }
+.video-channel-words .small { font-weight: normal; }
+.video-channel .btn, .video-actions .btn { border-radius: 999px; border: 0; padding: 7px 15px; font-weight: bold; background: var(--panel2); color: var(--text); }
+.video-channel .btn.blue { background: var(--gb-red, #d4202a); color: #fff; }
+.video-actions .btn:hover:not(:disabled), .video-channel .btn:hover { filter: none; background: var(--line); }
+.video-channel .btn.blue:hover { background: var(--gb-red, #d4202a); filter: brightness(1.1); }
+.video-actions .btn.red { background: var(--gb-red, #d4202a); color: #fff; }
+.video-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.video-about { margin: 0 0 18px; padding: 12px 14px; background: var(--panel2); border-radius: 12px; }
+.video-about p { margin: 4px 0; }
 .video-text, .video-comment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .video-tag { margin-left: 2px; }
-.video-comment { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.video-comments { margin: 0 0 20px; }
+.video-comments-head { font-size: 18px; margin: 0 0 12px; }
+.video-comments textarea { width: 100%; box-sizing: border-box; border-radius: 10px; }
+.video-comment { display: flex; gap: 12px; padding: 10px 0; }
+.video-comment-face { flex: none; line-height: 0; }
+.video-comment-body { min-width: 0; flex: 1; }
 .video-comment p { margin: 2px 0; }
 .video-next { margin: 0; }
+.video-next-head { font-size: 16px; margin: 0 0 10px; }
 .video-next-list { display: flex; flex-direction: column; gap: 10px; }
-.video-next-list .video-card { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; }
-.video-next-list .video-card-text { padding: 0; }
+.video-next-list .video-card { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 10px; }
+.video-next-list .video-thumb { border-radius: 8px; }
+.video-next-list .video-card-meta { padding: 0; }
+.video-next-list .video-card-face { display: none; }
+.video-next-list .video-card-text b { font-size: 14px; }
 .video-next-list .video-nopic { min-height: 0; font-size: 20px; }
-.video-preview { max-width: 100%; max-height: 280px; border: 1px solid var(--line); background: #000; }
-.video-progress { height: 12px; border: 2px solid var(--line); background: var(--panel2); margin: 6px 0; }
+.video-preview { max-width: 100%; max-height: 280px; border: 1px solid var(--line); background: #000; border-radius: 8px; }
+.video-progress { height: 12px; border: 2px solid var(--line); background: var(--panel2); margin: 6px 0; border-radius: 999px; overflow: hidden; }
 .video-progress span { display: block; height: 100%; width: 0; background: var(--gb-red, #d4202a); transition: width .2s; }
+@media (max-width: 1100px) { .video-watch { grid-template-columns: minmax(0, 1fr) 320px; } .video-next-list .video-card { grid-template-columns: 130px minmax(0, 1fr); } }
+@media (max-width: 960px) {
+  /* No room for the menu: the Videos bar under the site's top bar (app.js, products.js) has the
+     same links, so the menu steps aside and the videos get the whole width. */
+  .video-page { grid-template-columns: 1fr; gap: 0; }
+  .video-side { display: none; }
+  .video-sorts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .video-sort { flex: none; }
+}
 @media (max-width: 860px) {
   .video-watch { grid-template-columns: 1fr; }
   .video-watch-areas, .video-watch-areas.theater { grid-template-areas: "stage" "main" "next"; }
+  .video-next-list .video-card { display: flex; }
+  .video-next-list .video-thumb { border-radius: 12px; }
+  .video-next-list .video-card-meta { padding-top: 10px; }
+  .video-next-list .video-card-face { display: block; }
 }
-@media (max-width: 700px) {
-  .video-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+@media (max-width: 600px) {
+  /* Phones: one big video per row, edge to edge like a phone video app. */
+  .video-grid { grid-template-columns: 1fr; gap: 22px; }
+  .video-body .video-grid .video-thumb, .video-watch .video-stage { border-radius: 0; margin: 0 -10px; }
+  .video-card-meta { padding: 10px 2px 0; }
+  .video-title { font-size: 18px; }
+  .video-search { margin-bottom: 10px; }
+  .video-chip { font-size: 13px; padding: 5px 11px; }
+  .video-actions { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  .video-actions .btn { flex: none; }
 }
 /* "Play this game" under a video (worker/videos.js v.game) */
 .video-game { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; border-color: var(--gb-red, #d4202a); }

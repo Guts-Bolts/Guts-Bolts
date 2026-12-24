@@ -161,6 +161,8 @@ private:
         std::string updateLogDay; int updateLogToday = 0;
         // Games: the ban lists it uses (ServerBanLists.cpp; worker/banlists.js a.banLists).
         std::vector<std::string> banLists;
+        // Games: people its creator let in anyway, despite a shared list from someone else (a.banPasses).
+        std::vector<std::string> banPasses;
         // Games: early testers and their notes, id -> {stars, text, at} (ServerTesters.cpp; worker/testers.js).
         std::vector<std::string> testers;
         nlohmann::json testerNotes = nlohmann::json::object();
@@ -315,8 +317,10 @@ private:
     // ServerBanLists.cpp: creators' ban lists, used across their games (banlists.json).
     nlohmann::json banListOp(const std::string& name, User& me, const nlohmann::json& args);
     std::string banMessageFor(const std::string& gameId, const User& me) const;   // "" = not banned
-    const nlohmann::json* banFor(const Asset& a, const User& me, const nlohmann::json** entry) const;
+    const nlohmann::json* banFor(const Asset& a, const User& me, const nlohmann::json** entry, bool* followed = nullptr) const;
     std::string banListRole(const nlohmann::json& l, const User& me) const;
+    bool banListTeam(const nlohmann::json& l, const std::string& id) const;   // its owner or an editor
+    bool banListWorksForOthers(const nlohmann::json& l) const;               // shared, and its owner isn't banned
     nlohmann::json banListPerson(const std::string& id) const;
     // ServerBackgrounds.cpp: a picture behind your avatar on your profile (worker/backgrounds.js).
     nlohmann::json backgroundOp(User& me, const nlohmann::json& args);

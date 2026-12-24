@@ -2,9 +2,10 @@
 // work (XP, stations, rewards, the Boltworks Club checks); this page only shows it and asks the
 // server to collect. app.js hands over its helpers with linePages(ctx), and adds the pages it returns.
 //   #/line        the track
+//   #/line/rewards  every profile reward you can earn (Showcase backgrounds, avatar decorations, emojis)
 //   #/line/edit   staff: change this month's and next month's rewards (Bolts and a free catalog item)
 //   plaquesBox(plaques)   the plaques row on a profile
-import { cosmeticChip, KIND_LABEL } from './cosmetics.js';   // profile rewards (Showcase backgrounds, avatar decorations)
+import { cosmeticChip, KIND_LABEL, galleryHtml, mountGallery } from './cosmetics.js';   // profile rewards (Showcase backgrounds, avatar decorations)
 
 const num = (n) => Number(n || 0).toLocaleString();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +28,7 @@ export function plaquesBox(plaques) {
 }
 
 export function linePages(ctx) {
-  const { html, raw, show, call, pageCall, signedIn, toast, clubSvg } = ctx;
+  const { html, raw, show, call, pageCall, signedIn, toast, clubSvg, avatarSvg } = ctx;
   const pages = {};
 
   const reward = (r) => html`${r.bolts || !(r.item || r.cosmetic) ? html`<span class="al-bolts">+${num(r.bolts)} Bolts</span>` : ''}${r.plaque ? html`<span class="al-pq">${PLAQUES[r.plaque][0]} ${PLAQUES[r.plaque][1]}</span>` : ''}${
@@ -46,6 +47,7 @@ export function linePages(ctx) {
 
   pages.line = async (sub) => {
     if (sub === 'edit') return editPage();
+    if (sub === 'rewards') return rewardsPage();
     const r = await pageCall('line.get', {});
     if (!r.ok) { show(html`<h1>Assembly Line</h1><p class="error">${r.error}</p>`); return; }
     const ln = r.line;
@@ -56,7 +58,7 @@ export function linePages(ctx) {
       <section class="portal-hero al-hero"><div>
         <span class="portal-kicker">${ln.name.toUpperCase()} &middot; ${left(ln.ends)}</span>
         <h1>Assembly Line</h1>
-        ${r.canEdit ? html`<p><a class="btn small" href="#/line/edit">Edit rewards (staff)</a></p>` : ''}
+        <p><a class="btn small" href="#/line/rewards">See every profile reward</a>${r.canEdit ? html` <a class="btn small" href="#/line/edit">Edit rewards (staff)</a>` : ''}</p>
         <p>Everything you do on Guts&amp;Bolts moves you down the line: playing, posting, making things and claiming your daily Bolts.
           Every ${num(ln.stationXp)} XP is a new station with Bolts to collect. A new run starts every month.</p>
         ${ln.signedIn ? html`<div class="al-progress">
@@ -102,6 +104,26 @@ export function linePages(ctx) {
       b.addEventListener('click', () => collect({ lane: b.dataset.collect, station: Number(b.dataset.station) }, b));
     const next = document.querySelector('.al-next') || document.querySelector('.al-station:not(.al-reached)');
     if (next && next.scrollIntoView && ln.station > 2) next.scrollIntoView({ block: 'nearest', inline: 'center' });
+  };
+
+  // Every profile reward at once, drawn just like on a profile, and which stations give it this month.
+  const rewardsPage = async () => {
+    const r = await pageCall('line.get', {});
+    const where = {};
+    for (const s of (r && r.ok && r.line && r.line.list) || [])
+      for (const [lane, label] of [['main', 'Main Line'], ['club', 'Boltworks Line']])
+        if (s[lane] && s[lane].cosmetic) (where[s[lane].cosmetic.id] = where[s[lane].cosmetic.id] || []).push(label + ', station ' + s.n);
+    show(html`<div class="al cosg">
+      <section class="portal-hero al-hero"><div>
+        <span class="portal-kicker">ASSEMBLY LINE</span>
+        <h1>Profile rewards</h1>
+        <p>Every Showcase background, avatar decoration and emoji you can earn. Set stations on the Assembly Line give them, and which ones
+          change every month. Nobody can buy, sell or trade them: the only way to get one is to earn it.</p>
+        <p><a class="btn small" href="#/line">Back to the Assembly Line</a></p>
+      </div></section>
+      <div id="cosgBox">${raw(galleryHtml({ avatar: avatarSvg ? avatarSvg(null, 110) : '', smallAvatar: avatarSvg ? avatarSvg(null, 34, [], true) : '', where }))}</div>
+    </div>`);
+    mountGallery(document.getElementById('cosgBox'));
   };
 
   // Staff: change a run's rewards. The server checks everything (staff only, catalog items that
