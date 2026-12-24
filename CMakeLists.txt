@@ -1879,6 +1879,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
     add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(MarbleHudFitTests tests/MarbleHudFitTests.cpp)
+    target_link_libraries(MarbleHudFitTests PRIVATE gb_engine)
+    add_test(NAME MarbleHudFitTests COMMAND MarbleHudFitTests "${CMAKE_SOURCE_DIR}/games/Ball Bearing Bash.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CopsAndRobbersApiTests tests/CopsAndRobbersApiTests.cpp)
     target_link_libraries(CopsAndRobbersApiTests PRIVATE gb_engine)
     add_test(NAME CopsAndRobbersApiTests COMMAND CopsAndRobbersApiTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"

@@ -1181,7 +1181,9 @@ end)
 -- The server sends what to show (BashHud); this draws it: the mode and timer at the top,
 -- votes in the lobby, a feed of what just happened, big banners, the scoreboard and
 -- name tags over the marbles. Everything is sized for a 1280 x 720 screen and scaled
--- to fit yours (so it works on phones too).
+-- to fit yours. On phones (and other short screens) it gets more compact: a shorter
+-- scoreboard and feed, a smaller banner that stays clear of the touch stick and the
+-- jump button, and nothing sitting on top of anything else.
 local HudEvent = game:GetService("ReplicatedStorage"):WaitForChild("BashHud")
 pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) end)   -- (ours shows bots too)
 
@@ -1212,18 +1214,30 @@ local function text(props, parent)
 end
 
 local gui = make("ScreenGui", { Name = "BashHud", ResetOnSpawn = false, IgnoreGuiInset = true }, me:WaitForChild("PlayerGui"))
-local scales = {}
+local scales = {}   -- each panel's UIScale
 local function panel(props)
     props.BackgroundColor3 = props.BackgroundColor3 or DARK
     props.BackgroundTransparency = props.BackgroundTransparency or 0.15
     props.BorderSizePixel = 0
     local f = make("Frame", props, gui)
-    table.insert(scales, make("UIScale", {}, f))
+    scales[f] = make("UIScale", {}, f)
     return f
 end
+-- The screen in UI pixels (the ones Sizes and Positions are in). The ScreenGui's own size,
+-- not the camera's ViewportSize: on a phone the camera counts every real pixel, and the UI
+-- is already drawn bigger there, so going by the camera made everything far too big.
+local function screenSize()
+    local a = gui.AbsoluteSize
+    if a.X > 0 and a.Y > 0 then return a end
+    return camera.ViewportSize
+end
+local touch = game:GetService("UserInputService").TouchEnabled
+-- compact: a phone, or any short screen. s: how much everything is scaled.
+local view = { compact = false, s = 1 }
+local CONTROLS = 240   -- room the touch stick (bottom left) and jump button (bottom right) take
 
 -- Top: which game, and the clock.
-local top = panel({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(320, 58) })
+local top = panel({ Name = "Mode", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(320, 58) })
 round(top, 14)
 local topEdge = make("UIStroke", { Thickness = 2, Color = WHITE }, top)
 local caption = text({ Position = UDim2.fromOffset(18, 9), Size = UDim2.new(1, -120, 0, 14), TextSize = 12,
@@ -1232,14 +1246,14 @@ local modeName = text({ Position = UDim2.fromOffset(18, 24), Size = UDim2.new(1,
                         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, top)
 local timer = text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 0), Size = UDim2.new(0, 96, 1, 0),
                      TextSize = 32, TextXAlignment = Enum.TextXAlignment.Right, Text = "" }, top)
-local statusBox = panel({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 76), Size = UDim2.fromOffset(320, 30),
+local statusBox = panel({ Name = "Status", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 76), Size = UDim2.fromOffset(320, 30),
                           BackgroundTransparency = 0.35, Visible = false })
 round(statusBox, 15)
 local statusText = text({ Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextSize = 15,
                           Font = Enum.Font.Gotham, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" }, statusBox)
 
 -- Lobby: a card per game with how many people are standing on its pad.
-local voteRow = panel({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.fromOffset(660, 56),
+local voteRow = panel({ Name = "Votes", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.fromOffset(660, 56),
                         BackgroundTransparency = 1, Visible = false })
 make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
                        Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, voteRow)
@@ -1257,7 +1271,7 @@ end
 
 -- Scoreboard (top right).
 local ROW_H, MAX_ROWS = 30, 10
-local board = panel({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(280, 44) })
+local board = panel({ Name = "Scoreboard", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(280, 44) })
 round(board, 14)
 local boardTitle = text({ Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -28, 0, 34), TextSize = 13,
                           TextXAlignment = Enum.TextXAlignment.Left, Text = "SCOREBOARD" }, board)
@@ -1289,7 +1303,7 @@ end
 
 -- What just happened (top left), newest at the top, fading after a few seconds.
 local FEED_MAX, FEED_LIFE = 5, 4.5
-local feedBox = panel({ Position = UDim2.fromOffset(12, 60), Size = UDim2.fromOffset(330, FEED_MAX * 34), BackgroundTransparency = 1 })
+local feedBox = panel({ Name = "Feed", Position = UDim2.fromOffset(12, 60), Size = UDim2.fromOffset(330, FEED_MAX * 34), BackgroundTransparency = 1 })
 local feed = {}
 local function pushFeed(line)
     for i = FEED_MAX, 2, -1 do feed[i] = feed[i - 1] end
@@ -1308,7 +1322,7 @@ for i = 1, FEED_MAX do
 end
 
 -- Big banner (a new round starts, someone wins).
-local banner = panel({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.64, 0), Size = UDim2.fromOffset(500, 104),
+local banner = panel({ Name = "Banner", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.64, 0), Size = UDim2.fromOffset(500, 104),
                        BackgroundTransparency = 0.1, Visible = false })
 round(banner, 18)
 local bannerEdge = make("UIStroke", { Thickness = 3, Color = WHITE }, banner)
@@ -1316,14 +1330,15 @@ local bannerTitle = text({ Position = UDim2.fromOffset(20, 12), Size = UDim2.new
 local bannerSub = text({ Position = UDim2.fromOffset(24, 56), Size = UDim2.new(1, -48, 0, 40), TextSize = 17, TextColor3 = GREY,
                          Font = Enum.Font.Gotham, TextWrapped = true, Text = "" }, banner)
 local bannerBorn, BANNER_LIFE = -100, 5.5
+local BANNER_LIFE_COMPACT = 3.5   -- (on a phone it gets out of the way sooner)
 
 local state = { phase = "lobby", mode = "", accent = WHITE, time = 0, status = "", votes = {}, board = {} }
 local stateAt = hudClock
 
 local function drawBoard()
     local list = state.board or {}
-    local small = camera.ViewportSize.Y < 560
-    local show = math.min(#list, small and 5 or MAX_ROWS)
+    -- (compact: the top two and you; a short screen: the top few and you)
+    local show = math.min(#list, view.compact and 3 or screenSize().Y < 560 and 5 or MAX_ROWS)
     -- (on a small screen: the top few, and you)
     local picks = {}
     local mine = nil
@@ -1350,7 +1365,7 @@ local function drawBoard()
             row.wins.Text = tostring(r.wins)
         end
     end
-    board.Size = UDim2.fromOffset(280, 34 + math.max(1, #picks) * ROW_H + 8)
+    board.Size = UDim2.fromOffset(view.compact and 240 or 280, 34 + math.max(1, #picks) * ROW_H + 8)
     boardTitle.TextColor3 = state.accent
 end
 
@@ -1403,7 +1418,7 @@ local POWERS = {
     Big = { "Big Bearing", "Grow and bash everyone", Color3.fromRGB(90, 170, 255) },
     Propeller = { "Propeller", "Float and steer in the air", Color3.fromRGB(90, 230, 130) },
 }
-local slot = panel({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.fromOffset(270, 60), Visible = false })
+local slot = panel({ Name = "PowerUp", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.fromOffset(270, 60), Visible = false })
 round(slot, 14)
 local slotEdge = make("UIStroke", { Thickness = 2, Color = WHITE }, slot)
 local slotIcon = make("ImageLabel", { Position = UDim2.fromOffset(9, 7), Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1, Image = "" }, slot)
@@ -1416,7 +1431,6 @@ local slotHint = text({ Position = UDim2.fromOffset(66, 32), Size = UDim2.new(1,
 -- (it's only there while you're holding something).
 local UsePower = game:GetService("ReplicatedStorage"):WaitForChild("UsePower")
 local Actions = game:GetService("ContextActionService")
-local touch = game:GetService("UserInputService").TouchEnabled
 local bound = false
 local function bindPower(on)
     if on == bound then return end
@@ -1518,22 +1532,43 @@ RunService.RenderStepped:Connect(function(dt)
     hudClock = hudClock + math.min(dt or 0, 0.25)
     local now = hudClock
     -- Fit everything to the screen.
-    local vp = camera.ViewportSize
-    local s = math.clamp(math.min(vp.X / 1100, vp.Y / 620), 0.72, 1.4)
-    -- (phones have lots of tiny pixels: make it bigger there, and keep clear of the menu buttons)
-    if touch then s = math.clamp(math.min(vp.X / 1000, vp.Y / 480), 0.72, 3) end
-    feedBox.Position = UDim2.fromOffset(12, touch and 80 * s or 60)
+    local vp = screenSize()
+    local W, H = vp.X, vp.Y
+    local compact = touch or H < 600
+    local s = math.clamp(math.min(W / 1100, H / 620), 0.72, 1.4)
+    if compact then s = math.clamp(math.min(W / 1150, H / 620), 0.7, 1) end
+    if compact ~= view.compact then view.compact = compact drawBoard() end
+    view.s = s
+    for _, sc in pairs(scales) do sc.Scale = s end
+    -- Feed: top left, under the menu buttons (phones) and below the mode and status boxes.
+    feedBox.Position = UDim2.fromOffset(12, compact and math.max(touch and 100 or 60, 114 * s) or 60)
+    feedBox.Size = UDim2.fromOffset(compact and 260 or 330, (compact and 3 or FEED_MAX) * 34)
+    -- Banner: in the middle of the screen on a phone, smaller, between the stick and the jump button.
+    banner.Size = UDim2.fromOffset(compact and 440 or 500, 104)
+    banner.Position = UDim2.new(0.5, 0, compact and 0.45 or 0.64, 0)
+    -- Vote cards and your power-up: bottom middle, shrunk to fit between the touch controls
+    -- (or lifted above them when there isn't room).
+    for _, f in ipairs({ voteRow, slot }) do
+        local width = f == voteRow and 660 or 270
+        local fs, lift = s, 44
+        if touch then
+            fs = math.min(s, (W - 2 * CONTROLS) / width)
+            if fs < 0.45 then fs, lift = math.min(s, (W - 24) / width), CONTROLS end   -- (a very narrow screen)
+        end
+        scales[f].Scale = fs
+        f.Position = UDim2.new(0.5, 0, 1, -lift)
+    end
     powerLooks(now)
-    for _, sc in ipairs(scales) do sc.Scale = s end
     -- The clock counts down smoothly between updates.
     local left = math.max(0, math.ceil((state.time or 0) - (now - stateAt)))
     timer.Text = state.phase == "finished" and "" or string.format("%d:%02d", math.floor(left / 60), left % 60)
     timer.TextColor3 = (state.phase == "round" and left <= 10) and Color3.fromRGB(255, 80, 70) or WHITE
     -- Banner: fades in, stays, fades out.
     local age = now - bannerBorn
-    banner.Visible = age < BANNER_LIFE
+    local life = compact and BANNER_LIFE_COMPACT or BANNER_LIFE
+    banner.Visible = age < life
     if banner.Visible then
-        local a = math.min(1, age / 0.25, (BANNER_LIFE - age) / 0.6)
+        local a = math.min(1, age / 0.25, (life - age) / 0.6)
         banner.BackgroundTransparency = 1 - 0.9 * a
         bannerEdge.Transparency = 1 - a
         bannerTitle.TextTransparency = 1 - a
@@ -1543,10 +1578,11 @@ RunService.RenderStepped:Connect(function(dt)
     for i, row in ipairs(feedRows) do
         local f = feed[i]
         local fage = f and now - f.born or 99
-        row.frame.Visible = fage < FEED_LIFE
+        row.frame.Visible = fage < FEED_LIFE and (i <= 3 or not compact)
         if row.frame.Visible then
             local a = math.min(1, (FEED_LIFE - fage) / 0.6)
             row.text.Text = f.text
+            row.frame.Size = UDim2.fromOffset(compact and 260 or 330, 30)
             row.text.TextTransparency = 1 - a
             row.frame.BackgroundTransparency = 1 - 0.75 * a
             row.bar.BackgroundColor3 = state.accent
