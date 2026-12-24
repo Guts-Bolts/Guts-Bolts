@@ -1,7 +1,11 @@
 #pragma once
-// The Guts&Bolts look in one place: the same colours, corners and spacing as the
-// website (website/app/polish.css), so the Player, its menus and the site match.
-// Change a colour here and every screen that uses it follows.
+// The Guts&Bolts look in one place for the Player: the same colours, corners and
+// spacing as the website. The shared values come from BrandTokens.h, which is made
+// from design/tokens.json (the same file the website's tokens.css is made from), so
+// the Player and the site always match. To change a shared colour, edit
+// design/tokens.json and run `node tools/design/tokens.mjs` (docs/design-match.md).
+// The Player-only shades below (hover, the red bar's gradient, dark menu frames) are
+// worked out from those.
 //
 //   Site token        here
 //   --gb-red #e11d2a  kRed        (buttons, the active tab, highlights)
@@ -16,28 +20,30 @@
 //   --green #16a34a   kGreen      (Play, Claim, Join)
 #include <imgui.h>
 #include <imgui_internal.h>   // (ShadeVertsLinearColorGradientKeepAlpha: gradients on rounded boxes)
+#include "BrandTokens.h"
 
 namespace Brand {
 
 constexpr ImVec4 rgb(int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); }
+constexpr ImVec4 rgb(BrandTokens::Rgba c) { return rgb(c.r, c.g, c.b, c.a); }   // a shared site token
 inline ImU32 u32(const ImVec4& c) { return ImGui::ColorConvertFloat4ToU32(c); }
 
 // --- Light pages (the site's default look) -----------------------------------------
-inline constexpr ImVec4 kRed       = rgb(225, 29, 42);
-inline constexpr ImVec4 kRedHover  = rgb(240, 65, 76);
-inline constexpr ImVec4 kRedDark   = rgb(179, 18, 29);
-inline constexpr ImVec4 kRedSoft   = rgb(225, 29, 42, 0.10f);
-inline constexpr ImVec4 kLink      = rgb(200, 20, 31);
-inline constexpr ImVec4 kGreen     = rgb(22, 163, 74);
+inline constexpr ImVec4 kRed       = rgb(BrandTokens::gbRed);
+inline constexpr ImVec4 kRedHover  = rgb(BrandTokens::darkBlue);   // the lighter red (the site's dark-mode red)
+inline constexpr ImVec4 kRedDark   = rgb(BrandTokens::gbRed2);
+inline constexpr ImVec4 kRedSoft   = rgb(BrandTokens::gbRedSoft);
+inline constexpr ImVec4 kLink      = rgb(BrandTokens::link);
+inline constexpr ImVec4 kGreen     = rgb(BrandTokens::green);
 inline constexpr ImVec4 kGreenHover= rgb(43, 200, 102);
-inline constexpr ImVec4 kGold      = rgb(180, 83, 9);
-inline constexpr ImVec4 kPanel     = rgb(255, 255, 255);
-inline constexpr ImVec4 kPanel2    = rgb(246, 247, 249);
-inline constexpr ImVec4 kPageBg    = rgb(242, 243, 245);
-inline constexpr ImVec4 kInk       = rgb(21, 23, 28);
-inline constexpr ImVec4 kMuted     = rgb(107, 114, 128);
-inline constexpr ImVec4 kLine      = rgb(229, 231, 235);
-inline constexpr ImVec4 kLineStrong= rgb(209, 213, 219);
+inline constexpr ImVec4 kGold      = rgb(BrandTokens::gold);
+inline constexpr ImVec4 kPanel     = rgb(BrandTokens::panel);
+inline constexpr ImVec4 kPanel2    = rgb(BrandTokens::panel2);
+inline constexpr ImVec4 kPageBg    = rgb(BrandTokens::bg);
+inline constexpr ImVec4 kInk       = rgb(BrandTokens::text);
+inline constexpr ImVec4 kMuted     = rgb(BrandTokens::muted);
+inline constexpr ImVec4 kLine      = rgb(BrandTokens::line);
+inline constexpr ImVec4 kLineStrong= rgb(BrandTokens::lineStrong);
 
 // The red top bar and the darker nav strip under it (like the site's header).
 inline constexpr ImVec4 kBarLeft   = rgb(236, 42, 53);
@@ -46,22 +52,22 @@ inline constexpr ImVec4 kNavTop    = rgb(161, 15, 25);
 inline constexpr ImVec4 kNavBottom = rgb(143, 13, 22);
 
 // --- Dark (in-game menus, chat and overlays, drawn over the 3D world) ---------------
-inline constexpr ImVec4 kDarkRed     = rgb(240, 65, 76);
+inline constexpr ImVec4 kDarkRed     = rgb(BrandTokens::darkBlue);
 inline constexpr ImVec4 kDarkRedHover= rgb(255, 92, 102);
-inline constexpr ImVec4 kDarkBg      = rgb(22, 25, 31);     // --panel (dark)
-inline constexpr ImVec4 kDarkBg2     = rgb(29, 33, 41);     // --panel2 (dark)
-inline constexpr ImVec4 kDarkDeep    = rgb(12, 14, 18);     // --bg (dark)
+inline constexpr ImVec4 kDarkBg      = rgb(BrandTokens::darkPanel);    // --panel (dark)
+inline constexpr ImVec4 kDarkBg2     = rgb(BrandTokens::darkPanel2);   // --panel2 (dark)
+inline constexpr ImVec4 kDarkDeep    = rgb(BrandTokens::darkBg);       // --bg (dark)
 inline constexpr ImVec4 kDarkFrame   = rgb(38, 43, 53);
 inline constexpr ImVec4 kDarkFrameHi = rgb(48, 54, 66);
-inline constexpr ImVec4 kDarkFrameOn = rgb(58, 64, 76);
-inline constexpr ImVec4 kDarkText    = rgb(236, 238, 242);
-inline constexpr ImVec4 kDarkMuted   = rgb(155, 163, 175);
-inline constexpr ImVec4 kDarkLine    = rgb(42, 47, 57);
+inline constexpr ImVec4 kDarkFrameOn = rgb(BrandTokens::darkLineStrong);   // --line-strong (dark)
+inline constexpr ImVec4 kDarkText    = rgb(BrandTokens::darkText);
+inline constexpr ImVec4 kDarkMuted   = rgb(BrandTokens::darkMuted);
+inline constexpr ImVec4 kDarkLine    = rgb(BrandTokens::darkLine);
 
 // --- Shapes (site: --r-lg 20, --r-md 14, --r-sm 10, pills 999) ----------------------
-inline constexpr float kRadiusLg = 20.0f;
-inline constexpr float kRadiusMd = 14.0f;
-inline constexpr float kRadiusSm = 10.0f;
+inline constexpr float kRadiusLg = BrandTokens::radiusLg;
+inline constexpr float kRadiusMd = BrandTokens::radiusMd;
+inline constexpr float kRadiusSm = BrandTokens::radiusSm;
 inline constexpr float kPill     = 999.0f;   // ImGui clamps it to half the height: a pill
 
 // A soft drop shadow under a rounded box (the site's --sh-sm / --sh-md).
