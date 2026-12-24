@@ -53,4 +53,15 @@ inline constexpr float radiusLg       = 20.0f;   // --r-lg: 20px
 inline constexpr float radiusMd       = 14.0f;   // --r-md: 14px
 inline constexpr float radiusSm       = 10.0f;   // --r-sm: 10px
 
+// --- The frame (the site's wide.css and bars): the page is as wide as the window up to
+// layoutPageWidth, with side gaps of layoutGutterVw % of the width, kept between
+// layoutGutterMin and layoutGutterMax; the red bar and the tab strip's heights.
+inline constexpr float layoutPageWidth    = 2200.0f;
+inline constexpr float layoutGutterMin    = 12.0f;
+inline constexpr float layoutGutterVw     = 2.2f;
+inline constexpr float layoutGutterMax    = 44.0f;
+inline constexpr float layoutPageTop      = 22.0f;
+inline constexpr float layoutBarHeight    = 64.0f;
+inline constexpr float layoutNavHeight    = 48.0f;
+
 } // namespace BrandTokens

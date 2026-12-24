@@ -12,10 +12,8 @@
    so dark mode and themes keep working. To go back to the narrow look, remove the
    two <link>s to this file. */
 
-:root {
-  --gb-page-width: 2200px;
-  --gb-gutter: clamp(12px, 2.2vw, 44px);
-}
+/* The page width (--gb-page-width) and side gaps (--gb-gutter) come from
+   app/tokens.css (design/tokens.json "layout"), shared with the Player app. */
 
 /* --- The frame: bars, page, footer -------------------------------------------- */
 .wrap, .page, .foot,

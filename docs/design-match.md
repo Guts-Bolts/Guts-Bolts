@@ -7,7 +7,8 @@ request.
 
 ## One set of design values
 
-The colours (light and dark) and corner sizes live in **`design/tokens.json`**.
+The colours (light and dark), corner sizes and the page frame (page width, side gaps,
+bar heights) live in **`design/tokens.json`**.
 Nothing else is the source of truth.
 
 `node tools/design/tokens.mjs` makes two files from it:
@@ -35,6 +36,10 @@ catalog, create, Bolts, people, groups, forum, friends, avatar, settings) and up
 them as the **player-look** artifact (`tools/look/player-screenshots.sh`). Put them
 next to the same pages of the site at 1280x720 before you say a change matches.
 
+On a Linux machine with the build libraries you can take them yourself:
+`xvfb-run -a -s "-screen 0 1280x720x24" tools/look/player-screenshots.sh build/GutsAndBoltsPlayer look`
+(the pictures are PPM files, whatever their name says).
+
 ## What maps to what
 
 | Site | Player |
@@ -51,3 +56,6 @@ next to the same pages of the site at 1280x720 before you say a change matches.
 | dark `--panel`, `--panel2`, `--bg`, `--text`, `--muted`, `--line` | `Brand::kDarkBg`, `kDarkBg2`, `kDarkDeep`, `kDarkText`, `kDarkMuted`, `kDarkLine` |
 | `--r-lg`, `--r-md`, `--r-sm` | `Brand::kRadiusLg`, `kRadiusMd`, `kRadiusSm` |
 | `--bar-1` to `--bar-3` (the red top bar), `--nav-1`, `--nav-2` (the tab strip) | `Brand::kBarLeft`, `kBarRight`, `kNavTop`, `kNavBottom` |
+| the frame: `--gb-page-width`, `--gb-gutter`, `--gb-page-top`, `--gb-bar-height`, `--gb-nav-height` | `BrandTokens::layoutPageWidth`, `layoutGutterMin/Vw/Max`, `layoutPageTop`, `layoutBarHeight`, `layoutNavHeight` (the Player's page frame in `PlayerApp.cpp`) |
+| `--gb-display` (Plus Jakarta Sans, headings) | `Brand::headFont`, `Brand::heading()` (`src/core/BrandFonts.h`) |
+| `.tabs .btn` (pill tabs), `h2 a` ("See all »") | `Classic::tab()`, `Classic::seeAll()` (`src/player/SiteUi.h`) |

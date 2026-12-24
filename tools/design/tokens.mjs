@@ -33,11 +33,16 @@ const HEAD = 'Made by tools/design/tokens.mjs from design/tokens.json. Do not ed
 export function makeCss(t) {
   const vars = (obj, pad) => Object.entries(obj).map(([k, v]) => `${pad}--${k}: ${v};`).join('\n');
   const radius = Object.fromEntries(Object.entries(t.radius).map(([k, v]) => [k, v + 'px']));
+  const L = t.layout;
+  const layout = { 'gb-page-width': L['page-width'] + 'px', 'gb-gutter': `clamp(${L['gutter-min']}px, ${L['gutter-vw']}vw, ${L['gutter-max']}px)`,
+    'gb-page-top': L['page-top'] + 'px', 'gb-bar-height': L['bar-height'] + 'px', 'gb-nav-height': L['nav-height'] + 'px' };
   return `/* The Guts&Bolts design values, shared with the Player app (src/core/BrandTokens.h).
    ${HEAD} */
 :root {
 ${vars(t.light, '  ')}
 ${vars(radius, '  ')}
+  /* The frame: page width, side gaps (they grow with the window), bar heights. */
+${vars(layout, '  ')}
 }
 /* Dark mode: when your device is set to dark (and you haven't picked light), or when you
    pick dark (theme.js turns this on and off). */
@@ -58,6 +63,8 @@ export function makeCpp(t) {
   }).join('\n');
   const radii = Object.entries(t.radius).map(([k, v]) =>
     `inline constexpr float ${camel(k.replace(/^r-/, 'radius-')).padEnd(14)} = ${v}.0f;   // --${k}: ${v}px`).join('\n');
+  const layout = Object.entries(t.layout).map(([k, v]) =>
+    `inline constexpr float ${camel('layout-' + k).padEnd(18)} = ${Number.isInteger(v) ? v + '.0f' : v + 'f'};`).join('\n');
   return `#pragma once
 // The Guts&Bolts design values, shared with the website (website/app/tokens.css).
 // ${HEAD.replace('\n   ', '\n// ')}
@@ -75,6 +82,11 @@ ${colours(t.dark, 'dark')}
 
 // --- Corners ----------------------------------------------------------------------------
 ${radii}
+
+// --- The frame (the site's wide.css and bars): the page is as wide as the window up to
+// layoutPageWidth, with side gaps of layoutGutterVw % of the width, kept between
+// layoutGutterMin and layoutGutterMax; the red bar and the tab strip's heights.
+${layout}
 
 } // namespace BrandTokens
 `;

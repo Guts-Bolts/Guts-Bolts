@@ -69,7 +69,7 @@ h2 a, .boxhead a { font-family: var(--gb-font); font-size: 13px; font-weight: 60
   border-radius: var(--r-md) var(--r-md) 0 0; font-size: 16px; }
 .box > .boxhead::before, .box > h2:first-child::before { left: 20px; top: 16px; bottom: 15px; }
 
-.page { max-width: var(--gb-page-width, 1060px); margin: 22px auto 0; padding: 0 16px; }
+.page { max-width: var(--gb-page-width, 1060px); margin: var(--gb-page-top) auto 0; padding: 0 16px; }
 .content { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--sh-sm);
   padding: 24px 26px 30px; }
 .foot { color: var(--muted); font-size: 12.5px; padding: 22px 16px 40px; }
@@ -120,7 +120,7 @@ label { font-weight: 600; font-size: 13px; }
     radial-gradient(900px 200px at 15% -60px, rgba(255, 255, 255, .22), transparent 70%),
     linear-gradient(135deg, var(--bar-1) 0%, var(--bar-2) 55%, var(--bar-3) 100%); }
 .topbar .wrap, .nav .wrap, .section-bar .wrap, .subnav .wrap { max-width: var(--gb-page-width, 1060px); padding-left: 16px; padding-right: 16px; }
-.topbar .wrap { min-height: 64px; gap: 14px; }
+.topbar .wrap { min-height: var(--gb-bar-height); gap: 14px; }
 .logo { transition: transform .25s var(--ease); }
 .logo:hover { transform: scale(1.03) rotate(-1deg); }
 .logo img { height: 50px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)); }
@@ -145,7 +145,7 @@ label { font-weight: 600; font-size: 13px; }
 /* The product tabs: pills on a slightly darker red strip. */
 :root:not(.gutstober) .nav { background: linear-gradient(180deg, var(--nav-1), var(--nav-2)); border: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
-.nav .wrap { gap: 2px; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+.nav .wrap { gap: 2px; min-height: var(--gb-nav-height); padding-top: 6px; padding-bottom: 6px; }
 .nav a, .nav a:first-child { font-family: var(--gb-display); font-weight: 700; font-size: 13.5px; letter-spacing: 0; text-transform: none;
   text-shadow: none; color: rgba(255, 255, 255, .85); border: 0; box-shadow: none; border-radius: 999px; padding: 7px 14px;
   transition: background-color .18s ease, color .18s ease, transform .18s var(--ease); }

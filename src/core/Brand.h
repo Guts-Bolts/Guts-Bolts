@@ -21,6 +21,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>   // (ShadeVertsLinearColorGradientKeepAlpha: gradients on rounded boxes)
 #include "BrandTokens.h"
+#include "BrandFonts.h"
 
 namespace Brand {
 
@@ -104,10 +105,12 @@ inline void sectionTitle(const char* text, float scale = 1.2f) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::SetCursorScreenPos(ImVec2(p.x + 12, p.y));
+    if (headFont) ImGui::PushFont(headFont, 0.0f);   // the site's heading font (BrandFonts.h)
     ImGui::SetWindowFontScale(scale);
     const float h = ImGui::GetTextLineHeight();
     ImGui::TextUnformatted(text);
     ImGui::SetWindowFontScale(1.0f);
+    if (headFont) ImGui::PopFont();
     dl->AddRectFilled(ImVec2(p.x, p.y + h * 0.15f), ImVec2(p.x + 4, p.y + h * 0.85f), u32(kRed), 2.0f);
 }
 

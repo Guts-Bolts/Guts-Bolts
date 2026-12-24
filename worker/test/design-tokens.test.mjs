@@ -8,7 +8,8 @@ import { outputs, loadTokens, parseColour } from '../../tools/design/tokens.mjs'
 
 const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 const tokens = loadTokens();
-const shared = new Set([...Object.keys(tokens.light), ...Object.keys(tokens.dark), ...Object.keys(tokens.radius)]);
+const shared = new Set([...Object.keys(tokens.light), ...Object.keys(tokens.dark), ...Object.keys(tokens.radius),
+  'gb-page-width', 'gb-gutter', 'gb-page-top', 'gb-bar-height', 'gb-nav-height']);
 
 test('tokens.css and BrandTokens.h are up to date with design/tokens.json', () => {
   for (const [path, text] of Object.entries(outputs(tokens)))
@@ -18,6 +19,7 @@ test('tokens.css and BrandTokens.h are up to date with design/tokens.json', () =
 test('every token value is a real colour or size', () => {
   for (const v of [...Object.values(tokens.light), ...Object.values(tokens.dark)]) assert.equal(parseColour(v).length, 4);
   for (const v of Object.values(tokens.radius)) assert.ok(Number.isInteger(v) && v > 0);
+  for (const v of Object.values(tokens.layout)) assert.ok(typeof v === 'number' && v > 0);
 });
 
 // The :root blocks of a stylesheet (light and dark), where it would set a token for the whole page.

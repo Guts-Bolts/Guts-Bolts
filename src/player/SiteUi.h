@@ -220,6 +220,30 @@ inline bool button(const char* label, ImVec4 col, ImVec2 size = ImVec2(0, 0)) {
     return r;
 }
 
+// A tab like the site's .tabs .btn: a pill, red with white text for the one you're on,
+// white with a hairline for the others.
+inline bool tab(const char* label, bool on, ImVec2 size = ImVec2(0, 0)) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, Brand::kPill);
+    const bool r = on ? button(label, kBlue, size) : ImGui::Button(label, size);
+    ImGui::PopStyleVar();
+    return r;
+}
+
+// "See all »" at the right end of a section title, like the site's h2 links: small,
+// grey, red when you point at it. Call it right after the title.
+inline bool seeAll(const char* id, const char* label = "See all \xC2\xBB") {
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ts.x);
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##seeall", ts);
+    const bool hover = ImGui::IsItemHovered();
+    ImGui::GetWindowDrawList()->AddText(p, Brand::u32(hover ? kBlue : kInkDim), label);
+    if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImGui::PopID();
+    return clicked;
+}
+
 // The page box: white, rounded, with a hairline border (it used to be striped).
 inline void stripes(ImDrawList* dl, ImVec2 a, ImVec2 b) {
     dl->AddRectFilled(a, b, kStripeA, Brand::kRadiusLg);

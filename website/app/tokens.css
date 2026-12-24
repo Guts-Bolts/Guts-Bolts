@@ -28,6 +28,12 @@
   --r-lg: 20px;
   --r-md: 14px;
   --r-sm: 10px;
+  /* The frame: page width, side gaps (they grow with the window), bar heights. */
+  --gb-page-width: 2200px;
+  --gb-gutter: clamp(12px, 2.2vw, 44px);
+  --gb-page-top: 22px;
+  --gb-bar-height: 64px;
+  --gb-nav-height: 48px;
 }
 /* Dark mode: when your device is set to dark (and you haven't picked light), or when you
    pick dark (theme.js turns this on and off). */
