@@ -10,6 +10,9 @@ Jump, Turbo, Big Bearing, Propeller) can be picked up and used once each.
 
 All of the game is plain Lua inside the place (the BearingBash script and the
 MarbleControls LocalScript), so a creator can open it in Studio and change anything.
+The arenas are in Workspace > Maps (each round plays on one of them; the first is Sky
+Arena), and Workspace > Hidden Maps keeps maps that aren't played, so new maps can be
+built in Studio and just dropped in a folder.
 It's an original game: its own arena, look and rules, nothing copied from another game.
 """
 import json
@@ -204,16 +207,64 @@ local BIG_SIZE = 2         -- power-up: how many times bigger Big Bearing makes 
 local BIG_BASH = 44        -- ...and how hard you throw whoever you bump
 local POWER_BACK = 8       -- seconds until a taken power-up comes back
 
-local arena = workspace.Arena
 local lobby = workspace.Lobby
-local CENTER = arena.Floor.Position + Vector3.new(0, arena.Floor.Size.Y / 2, 0)   -- middle of the floor's top
-local ARENA_R = arena.Floor.Size.X / 2
 local LOBBY = lobby.Floor.Position + Vector3.new(0, lobby.Floor.Size.Y / 2, 0)
 local LOBBY_R = lobby.Floor.Size.X / 2 - 2
-local HILL = arena.Hill
-local HILL_TOP = HILL.Position.Y + HILL.Size.Y / 2
-local HILL_R = HILL.Size.X / 2
-local zone = arena.HillZone
+
+-- ------------------------------------------------------------------ maps
+-- The maps are in the Maps folder (Workspace > Maps). Each round plays on one of them.
+-- To make a new one: copy "Sky Arena", move it somewhere empty, change it however you like
+-- and keep it in Maps. A map is a model with:
+--   Floor     a round part (a Cylinder) to play on; its width is how big the arena is
+--   Hill      a round part in the middle for King of the Hill (and HillZone, the glow on top)
+--   Ramps, Bumpers, JumpPads   folders of those (any of them can be left out or empty)
+-- Anything else in it (walls, rims, scenery) is just part of the map.
+-- Maps you're still building, or keeping for later, go in "Hidden Maps": the game never
+-- picks those and hides the whole folder while it's playing.
+local Storage = game:GetService("ServerStorage")
+local mapsFolder = workspace:WaitForChild("Maps")
+local hiddenMaps = workspace:FindFirstChild("Hidden Maps")
+if hiddenMaps then hiddenMaps.Parent = Storage end   -- (out of the way: not drawn, nothing to bump into)
+local MAPS = {}
+for _, map in ipairs(mapsFolder:GetChildren()) do
+    local f = map:FindFirstChild("Floor")
+    if f and f:IsA("BasePart") then table.insert(MAPS, map)
+    else warn("Ball Bearing Bash: the map \"" .. map.Name .. "\" has no part called Floor, so it's left out") end
+end
+assert(#MAPS > 0, "Ball Bearing Bash needs a map with a Floor in Workspace > Maps")
+
+local arena, CENTER, ARENA_R, HILL, HILL_TOP, HILL_R, zone
+local layoutSpots   -- (the power-ups' places: further down)
+local function useMap(map)
+    -- Only the map being played is in the world; the others wait in ServerStorage.
+    for _, other in ipairs(MAPS) do other.Parent = other == map and mapsFolder or Storage end
+    arena = map
+    local floor = map.Floor
+    CENTER = floor.Position + Vector3.new(0, floor.Size.Y / 2, 0)   -- middle of the floor's top
+    ARENA_R = math.min(floor.Size.X, floor.Size.Z) / 2
+    HILL = map:FindFirstChild("Hill")
+    if HILL then
+        HILL_TOP = HILL.Position.Y + HILL.Size.Y / 2
+        HILL_R = HILL.Size.X / 2
+    else   -- (no hill: King of the Hill is a circle in the middle of the floor)
+        HILL_TOP, HILL_R = CENTER.Y, math.min(10, ARENA_R / 3)
+    end
+    zone = map:FindFirstChild("HillZone")
+    if layoutSpots then layoutSpots() end
+end
+-- The Bumpers / JumpPads / Ramps of the map being played (an empty list if it has none).
+local function mapParts(name)
+    local f = arena:FindFirstChild(name)
+    return f and f:GetChildren() or {}
+end
+local lastMap = nil
+local function pickMap()
+    local map
+    repeat map = MAPS[math.random(1, #MAPS)] until map ~= lastMap or #MAPS == 1
+    lastMap = map
+    return map
+end
+useMap(MAPS[1])
 
 local folder = Instance.new("Folder")
 folder.Name = "Marbles"
@@ -306,11 +357,16 @@ local POWERS = {
 local POWER_ORDER = { "Spring", "Turbo", "Big", "Propeller" }
 local spots = {}   -- where they float: four near the hill, four out by the edge
 for i = 0, 3 do
-    for _, at in ipairs({ { 45, 21 }, { 67, 39 } }) do
-        local a = math.rad(at[1] + 90 * i)
-        table.insert(spots, { at = CENTER + Vector3.new(math.cos(a) * at[2], 1.9, math.sin(a) * at[2]), wait = 0 })
+    for _, at in ipairs({ { 45, 21 }, { 67, 39 } }) do table.insert(spots, { angle = math.rad(at[1] + 90 * i), d = at[2], wait = 0 }) end
+end
+function layoutSpots()
+    -- (the same places on any map, spread out to fit its size: Sky Arena's floor reaches 48 studs out from the middle)
+    for _, s in ipairs(spots) do
+        local d = s.d * ARENA_R / 48
+        s.at = CENTER + Vector3.new(math.cos(s.angle) * d, 1.9, math.sin(s.angle) * d)
     end
 end
+layoutSpots()
 
 local function setSize(m, r)
     if m.r == r or not alive(m) then return end
@@ -712,7 +768,7 @@ MODES.King = {
     how = "Stay on top of the hill in the middle to score. Bump everyone else off it!",
     pad = Color3.fromRGB(255, 200, 40),
     start = function()
-        zone.Transparency = 0.35
+        if zone then zone.Transparency = 0.35 end
     end,
     tick = function(dt)
         local kings = {}
@@ -723,10 +779,10 @@ MODES.King = {
         for _, m in ipairs(kings) do setScore(m, m.score + dt * (#kings == 1 and 2 or 1)) end
         if #kings == 1 then
             status(kings[1].name .. " is KING  (double points)")
-            zone.Color = Color3.fromRGB(255, 200, 40)
+            if zone then zone.Color = Color3.fromRGB(255, 200, 40) end
         else
             status(#kings == 0 and "The hill is empty!" or (#kings .. " marbles on the hill"))
-            zone.Color = Color3.fromRGB(255, 255, 255)
+            if zone then zone.Color = Color3.fromRGB(255, 255, 255) end
         end
     end,
     bot = function(m)
@@ -741,7 +797,7 @@ MODES.King = {
         local off = flat(m.part.Position - CENTER)
         if off.Magnitude > HILL_R + 6 then
             local best, bestD = nil, math.huge
-            for _, r in ipairs(arena.Ramps:GetChildren()) do
+            for _, r in ipairs(mapParts("Ramps")) do
                 local foot = r.Position + flat(r.Position - CENTER).Unit * 6
                 local d = (foot - m.part.Position).Magnitude
                 if d < bestD then best, bestD = foot, d end
@@ -751,7 +807,7 @@ MODES.King = {
         return toward(m, top)
     end,
     finish = function()
-        zone.Transparency = 1
+        if zone then zone.Transparency = 1 end
         local names, best = topScorers()
         return names, table.concat(names, " & ") .. " ruled the hill (" .. math.floor(best) .. ")!"
     end,
@@ -919,14 +975,14 @@ local function step(m, dt)
         p.AssemblyAngularVelocity = Vector3.new(fv.Z, 0, -fv.X) / m.r
     end
     -- Bumpers and jump pads.
-    for _, b in ipairs(arena.Bumpers:GetChildren()) do
+    for _, b in ipairs(mapParts("Bumpers")) do
         local off = flat(p.Position - b.Position)
         if off.Magnitude < b.Size.X / 2 + m.r + 0.3 and math.abs(p.Position.Y - b.Position.Y) < b.Size.Y / 2 + m.r then
             p.AssemblyLinearVelocity = off.Unit * BUMPER_KICK + Vector3.new(0, 8, 0)
             sound("bumper", p.Position)
         end
     end
-    for _, pad in ipairs(arena.JumpPads:GetChildren()) do
+    for _, pad in ipairs(mapParts("JumpPads")) do
         if flat(p.Position - pad.Position).Magnitude < pad.Size.X / 2 and math.abs(p.Position.Y - pad.Position.Y) < m.r + 0.6
             and p.AssemblyLinearVelocity.Y < 20 then
             p.AssemblyLinearVelocity = Vector3.new(p.AssemblyLinearVelocity.X, PAD_LAUNCH, p.AssemblyLinearVelocity.Z)
@@ -1057,8 +1113,9 @@ while true do
     lastMode = pick
     for key, pad in pairs(pads) do pad.label.Text = MODES[key].name end
 
-    -- The round.
+    -- The round, on one of the maps (a different one each time, when there's more than one).
     mode = MODES[pick]
+    useMap(pickMap())
     phase = "round"
     clearPowers()
     for _, m in ipairs(list()) do
@@ -1069,6 +1126,7 @@ while true do
     hud.phase, hud.mode, hud.accent = "round", mode.name, mode.pad
     status("")
     banner(mode.name, mode.how)
+    if #MAPS > 1 then notice("Map: " .. arena.Name) end
     sound("vote")
     if mode.start then mode.start() end
     roundLeft = ROUND_SECONDS
@@ -1668,10 +1726,13 @@ def build():
         a = math.radians(i * 45 + 22.5)
         walls.append(b.node(f"EdgeWall{i + 1}", pos=(math.cos(a) * 47.2, 0.6, math.sin(a) * 47.2), size=(1, 1.2, 14),
                             rot=(0, -math.degrees(a), 0), color=(0.85, 0.12, 0.12), material="Metal"))
-    arena = b.model("Arena", [floor, rim, hill, zone,
-                              b.model("Ramps", ramps), b.model("Bumpers", bumpers),
-                              b.model("JumpPads", pads), b.model("EdgeWalls", walls)])
-    kids.append(arena)
+    arena = b.model("Sky Arena", [floor, rim, hill, zone,
+                                  b.model("Ramps", ramps), b.model("Bumpers", bumpers),
+                                  b.model("JumpPads", pads), b.model("EdgeWalls", walls)])
+    # The maps: each round plays on one from Maps (see the BearingBash script for what a map
+    # needs). "Hidden Maps" is for maps that aren't ready, or kept for later: never played.
+    kids.append(b.model("Maps", [arena]))
+    kids.append(b.model("Hidden Maps", []))
 
     # ---- Lobby: a walled round platform behind the arena, with a vote pad per mode.
     lz = 130
