@@ -707,7 +707,7 @@ private:
     const Asset* bundlePiece(const std::string& id, std::string& part) const;   // the bundle, and the part's rig name
     bool canWear(const User& u, const std::string& id) const;                  // owned, or a piece of an owned bundle
     nlohmann::json wearableJson(const std::string& id) const;                  // as the catalog shows it (null: nothing)
-    void addChristmasItems(); // the Christmas 2026 accessories and gift boxes (assets/christmas), as the staff account's
+    void addEventItems(const unsigned char* bytes, size_t size); // items made in code (assets/christmas, assets/bundles: a .gbitems file), as the staff account's
     void addStarterEmotes();  // the starter emotes and animation packs (assets/emotes), as the staff account's
     void addExampleGames();   // the games folder's example games, as the staff account's
     void saveUsers();

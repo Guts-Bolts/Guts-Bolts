@@ -2,6 +2,7 @@
 #include "Player.h"
 #include "SmoothBody.h"
 #include "BundleRig.h"
+#include "BundleB15.h"
 #include "Gore.h"
 #include "SoftTissue.h"
 #include "CharacterFooting.h"
@@ -84,8 +85,8 @@ void Player::build() {
     m_rootId = r->id;
     addAnimateScript(*m_scene, r);
     setHat(m_hat, m_hatTint);
-    applyClothing(r, m_shirt, m_pants, m_tshirt);
     applyBody(*m_scene, r, m_body, m_bodyParts);
+    applyClothing(r, m_shirt, m_pants, m_tshirt);   // (after the body: on B15 it goes on the bundle's pieces)
     applyAccessories(*m_scene, r, m_accessories);
     applyFace(*m_scene, r, m_face);
     applyHeadless(r, m_headless);
@@ -193,12 +194,18 @@ void Player::applyHeadless(SceneNode* r, bool on) {
 
 void Player::setBody(const std::string& body) {
     m_body = body;
-    if (SceneNode* r = root()) applyBody(*m_scene, r, m_body, m_bodyParts, m_rest.empty() ? nullptr : &m_rest);
+    if (SceneNode* r = root()) {
+        applyBody(*m_scene, r, m_body, m_bodyParts, m_rest.empty() ? nullptr : &m_rest);
+        if (BundleB15::isB15(r)) applyClothing(r, m_shirt, m_pants, m_tshirt);   // (B15: clothing follows the bundle's pieces)
+    }
 }
 
 void Player::setBodyParts(const std::map<std::string, std::string>& parts) {
     m_bodyParts = parts;
-    if (SceneNode* r = root()) applyBody(*m_scene, r, m_body, m_bodyParts, m_rest.empty() ? nullptr : &m_rest);
+    if (SceneNode* r = root()) {
+        applyBody(*m_scene, r, m_body, m_bodyParts, m_rest.empty() ? nullptr : &m_rest);
+        if (BundleB15::isB15(r)) applyClothing(r, m_shirt, m_pants, m_tshirt);
+    }
 }
 
 nlohmann::json Player::bodyPartJson(const SceneNode& part) {
@@ -289,6 +296,18 @@ void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, cons
             if (Online::bundleBody(item["body"], one).empty() && one.contains(name)) parts[name] = one[name];
         }
     }
+    // A B15 character: each B6 part of the bundle is cut into its B15 pieces (BundleB15.h).
+    if (BundleB15::isB15(r))
+        for (const char* name : Online::kBodyParts) {
+            if (std::string(name) == "Head") continue;   // (the same Head on both bodies: done below)
+            BundleB15::takeOff(r, name);
+            if (!parts.contains(name)) continue;
+            auto mesh = bodyPartMesh(parts[name], name);   // (with the clothing layout, worked out if it has none)
+            const auto& sz = parts[name]["size"];
+            const auto& at = parts[name]["pos"];
+            if (mesh) BundleB15::wear(r, name, *mesh, {at[0].get<float>(), at[1].get<float>(), at[2].get<float>()},
+                                      {sz[0].get<float>(), sz[1].get<float>(), sz[2].get<float>()}, rest);
+        }
     for (const char* name : Online::kBodyParts) {
         SceneNode* part = r->findChild(name);
         if (!part) continue;
@@ -364,6 +383,14 @@ void Player::applyClothing(SceneNode* r, const std::string& shirt, const std::st
     if (SceneNode* torso = r->findChild("Torso")) torso->tshirt = tshirt;
     set("Left Arm", shirt); set("Right Arm", shirt);
     set("Left Leg", pants); set("Right Leg", pants);
+    // B15: only the pieces a body bundle was cut into have the clothing template's layout
+    // (the plain blocks don't, so a shirt would be squashed onto every side of them).
+    for (auto& c : r->children) {
+        if (!c->isPart() || !BundleB15::isPiece(c->name)) continue;
+        const std::string from = BundleB15::sourceOf(c->name);
+        const std::string& pic = from == "Torso" ? (shirt.empty() ? pants : shirt) : from.find("Arm") != std::string::npos ? shirt : pants;
+        c->texture = BundleB15::hasSlice(*c) ? pic : std::string();
+    }
     // A smooth B15 body wears them on its skin (SmoothBody.h): the same pictures, laid out
     // over its torso, arms and legs.
     SmoothBody::dress(r, shirt, pants, tshirt);
@@ -515,9 +542,10 @@ void Player::useRig(SceneNode* rig, bool dress) {
         for (SceneNode* c : carry) m_scene->reparent(c, rig);
         m_scene->removeNode(old);
         m_rootId = rig->id;
-        if (dress) {   // your look on the new body (body bundles are made for B6)
+        if (dress) {   // your look on the new body (a body bundle is cut into the B15 pieces, see BundleB15.h)
             applyColors(rig, colors);
-            if (SmoothBody::skinOf(rig)) SmoothBody::dress(rig, m_shirt, m_pants, m_tshirt);   // clothes on a smooth B15 skin
+            applyBody(*m_scene, rig, m_body, m_bodyParts);
+            applyClothing(rig, m_shirt, m_pants, m_tshirt);   // (also dresses a smooth B15 skin)
             setHat(m_hat, m_hatTint);
             applyAccessories(*m_scene, rig, m_accessories);
             applyFace(*m_scene, rig, m_face);

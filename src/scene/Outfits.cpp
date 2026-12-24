@@ -108,8 +108,8 @@ std::vector<std::string> missing(const Parsed& p) {
 void dressNow(Scene& scene, SceneNode* r, const Parsed& p) {
     Player::applyColors(r, p.colors);
     Player::applyHat(scene, r, p.hat, p.hatTint);
-    Player::applyClothing(r, p.shirt, p.pants, p.tshirt);
     Player::applyBody(scene, r, p.body, p.bodyParts);
+    Player::applyClothing(r, p.shirt, p.pants, p.tshirt);   // (after the body: on B15 it goes on the bundle's pieces)
     Player::applyAccessories(scene, r, p.accessories);
     Player::applyFace(scene, r, p.face);
     Player::applyHeadless(r, p.headless);

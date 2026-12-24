@@ -7,7 +7,7 @@ no AI pictures, no imported models. Run it from the repository root:
     python3 tools/make_christmas_2026.py                 rebuild the items file
     python3 tools/make_christmas_2026.py --preview DIR   also draw a picture of each item
 
-Both servers read the file (worker/server.js and src/server/Server.cpp, addChristmasItems):
+Both servers read the file (worker/server.js and src/server/Server.cpp, addEventItems):
   decals  the textures, as Decal items (the hats point at them with "gb:<id>")
   items   the accessories (Exclusive: only from the boxes) and the gift boxes (on sale until
           Christmas Day, then they open and give everyone who has one its accessory)
