@@ -8,6 +8,8 @@
 namespace Pad {
 namespace {
 double g_padAt = -1.0, g_kbAt = 0.0;
+int g_lastConnected = -1;   // (-1: not looked yet)
+int g_changed = 0;
 std::map<int, float> g_injected;
 
 float key(ImGuiKey k) {
@@ -27,6 +29,11 @@ glm::vec2 stick(ImGuiKey left, ImGuiKey right, ImGuiKey up, ImGuiKey down) {
 
 void update() {
     const double now = ImGui::GetTime();
+    // Plugged in or pulled out?
+    const int on = connected() ? 1 : 0;
+    g_changed = g_lastConnected < 0 || on == g_lastConnected ? 0 : (on ? 1 : -1);
+    g_lastConnected = on;
+    if (g_changed < 0) g_padAt = -1.0;   // (pulled out: the keyboard and mouse are what's left)
     // Anything on the pad?
     bool pad = false;
     for (int k = ImGuiKey_GamepadStart; k <= ImGuiKey_GamepadRStickDown && !pad; ++k) pad = key((ImGuiKey)k) > 0.4f;
@@ -52,12 +59,14 @@ glm::vec2 rightStick() {
 float leftTrigger()  { return key(ImGuiKey_GamepadL2); }
 float rightTrigger() { return key(ImGuiKey_GamepadR2); }
 bool inUse() { return connected() && g_padAt >= g_kbAt; }
+int justChanged() { return g_changed; }
 
 void inject(int k, float value) { g_injected[k] = value; }
 void injectClear() {
     for (auto& [k, v] : g_injected) v = 0.0f;
     injectApply();
     g_injected.clear();
+    ImGui::GetIO().BackendFlags &= ~ImGuiBackendFlags_HasGamepad;   // (unplugged; a real window's backend sets it again if one is there)
 }
 void injectApply() {
     ImGuiIO& io = ImGui::GetIO();
