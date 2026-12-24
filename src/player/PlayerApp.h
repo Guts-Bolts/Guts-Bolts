@@ -524,6 +524,11 @@ private:
     std::string m_giveBoltsTo, m_giveBoltsCode, m_giveBoltsError;
     std::string m_boltsToast;                      // "+5 Bolts for playing!"
     double      m_boltsToastUntil = 0.0;
+    // A controller plugged in or pulled out during a game: a note at the top, and
+    // pulling it out mid-game opens the menu (so you don't keep running off).
+    const char* m_padToast = nullptr;
+    double      m_padToastUntil = 0.0;
+    bool        m_padWasInUse = false;
     std::string m_buyMsg;                          // catalog item dialog
 
     // Online

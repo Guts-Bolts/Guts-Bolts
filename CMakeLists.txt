@@ -570,6 +570,7 @@ add_library(gb_engine STATIC
     src/core/KeyBinds.cpp
     src/core/I18n.cpp
     src/core/Pad.cpp
+    src/core/PadNav.cpp
     src/core/Vr.cpp
     src/core/Paths.cpp
     src/core/FileDialog.cpp
@@ -1875,6 +1876,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(UiPropsTests PRIVATE gb_engine)
     add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Menus with a controller: LB / RB tabs, plugged in / pulled out, the selection ring, button hints.
+    add_executable(PadNavTests tests/PadNavTests.cpp)
+    target_link_libraries(PadNavTests PRIVATE gb_engine)
+    add_test(NAME PadNavTests COMMAND PadNavTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CoreUiThemeTests tests/CoreUiThemeTests.cpp)
     target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
     add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
