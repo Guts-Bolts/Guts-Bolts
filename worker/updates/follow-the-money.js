@@ -1,5 +1,5 @@
 export default {
-  id: 'follow-the-money', name: 'Follow the Money', time: 1796749190, tag: 'Website',
+  id: 'follow-the-money', name: 'Follow the Money', version: '0.8.3', time: 1796749190, tag: 'Website',
   summary: 'A new Earnings page shows how many Bolts each thing you made earned you, and the fee Guts&Bolts kept.',
   items: [
     'Create > Earnings lists your games, items, passes and products with what buyers paid, the fee taken and what you got',

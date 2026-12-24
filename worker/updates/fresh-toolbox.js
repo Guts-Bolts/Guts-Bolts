@@ -1,5 +1,5 @@
 export default {
-  id: 'fresh-toolbox', name: 'Fresh Toolbox', time: 1798001969, tag: 'Fix',
+  id: 'fresh-toolbox', name: 'Fresh Toolbox', version: '0.8.3', time: 1798001969, tag: 'Fix',
   summary: 'The Windows build and installer use the newer MSYS2 toolkit, so they keep working.',
   items: [
     'MSYS2 (the free compiler kit Windows uses to build Guts & Bolts) is retiring its old MINGW64 packages, and the graphics library GLFW has already gone missing there',

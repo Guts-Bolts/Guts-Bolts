@@ -1,5 +1,5 @@
 export default {
-  id: 'tag-youre-it', name: 'Tag, You\'re It', time: 1796828844, tag: 'Website',
+  id: 'tag-youre-it', name: 'Tag, You\'re It', version: '0.8.3', time: 1796828844, tag: 'Website',
   summary: 'Type @name in the forum, a game comment or a profile wall, and that person gets a notification.',
   items: [
     'Write @ and someone\'s username in a forum thread, a forum reply, a comment under a game, or a post on someone\'s wall, and they get a bell notification that takes them straight there',

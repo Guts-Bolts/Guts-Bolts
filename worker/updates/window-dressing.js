@@ -1,5 +1,5 @@
 export default {
-  id: 'window-dressing', name: 'Window Dressing', time: 1797984266, tag: 'Engine',
+  id: 'window-dressing', name: 'Window Dressing', version: '0.8.3', time: 1797984266, tag: 'Engine',
   summary: 'The game UI got a makeover: a better-looking player list, health bar, hotbar, chat and messages, six ready-made themes, and lots of ways for game makers to change them.',
   items: [
     'New Modern look for the built-in game UI: rounded dark panels with the red accent, soft shadows and bold, easy-to-read words',

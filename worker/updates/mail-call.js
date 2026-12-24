@@ -1,5 +1,5 @@
 export default {
-  id: 'mail-call', name: 'Mail Call', time: 1796831000, tag: 'Website',
+  id: 'mail-call', name: 'Mail Call', version: '0.8.3', time: 1796831000, tag: 'Website',
   summary: 'Players can send bug reports and ideas straight to a game\'s creator, who gets a tidy inbox for them.',
   items: [
     'Every game page has a new "Send feedback" button: pick bug, idea or something else, write what happened, and it goes to the game\'s creator',

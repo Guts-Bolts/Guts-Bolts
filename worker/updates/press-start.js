@@ -1,5 +1,5 @@
 export default {
-  id: 'press-start', name: 'Press Start', time: 1796684710, tag: 'Website',
+  id: 'press-start', name: 'Press Start', version: '0.8.3', time: 1796684710, tag: 'Website',
   summary: 'Watched a cool video of a game? Now there\'s a button right under it to go play that game.',
   items: [
     'When you upload or edit a video, you can paste a game\'s link or number in the new "Game in this video" box.',

@@ -1,5 +1,5 @@
 export default {
-  id: 'big-screen-energy', name: 'Big Screen Energy', time: 1797972081, tag: 'Website',
+  id: 'big-screen-energy', name: 'Big Screen Energy', version: '0.8.3', time: 1797972081, tag: 'Website',
   summary: 'The Videos pages got a calm, clean makeover: big pictures, a simple menu on the left and pill buttons for categories.',
   items: [
     'Videos now opens straight onto the videos: the big banner at the top is gone',

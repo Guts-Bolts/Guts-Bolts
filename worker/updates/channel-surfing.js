@@ -1,5 +1,5 @@
 export default {
-  id: 'channel-surfing', name: 'Channel Surfing', time: 1796684903, tag: 'Website',
+  id: 'channel-surfing', name: 'Channel Surfing', version: '0.8.3', time: 1796684903, tag: 'Website',
   summary: 'Groups get their own chat channels, like a Discord server.',
   items: [
     'Every group now has a Channels tab: #general and #announcements to start, and admins can make up to 30 more',

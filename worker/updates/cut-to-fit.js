@@ -1,5 +1,5 @@
 export default {
-  id: 'cut-to-fit', name: 'Cut to Fit', time: 1798003116, tag: 'Engine',
+  id: 'cut-to-fit', name: 'Cut to Fit', version: '0.8.3', time: 1798003116, tag: 'Engine',
   summary: 'Eight new body bundles that any shirt and pants fit on, and every body bundle now works on B15 characters too.',
   items: [
     'New body bundles in the catalog: Salty Sea Dog (puffy sleeves, a hook hand and a peg leg), Heavyweight, Block Pal, Round Buddy, Noodle, Iron Guard, Robo Frame and Mystic Robe',

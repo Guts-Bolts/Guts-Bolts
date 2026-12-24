@@ -1,5 +1,5 @@
 export default {
-  id: 'block-party', name: 'Block Party', time: 1797350479, tag: 'Website',
+  id: 'block-party', name: 'Block Party', version: '0.8.3', time: 1797350479, tag: 'Website',
   summary: 'Five new ways to hang out: missions, tournaments, watch parties, your own space, and G&B Convention.',
   items: [
     'Missions: 3 small goals every day and 3 every week, each worth free Bolts and XP. Don\'t like one? Swap it once a day',

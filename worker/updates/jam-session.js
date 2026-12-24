@@ -1,5 +1,5 @@
 export default {
-  id: 'jam-session', name: 'Jam Session', time: 1796684831, tag: 'Website',
+  id: 'jam-session', name: 'Jam Session', version: '0.8.3', time: 1796684831, tag: 'Website',
   summary: 'Game Jams: make a game about a theme, enter it, and vote for the best one.',
   items: [
     'New Game Jams page under Communities, and jams show on the calendar too',

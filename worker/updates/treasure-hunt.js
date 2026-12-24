@@ -1,5 +1,5 @@
 export default {
-  id: 'treasure-hunt', name: 'Treasure Hunt', time: 1796751752, tag: 'Website',
+  id: 'treasure-hunt', name: 'Treasure Hunt', version: '0.8.3', time: 1796751752, tag: 'Website',
   summary: 'New ways to find something to play: Game of the Day, Surprise me, hidden gems, your friends\' games and game lists.',
   items: [
     'Game of the Day: one game picked for everybody each day, at the top of the Games page (staff can pick it too)',
