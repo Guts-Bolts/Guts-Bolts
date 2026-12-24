@@ -30,6 +30,8 @@
 //                      the same network too; careful, that can be a whole school). Staff and accounts marked fine
 //                      are skipped. Their devices (and networks) are then "poisoned": nobody can SIGN UP there
 //                      until the ban ends (days 0 = for good) or staff lift it.
+//                      Any staff member can do this, though a single admin.ban is owner only: the owner
+//                      chose that on purpose (Dec 2026), so staff can clear farms without waiting.
 //   admin.farmUnpoison {to}             let their devices and networks make new accounts again (doesn't unban anyone)
 // Everyone: "me" has heldBolts; a reply that held something has held (how many) and heldNote.
 // admin.find results get linked (how many other accounts share a device or network with them).
