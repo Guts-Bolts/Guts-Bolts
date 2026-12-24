@@ -1,5 +1,5 @@
 export default {
-  id: 'jingle-all-the-way', name: 'Jingle All the Way', time: 1797967386, tag: 'Website',
+  id: 'jingle-all-the-way', name: 'Jingle All the Way', version: '0.8.3', time: 1797967386, tag: 'Website',
   summary: 'Six Christmas 2026 gift boxes in the catalog, each hiding a new 3D accessory that opens on Christmas Day, plus a full Santa Claus bundle.',
   items: [
     'Six wrapped gift boxes you can wear on your head: Ruby Wrap, Cocoa Kraft, Pine Plaid, Frost Flake, Peppermint Swirl and Gingersnap',

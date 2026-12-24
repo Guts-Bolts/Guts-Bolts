@@ -1,5 +1,5 @@
 export default {
-  id: 'brain-swap', name: 'Brain Swap', time: 1796262000, tag: 'Studio',
+  id: 'brain-swap', name: 'Brain Swap', version: '0.8.3', time: 1796262000, tag: 'Studio',
   summary: 'Fyxa in the Guts&Bolts cloud has a new brain (Gemma 4 26B): it really uses its tools and the free daily allowance lasts about 4 times longer.',
   items: [
     'We tested 4 free cloud AI models on Fyxa\'s report card jobs. The old one wrote pretend tool calls as text half the time, so nothing got built',

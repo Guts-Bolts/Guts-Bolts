@@ -1,5 +1,5 @@
 export default {
-  id: 'boomerang', name: 'Boomerang', time: 1796748973, tag: 'Website',
+  id: 'boomerang', name: 'Boomerang', version: '0.8.3', time: 1796748973, tag: 'Website',
   summary: 'Staff can now see how many new people come back after 1 day, 1 week and 1 month.',
   items: [
     'Staff > Numbers has a new "Do new people come back?" box with day 1, day 7 and day 30 come-back rates',

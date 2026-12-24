@@ -1,5 +1,5 @@
 export default {
-  id: 'follow-me', name: 'Follow Me', time: 1796684682, tag: 'Studio',
+  id: 'follow-me', name: 'Follow Me', version: '0.8.3', time: 1796684682, tag: 'Studio',
   summary: 'What you ask Fyxa to remember now follows your account, so your notes are there on every computer you use Studio on.',
   items: [
     'Notes you ask Fyxa to remember are saved in your Guts&Bolts account as well as on your computer',

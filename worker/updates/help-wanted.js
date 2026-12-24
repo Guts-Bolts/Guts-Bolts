@@ -1,5 +1,5 @@
 export default {
-  id: 'help-wanted', name: 'Help Wanted', time: 1797297673, tag: 'Website',
+  id: 'help-wanted', name: 'Help Wanted', version: '0.8.3', time: 1797297673, tag: 'Website',
   summary: 'Back the creators you like with Bolts every month, and find people to make games with on the new Jobs board.',
   items: [
     'New Supporters: creators can set a monthly price in Bolts (10 to 5,000), say what supporters get, and write a thank-you note only supporters can read',

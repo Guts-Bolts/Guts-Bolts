@@ -1,5 +1,5 @@
 export default {
-  id: 'hover-and-hop', name: 'Hover and Hop', time: 1796765957, tag: 'Website',
+  id: 'hover-and-hop', name: 'Hover and Hop', version: '0.8.3', time: 1796765957, tag: 'Website',
   summary: 'Your friends sit in a row at the top of Home. Point at one to join their game or chat.',
   items: [
     'Home and the Friends page show your friends as round pictures of their avatars, dressed in what they wear',

@@ -1,3 +1,74 @@
+# Guts&Bolts 0.8.3: Deck the Halls (December 24, 2026)
+
+Characters can be any shape now, Fyxa can build a whole game for you,
+big imported games stop crawling, and the website got a lot of new
+places to hang out. Just in time for Christmas.
+
+## New in games
+- Be taller, shorter, a dog, a ball or a car: characters can be any size
+  and shape, and games get the last word.
+- B15 bodies are one smooth skin that bends at the elbows and knees, and
+  emotes, animations and clothes finally work on B15.
+- Eight new body bundles that any shirt and pants fit, and every body
+  bundle works on B15 too.
+- A better-looking game UI (player list, health bar, hotbar, chat) with
+  six ready-made themes game makers can change.
+- Pressing Play in a game with tens of thousands of parts runs more than
+  twice as smoothly, and the stutters are gone.
+- Mesh parts bump into things with their real shape, not a box.
+- Characters look at the person next to them, and hats turn with the head.
+- Rain makes little rings on water, and pools with a stream pouring in
+  stay clear.
+- A new built-in game: Ball Bearing Bash, a marble party game with five
+  modes.
+
+## New in Studio
+- Studio no longer crawls when you open or import a whole game with tens
+  of thousands of parts.
+- Roblox imports keep their joints, so characters, cars and doors hold
+  together, and Output lists exactly what was left out.
+- Fyxa can make a whole game: it builds it, plays it, fixes what broke
+  and checks it. It shows its plan first and waits for you to press Go.
+- Fyxa looks at what it builds, knows 16 how-to guides, can add Library
+  items (it always asks before spending Bolts), and remembers your notes
+  on every computer.
+- A drag-and-drop UI Designer for menus and HUDs.
+- Path-traced pictures of your game for key art and trailers.
+- A Check my game button that finds what would break before people play.
+
+## New on the website
+- The Assembly Line: a monthly rewards track with Bolts, plaques,
+  Guts&Bolts emojis, avatar frames and Showcase backgrounds, plus a page
+  that shows every reward you can earn.
+- Missions, tournaments, watch parties, personal spaces and G&B
+  Convention.
+- Game Jams, group channels like a Discord server, @mentions, favourite
+  friends, and a friends row on Home that shows who is playing so you
+  can jump in.
+- Videos got a cleaner look, playlists, Shorts and a button to play the
+  game from its video.
+- For creators: a Portfolio page, an Earnings page, Supporters, a Jobs
+  board, an inbox for players' bug reports and ideas, and followers hear
+  about your game updates.
+- Fyxa lives on the website too, and only buys or sends things when you
+  press OK.
+- One search box for the whole site, a tidier top bar, and new ways to
+  find games: Game of the Day, Surprise me and hidden gems.
+- Licenses on Library uploads and a free public API with a Developers
+  page.
+- Pick which notifications ring your bell, see real avatars next to
+  names, and share ban lists with other creators.
+- Six Christmas gift boxes that open on Christmas Day, and a Santa Claus
+  bundle.
+
+## Safer and steadier
+- Uploads can only carry the settings their creator is allowed to set.
+- The server you can run yourself now has the website's spam limits and
+  upload checks, and says plainly which features are website-only.
+- The Windows build uses a newer toolkit so it keeps working.
+
+Playing, making games and uploading stay free for everyone.
+
 # Guts&Bolts 0.8.2: Let the Bodies Hit the Floor (December 2, 2026)
 
 Bodies are the star of this one. Characters go floppy the Roblox way,

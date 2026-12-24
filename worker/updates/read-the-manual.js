@@ -1,5 +1,5 @@
 export default {
-  id: 'read-the-manual', name: 'Read the Manual', time: 1796666833, tag: 'Studio',
+  id: 'read-the-manual', name: 'Read the Manual', version: '0.8.3', time: 1796666833, tag: 'Studio',
   summary: 'Fyxa now knows how Guts&Bolts games are made: 16 how-to guides and its docs come built into Studio, with a smarter search.',
   items: [
     'Fyxa\'s guides and the docs it reads were missing from downloaded Studios. Now they are built right into Studio, so they always work',

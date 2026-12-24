@@ -1,5 +1,5 @@
 export default {
-  id: 'loose-limbs', name: 'No More Loose Limbs', time: 1798010000, tag: 'Studio',
+  id: 'loose-limbs', name: 'No More Loose Limbs', version: '0.8.3', time: 1798010000, tag: 'Studio',
   summary: 'Roblox models keep their joints when you import them, so characters, cars and doors hold together.',
   items: [
     'Motor6D, Motor and Glue joints used to be left out when importing a Roblox file; now they come across',

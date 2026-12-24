@@ -1,5 +1,5 @@
 export default {
-  id: 'eye-of-the-storm', name: 'Eye of the Storm', time: 1796774561, tag: 'Engine',
+  id: 'eye-of-the-storm', name: 'Eye of the Storm', version: '0.8.3', time: 1796774561, tag: 'Engine',
   summary: 'Pools with a stream pouring in stay smooth and clear instead of turning into white spikes.',
   items: [
     'Water drops falling into a pool (a slide\'s stream, spray, rain) now make soft little rings instead of sharp dents',

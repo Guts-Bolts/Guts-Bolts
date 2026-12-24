@@ -1,5 +1,5 @@
 export default {
-  id: 'bend-it-like-b15', name: 'Bend It Like B15', time: 1797985932, tag: 'Engine',
+  id: 'bend-it-like-b15', name: 'Bend It Like B15', version: '0.8.3', time: 1797985932, tag: 'Engine',
   summary: 'B15 characters are now one smooth body that bends at the elbows and knees, instead of a stack of blocks. And emotes, animations and clothes finally work on B15.',
   items: [
     'B15 bodies are drawn as one smooth skin, like a skinned mesh: elbows, knees, wrists, ankles and the waist bend round instead of showing gaps between blocks',

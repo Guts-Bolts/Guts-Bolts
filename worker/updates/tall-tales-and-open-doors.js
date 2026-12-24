@@ -1,5 +1,5 @@
 export default {
-  id: 'tall-tales-and-open-doors', name: 'Tall Tales and Open Doors', time: 1797314668, tag: 'Website',
+  id: 'tall-tales-and-open-doors', name: 'Tall Tales and Open Doors', version: '0.8.3', time: 1797314668, tag: 'Website',
   summary: 'Shorts for phone videos, licenses on Library uploads, and a free public API with a Developers page.',
   items: [
     'New Shorts feed in Videos: tall videos of a minute or less play one at a time, full height, and you scroll or swipe to the next',

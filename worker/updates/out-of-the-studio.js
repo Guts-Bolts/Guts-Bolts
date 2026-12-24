@@ -1,5 +1,5 @@
 export default {
-  id: 'out-of-the-studio', name: 'Out of the Studio', time: 1796748900, tag: 'Website',
+  id: 'out-of-the-studio', name: 'Out of the Studio', version: '0.8.3', time: 1796748900, tag: 'Website',
   summary: 'Fyxa, the G&B AI helper, now lives on the website too: open Fyxa in the top bar and ask it anything.',
   items: [
     'Ask Fyxa to find games, Catalog items or free Library models, sounds and decals, and it shows you real ones with a button to open them',

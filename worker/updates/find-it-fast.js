@@ -1,5 +1,5 @@
 export default {
-  id: 'find-it-fast', name: 'Find It Fast', time: 1797972657, tag: 'Website',
+  id: 'find-it-fast', name: 'Find It Fast', version: '0.8.3', time: 1797972657, tag: 'Website',
   summary: 'One search box for the whole site, and a top bar that is much less crowded.',
   items: [
     'The search box at the top now finds everything, not just games: pages, catalog items, people, groups, videos, audio, art, forum threads and courses',

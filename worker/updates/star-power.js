@@ -1,5 +1,5 @@
 export default {
-  id: 'star-power', name: 'Star Power', time: 1796792384, tag: 'Website',
+  id: 'star-power', name: 'Star Power', version: '0.8.3', time: 1796792384, tag: 'Website',
   summary: 'A clearer Products page, two new products (Radio and Wallpapers), and a first look at Starstruck OS.',
   items: [
     'The Products page now shows everything G&B makes, sorted into groups like Media, Creation and Community, with a label on each one',

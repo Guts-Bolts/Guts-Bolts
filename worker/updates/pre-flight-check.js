@@ -1,5 +1,5 @@
 export default {
-  id: 'pre-flight-check', name: 'Pre-Flight Check', time: 1796685362, tag: 'Studio',
+  id: 'pre-flight-check', name: 'Pre-Flight Check', version: '0.8.3', time: 1796685362, tag: 'Studio',
   summary: 'A Check my game button that finds what would break before people play.',
   items: [
     'New Check Game button on the HOME and TEST tabs (also in the View menu, Search and the Publish window)',

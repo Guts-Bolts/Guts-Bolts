@@ -1,5 +1,5 @@
 export default {
-  id: 'face-value', name: 'Face Value', time: 1796773237, tag: 'Website',
+  id: 'face-value', name: 'Face Value', version: '0.8.3', time: 1796773237, tag: 'Website',
   summary: 'The little round pictures next to people\'s names now show their real avatar.',
   items: [
     'Group member lists and channel chats show each person\'s 2D avatar render, head and shoulders, wearing their own clothes (the online dot is still there)',

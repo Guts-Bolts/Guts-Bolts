@@ -1,5 +1,5 @@
 export default {
-  id: 'shape-of-you', name: 'Shape of You', time: 1797987400, tag: 'Engine',
+  id: 'shape-of-you', name: 'Shape of You', version: '0.8.3', time: 1797987400, tag: 'Engine',
   summary: 'Be taller, shorter, a dog, a ball or a car: characters can be any size and any shape, and games get the last word.',
   items: [
     'Body size sliders on the Avatar page: height, width, thickness, head, body type and proportions. Games show you at that size',

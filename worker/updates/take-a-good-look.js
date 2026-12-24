@@ -1,5 +1,5 @@
 export default {
-  id: 'take-a-good-look', name: 'Take a Good Look', time: 1796259432, tag: 'Studio',
+  id: 'take-a-good-look', name: 'Take a Good Look', version: '0.8.3', time: 1796259432, tag: 'Studio',
   summary: 'Fyxa now looks at what it builds: cloud Fyxa can see its screenshots, and every Fyxa checks its work before saying it is done.',
   items: [
     'Fyxa in the Guts&Bolts cloud can finally see the screenshots it takes, so it can spot floating, missing or wrong-colored parts',

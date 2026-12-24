@@ -1,5 +1,5 @@
 export default {
-  id: 'drag-race', name: 'Drag Race', time: 1797350872, tag: 'Studio',
+  id: 'drag-race', name: 'Drag Race', version: '0.8.3', time: 1797350872, tag: 'Studio',
   summary: 'A new UI Designer: build menus and HUDs by dragging boxes, labels and buttons onto a phone, tablet or computer screen.',
   items: [
     'Drag things in from the left, move them around and pull the 8 handles to resize (Shift keeps the shape)',

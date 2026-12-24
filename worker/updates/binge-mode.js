@@ -1,5 +1,5 @@
 export default {
-  id: 'binge-mode', name: 'Binge Mode', time: 1796749349, tag: 'Website',
+  id: 'binge-mode', name: 'Binge Mode', version: '0.8.3', time: 1796749349, tag: 'Website',
   summary: 'Videos get playlists that play one after another, and creators get a Stats page with views and watch time.',
   items: [
     'New Save button under every video: tick a playlist to put it in, or make a new playlist right there',

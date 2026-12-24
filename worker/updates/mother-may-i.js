@@ -1,5 +1,5 @@
 export default {
-  id: 'mother-may-i', name: 'Mother May I', time: 1796827258, tag: 'Website',
+  id: 'mother-may-i', name: 'Mother May I', version: '0.8.3', time: 1796827258, tag: 'Website',
   summary: 'Fyxa on the website can now ask to buy an item, send a friend request or join a group for you, and it only does it when you press Allow.',
   items: [
     'Ask Fyxa to get you a hat, add a friend or join a group, and it shows an Allow card with the real name and price',

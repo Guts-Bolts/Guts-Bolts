@@ -1,5 +1,5 @@
 export default {
-  id: 'best-buds', name: 'Best Buds', time: 1796830000, tag: 'Website',
+  id: 'best-buds', name: 'Best Buds', version: '0.8.3', time: 1796830000, tag: 'Website',
   summary: 'Star your favourite friends, see who you played with lately, and get badges for time played.',
   items: [
     'Tap the star next to a friend on the Friends page to pin them. Up to 10 pinned friends stay at the top of your list and of the friends row on Home',
