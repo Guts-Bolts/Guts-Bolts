@@ -1100,7 +1100,8 @@ end
 # ---------------------------------------------------------------------------
 CLIENT = r'''-- Marble controls: your character waits up on the bench (out of sight) while you
 -- steer your marble with the usual move keys, the touch stick or a controller.
--- The camera follows your marble; drag to look around like normal.
+-- The camera follows your marble and swings round behind it as you roll (the game
+-- uses the Follow camera), so you never have to drag; you still can.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Input = game:GetService("ReplicatedStorage"):WaitForChild("MarbleInput")
@@ -1718,10 +1719,14 @@ def build():
     env = {"clockTime": 14.5, "sunAzimuth": 120, "sunElevation": 55, "sunColor": [1, 0.96, 0.9],
            "sunIntensity": 1.6, "skyZenith": [0.18, 0.42, 0.85], "skyHorizon": [0.7, 0.85, 1.0],
            "fogColor": [0.75, 0.85, 1.0], "fogDensity": 0.003, "bloomIntensity": 0.6, "cloudCover": 0.35}
-    world = {"deathStyle": 0, "gore": 0, "dismemberment": False, "fallDamage": False}
+    # The Follow camera (Studio: Player panel > Camera Type): it swings behind your marble by itself.
+    world = {"deathStyle": 0, "gore": 0, "dismemberment": False, "fallDamage": False, "cameraType": "Follow"}
     info = {"title": "Ball Bearing Bash", "author": "Guts and Bolts",
             "description": "Roll, bump and bash as a steel marble! Vote for Gem Rush, Zombie Marbles, Marble Tag, "
-                           "King of the Hill or Last Marble Rolling. Bots join in when there aren't enough players."}
+                           "King of the Hill or Last Marble Rolling. Bots join in when there aren't enough players.",
+            # Its id on the server: open this file in Studio as the Guts account and Save / Publish
+            # update the live game (anyone else publishes their own copy).
+            "published": "game-ball-bearing-bash"}
     doc = {"format": "GutsAndBolts", "version": 2, "info": info, "world": world, "environment": env,
            "workspace": {"id": 1, "name": "Workspace", "kind": "Model", "pos": [0, 0, 0], "rot": [0, 0, 0],
                          "size": [1, 1, 1], "children": kids}}
