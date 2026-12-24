@@ -7,5 +7,7 @@ export default {
     'While you play with a controller, little button pictures show what to press: Menu, the player list and chat, and A to pick, B to go back in menus',
     'D-pad right opens chat and B closes it',
     'Plugging a controller in or pulling it out shows a short note, and pulling it out in the middle of a game opens the menu so you do not keep running',
+    'D-pad left opens the emote wheel: point a stick at an emote and press A to play it, B closes it',
+    'In the in-game menu, pick a player on the Players tab and press A to friend or follow them, like a name on the player list',
   ],
 };
