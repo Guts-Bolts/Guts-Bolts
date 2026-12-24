@@ -219,10 +219,6 @@ public:
     static bool deformPartAtImpact(SceneNode* hitPart, const glm::vec3& point,
                                    const glm::vec3& normal, const glm::vec3& projectileVelocity, Scene* scene = nullptr);
     bool isDead() const { return m_dead; }
-    // Which way the player is pushing the controls (Humanoid.MoveDirection), and whether jump
-    // is held: for scripts that move the character themselves.
-    glm::vec3 moveInput() const { return m_moveInput; }
-    bool      jumpInput() const { return m_jumpInput; }
     // Health an open artery took (Artery::update): no "hit" for every drop of it.
     void bledOut(float lost) { if (lost > 0.0f) m_lastHealth -= lost; }
     // Bleeding out from an artery: staggering about (Artery::Stagger), then down for good.
@@ -443,8 +439,6 @@ private:
     std::map<std::string, std::string> m_lookAnimations;   // a description's animations: "walk" -> "gb:<id>"
     Emotes::Pack   m_lookPack;                             // ... their keyframes
     nlohmann::json m_ownLook;                              // what we wore before the game's rules (null = the same)
-    glm::vec3 m_moveInput{0.0f};
-    bool      m_jumpInput = false;
     bool      m_hadHead = false, m_hadNeck = false;
     float     m_blockedTime = 0.0f;                        // walking into something (AutoJumpEnabled)
 
