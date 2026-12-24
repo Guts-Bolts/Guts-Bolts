@@ -237,6 +237,17 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
           cmake --build build
+      - name: Take pictures of the Player's pages (to compare with the website)
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 1280x720x24" tools/look/player-screenshots.sh build/GutsAndBoltsPlayer look
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        continue-on-error: true
+        with:
+          name: player-look
+          path: look/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Run native CTest regression suite
         run: ctest --test-dir build --output-on-failure
       - name: Test server-authoritative vehicle spawning with multiple players
