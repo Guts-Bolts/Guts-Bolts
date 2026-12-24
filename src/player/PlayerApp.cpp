@@ -955,8 +955,12 @@ void PlayerApp::frame(float dt) {
     ImGui::End();
     drawConnectScreen();
     if (m_page != Page::Game) touchScroll();
-    if (m_showSettings) {   // dressed like the rest of the site: white box, light title bar
+    if (m_showSettings) {   // dressed like the rest of the site's popups: dimmed page behind, white rounded box
+        if (Classic::dimBackdrop("##settingsdim")) m_showSettings = false;
         Classic::pushLight();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Brand::kRadiusLg);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 14.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, Brand::kPanel2);
         ImGui::PushStyleColor(ImGuiCol_PopupBg, Brand::kPanel);
         ImGui::PushStyleColor(ImGuiCol_TitleBg, Classic::kTitleBar);
@@ -967,6 +971,7 @@ void PlayerApp::frame(float dt) {
         ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, Classic::kLink);
         SettingsWindow::draw(&m_showSettings);
         ImGui::PopStyleColor(8);
+        ImGui::PopStyleVar(3);
         Classic::popLight();
     }
     // The site's dialogs: white boxes with dark text, like its pages.
@@ -1226,8 +1231,9 @@ bool PlayerApp::drawTile(int index) {
 
 void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const char* seeAll) {
     if (games.empty()) return;
-    Brand::sectionTitle(title);
-    if (seeAll && Classic::seeAll(title)) { m_page = Page::Games; m_category = seeAll; }
+    bool more = false;
+    Classic::beginBox(title, title, seeAll ? &more : nullptr);   // a titled box, like the site's rows
+    if (more) { m_page = Page::Games; m_category = seeAll; }
     float avail = ImGui::GetContentRegionAvail().x;
     int fit = std::max(1, (int)((avail + 14) / (150 + 14)));
     // (The same game can be in several rows: each row gets its own IDs, or hovering
@@ -1238,8 +1244,7 @@ void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const 
         drawTile(games[i]);
     }
     ImGui::PopID();
-    ImGui::Spacing();
-    ImGui::Spacing();
+    Classic::endBox();
 }
 
 void PlayerApp::drawHome() {

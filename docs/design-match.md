@@ -59,3 +59,5 @@ On a Linux machine with the build libraries you can take them yourself:
 | the frame: `--gb-page-width`, `--gb-gutter`, `--gb-page-top`, `--gb-bar-height`, `--gb-nav-height` | `BrandTokens::layoutPageWidth`, `layoutGutterMin/Vw/Max`, `layoutPageTop`, `layoutBarHeight`, `layoutNavHeight` (the Player's page frame in `PlayerApp.cpp`) |
 | `--gb-display` (Plus Jakarta Sans, headings) | `Brand::headFont`, `Brand::heading()` (`src/core/BrandFonts.h`) |
 | `.tabs .btn` (pill tabs), `h2 a` ("See all »") | `Classic::tab()`, `Classic::seeAll()` (`src/player/SiteUi.h`) |
+| `.box` with an `h2` title strip | `Classic::beginBox()` / `Classic::endBox()` |
+| popup backdrop (`.gb-modal` behind a dialog) | `Classic::dimBackdrop()`, then the window with `Brand::kRadiusLg` corners |

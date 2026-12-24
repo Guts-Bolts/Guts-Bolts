@@ -28,7 +28,7 @@ test('pill tabs and "See all" links like the site', () => {
   const site = read('src/player/SiteUi.h');
   assert.match(site, /inline bool tab\(const char\* label, bool on/);
   assert.match(site, /inline bool seeAll\(/);
-  assert.match(app, /Classic::seeAll\(title\)/);
+  assert.match(app, /Classic::beginBox\(title, title, seeAll \? &more : nullptr\)/);
   assert.match(app, /Classic::tab\(tabs\[i\], on/);
   assert.match(read('src/player/PlayerLogin.cpp'), /Classic::tab\(tabs\[i\], on/);
 });
