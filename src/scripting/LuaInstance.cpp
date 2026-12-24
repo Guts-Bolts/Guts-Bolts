@@ -5216,8 +5216,9 @@ int cam_newindex(lua_State* L) {
         CameraType type;
         if (t == "Scriptable") type = CameraType::Scriptable;
         else if (t == "Fixed") type = CameraType::Fixed;
-        else if (t == "Custom" || t == "Follow" || t == "Track" || t == "Watch" || t == "Attach" || t == "Orbital") type = CameraType::Custom;
-        else return luaL_error(L, "'%s' is not a CameraType (use Custom, Scriptable or Fixed)", t.c_str());
+        else if (t == "Follow") type = CameraType::Follow;
+        else if (t == "Custom" || t == "Track" || t == "Watch" || t == "Attach" || t == "Orbital") type = CameraType::Custom;
+        else return luaL_error(L, "'%s' is not a CameraType (use Custom, Follow, Scriptable or Fixed)", t.c_str());
         if (type == CameraType::Fixed && c.type != CameraType::Fixed) c.fixedAt = glm::vec3(c.cframe[3]);   // stays right here
         c.type = type;
         c.typeName = t;

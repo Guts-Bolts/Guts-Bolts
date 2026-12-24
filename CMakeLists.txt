@@ -1953,6 +1953,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(CutsceneTests tests/CutsceneTests.cpp)
     target_link_libraries(CutsceneTests PRIVATE gb_engine)
     add_test(NAME CutsceneTests COMMAND CutsceneTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(FollowCameraTests tests/FollowCameraTests.cpp)
+    target_link_libraries(FollowCameraTests PRIVATE gb_engine)
+    add_test(NAME FollowCameraTests COMMAND FollowCameraTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Game templates: each builds, saves, loads and plays with no script errors.
     add_executable(GameTemplatesTests tests/GameTemplatesTests.cpp src/editor/GameTemplates.cpp src/editor/LevelGen.cpp src/editor/Premades.cpp)

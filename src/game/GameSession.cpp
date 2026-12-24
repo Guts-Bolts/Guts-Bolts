@@ -83,6 +83,10 @@ void GameSession::start() {
     m_scene->vehicles().clear();
     LegacyJoints::reset();   // (WeldConstraints on characters: measured again)
     m_scene->camera() = ScriptCamera{};   // workspace.CurrentCamera starts fresh: Custom, following you
+    if (m_scene->world().startCamera == CameraType::Follow) {   // (or Follow, if the game picked it in Studio)
+        m_scene->camera().type = CameraType::Follow;
+        m_scene->camera().typeName = "Follow";
+    }
     m_scene->coreGui() = CoreGuiState{};  // the emote menu and the rest are back on
     if (Player* p = m_scene->player()) {
         // The body this game asks for (B15, or its own StarterCharacter): Studio's Avatar Settings.

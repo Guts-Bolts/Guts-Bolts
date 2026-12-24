@@ -988,6 +988,7 @@
 "Camera & tools"
 "Camera Mode"
 "Camera Sensitivity"
+"Camera Type"
 "Camera control"
 "Camera down / up"
 "Camera shake"
