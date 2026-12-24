@@ -5,6 +5,7 @@
 // password, so you can log in on another device. The password never leaves
 // the device: only a login token made from it does (see Account::passwordKeys).
 #include "PlayerApp.h"
+#include "../core/BrandFonts.h"
 #include "SiteUi.h"
 #include "../core/Account.h"
 #include "../core/FileDialog.h"
@@ -345,9 +346,7 @@ void PlayerApp::drawLogin() {
     const float w = std::min(420.0f, ImGui::GetContentRegionAvail().x);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (ImGui::GetContentRegionAvail().x - w) * 0.5f));
     ImGui::BeginGroup();
-    ImGui::SetWindowFontScale(1.6f);
-    ImGui::TextUnformatted(m_loginTab == 0 ? "Sign Up" : "Log In");
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading(m_loginTab == 0 ? "Sign Up" : "Log In", 1.6f);   // the site's h1
     ImGui::TextDisabled(m_loginTab == 0 ? "Make your Guts&Bolts account. It's free!" : "Welcome back!");
     ImGui::Spacing();
 
