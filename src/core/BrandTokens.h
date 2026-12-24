@@ -27,6 +27,11 @@ inline constexpr Rgba line           { 229, 231, 235, 1.0f };   // --line: #e5e7
 inline constexpr Rgba lineStrong     { 209, 213, 219, 1.0f };   // --line-strong: #d1d5db
 inline constexpr Rgba bg             { 242, 243, 245, 1.0f };   // --bg: #f2f3f5
 inline constexpr Rgba gold           { 180,  83,   9, 1.0f };   // --gold: #b45309
+inline constexpr Rgba bar1           { 236,  42,  53, 1.0f };   // --bar-1: #ec2a35
+inline constexpr Rgba bar2           { 200,  20,  31, 1.0f };   // --bar-2: #c8141f
+inline constexpr Rgba bar3           { 161,  15,  25, 1.0f };   // --bar-3: #a10f19
+inline constexpr Rgba nav1           { 161,  15,  25, 1.0f };   // --nav-1: #a10f19
+inline constexpr Rgba nav2           { 143,  13,  22, 1.0f };   // --nav-2: #8f0d16
 
 // --- Dark (the site's dark mode; the Player's in-game menus and overlays) ---------------
 inline constexpr Rgba darkBlue       { 240,  65,  76, 1.0f };   // --blue: #f0414c

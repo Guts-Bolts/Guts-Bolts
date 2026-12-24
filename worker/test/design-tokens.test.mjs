@@ -51,6 +51,7 @@ test('the Player builds its shared colours and corners from BrandTokens, not cop
     kPanel: 'panel', kPanel2: 'panel2', kPageBg: 'bg', kInk: 'text', kMuted: 'muted', kLine: 'line', kLineStrong: 'lineStrong',
     kDarkRed: 'darkBlue', kDarkBg: 'darkPanel', kDarkBg2: 'darkPanel2', kDarkDeep: 'darkBg', kDarkText: 'darkText',
     kDarkMuted: 'darkMuted', kDarkLine: 'darkLine', kRadiusLg: 'radiusLg', kRadiusMd: 'radiusMd', kRadiusSm: 'radiusSm',
+    kBarLeft: 'bar1', kBarRight: 'bar3', kNavTop: 'nav1', kNavBottom: 'nav2',
   };
   for (const [k, t] of Object.entries(wants))
     assert.match(brand, new RegExp(`\\b${k}\\s*=\\s*(rgb\\()?BrandTokens::${t}\\b`), `${k} comes from BrandTokens::${t}`);
@@ -64,4 +65,10 @@ test('the Player builds its shared colours and corners from BrandTokens, not cop
 test('the repo rules say the Player always matches the site', () => {
   assert.match(read('CLAUDE.md'), /design\/tokens\.json/);
   assert.match(read('docs/design-match.md'), /tools\/design\/tokens\.mjs/);
+});
+
+test('the site\'s red bars use the shared bar colours', () => {
+  const polish = read('website/app/polish.css');
+  assert.match(polish, /\.topbar \{[^}]*var\(--bar-1\)[^}]*var\(--bar-2\)[^}]*var\(--bar-3\)/);
+  assert.match(polish, /\.nav \{[^}]*linear-gradient\(180deg, var\(--nav-1\), var\(--nav-2\)\)/);
 });

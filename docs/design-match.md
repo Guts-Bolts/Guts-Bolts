@@ -50,3 +50,4 @@ next to the same pages of the site at 1280x720 before you say a change matches.
 | `--line` / `--line-strong` | `Brand::kLine` / `Brand::kLineStrong` |
 | dark `--panel`, `--panel2`, `--bg`, `--text`, `--muted`, `--line` | `Brand::kDarkBg`, `kDarkBg2`, `kDarkDeep`, `kDarkText`, `kDarkMuted`, `kDarkLine` |
 | `--r-lg`, `--r-md`, `--r-sm` | `Brand::kRadiusLg`, `kRadiusMd`, `kRadiusSm` |
+| `--bar-1` to `--bar-3` (the red top bar), `--nav-1`, `--nav-2` (the tab strip) | `Brand::kBarLeft`, `kBarRight`, `kNavTop`, `kNavBottom` |

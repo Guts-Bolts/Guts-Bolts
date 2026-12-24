@@ -46,10 +46,10 @@ inline constexpr ImVec4 kLine      = rgb(BrandTokens::line);
 inline constexpr ImVec4 kLineStrong= rgb(BrandTokens::lineStrong);
 
 // The red top bar and the darker nav strip under it (like the site's header).
-inline constexpr ImVec4 kBarLeft   = rgb(236, 42, 53);
-inline constexpr ImVec4 kBarRight  = rgb(161, 15, 25);
-inline constexpr ImVec4 kNavTop    = rgb(161, 15, 25);
-inline constexpr ImVec4 kNavBottom = rgb(143, 13, 22);
+inline constexpr ImVec4 kBarLeft   = rgb(BrandTokens::bar1);   // the site's .topbar gradient: --bar-1
+inline constexpr ImVec4 kBarRight  = rgb(BrandTokens::bar3);   // ...to --bar-3
+inline constexpr ImVec4 kNavTop    = rgb(BrandTokens::nav1);   // the .nav strip: --nav-1
+inline constexpr ImVec4 kNavBottom = rgb(BrandTokens::nav2);   // ...to --nav-2
 
 // --- Dark (in-game menus, chat and overlays, drawn over the 3D world) ---------------
 inline constexpr ImVec4 kDarkRed     = rgb(BrandTokens::darkBlue);
