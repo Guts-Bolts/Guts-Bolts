@@ -1701,7 +1701,7 @@ void PlayerApp::drawGame(float dt) {
         startPhoto();
     else if (!m_photo && !io.WantTextInput && !m_chatOpen && !KeyBinds::waiting() && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
                                              ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) ||
-                                             (m_paused && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
+                                             (m_paused && m_listMenu.empty() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
         if (m_menuConfirm) m_menuConfirm = 0;   // Esc (or B) backs out of "Are you sure?"
         else { m_paused = !m_paused; m_menuTab = 0; }
     }
@@ -1796,6 +1796,12 @@ void PlayerApp::drawGame(float dt) {
     // Simulate (the world keeps running while the menu is open, like Roblox).
     bool acceptInput = !m_paused && !m_showSettings && !m_chatOpen && !m_photo &&   // (photo mode: you stand still)
                        !(spectateManual() && spectating());                       // (and while watching others)
+    // The emote wheel open with a controller: the sticks and A pick an emote, so the
+    // character stands still (and doesn't jump on the A that played it).
+    if (m_padWheelHold && !ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) m_padWheelHold = false;
+    const bool padWheel = Pad::inUse() && m_scene->coreGui().emotesOpen;
+    const bool gameInput = acceptInput;   // (before the wheel takes the pad: the wheel itself still listens)
+    if (padWheel || m_padWheelHold) acceptInput = false;
     ImVec2 max(pos.x + size.x, pos.y + size.y);
     const bool touch = GraphicsSettings::get().touchEnabled();
     // VR: wait for the headset's next picture, read its controllers (they walk you
@@ -2069,9 +2075,15 @@ void PlayerApp::drawGame(float dt) {
     drawSpectate(dl, pos, max);   // "Spectating ..." with < > (PlayerSpectate.cpp)
     drawClipMsg(dl, pos, max);    // F3: save the last 30 seconds (PlayerClips.cpp)
     drawVoiceHud(dl, pos, max, touch);
-    // The emote menu: B (or the smiley button on phones) opens a wheel of your emotes.
-    EmoteMenu::update(dl, pos, max, *m_scene, acceptInput && !io.WantTextInput && !m_session->runOnly(),
-                      tapped ? &tapAt : nullptr, !touch && hovered);
+    // The emote menu: B (or the smiley button on phones, or a controller's D-pad left)
+    // opens a wheel of your emotes.
+    const bool wheelKeys = gameInput && !io.WantTextInput && !m_session->runOnly();
+    if (wheelKeys && Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) &&
+        !m_session->scripts().inputSunk(ImGuiKey_GamepadDpadLeft))
+        EmoteMenu::toggle(*m_scene);
+    const bool wheelWasOpen = m_scene->coreGui().emotesOpen;
+    EmoteMenu::update(dl, pos, max, *m_scene, wheelKeys, tapped ? &tapAt : nullptr, !touch && hovered);
+    if (wheelWasOpen && !m_scene->coreGui().emotesOpen && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) m_padWheelHold = true;
     // The game's CoreUiStyle PlayerListOpen: open or folded at the start (and when a script changes it).
     if (const bool want = m_scene->world().coreUi.playerListOpen; m_listOpenScene != m_scene.get() || want != m_listOpenWanted) {
         m_listOpenScene = m_scene.get();
@@ -2154,12 +2166,14 @@ void PlayerApp::drawGame(float dt) {
     } else if (Pad::inUse()) {
         // Playing with a controller: the buttons for the menu, the player list and chat
         // instead of a Menu button to click.
-        PadNav::Hint hints[3];
+        PadNav::Hint hints[4];
         int n = 0;
         hints[n++] = {PadNav::Button::Menu, "Menu"};
         if (m_scene->world().playerList.show && m_scene->coreGui().enabled("PlayerList"))
             hints[n++] = {PadNav::Button::View, m_listOpen ? "Hide players" : "Players"};
         if (m_scene->coreGui().enabled("Chat") && !guestChat && !m_chatOpen) hints[n++] = {PadNav::Button::DpadRight, "Chat"};
+        if (EmoteMenu::available(*m_scene) && !m_session->runOnly() && !m_scene->coreGui().emotesOpen)
+            hints[n++] = {PadNav::Button::DpadLeft, "Emotes"};
         float x = pos.x + 12;
         const float hs = 26.0f;
         for (int i = 0; i < n; ++i) x += PadNav::drawHint(dl, ImVec2(x, max.y - 12 - hs), hints[i].b, hints[i].text, hs, 0.9f) + 14.0f;
@@ -2658,7 +2672,14 @@ void PlayerApp::drawPauseMenu() {
             ImVec2 a = ImGui::GetCursorScreenPos();
             ImVec2 z(a.x + ImGui::GetContentRegionAvail().x, a.y + 40);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(a, z, IM_COL32(40, 42, 48, 255), 6.0f);
+            // Each row is a button: click it (or pick it with a controller and press A) for
+            // the friend / follow menu, like a name on the leaderboard.
+            const bool me = e.name == Online::playerName();
+            const bool picked = ImGui::InvisibleButton("##row", ImVec2(z.x - a.x, 40));
+            const bool lit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+            if (picked && !me) openPlayerMenu(e.name, ImVec2(std::max(a.x, z.x - 200.0f), z.y));
+            ImGui::SetCursorScreenPos(a);
+            dl->AddRectFilled(a, z, lit && !me ? IM_COL32(56, 60, 70, 255) : IM_COL32(40, 42, 48, 255), 6.0f);
             dl->AddCircleFilled(ImVec2(a.x + 22, a.y + 20), 13, IM_COL32(90, 150, 230, 255));
             float x = a.x + 44;
             dl->AddText(ImVec2(x, a.y + 12), IM_COL32(255, 255, 255, 255), e.name.c_str());
@@ -2949,6 +2970,8 @@ void PlayerApp::drawPauseMenu() {
         key("Start", "Open or close this menu (the D-pad and A pick in it, B goes back)");
         key("LB / RB in a menu", "Switch between the menu's tabs");
         key("D-pad right", "Chat (B closes it)");
+        key("D-pad left", "Emotes: point a stick at one and press A (B closes)");
+        key("Players tab", "Pick a player and press A to friend or follow them");
         key("Back / Select", "Show or hide the player list");
         ImGui::SeparatorText("VR headset (Settings > Play in VR)");
         key("Left stick", "Walk the way you look");
@@ -3617,6 +3640,7 @@ void PlayerApp::drawPlayerMenu() {
     bool keep = true;
     ImGui::Begin("##playermenu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    if (ImGui::IsWindowAppearing()) ImGui::SetWindowFocus();   // (so a controller's D-pad moves through it)
     ImGui::TextUnformatted(who.c_str());
     ImGui::Separator();
     auto send = [this, who](const char* op, const char* done) {
@@ -3668,5 +3692,17 @@ void PlayerApp::drawPlayerMenu() {
     ImGui::End();
     ImGui::PopStyleVar();
     Classic::popLight();
-    if (!keep || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_listMenu.clear();
+    if (!keep || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        m_listMenu.clear();   // (Esc, or a controller's B)
+}
+
+void PlayerApp::openPlayerMenu(const std::string& who, ImVec2 at) {
+    m_listMenu = who;
+    m_listMenuAt = at;
+    m_listRel = nlohmann::json();
+    m_listMsg.clear();
+    if (!Online::isGuest())
+        Online::request("friends.relation", {{"user", who}}, [this, who](const nlohmann::json& r) {
+            if (m_listMenu == who) m_listRel = r;
+        });
 }

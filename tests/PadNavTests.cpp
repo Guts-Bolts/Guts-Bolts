@@ -8,10 +8,13 @@
 //  * Button hints: the right labels, round face buttons and pill-shaped shoulders, and
 //    a hint with text is wider than the picture alone.
 //  * The ring only draws while the controller is what's being used.
+//  * The emote wheel: a stick pushed up / right / down / left points at the top / right /
+//    bottom / left emote, and a small push points at none.
 //
 //   PadNavTests
 #include "core/Pad.h"
 #include "core/PadNav.h"
+#include "game/EmoteMenu.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -59,6 +62,13 @@ int main() {
     ImVec2 lo2, hi2;
     PadNav::ringRect(ImVec2(100, 100), ImVec2(200, 140), 1.0f, &lo2, &hi2);
     check(lo2.x < lo.x && hi2.x > hi.x, "the ring breathes out a little at the top of its pulse");
+
+    check(EmoteMenu::slotForStick(0, 1, 8) == 0, "emote wheel: stick up picks the top emote");
+    check(EmoteMenu::slotForStick(1, 0, 8) == 2, "emote wheel: stick right picks the right one");
+    check(EmoteMenu::slotForStick(0, -1, 8) == 4, "emote wheel: stick down picks the bottom one");
+    check(EmoteMenu::slotForStick(-1, 0, 8) == 6, "emote wheel: stick left picks the left one");
+    check(EmoteMenu::slotForStick(0.7f, 0.7f, 8) == 1, "emote wheel: up and right picks the one between");
+    check(EmoteMenu::slotForStick(0.1f, 0.1f, 8) == -1, "emote wheel: a small push picks nothing");
 
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
