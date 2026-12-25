@@ -1,5 +1,5 @@
 export default {
-  id: 'couch-commander', name: 'Couch Commander', time: 1798134175, tag: 'Player',
+  id: 'couch-commander', name: 'Couch Commander', version: '0.8.3', time: 1798134175, tag: 'Player',
   summary: 'Menus and the game screen are easier to use with a controller.',
   items: [
     'A big, bright ring shows which button you are on when you move through a menu with a controller',

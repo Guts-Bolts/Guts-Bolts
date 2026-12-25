@@ -1,5 +1,5 @@
 export default {
-  id: 'edge-to-edge', name: 'Edge to Edge', time: 1798146393, tag: 'Player',
+  id: 'edge-to-edge', name: 'Edge to Edge', version: '0.8.3', time: 1798146393, tag: 'Player',
   summary: 'The Player\'s frame now matches the website: full-width red bars and a page as wide as the site\'s.',
   items: [
     'The red bar and the tab strip run across the whole window, like on the website, instead of a floating box',
