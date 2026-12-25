@@ -7,6 +7,6 @@ export default {
     'Long item names stop after two lines, so the prices in a row line up',
     'The search box says what it searches, and it lines up with the list and the button next to it',
     'The heading over the items is a proper heading instead of capital letters, with Sort by beside its list',
-    'In the Player, the Catalog and the Library dropped the old grey look: a white category box, round tiles with a soft shadow and the same badges as the website',
+    'In the Player, the Catalog and the Library dropped the old grey look: a white category box, round tiles with a soft shadow, green prices and the same badges as the website',
   ],
 };

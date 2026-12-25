@@ -26,7 +26,7 @@ test('Player: the catalog helpers use the site look, not the old grey bar or cap
   assert.ok(!b.includes('std::toupper'), 'the heading over the tiles is not in capitals');
   assert.match(b, /Brand::kRadiusMd/);
   assert.match(b, /InputTextWithHint\("##q", hint\.c_str\(\)/, 'a hint in the search box, like the site');
-  for (const f of ['tileBack', 'tag', 'officialBadge', 'name']) assert.match(b, new RegExp(`inline \\w+ ${f}\\(`));
+  for (const f of ['tileBack', 'tag', 'officialBadge', 'name', 'price']) assert.match(b, new RegExp(`inline \\w+ ${f}\\(`));
 });
 
 test('Player: catalog and Library tiles use the shared tile helpers', () => {
@@ -34,6 +34,7 @@ test('Player: catalog and Library tiles use the shared tile helpers', () => {
   assert.match(online, /Browse::tileBack\(dl, p, tile, hover\)/);
   assert.match(online, /Browse::officialBadge\(dl, p, tile\)/);
   assert.match(online, /Browse::name\(it\.name, tile, hover\)/);
+  assert.match(online, /Browse::price\(it\.price\)/, 'green prices, like the site');
   assert.ok(!online.includes('IM_COL32(245, 184, 0, 255)'), 'no old gold hover square');
   const lib = read('src/player/PlayerLibrary.cpp');
   assert.match(lib, /Browse::tileBack\(/);

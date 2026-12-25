@@ -5,6 +5,7 @@
 // "Showing 1 - 42 of N results" above them.
 
 #include "SiteUi.h"
+#include "../game/Bolts.h"
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
@@ -237,6 +238,14 @@ inline void head(const char* heading, int total, State& s) {
     const float y = std::max(ImGui::GetCursorScreenPos().y, start.y + textH) + 6;
     ImGui::GetWindowDrawList()->AddLine(ImVec2(start.x, y), ImVec2(start.x + avail, y), ImGui::GetColorU32(Brand::kLine));
     ImGui::SetCursorScreenPos(ImVec2(start.x, y + 14));
+}
+
+// A tile's price, like the site's .bprice: bold and green, or a bold "Free".
+inline void price(long long bolts) {
+    if (Brand::headFont) ImGui::PushFont(Brand::headFont, 0.0f);
+    if (bolts > 0) Bolts::amount(bolts, 0.0f, Brand::kGreen);
+    else ImGui::TextUnformatted("Free");
+    if (Brand::headFont) ImGui::PopFont();
 }
 
 // One tile (the site's .bcard .pic): round corners, a soft shadow, lifted a little when

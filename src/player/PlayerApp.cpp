@@ -3529,8 +3529,7 @@ void PlayerApp::drawCatalog() {
         ImGui::Dummy(ImVec2(0, 4));
         Browse::name(it.name, tile, hover);
         if (Catalog::owns(it) && it.price > 0) ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Owned");
-        else if (it.price > 0) Bolts::amount(it.price);
-        else ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Free");
+        else Browse::price(it.price);
         ImGui::EndGroup();
         ImGui::PopID();
     }

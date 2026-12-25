@@ -241,8 +241,7 @@ void PlayerApp::drawOnlineCatalog() {
         if (Online::owns(it.id) && it.price > 0) ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Owned");
         else if (lim.is_object() && lim.value("left", 0) <= 0) ImGui::TextDisabled("Sold out");
         else if (a.value("offsale", false)) ImGui::TextDisabled("Off sale");
-        else if (it.price > 0) Bolts::amount(it.price);
-        else ImGui::TextUnformatted("Free");
+        else Browse::price(it.price);
         ImGui::Dummy(ImVec2(0, 10));
         ImGui::EndGroup();
         ImGui::PopID();

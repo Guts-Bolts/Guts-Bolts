@@ -205,8 +205,7 @@ void PlayerApp::drawLibrary() {
         if (hover) Browse::tip(a, dateText(a.value("updated", a.value("created", 0LL))), kind == "model" || kind == "animation" ? "Taken" : "Sales");
         ImGui::Dummy(ImVec2(0, 4));
         Browse::name(a.value("name", std::string()), tile, hover);
-        if (a.value("price", 0LL) > 0) Bolts::amount(a.value("price", 0LL));
-        else ImGui::TextUnformatted("Free");
+        Browse::price(a.value("price", 0LL));
         if (const std::string rating = ratingText(a); !rating.empty()) ImGui::TextDisabled("%s", rating.c_str());
         ImGui::Dummy(ImVec2(0, 10));
         ImGui::EndGroup();
