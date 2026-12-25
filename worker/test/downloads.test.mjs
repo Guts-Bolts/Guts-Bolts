@@ -114,3 +114,10 @@ test('release upload stream rejects an empty body', async () => {
   const stream = new ReadableStream({ start(controller) { controller.close(); } });
   await assert.rejects(() => new Response(limitUploadStream(stream, 2)).arrayBuffer(), /Release upload is empty/);
 });
+
+test('release manifests reject assigning the same package to multiple platforms', () => {
+  assert.equal(normalizeReleaseManifest({
+    version: '1.0.0',
+    files: { windows: 'GutsAndBolts-Windows.zip', linux: 'GutsAndBolts-Windows.zip' },
+  }), null);
+});
