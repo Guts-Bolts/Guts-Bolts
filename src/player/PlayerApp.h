@@ -126,6 +126,7 @@ private:
     void startLoadingScreen(const std::string& gameId, const std::string& title);
     void drawConnectScreen();
     void drawPauseMenu();
+    void openPlayerMenu(const std::string& who, ImVec2 at);   // the friend / follow menu for someone (from the in-game menu's Players tab)
     std::vector<PlayerEntry> currentPlayers() const;   // everyone in the game (or just you, offline)
     // Voice chat works here: a multiplayer game that allows it, and we turned it on.
     bool voiceHere() const;
@@ -501,6 +502,7 @@ private:
     ImVec2      m_listMenuAt{0, 0};
     nlohmann::json m_listRel;        // where you stand with them (friends.relation)
     std::string m_listMsg;           // "Friend request sent!" and such
+    bool        m_padWheelHold = false;   // played an emote with A: the game ignores the pad until A is let go (so it doesn't jump)
     void        drawPlayerMenu();
     bool        m_showJoin = false;
     std::string m_joinAddress;
@@ -524,6 +526,11 @@ private:
     std::string m_giveBoltsTo, m_giveBoltsCode, m_giveBoltsError;
     std::string m_boltsToast;                      // "+5 Bolts for playing!"
     double      m_boltsToastUntil = 0.0;
+    // A controller plugged in or pulled out during a game: a note at the top, and
+    // pulling it out mid-game opens the menu (so you don't keep running off).
+    const char* m_padToast = nullptr;
+    double      m_padToastUntil = 0.0;
+    bool        m_padWasInUse = false;
     std::string m_buyMsg;                          // catalog item dialog
 
     // Online

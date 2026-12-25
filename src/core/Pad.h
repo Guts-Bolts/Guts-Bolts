@@ -19,6 +19,9 @@ float leftTrigger();    // 0..1
 float rightTrigger();
 // The pad was used more recently than the keyboard and mouse.
 bool inUse();
+// A pad was plugged in (1) or pulled out (-1) since the frame before; 0 if nothing
+// changed. (Not on the first frame: a pad that's already there isn't "plugged in".)
+int justChanged();
 
 // Tests: pretend a pad is plugged in, with this stick / trigger / button
 // (ImGuiKey_Gamepad*) held this far (0..1). injectApply() hands them to ImGui (call

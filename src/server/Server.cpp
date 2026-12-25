@@ -2357,14 +2357,29 @@ void GbServer::addExampleGames() {
             if (a.meta.value("access", std::string()) == "private") { a.meta["access"] = "public"; a.created = Online::unixNow(); }
             a.meta.erase("waitsFor");
         }
+        changed = true;
+        // Guts owns it, so it can open it in Studio and publish its own changes (new sounds,
+        // say). Once it has, those are kept: a newer copy in the games folder no longer replaces
+        // them. meta.shipped: a fingerprint of the copy this put there last; the live file still
+        // matching it means nobody changed the game since. (Older servers kept none: they always
+        // put the newest copy in, so theirs is ours.) worker/server.js does the same.
+        auto fingerprint = [](const std::string& bytes) {
+            char hex[16];
+            std::snprintf(hex, sizeof hex, "%x", (unsigned)discoverHash(bytes));
+            return std::string(hex) + ":" + std::to_string(bytes.size());
+        };
+        const std::string shipped = fingerprint(text), was = a.meta.value("shipped", std::string());
+        std::string live;
+        const bool haveLive = a.size > 0 && readFile(blobPath(id), live);
+        if (!was.empty() && haveLive && fingerprint(live) != was) continue;   // Guts changed it: theirs stays, words and all
         const json& info = j.contains("info") ? j["info"] : json::object();
         a.name = Online::cleanText(info.value("title", std::string(title)), 50);
         a.description = Online::cleanText(info.value("description", std::string()), 1000);
-        if (a.size != text.size()) {
+        if (!haveLive || live != text) {
             if (!a.versions.empty()) addVersion(a, text, a.creator, nullptr);   // (if it has a history, this is a new version)
             a.size = text.size(); writeFile(blobPath(id), text);
         }
-        changed = true;
+        a.meta["shipped"] = shipped;
     }
     // The Verified Hat (worker/server.js VERIFIED_HAT, the same hat): an award for
     // confirming an email, not for sale. (This server has no email yet, so nobody
