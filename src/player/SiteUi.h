@@ -35,7 +35,9 @@ inline bool bigButton(const char* label, ImVec4 col, ImVec2 size = ImVec2(0, 0))
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
     const ImVec2 sz = ImGui::CalcItemSize(size, ts.x + pad.x * 2.0f, ts.y + pad.y * 2.0f);
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool hover = ImGui::IsMouseHoveringRect(p, ImVec2(p.x + sz.x, p.y + sz.y)) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    // Lit up when the mouse points at it, or when a controller has it selected.
+    const bool padOn = GImGui->NavCursorVisible && GImGui->NavId != 0 && GImGui->NavId == ImGui::GetID(label);
+    const bool hover = padOn || (ImGui::IsMouseHoveringRect(p, ImVec2(p.x + sz.x, p.y + sz.y)) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem));
     const bool held = hover && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     const float rounding = ImGui::GetStyle().FrameRounding;
     const ImVec2 a = held ? ImVec2(p.x + 1, p.y + 1) : p, b(p.x + sz.x - (held ? 1 : 0), p.y + sz.y - (held ? 1 : 0));

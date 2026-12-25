@@ -166,6 +166,15 @@ void drawGameRules(WorldSettings& w) {
             ImGui::SetTooltip("How many studs tall the screen is. 0 = players zoom with the mouse wheel.\n"
                               "Scripts: workspace.OrthographicSize = 40");
     }
+    // The camera type the game starts with (workspace.CurrentCamera.CameraType).
+    const char* types[] = {"Classic", "Follow"};
+    int type = w.startCamera == CameraType::Follow ? 1 : 0;
+    if (PG::Combo("Camera Type", &type, types, 2)) w.startCamera = type == 1 ? CameraType::Follow : CameraType::Custom;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Classic: players drag to look around.\n"
+                          "Follow: the camera swings round behind the player by itself as they move, so they never\n"
+                          "have to drag (they still can). Great for marbles, cars and runners.\n"
+                          "Scripts: workspace.CurrentCamera.CameraType = Enum.CameraType.Follow");
     // Every player's camera to start with (Roblox's StarterPlayer camera settings).
     CameraOptions& pc = w.playerCamera;
     const char* modes[] = {"Classic", "Lock First Person"};

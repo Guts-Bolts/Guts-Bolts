@@ -63,13 +63,59 @@ bool followsMe(Scene* scene, const Player& player) {
 // Tell scripts where the camera really is (workspace.CurrentCamera.CFrame etc.).
 void publish(const Camera& cam, ScriptCamera& sc, bool keepCFrame) {
     if (!keepCFrame) sc.cframe = glm::inverse(cam.view());
-    if (sc.type == CameraType::Custom) sc.focus = cam.pivot;
+    if (sc.type == CameraType::Custom || sc.type == CameraType::Follow) sc.focus = cam.pivot;
     sc.viewport = glm::vec2((float)std::max(1, cam.width()), (float)std::max(1, cam.height()));
     sc.orthoHeight = cam.orthographic ? cam.viewHeight() : 0.0f;
+}
+
+// The Follow camera.
+constexpr float kFollowHold  = 1.2f;    // after the player turns it, wait this long before swinging back
+constexpr float kFollowPitch = 18.0f;   // the look down it settles to (degrees)
+constexpr float kFollowStart = 1.5f;    // studs a second the subject must move before it swings
+constexpr float kFollowJump  = 40.0f;   // moved further than this in one frame = teleported, not moving
+
+// -180..180: the shortest way round from one angle to another.
+float wrapDegrees(float a) {
+    a = std::fmod(a + 180.0f, 360.0f);
+    if (a < 0.0f) a += 360.0f;
+    return a - 180.0f;
 }
 }
 
 bool firstPerson(const Camera& cam) { return !cam.useCFrame && cam.distance < 0.01f; }
+
+void autoAim(Camera& cam, const glm::vec3& target, float dt) {
+    if (cam.followHasLast && dt > 0.0f) {
+        // Did the player turn it since our last frame (mouse, touch, stick)? Then hold off.
+        const bool turned = std::fabs(wrapDegrees(cam.yaw - cam.followYaw)) > 0.01f || std::fabs(cam.pitch - cam.followPitch) > 0.01f;
+        cam.followIdle = turned ? 0.0f : cam.followIdle + dt;
+        const glm::vec3 moved = target - cam.followLast;
+        const glm::vec2 flat(moved.x, moved.z);
+        const float step = glm::length(flat);
+        const float speed = step / dt;
+        if (cam.followIdle >= kFollowHold && speed > kFollowStart && step < kFollowJump) {
+            // The camera looks along -(cos yaw, sin yaw) (Camera::forward): face the way it moves.
+            const glm::vec2 dir = flat / step;
+            const float want = glm::degrees(std::atan2(-dir.y, -dir.x));
+            const float turn = wrapDegrees(want - cam.yaw);
+            // Coming back towards the camera: don't spin round to the front, just keep watching.
+            if (std::fabs(turn) < 135.0f) {
+                // Faster = swings round sooner (a slow roll barely turns it), always smooth.
+                const float rate = 0.6f + std::min(speed, 30.0f) * 0.11f;   // per second
+                const float k = 1.0f - std::exp(-rate * dt);
+                cam.yaw += turn * k;
+                cam.pitch += (kFollowPitch - cam.pitch) * k * 0.5f;
+            }
+        }
+    } else {
+        cam.followIdle = kFollowHold;   // (just started: free to swing)
+    }
+    cam.yaw = wrapDegrees(cam.yaw);
+    cam.followLast = target;
+    cam.followHasLast = true;
+    cam.followYaw = cam.yaw;
+    cam.followPitch = cam.pitch;
+}
 float swimLook(const Camera& cam) {
     const float y = cam.forward().y;
     return std::clamp(firstPerson(cam) ? y : y + 0.4f, -1.0f, 1.0f);
@@ -194,12 +240,21 @@ void follow(Camera& cam, Player& player, float dt, bool shiftLock) {
         target += right * 0.875f;
         if (mine && !player.isDead() && f.x * f.x + f.z * f.z > 1e-6f) player.faceYaw(glm::degrees(std::atan2(f.x, f.z)));
     }
+    const bool followMode = sc && sc->type == CameraType::Follow;
+    if (followMode && !firstPerson(cam) && !cam.orthographic) autoAim(cam, target, dt);
+    else cam.followHasLast = false;
     if (firstPerson(cam)) {
         cam.pivot = target;   // right in the head, no lag
         if (mine && !player.isDead()) {
             glm::vec3 f = cam.forward();
             if (f.x * f.x + f.z * f.z > 1e-6f) player.faceYaw(glm::degrees(std::atan2(f.x, f.z)));
         }
+    } else if (followMode) {
+        // Follow glides after it more softly, and softer still up and down (bounces and bumps).
+        const float side = 1.0f - std::exp(-dt * 9.0f), up = 1.0f - std::exp(-dt * 5.0f);
+        cam.pivot.x += (target.x - cam.pivot.x) * side;
+        cam.pivot.z += (target.z - cam.pivot.z) * side;
+        cam.pivot.y += (target.y - cam.pivot.y) * up;
     } else {
         cam.pivot += (target - cam.pivot) * std::min(1.0f, dt * 12.0f);
     }
@@ -217,6 +272,8 @@ void follow(Camera& cam, Player& player, float dt, bool shiftLock) {
             cam.yaw += std::sin(t * 1.9f + 0.5f) * shake * 0.8f;
         }
     }
+    // (a shake isn't the player turning it: the Follow camera keeps swinging)
+    if (followMode && cam.followHasLast) { cam.followYaw = cam.yaw; cam.followPitch = cam.pitch; }
     if (sc) publish(cam, *sc, false);
 }
 

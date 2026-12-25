@@ -11,8 +11,13 @@ struct CameraOptions;
 // (except the tool you're holding). Used by the Player app and Studio's Play.
 //
 // Scripts steer it through workspace.CurrentCamera (Scene::camera()): CameraType
-// (Custom / Scriptable / Fixed), CFrame, FieldOfView, CameraSubject, and the
+// (Custom / Follow / Scriptable / Fixed), CFrame, FieldOfView, CameraSubject, and the
 // player's CameraMode and zoom limits (Scene::cameraOptions()).
+//
+// Follow (picked in Studio's Player panel, or by a script) is the normal camera that
+// also swings round behind whatever it follows as it moves, and glides after it more
+// softly, so players never have to drag to look. Dragging still turns it; it waits a
+// moment after that before swinging back.
 namespace PlayCamera {
 
 bool firstPerson(const Camera& cam);
@@ -27,6 +32,11 @@ void zoom(Camera& cam, float wheel, const CameraOptions& options);
 // `shiftLock`: Roblox's Shift Lock: the camera sits over the right shoulder and
 // the character turns to face wherever the camera looks.
 void follow(Camera& cam, Player& player, float dt, bool shiftLock = false);
+// The Follow camera's swing, one frame: `target` is where the subject is now. Turns
+// the camera (yaw, and pitch towards a gentle look down) to face the way the subject is
+// moving, unless the player turned it in the last moment or the subject comes back
+// towards the camera. follow() calls it; public so the tests can drive it.
+void autoAim(Camera& cam, const glm::vec3& target, float dt);
 // Mouse movement -> camera turn, with the player's sensitivity / invert settings.
 void turn(Camera& cam, float dx, float dy);
 // Fade the character by how close the camera is.

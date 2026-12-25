@@ -43,9 +43,11 @@ struct CameraOptions {
 
 // Enum.CameraType. Custom = the normal camera that follows the CameraSubject;
 // Scriptable = the engine leaves it alone and shows whatever CFrame scripts set;
-// Fixed = it stays where it is (the mouse can still turn it). Roblox's other types
-// (Follow, Track, Watch, Attach, Orbital) act like Custom.
-enum class CameraType { Custom, Scriptable, Fixed };
+// Fixed = it stays where it is (the mouse can still turn it);
+// Follow = like Custom, but it also swings round behind the subject by itself as it
+// moves, so players never have to drag to look (they still can). The other types
+// (Track, Watch, Attach, Orbital) act like Custom.
+enum class CameraType { Custom, Scriptable, Fixed, Follow };
 
 // workspace.CurrentCamera while playing. Scripts read and change it (LuaInstance.cpp);
 // the play camera (game/PlayCamera.cpp) follows it and writes back where it really is
@@ -176,6 +178,9 @@ struct WorldSettings {
     float      streamRadius = 512.0f;
     // Every player's camera to start with: CameraMode and zoom limits (Roblox's StarterPlayer).
     CameraOptions playerCamera;
+    // The camera type the game starts with (workspace.CurrentCamera.CameraType): Custom
+    // (the normal one: drag to look around) or Follow (it swings behind you by itself).
+    CameraType startCamera = CameraType::Custom;
     // The in-game player list (leaderboard): shown or not, its colours and title.
     PlayerListStyle playerList;
     // How the engine's own game UI looks (health bar, player list, hotbar, chat): theme, colours, places.

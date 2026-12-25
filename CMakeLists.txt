@@ -574,6 +574,7 @@ add_library(gb_engine STATIC
     src/core/KeyBinds.cpp
     src/core/I18n.cpp
     src/core/Pad.cpp
+    src/core/PadNav.cpp
     src/core/Vr.cpp
     src/core/Paths.cpp
     src/core/FileDialog.cpp
@@ -1249,6 +1250,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerAssetVersionsTests gb_version)
     target_link_libraries(ServerAssetVersionsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerAssetVersionsTests COMMAND ServerAssetVersionsTests)
+    add_executable(ServerBuiltinGameEditsTests tests/ServerBuiltinGameEditsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerBuiltinGameEditsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerBuiltinGameEditsTests gb_version)
+    target_link_libraries(ServerBuiltinGameEditsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerBuiltinGameEditsTests COMMAND ServerBuiltinGameEditsTests)
 
     # Leaderboards and upload achievements (ServerLeaderboards.cpp).
     add_executable(ServerLeaderboardsTests tests/ServerLeaderboardsTests.cpp ${GB_SERVER_TEST_SOURCES})
@@ -1879,6 +1885,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(UiPropsTests PRIVATE gb_engine)
     add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Menus with a controller: LB / RB tabs, plugged in / pulled out, the selection ring, button hints.
+    add_executable(PadNavTests tests/PadNavTests.cpp)
+    target_link_libraries(PadNavTests PRIVATE gb_engine)
+    add_test(NAME PadNavTests COMMAND PadNavTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CoreUiThemeTests tests/CoreUiThemeTests.cpp)
     target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
     add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
@@ -1961,6 +1971,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(CutsceneTests tests/CutsceneTests.cpp)
     target_link_libraries(CutsceneTests PRIVATE gb_engine)
     add_test(NAME CutsceneTests COMMAND CutsceneTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(FollowCameraTests tests/FollowCameraTests.cpp)
+    target_link_libraries(FollowCameraTests PRIVATE gb_engine)
+    add_test(NAME FollowCameraTests COMMAND FollowCameraTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Game templates: each builds, saves, loads and plays with no script errors.
     add_executable(GameTemplatesTests tests/GameTemplatesTests.cpp src/editor/GameTemplates.cpp src/editor/LevelGen.cpp src/editor/Premades.cpp)
