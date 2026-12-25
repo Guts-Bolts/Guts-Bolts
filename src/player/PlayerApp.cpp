@@ -5,6 +5,7 @@
 #include "../core/TextFilter.h"
 #include "../core/Language.h"
 #include "../core/Pad.h"
+#include "../core/PadNav.h"
 #include <map>
 #include "SiteUi.h"
 #include "LaunchLink.h"
@@ -1683,6 +1684,14 @@ void PlayerApp::drawAvatar(float dt) {
 
 void PlayerApp::drawGame(float dt) {
     ImGuiIO& io = ImGui::GetIO();
+    // A controller plugged in or pulled out: say so. Pulled out while you were playing
+    // with it: open the menu, like a console does, so the game waits for you.
+    if (const int padChange = Pad::justChanged()) {
+        m_padToast = padChange > 0 ? "Controller connected" : "Controller disconnected";
+        m_padToastUntil = ImGui::GetTime() + 3.0;
+        if (padChange < 0 && m_padWasInUse && !m_paused && !m_photo && !m_chatOpen) { m_paused = true; m_menuTab = 0; m_menuConfirm = 0; }
+    }
+    m_padWasInUse = Pad::inUse();
     // Photo mode: F2 goes in and out; Esc (or B) also comes back out of it.
     if (m_photo && (!canTakePhotos() || (!io.WantTextInput &&
                     (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_F2, false) ||
@@ -1692,7 +1701,7 @@ void PlayerApp::drawGame(float dt) {
         startPhoto();
     else if (!m_photo && !io.WantTextInput && !m_chatOpen && !KeyBinds::waiting() && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
                                              ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) ||
-                                             (m_paused && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
+                                             (m_paused && m_listMenu.empty() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
         if (m_menuConfirm) m_menuConfirm = 0;   // Esc (or B) backs out of "Are you sure?"
         else { m_paused = !m_paused; m_menuTab = 0; }
     }
@@ -1775,15 +1784,24 @@ void PlayerApp::drawGame(float dt) {
         return;
     }
 
-    // Chat: "/" or Enter starts typing (not for guests: they sign up to chat).
+    // Chat: "/" or Enter starts typing, or a controller's D-pad right (unless the game
+    // took that button for itself). Not for guests: they sign up to chat.
     const bool guestChat = Online::online() && Online::isGuest();
+    const bool padChat = Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false) &&
+                         !m_session->scripts().inputSunk(ImGuiKey_GamepadDpadRight);
     if (!m_chatOpen && !guestChat && !io.WantTextInput && !m_paused && !m_photo &&
-        (ImGui::IsKeyPressed(ImGuiKey_Slash, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false)))
+        (ImGui::IsKeyPressed(ImGuiKey_Slash, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || padChat))
         m_chatOpen = true;
 
     // Simulate (the world keeps running while the menu is open, like Roblox).
     bool acceptInput = !m_paused && !m_showSettings && !m_chatOpen && !m_photo &&   // (photo mode: you stand still)
                        !(spectateManual() && spectating());                       // (and while watching others)
+    // The emote wheel open with a controller: the sticks and A pick an emote, so the
+    // character stands still (and doesn't jump on the A that played it).
+    if (m_padWheelHold && !ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) m_padWheelHold = false;
+    const bool padWheel = Pad::inUse() && m_scene->coreGui().emotesOpen;
+    const bool gameInput = acceptInput;   // (before the wheel takes the pad: the wheel itself still listens)
+    if (padWheel || m_padWheelHold) acceptInput = false;
     ImVec2 max(pos.x + size.x, pos.y + size.y);
     const bool touch = GraphicsSettings::get().touchEnabled();
     // VR: wait for the headset's next picture, read its controllers (they walk you
@@ -2057,9 +2075,15 @@ void PlayerApp::drawGame(float dt) {
     drawSpectate(dl, pos, max);   // "Spectating ..." with < > (PlayerSpectate.cpp)
     drawClipMsg(dl, pos, max);    // F3: save the last 30 seconds (PlayerClips.cpp)
     drawVoiceHud(dl, pos, max, touch);
-    // The emote menu: B (or the smiley button on phones) opens a wheel of your emotes.
-    EmoteMenu::update(dl, pos, max, *m_scene, acceptInput && !io.WantTextInput && !m_session->runOnly(),
-                      tapped ? &tapAt : nullptr, !touch && hovered);
+    // The emote menu: B (or the smiley button on phones, or a controller's D-pad left)
+    // opens a wheel of your emotes.
+    const bool wheelKeys = gameInput && !io.WantTextInput && !m_session->runOnly();
+    if (wheelKeys && Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) &&
+        !m_session->scripts().inputSunk(ImGuiKey_GamepadDpadLeft))
+        EmoteMenu::toggle(*m_scene);
+    const bool wheelWasOpen = m_scene->coreGui().emotesOpen;
+    EmoteMenu::update(dl, pos, max, *m_scene, wheelKeys, tapped ? &tapAt : nullptr, !touch && hovered);
+    if (wheelWasOpen && !m_scene->coreGui().emotesOpen && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) m_padWheelHold = true;
     // The game's CoreUiStyle PlayerListOpen: open or folded at the start (and when a script changes it).
     if (const bool want = m_scene->world().coreUi.playerListOpen; m_listOpenScene != m_scene.get() || want != m_listOpenWanted) {
         m_listOpenScene = m_scene.get();
@@ -2139,9 +2163,31 @@ void PlayerApp::drawGame(float dt) {
     // Menu button + FPS. (Touch screens get their own buttons instead.)
     if (touch) {
         if (acceptInput) m_touch.draw(dl);
+    } else if (Pad::inUse()) {
+        // Playing with a controller: the buttons for the menu, the player list and chat
+        // instead of a Menu button to click.
+        PadNav::Hint hints[4];
+        int n = 0;
+        hints[n++] = {PadNav::Button::Menu, "Menu"};
+        if (m_scene->world().playerList.show && m_scene->coreGui().enabled("PlayerList"))
+            hints[n++] = {PadNav::Button::View, m_listOpen ? "Hide players" : "Players"};
+        if (m_scene->coreGui().enabled("Chat") && !guestChat && !m_chatOpen) hints[n++] = {PadNav::Button::DpadRight, "Chat"};
+        if (EmoteMenu::available(*m_scene) && !m_session->runOnly() && !m_scene->coreGui().emotesOpen)
+            hints[n++] = {PadNav::Button::DpadLeft, "Emotes"};
+        float x = pos.x + 12;
+        const float hs = 26.0f;
+        for (int i = 0; i < n; ++i) x += PadNav::drawHint(dl, ImVec2(x, max.y - 12 - hs), hints[i].b, hints[i].text, hs, 0.9f) + 14.0f;
     } else {
         ImGui::SetCursorScreenPos(ImVec2(pos.x + 12, max.y - 44));
         if (bigButton("Menu (Esc)", ImVec4(0.1f, 0.1f, 0.12f, 0.8f))) m_paused = true;
+    }
+    // "Controller connected" / "Controller disconnected", top middle, fading out.
+    if (m_padToast && ImGui::GetTime() < m_padToastUntil) {
+        const ImVec2 ts = ImGui::CalcTextSize(m_padToast);
+        const float fade = (float)std::min(1.0, m_padToastUntil - ImGui::GetTime());
+        const float w = ts.x + 32, x = pos.x + (size.x - w) * 0.5f, y = pos.y + 100;
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + ts.y + 16), IM_COL32(20, 22, 28, (int)(215 * fade)), (ts.y + 16) * 0.5f);
+        dl->AddText(ImVec2(x + 16, y + 8), IM_COL32(255, 255, 255, (int)(255 * fade)), m_padToast);
     }
     if (GraphicsSettings::get().showFps) {
         char fps[32];
@@ -2437,7 +2483,10 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
             ImGui::SameLine();
             if (ImGui::Button("X", ImVec2(-1, 0))) { m_chatOpen = false; m_chatInput.clear(); }
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { m_chatOpen = false; m_chatInput.clear(); }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
+            m_chatOpen = false;   // (Esc, or a controller's B)
+            m_chatInput.clear();
+        }
     } else if (Online::online() && Online::isGuest()) {
         // Greyed out, with the reason, like Roblox's guests.
         ImGui::BeginDisabled();
@@ -2448,7 +2497,12 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Guests can't chat. Leave the game and sign up (it's free) to talk to other players.");
     } else {
-        if (!touch) ImGui::TextDisabled("Press / to chat");
+        if (Pad::inUse()) {   // (a controller: its button instead)
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float hs = ImGui::GetFrameHeight() * 0.85f;
+            const float hw = PadNav::drawHint(ImGui::GetWindowDrawList(), at, PadNav::Button::DpadRight, "to chat", hs, 0.75f);
+            ImGui::Dummy(ImVec2(hw, hs));
+        } else if (!touch) ImGui::TextDisabled("Press / to chat");
     }
     ImGui::End();
     ImGui::PopStyleVar(pushedVar);
@@ -2572,6 +2626,11 @@ void PlayerApp::drawPauseMenu() {
         bool no = bigButton(reset ? "Don't Reset" : "Don't Leave",
                             ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 44));
         if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Enter, false)) yes = true;
+        if (Pad::inUse()) {   // (a controller: which buttons do what)
+            const PadNav::Hint hints[] = {{PadNav::Button::A, "Select"}, {PadNav::Button::B, "Back"}};
+            const ImVec2 wp = ImGui::GetWindowPos();
+            PadNav::drawHintRow(ImGui::GetWindowDrawList(), wp.x, wp.x + w, wp.y + h - 46.0f, hints, 2);
+        }
         ImGui::End();
         ImGui::PopStyleVar(2);
         ImGui::PopStyleColor();
@@ -2585,8 +2644,9 @@ void PlayerApp::drawPauseMenu() {
         return;
     }
 
-    // Tabs along the top.
+    // Tabs along the top. (A controller's LB / RB flip through them.)
     const char* tabs[] = {"Players", "Settings", "Help"};
+    if (!io.WantTextInput && !KeyBinds::waiting()) PadNav::tabStep(m_menuTab, 3);
     const float tw = (w - 32 - 16) / 3.0f;
     for (int i = 0; i < 3; ++i) {
         if (i) ImGui::SameLine(0, 8);
@@ -2595,7 +2655,8 @@ void PlayerApp::drawPauseMenu() {
     }
     ImGui::Spacing();
 
-    const float bottom = 52.0f;
+    const bool padHints = Pad::inUse();   // (playing with a controller: a row of button hints above the bottom buttons)
+    const float bottom = padHints ? 86.0f : 52.0f;
     ImGui::BeginChild("##menuBody", ImVec2(0, -bottom), false);
     if (m_menuTab == 0) {
         ImGui::TextDisabled("%s", m_currentTitle.c_str());
@@ -2611,7 +2672,14 @@ void PlayerApp::drawPauseMenu() {
             ImVec2 a = ImGui::GetCursorScreenPos();
             ImVec2 z(a.x + ImGui::GetContentRegionAvail().x, a.y + 40);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(a, z, IM_COL32(40, 42, 48, 255), 6.0f);
+            // Each row is a button: click it (or pick it with a controller and press A) for
+            // the friend / follow menu, like a name on the leaderboard.
+            const bool me = e.name == Online::playerName();
+            const bool picked = ImGui::InvisibleButton("##row", ImVec2(z.x - a.x, 40));
+            const bool lit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+            if (picked && !me) openPlayerMenu(e.name, ImVec2(std::max(a.x, z.x - 200.0f), z.y));
+            ImGui::SetCursorScreenPos(a);
+            dl->AddRectFilled(a, z, lit && !me ? IM_COL32(56, 60, 70, 255) : IM_COL32(40, 42, 48, 255), 6.0f);
             dl->AddCircleFilled(ImVec2(a.x + 22, a.y + 20), 13, IM_COL32(90, 150, 230, 255));
             float x = a.x + 44;
             dl->AddText(ImVec2(x, a.y + 12), IM_COL32(255, 255, 255, 255), e.name.c_str());
@@ -2899,7 +2967,11 @@ void PlayerApp::drawPauseMenu() {
         key("LB / RB", "Last / next tool;  B / Circle puts it away");
         key("X / Square", "Use the prompt you're next to (\"Open\", \"Talk\"...)");
         key("D-pad", "Up and down zoom in and out");
-        key("Start", "Open or close this menu (the D-pad and A pick in it)");
+        key("Start", "Open or close this menu (the D-pad and A pick in it, B goes back)");
+        key("LB / RB in a menu", "Switch between the menu's tabs");
+        key("D-pad right", "Chat (B closes it)");
+        key("D-pad left", "Emotes: point a stick at one and press A (B closes)");
+        key("Players tab", "Pick a player and press A to friend or follow them");
         key("Back / Select", "Show or hide the player list");
         ImGui::SeparatorText("VR headset (Settings > Play in VR)");
         key("Left stick", "Walk the way you look");
@@ -2912,14 +2984,23 @@ void PlayerApp::drawPauseMenu() {
         key("Typing", "A keyboard shows on the floating screen: point at a key and pull the trigger");
     }
     ImGui::EndChild();
+    if (padHints) {
+        const PadNav::Hint hints[] = {{PadNav::Button::A, "Select"}, {PadNav::Button::B, "Back to game"},
+                                      {PadNav::Button::LB, nullptr}, {PadNav::Button::RB, "Tabs"}};
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        PadNav::drawHintRow(ImGui::GetWindowDrawList(), at.x, at.x + ImGui::GetContentRegionAvail().x, at.y + 2.0f, hints, 4);
+        ImGui::Dummy(ImVec2(0, 34));
+    }
 
-    // Bottom buttons, like Roblox: [R] Reset Character, [L] Leave Game, [Esc] Resume Game.
+    // Bottom buttons: Reset Character, Leave Game, Resume Game. With a keyboard they show
+    // their keys ([R], [L], [Esc]); with a controller, no keys (the hints above say it).
+    // (The "###" part keeps each button the same one when the label changes.)
     const float bw = (w - 32 - 16) / 3.0f;
-    if (bigButton("[R]  Reset Character", ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 40))) m_menuConfirm = 1;
+    if (bigButton(padHints ? "Reset Character###reset" : "[R]  Reset Character###reset", ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 40))) m_menuConfirm = 1;
     ImGui::SameLine(0, 8);
-    if (bigButton("[L]  Leave Game", Brand::kRed, ImVec2(bw, 40))) m_menuConfirm = 2;
+    if (bigButton(padHints ? "Leave Game###leave" : "[L]  Leave Game###leave", Brand::kRed, ImVec2(bw, 40))) m_menuConfirm = 2;
     ImGui::SameLine(0, 8);
-    if (bigButton("[Esc]  Resume Game", kGreen, ImVec2(bw, 40))) m_paused = false;
+    if (bigButton(padHints ? "Resume Game###resume" : "[Esc]  Resume Game###resume", kGreen, ImVec2(bw, 40))) m_paused = false;
     ImGui::End();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
@@ -3559,6 +3640,7 @@ void PlayerApp::drawPlayerMenu() {
     bool keep = true;
     ImGui::Begin("##playermenu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    if (ImGui::IsWindowAppearing()) ImGui::SetWindowFocus();   // (so a controller's D-pad moves through it)
     ImGui::TextUnformatted(who.c_str());
     ImGui::Separator();
     auto send = [this, who](const char* op, const char* done) {
@@ -3610,5 +3692,17 @@ void PlayerApp::drawPlayerMenu() {
     ImGui::End();
     ImGui::PopStyleVar();
     Classic::popLight();
-    if (!keep || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_listMenu.clear();
+    if (!keep || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        m_listMenu.clear();   // (Esc, or a controller's B)
+}
+
+void PlayerApp::openPlayerMenu(const std::string& who, ImVec2 at) {
+    m_listMenu = who;
+    m_listMenuAt = at;
+    m_listRel = nlohmann::json();
+    m_listMsg.clear();
+    if (!Online::isGuest())
+        Online::request("friends.relation", {{"user", who}}, [this, who](const nlohmann::json& r) {
+            if (m_listMenu == who) m_listRel = r;
+        });
 }

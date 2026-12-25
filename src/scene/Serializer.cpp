@@ -1509,6 +1509,7 @@ json settingsJson(Scene& scene, bool withTerrain = true) {
     if (ws.avatarType == AvatarType::B15) j["world"]["avatarType"] = "B15";   // (only games that changed it)
     if (ws.avatar != AvatarRules{}) j["world"]["avatar"] = ws.avatar.toJson();   // (only games that changed them)
     if (!ws.smoothB15) j["world"]["smoothB15"] = false;                       // (only games that turned it off)
+    if (ws.startCamera == CameraType::Follow) j["world"]["cameraType"] = "Follow";   // (only games that picked it)
     if (ws.playerCamera != CameraOptions{})   // (only games that changed them)
         j["world"]["playerCamera"] = {{"lockFirstPerson", ws.playerCamera.lockFirstPerson},
                                       {"minZoom", ws.playerCamera.minZoom}, {"maxZoom", ws.playerCamera.maxZoom}};
@@ -1619,6 +1620,7 @@ void applySettings(Scene& scene, const json& j) {
                 w.fallDamageSpeed *= std::sqrt(kDefaultGravity / was);
         }
         if (j["world"].contains("collisionGroups")) w.collisionGroups = Serializer::collisionGroupsFromJson(j["world"]["collisionGroups"]);
+        w.startCamera = get<std::string>(j["world"], "cameraType", std::string()) == "Follow" ? CameraType::Follow : CameraType::Custom;
         if (j["world"].contains("playerCamera") && j["world"]["playerCamera"].is_object()) {
             const json& pc = j["world"]["playerCamera"];
             CameraOptions& o = w.playerCamera;

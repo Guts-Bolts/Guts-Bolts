@@ -18,6 +18,12 @@ namespace EmoteMenu {
 // doesn't also use it).
 bool update(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, bool keys, const ImVec2* tap, bool mouse = true);
 
+// With a controller (while it's open): point a stick at an emote and press A to play
+// it; B closes the wheel. Which slot a stick pushed this way (x right, y up) points at,
+// out of `slots` around the wheel (slot 0 at the top, going clockwise), or -1 when the
+// stick is near the middle.
+int slotForStick(float x, float y, int slots);
+
 // Can this player use it right now? (a character, not turned off by the game)
 bool available(Scene& scene);
 // Open or close it (if it's available).
