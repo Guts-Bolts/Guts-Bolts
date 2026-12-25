@@ -1255,6 +1255,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBuiltinGameEditsTests gb_version)
     target_link_libraries(ServerBuiltinGameEditsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBuiltinGameEditsTests COMMAND ServerBuiltinGameEditsTests)
+    add_executable(BuiltinGamesTests tests/BuiltinGamesTests.cpp)
+    target_include_directories(BuiltinGamesTests PRIVATE src/)
+    add_test(NAME BuiltinGamesTests COMMAND BuiltinGamesTests)
 
     # Leaderboards and upload achievements (ServerLeaderboards.cpp).
     add_executable(ServerLeaderboardsTests tests/ServerLeaderboardsTests.cpp ${GB_SERVER_TEST_SOURCES})

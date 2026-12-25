@@ -4,6 +4,7 @@
 // it can be fixed and what to try next.
 #include "../scene/AnimFromText.h"
 #include "AiTools.h"
+#include "../online/BuiltinGames.h"
 #include "GameCheck.h"
 #include "VisualScript.h"
 #include "Editor.h"
@@ -2137,7 +2138,8 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
         const std::string mode = str("mode").empty() ? "auto" : str("mode");
         if (mode != "auto" && mode != "new" && mode != "update")
             return failWith("INVALID_INPUT", "mode must be auto, new or update.", "", json::array({"auto", "new", "update"}));
-        const bool published = !m_scene->info().publishedId.empty();
+        // (a built-in game's id only counts for the Guts account: anyone else publishes a copy)
+        const bool published = BuiltinGames::canUpdate(m_scene->info().publishedId, Online::me().value("official", false));
         if (mode == "update" && !published)
             return fail("NOT_PUBLISHED", "This game hasn't been published yet, so there's nothing to update.", "Use mode \"new\" (or auto).");
         const bool update = mode == "update" || (mode == "auto" && published);

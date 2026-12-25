@@ -2,6 +2,7 @@
 // game, and the Library (plugins and audio people uploaded).
 #include "Editor.h"
 #include "LearnHighlight.h"
+#include "../online/BuiltinGames.h"
 #include "panels/ViewportPanel.h"
 #include "Plugins.h"
 #include "Thumbnailer.h"
@@ -247,6 +248,8 @@ void Editor::renderPublishDialog() {
         ImGui::TextDisabled("Checks are advisory, do not execute scripts, and cannot prove runtime safety or performance.");
     }
     const std::string& published = m_scene->info().publishedId;
+    // (a built-in game is the Guts account's: anyone else publishes their own copy)
+    const bool mine = BuiltinGames::canUpdate(published, Online::me().value("official", false));
     auto send = [this](bool update) {
         m_publishMsg = "Publishing...";
         publishGame(m_publishName, m_publishDesc, update, [this](const json& r) {
@@ -260,7 +263,7 @@ void Editor::renderPublishDialog() {
         });
     };
     ImGui::BeginDisabled(m_onlineBusy || m_publishName.empty());
-    if (!published.empty()) {
+    if (mine) {
         if (ImGui::Button("Update published game", ImVec2(200, 30))) send(true);
         StudioLearnHighlight::mark("publish.confirm");
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Publish this as the newest version (the old ones are kept in the game's Version history on the website)");
@@ -268,6 +271,7 @@ void Editor::renderPublishDialog() {
         if (ImGui::Button("Publish as a new game", ImVec2(180, 30))) send(false);
         StudioLearnHighlight::mark("publish.new");
     } else {
+        if (!published.empty()) ImGui::TextWrapped("This is one of the built-in games, so only the Guts account can update it. Publish puts your own copy online.");
         if (ImGui::Button("Publish", ImVec2(140, 30))) send(false);
         StudioLearnHighlight::mark("publish.confirm");
     }
