@@ -1,5 +1,6 @@
 #include "AppWindow.h"
 #include "Pad.h"
+#include "PadNav.h"
 #include <cmath>
 #include "Settings.h"
 #include "I18n.h"
@@ -221,6 +222,7 @@ float AppWindow::beginFrame(const std::function<void()>& beforeImGui) {
 }
 
 void AppWindow::endFrame(const std::string& screenshotPath) {
+    PadNav::drawFocusRing();   // (playing with a controller: a big ring around what's selected)
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     if (m_afterUi) m_afterUi();

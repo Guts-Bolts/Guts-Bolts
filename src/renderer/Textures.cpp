@@ -1,6 +1,7 @@
 #include "EditableImages.h"
 #include "Textures.h"
 #include "GL.h"
+#include "Mesh.h"   // (Mesh::headless: no graphics card, so no pictures)
 #include "../core/Log.h"
 #include "../core/Paths.h"
 #include "../core/Settings.h"
@@ -281,7 +282,9 @@ void load(const std::string& id, Entry& e) {
 } // namespace
 
 unsigned get(const std::string& id) {
-    if (id.empty()) return 0;
+    // Headless (a game server, the tests): there's no graphics card to put a picture on, and
+    // asking for one crashed. GameGui then just draws no picture, the same as one not loaded yet.
+    if (id.empty() || Mesh::headless) return 0;
     if (id.rfind("editable://", 0) == 0) return EditableImages::texture(id);   // drawn by the game (EditableImages.h)
     Entry& e = cache()[id];
     if (!e.tex && !e.broken && now() >= e.retryAt) load(id, e);
@@ -313,7 +316,7 @@ void forget(const std::string& id) {
 
 unsigned orm(const std::string& occlusion, const std::string& roughness, const std::string& metalness, bool has[3]) {
     has[0] = has[1] = has[2] = false;
-    if (occlusion.empty() && roughness.empty() && metalness.empty()) return 0;
+    if (Mesh::headless || (occlusion.empty() && roughness.empty() && metalness.empty())) return 0;
     const std::string key = occlusion + "|" + roughness + "|" + metalness;
     Packed& e = packed()[key];
     if (!e.tex && !e.broken && now() >= e.retryAt) {
@@ -359,6 +362,7 @@ unsigned orm(const std::string& occlusion, const std::string& roughness, const s
 }
 
 unsigned put(const std::string& id, const unsigned char* rgba, int w, int h) {
+    if (Mesh::headless) return 0;
     Entry& e = cache()[id];
     if (!e.tex) glGenTextures(1, &e.tex);
     // GL wants the bottom row first.
