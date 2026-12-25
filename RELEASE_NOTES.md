@@ -1,8 +1,8 @@
-# Guts&Bolts 0.8.3: Deck the Halls (December 24, 2026)
+# Guts&Bolts 0.8.3: Deck the Halls (December 25, 2026)
 
 Characters can be any shape now, Fyxa can build a whole game for you,
-big imported games stop crawling, and the website got a lot of new
-places to hang out. Just in time for Christmas.
+big imported games stop crawling, controllers work everywhere, and the
+Player app now looks just like the website. Merry Christmas.
 
 ## New in games
 - Be taller, shorter, a dog, a ball or a car: characters can be any size
@@ -16,11 +16,22 @@ places to hang out. Just in time for Christmas.
 - Pressing Play in a game with tens of thousands of parts runs more than
   twice as smoothly, and the stutters are gone.
 - Mesh parts bump into things with their real shape, not a box.
+- A new Follow camera swings round behind you by itself, so you never
+  have to drag to look.
+- Play with a controller: menus, the game screen, an emote wheel and the
+  Players tab all work with a gamepad.
 - Characters look at the person next to them, and hats turn with the head.
 - Rain makes little rings on water, and pools with a stream pouring in
   stay clear.
 - A new built-in game: Ball Bearing Bash, a marble party game with five
-  modes.
+  modes. Its camera follows your marble, and its screen fits phones.
+
+## New in the Player app
+- The Player looks like the website: the same colours, corners, bold
+  titles, full-width red bars, game rows and Settings popup.
+- The website's search box sits in the Player's top bar, with a Search
+  page.
+- The Catalog and Library look the same as on the website.
 
 ## New in Studio
 - Studio no longer crawls when you open or import a whole game with tens
@@ -35,6 +46,8 @@ places to hang out. Just in time for Christmas.
 - A drag-and-drop UI Designer for menus and HUDs.
 - Path-traced pictures of your game for key art and trailers.
 - A Check my game button that finds what would break before people play.
+- Ball Bearing Bash has map folders, so you can build more arenas and drop
+  them in.
 
 ## New on the website
 - The Assembly Line: a monthly rewards track with Bolts, plaques,
@@ -60,6 +73,8 @@ places to hang out. Just in time for Christmas.
   names, and share ban lists with other creators.
 - Six Christmas gift boxes that open on Christmas Day, and a Santa Claus
   bundle.
+- Small fixes all over the website so it looks neat and finished, and a
+  neater Catalog.
 
 ## Safer and steadier
 - Uploads can only carry the settings their creator is allowed to set.

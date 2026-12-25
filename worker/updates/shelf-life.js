@@ -1,5 +1,5 @@
 export default {
-  id: 'shelf-life', name: 'Shelf Life', time: 1798157025, tag: 'Website',
+  id: 'shelf-life', name: 'Shelf Life', version: '0.8.3', time: 1798157025, tag: 'Website',
   summary: 'The Catalog looks neater on the website, and the same in the Player.',
   items: [
     'The gold Official badge sits in the corner of each item\'s picture instead of floating above it',

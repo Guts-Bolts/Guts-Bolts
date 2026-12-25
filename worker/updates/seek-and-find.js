@@ -1,5 +1,5 @@
 export default {
-  id: 'seek-and-find', name: 'Seek and Find', time: 1798174605, tag: 'Player',
+  id: 'seek-and-find', name: 'Seek and Find', version: '0.8.3', time: 1798174605, tag: 'Player',
   summary: 'The Player has the website\'s search box in its top bar.',
   items: [
     'A white search box sits in the Player\'s red top bar, like on the website',

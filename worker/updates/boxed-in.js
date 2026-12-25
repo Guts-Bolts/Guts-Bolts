@@ -1,5 +1,5 @@
 export default {
-  id: 'boxed-in', name: 'Boxed In', time: 1798147022, tag: 'Player',
+  id: 'boxed-in', name: 'Boxed In', version: '0.8.3', time: 1798147022, tag: 'Player',
   summary: 'The Player\'s game rows and Settings popup now look like the website\'s.',
   items: [
     'Each row of games on the home page sits in a white box with a title strip, like on the website',

@@ -1,5 +1,5 @@
 export default {
-  id: 'two-of-a-kind', name: 'Two of a Kind', time: 1798140605, tag: 'Website',
+  id: 'two-of-a-kind', name: 'Two of a Kind', version: '0.8.3', time: 1798140605, tag: 'Website',
   summary: 'The website and the Player app now take their colours and corners from the very same file.',
   items: [
     'One list of colours and corner sizes (design/tokens.json) makes both the website\'s look and the Player\'s',

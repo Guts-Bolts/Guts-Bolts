@@ -1,5 +1,5 @@
 export default {
-  id: 'spit-and-polish', name: 'Spit and Polish', time: 1798140130, tag: 'Website',
+  id: 'spit-and-polish', name: 'Spit and Polish', version: '0.8.3', time: 1798140130, tag: 'Website',
   summary: 'Small fixes all over the website so it looks neat and finished.',
   items: [
     'The footer is a tidy row of links, without a stray "\\n" before Socials',
