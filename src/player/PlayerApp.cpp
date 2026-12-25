@@ -29,6 +29,7 @@
 #include "../game/Profile.h"
 #include "../game/SettingsWindow.h"
 #include "../game/UpdateToast.h"
+#include "BrowseUi.h"
 #include "../renderer/SceneRenderer.h"
 #include "../renderer/Benchmark.h"
 #include "../core/Scalability.h"
@@ -3521,15 +3522,12 @@ void PlayerApp::drawCatalog() {
         if (ImGui::InvisibleButton("##item", ImVec2(tile, tile))) m_openItem = list[k];
         bool hover = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, ImVec2(p.x + tile, p.y + tile), IM_COL32(255, 255, 255, 255));
-        dl->AddRect(p, ImVec2(p.x + tile, p.y + tile), hover ? IM_COL32(225, 29, 42, 255) : IM_COL32(160, 165, 175, 255),
-                    0, 0, hover ? 2.0f : 1.0f);
+        Browse::tileBack(dl, p, tile, hover);   // round corners and a soft shadow, like the site's tiles
         itemPicture(dl, ImVec2(p.x + tile * 0.5f, p.y + tile * 0.5f), tile * 0.8f, it);
         if (Catalog::isWearing(it))
-            dl->AddText(ImVec2(p.x + 6, p.y + 4), IM_COL32(20, 140, 60, 255), "Wearing");
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + tile);
-        ImGui::TextColored(Classic::kLink, "%s", it.name.c_str());
-        ImGui::PopTextWrapPos();
+            dl->AddText(ImVec2(p.x + 10, p.y + 8), IM_COL32(20, 140, 60, 255), "Wearing");
+        ImGui::Dummy(ImVec2(0, 4));
+        Browse::name(it.name, tile, hover);
         if (Catalog::owns(it) && it.price > 0) ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Owned");
         else if (it.price > 0) Bolts::amount(it.price);
         else ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Free");
