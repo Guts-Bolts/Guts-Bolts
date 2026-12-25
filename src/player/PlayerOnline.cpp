@@ -1,6 +1,7 @@
 // The site's online side: talking to a Guts&Bolts server for Bolts, the
 // catalog, uploads (the Create page), published games and staff tools.
 #include "PlayerApp.h"
+#include "../core/BrandFonts.h"
 #include "SiteUi.h"
 #include "BrowseUi.h"
 #include "../core/Account.h"
@@ -272,9 +273,7 @@ void PlayerApp::drawOnlineItemDialog() {
     itemPicture(ImGui::GetWindowDrawList(), ImVec2(p.x + 85, p.y + 85), 140, it);
     ImGui::SameLine(0, 18);
     ImGui::BeginGroup();
-    ImGui::SetWindowFontScale(1.4f);
-    ImGui::TextUnformatted(it.name.c_str());
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading(it.name.c_str(), 1.4f);
     ImGui::TextDisabled("%s", Online::kindTitle(a.value("kind", std::string())));
     byLine(a);
     const bool owned = Online::owns(it.id);
@@ -919,9 +918,7 @@ void PlayerApp::drawStats() {
 }
 
 void PlayerApp::drawCreate() {
-    ImGui::SetWindowFontScale(1.5f);
-    ImGui::TextUnformatted("Create");
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading("Create", 1.6f);
     if (Online::online() && m_loaded.find("mine") == std::string::npos) refreshOnline("mine");
 
     // Tabs, wrapping onto a second row on narrow screens.
@@ -1008,9 +1005,7 @@ void PlayerApp::drawOnlineGames() {
     // One row (or two) of game cards; clicking one opens it.
     auto row = [&](const char* title, const json& list, int rows, const char* empty) {
         if (!empty && (!list.is_array() || list.empty())) return;   // (an empty Continue Playing / Favorites row isn't shown)
-        ImGui::SetWindowFontScale(1.25f);
-        ImGui::TextUnformatted(title);
-        ImGui::SetWindowFontScale(1.0f);
+        Brand::heading(title, 1.25f);   // the site's h2
         if (!list.is_array() || list.empty()) { ImGui::TextDisabled("%s", empty); ImGui::Separator(); return; }
         ImGui::PushID(title);
         for (size_t i = 0; i < list.size() && (int)i < perRow * rows; ++i) {
@@ -1064,9 +1059,7 @@ void PlayerApp::drawOnlineGameDialog() {
     float w = ImGui::GetContentRegionAvail().x;
     ImGui::Dummy(ImVec2(w, 150));
     gameCard(ImGui::GetWindowDrawList(), p, ImVec2(p.x + w, p.y + 150), g.value("id", std::string()), g.value("name", std::string()));
-    ImGui::SetWindowFontScale(1.4f);
-    ImGui::TextUnformatted(g.value("name", std::string()).c_str());
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading(g.value("name", std::string()).c_str(), 1.4f);
     byLine(g);
     ImGui::TextDisabled("%lld plays  -  published %s", g.value("plays", 0LL), ago(g.value("created", 0LL)).c_str());
     if (!Online::isGuest() && Online::me().value("userId", 0LL) > 0) {   // the favourite star
@@ -1201,9 +1194,7 @@ void PlayerApp::drawOnlineBolts() {
     Bolts::drawIcon(dl, ImVec2(p.x + 30, p.y + 30), 58.0f);
     ImGui::SetCursorScreenPos(ImVec2(p.x + 72, p.y + 2));
     ImGui::BeginGroup();
-    ImGui::SetWindowFontScale(1.5f);
-    ImGui::TextUnformatted("Bolts");
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading("Bolts", 1.6f);
     ImGui::PushTextWrapPos(0);
     ImGui::TextDisabled("Kept safe on %s. Earn them, then spend them in the Catalog.",
                         Online::serverInfo().value("name", std::string("the server")).c_str());
