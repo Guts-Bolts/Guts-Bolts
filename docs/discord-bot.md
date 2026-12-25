@@ -33,7 +33,6 @@ membership ending, an unlink, a ban) reach Discord within about 5 minutes.
 In the [Discord Developer Portal](https://discord.com/developers/applications), open the bot's application:
 
 1. **General Information**: copy the *Application ID* (`DISCORD_CLIENT_ID`) and the *Public Key* (`DISCORD_PUBLIC_KEY`).
-   Set *Interactions Endpoint URL* to `https://gutsandbolts.net/api/discord/interactions`.
 2. **OAuth2**: copy the *Client Secret* (`DISCORD_CLIENT_SECRET`). Under *Redirects* add
    `https://gutsandbolts.net/api/discord/callback`.
 3. **Bot**: the token is already saved as `DISCORD_BOT_TOKEN`. No privileged intents are needed.
@@ -50,6 +49,10 @@ In Cloudflare (Workers & Pages > project-guts-and-bolts > Settings > Variables a
 
 7. Add `DISCORD_CLIENT_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_GUILD_ID` as text, `DISCORD_CLIENT_SECRET` as a Secret, and
    `DISCORD_ROLES` like `linked=111,bwc=222,tbc=333,obc=444` (role IDs from step 4; leave out any kind you don't want).
+
+8. Last, back in the Developer Portal's **General Information**, set *Interactions Endpoint URL* to
+   `https://gutsandbolts.net/api/discord/interactions`. Discord tests the address when you save, so it
+   only works once `DISCORD_PUBLIC_KEY` is in Cloudflare (step 7).
 
 Within 5 minutes the bot adds `/verify` to the server, and the Discord box shows up in the website's Settings.
 
