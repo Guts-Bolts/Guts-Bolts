@@ -119,8 +119,10 @@ export function normalizeReleaseManifest(m) {
   if (!/^[0-9][0-9A-Za-z.-]{0,30}$/.test(version)) return null;
   const allowed = new Set(['android', 'quest', 'windows', 'mac', 'linux']);
   const files = {};
+  const names = new Set();
   for (const [kind, name] of Object.entries(m.files)) {
-    if (!allowed.has(kind) || typeof name !== 'string' || !FILE.test(name)) return null;
+    if (!allowed.has(kind) || typeof name !== 'string' || !FILE.test(name) || names.has(name)) return null;
+    names.add(name);
     files[kind] = name;
   }
   if (!Object.keys(files).length || Object.keys(files).length > allowed.size) return null;
@@ -315,8 +317,19 @@ export async function handleDownload(request, env, url) {
       try { m = JSON.parse(text); } catch { return json({ ok: false, error: 'Bad manifest.' }, 400); }
       const safe = normalizeReleaseManifest(m);
       if (!safe) return json({ ok: false, error: 'Bad manifest.' }, 400);
+      // Publish the manifest only after every advertised package exists in
+      // both its versioned key and the public latest/ key.
+      const productName = url.searchParams.get('product') || '';
+      const manifestPrefix = productName ? 'products/' + productName + '/' : '';
+      const missing = [];
+      for (const name of Object.values(safe.files)) {
+        const versioned = await env.DOWNLOADS.head(manifestPrefix + safe.version + '/' + name);
+        const latest = await env.DOWNLOADS.head(manifestPrefix + 'latest/' + name);
+        if (!versioned || !latest) missing.push(name);
+      }
+      if (missing.length) return json({ ok: false, error: 'Release files are not fully uploaded.', missing }, 409);
       const manifest = { ...safe, date: Math.floor(Date.now() / 1000) };
-      await env.DOWNLOADS.put('latest.json', JSON.stringify(manifest), { httpMetadata: { contentType: 'application/json' } });
+      await env.DOWNLOADS.put(manifestPrefix + 'latest.json', JSON.stringify(manifest), { httpMetadata: { contentType: 'application/json' } });
       return json({ ok: true, manifest });
     }
     const [name, step = ''] = rest.slice('upload/'.length).split('/');
