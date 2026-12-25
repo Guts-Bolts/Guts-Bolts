@@ -251,6 +251,7 @@ PlayerApp::PlayerApp(PlayerOptions opts) : m_opts(std::move(opts)) {
     if (m_opts.page.rfind("board:", 0) == 0) { m_page = Page::Forum; m_forumBoard = m_opts.page.substr(6); }
     if (m_opts.page == "friends") m_page = Page::Friends;
     if (m_opts.page == "messages") m_page = Page::Messages;
+    if (m_opts.page.rfind("search:", 0) == 0) { m_topSearch = m_opts.page.substr(7); m_page = Page::Search; m_searchQ = "\x01"; }   // test: the Search page ("search:bash")
     if (m_opts.page == "outfits") { m_page = Page::Avatar; m_avatarTab = 2; }
     if (m_opts.page == "login") { m_page = Page::Login; m_loginTab = 1; }
     if (m_opts.page == "terms") { m_page = Page::Login; m_loginTab = 0; m_showTerms = true; }   // test: the Terms window
@@ -944,6 +945,7 @@ void PlayerApp::frame(float dt) {
             case Page::Friends:  drawFriends(); break;
             case Page::Login:    drawLogin(); break;
             case Page::Messages: drawMessages(); break;
+            case Page::Search:   drawSearch(); break;
             default: break;
         }
         ImGui::PopTextWrapPos();
@@ -1054,7 +1056,10 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     }
 #ifndef GB_MOBILE
     // online / offline (phones: in the nav bar), beside the logo.
-    if (!portrait) drawServerButton(ImVec2(pos.x + 16 + lw + (Classic::gutstober ? logoSize * 1.2f : 14.0f), pos.y + (bannerH - 22.0f) * 0.5f));
+    float searchLeft = pos.x + 16 + lw + 24;
+    if (!portrait) searchLeft = drawServerButton(ImVec2(pos.x + 16 + lw + (Classic::gutstober ? logoSize * 1.2f : 14.0f), pos.y + (bannerH - 22.0f) * 0.5f)) + 18;
+#else
+    const float searchLeft = pos.x + 16 + lw + 24;
 #endif
 
     // Account box, right of the bar: name, your Bolts and a link to the avatar editor,
@@ -1075,6 +1080,13 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     dl->AddRectFilled(a, c, IM_COL32(255, 255, 255, 36), Brand::kRadiusMd);
     dl->AddRect(a, c, IM_COL32(255, 255, 255, 70), Brand::kRadiusMd);
     drawBell(ImVec2(a.x - 22, a.y + boxH * 0.5f));
+    // The site's search box, between the logo and your account (not on narrow screens).
+    if (!portrait && !shortScreen) {
+        const float searchH = std::min(42.0f, bannerH - 18.0f);
+        const float right = std::min(a.x - 46, searchLeft + 640.0f);
+        if (right - searchLeft >= 240.0f)
+            drawTopSearch(ImVec2(searchLeft, pos.y + (bannerH - searchH) * 0.5f), ImVec2(right, pos.y + (bannerH + searchH) * 0.5f));
+    }
     const float row1 = a.y + boxH * 0.5f - ImGui::GetFontSize() - 1, row2 = a.y + boxH * 0.5f + 1;
     if (staff) Badges::drawIcon(dl, ImVec2(a.x + 22, row1 + 8), 20.0f, Badges::Id::Administrator);
     float nameX = a.x + 13 + (staff ? 24.0f : 0.0f);

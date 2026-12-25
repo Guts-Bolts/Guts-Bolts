@@ -92,7 +92,7 @@ public:
     void frame();
 
 private:
-    enum class Page { Home, Games, Avatar, GameInfo, Game, Catalog, Staff, Bolts, Create, People, Profile, Groups, Group, Friends, Login, Messages, Forum };
+    enum class Page { Home, Games, Avatar, GameInfo, Game, Catalog, Staff, Bolts, Create, People, Profile, Groups, Group, Friends, Login, Messages, Forum, Search };
     // How a game is started: alone, or as the host of a server.
     enum class HostMode { Solo, Lan, Public, Private };
     using Starter = std::function<void(HostMode)>;   // loads the game (downloading it if needed) and starts it
@@ -139,7 +139,12 @@ private:
     void drawBolts();
 
     // Online (a Guts&Bolts server) — PlayerOnline.cpp
-    void drawServerButton(ImVec2 at);
+    float drawServerButton(ImVec2 at);   // returns the pill's right edge
+    // The search box in the top bar and the Search page, like the website's (PlayerSocial.cpp).
+    void drawTopSearch(ImVec2 a, ImVec2 b);
+    void drawSearch();
+    void runSearch(const std::string& q);
+    void openSearchResult(const std::string& kind, const nlohmann::json& x);
     void drawNoServer();
     void fetchAvatarParts();                   // download worn accessories / faces, then put them on
     std::set<std::string> m_avatarFetching;    // asset ids already asked for
@@ -598,6 +603,9 @@ private:
     nlohmann::json m_forum = nlohmann::json::object();   // what the server sent for the page we're on
     std::string    m_forumBoard, m_forumThread, m_forumTitle, m_forumText, m_forumReply, m_forumMsg;
     int            m_forumPage = 0;
+    std::string    m_topSearch, m_searchQ, m_searchError;              // the top bar's box, what was searched, any error
+    nlohmann::json m_searchGroups = nlohmann::json::array();           // the server's search.all groups
+    bool           m_searchWaiting = false;
     bool           m_forumWriting = false;                 // the New thread form is open
 
     // Sign up / log in

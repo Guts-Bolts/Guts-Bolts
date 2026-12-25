@@ -61,3 +61,4 @@ On a Linux machine with the build libraries you can take them yourself:
 | `.tabs .btn` (pill tabs), `h2 a` ("See all »") | `Classic::tab()`, `Classic::seeAll()` (`src/player/SiteUi.h`) |
 | `.box` with an `h2` title strip | `Classic::beginBox()` / `Classic::endBox()` |
 | popup backdrop (`.gb-modal` behind a dialog) | `Classic::dimBackdrop()`, then the window with `Brand::kRadiusLg` corners |
+| the top bar's search box (`.topsearch`) and `#/search` | `PlayerApp::drawTopSearch()` and `drawSearch()` (`src/player/PlayerSocial.cpp`), the same `search.all` request |
