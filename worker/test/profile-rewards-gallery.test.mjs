@@ -25,3 +25,22 @@ test('the gallery says which stations give each one this month', () => {
   assert.ok(page.includes('Not on this month&#39;s line') || page.includes("Not on this month's line"));
   assert.ok(galleryHtml({ where: { 'bg-chrome': ['<b>x</b>'] } }).includes('&lt;b&gt;x&lt;/b&gt;'), 'escaped');
 });
+
+test('the gallery page draws the sample avatar, not "[object Object]"', async () => {
+  const { linePages } = await import('../../website/app/line.js');
+  const raw = (s) => ({ s });
+  const put = (v) => (v && typeof v === 'object' && 's' in v ? v.s : Array.isArray(v) ? v.map(put).join('') : v == null || v === false ? '' : String(v));
+  const html = (strings, ...vals) => raw(strings.reduce((out, str, i) => out + str + (i < vals.length ? put(vals[i]) : ''), ''));
+  let shown = '';
+  const hadDocument = 'document' in globalThis;
+  if (!hadDocument) globalThis.document = { getElementById: () => null };
+  try {
+    const pages = linePages({ html, raw, show: (v) => { shown = put(v); }, call: async () => ({}), toast: () => {}, signedIn: () => false, clubSvg: () => '',
+      pageCall: async () => ({ ok: true, line: { list: [{ n: 30, main: { cosmetic: { id: 'bg-foundry' } }, club: {} }] } }),
+      avatarSvg: (av, size) => raw('<svg data-size="' + size + '"></svg>') });
+    await pages.line('rewards');
+  } finally { if (!hadDocument) delete globalThis.document; }
+  assert.ok(shown.includes('<svg data-size="110"></svg>') && shown.includes('<svg data-size="34"></svg>'), 'avatars drawn');
+  assert.ok(!shown.includes('[object Object]'));
+  assert.ok(shown.includes('This month: Main Line, station 30'));
+});

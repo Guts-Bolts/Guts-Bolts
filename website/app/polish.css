@@ -8,16 +8,13 @@
    - motion: things lift a little when you point at them, popups fade in
    - a proper dark mode (the switch in the top bar, see theme.js)
 
-   It only changes colours through the tokens below, so the older files keep
-   working. To go back to the old look, remove the <link> to this file. */
+   It only changes colours through the tokens (the colours and corners come from
+   tokens.css, made from design/tokens.json and shared with the Player app), so the
+   older files keep working. To go back to the old look, remove the <link> to this file. */
 
 :root {
-  --gb-red: #e11d2a; --gb-red-2: #b3121d; --gb-red-soft: rgba(225, 29, 42, .1);
-  --blue: #e11d2a; --blue-dark: #b3121d; --link: #c8141f; --red: #dc2626; --green: #16a34a; --green-dark: #15803d;
-  --panel: #ffffff; --panel2: #f6f7f9; --stripe: #fafafb; --text: #15171c; --muted: #6b7280;
-  --line: #e5e7eb; --line-strong: #d1d5db; --bg: #f2f3f5; --gold: #b45309;
   --head1: var(--panel); --head2: var(--panel); --headText: var(--text);
-  --gb-radius: 999px; --r-lg: 20px; --r-md: 14px; --r-sm: 10px;
+  --gb-radius: 999px;
   --sh-xs: 0 1px 2px rgba(16, 24, 40, .06);
   --sh-sm: 0 1px 3px rgba(16, 24, 40, .08), 0 1px 2px rgba(16, 24, 40, .04);
   --sh-md: 0 8px 20px -6px rgba(16, 24, 40, .14), 0 3px 6px -3px rgba(16, 24, 40, .08);
@@ -29,9 +26,6 @@
 /* Dark mode: when your device is set to dark (and you haven't picked light), or when you pick dark. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --blue: #f0414c; --blue-dark: #c81e2a; --link: #ff7b82; --gb-red-soft: rgba(240, 65, 76, .16);
-    --panel: #16191f; --panel2: #1d2129; --stripe: #1a1d24; --text: #eceef2; --muted: #9ba3af;
-    --line: #2a2f39; --line-strong: #3a404c; --bg: #0c0e12; --gold: #f5b942;
     --head1: var(--panel); --head2: var(--panel); --headText: var(--text);
     --sh-xs: 0 1px 2px rgba(0, 0, 0, .4);
     --sh-sm: 0 1px 3px rgba(0, 0, 0, .45), 0 1px 2px rgba(0, 0, 0, .3);
@@ -75,7 +69,7 @@ h2 a, .boxhead a { font-family: var(--gb-font); font-size: 13px; font-weight: 60
   border-radius: var(--r-md) var(--r-md) 0 0; font-size: 16px; }
 .box > .boxhead::before, .box > h2:first-child::before { left: 20px; top: 16px; bottom: 15px; }
 
-.page { max-width: var(--gb-page-width, 1060px); margin: 22px auto 0; padding: 0 16px; }
+.page { max-width: var(--gb-page-width, 1060px); margin: var(--gb-page-top) auto 0; padding: 0 16px; }
 .content { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--sh-sm);
   padding: 24px 26px 30px; }
 .foot { color: var(--muted); font-size: 12.5px; padding: 22px 16px 40px; }
@@ -124,9 +118,9 @@ label { font-weight: 600; font-size: 13px; }
 /* --- The bars at the top ------------------------------------------------------------ */
 :root:not(.gutstober) .topbar { position: relative; border: 0; background:
     radial-gradient(900px 200px at 15% -60px, rgba(255, 255, 255, .22), transparent 70%),
-    linear-gradient(135deg, #ec2a35 0%, #c8141f 55%, #a10f19 100%); }
+    linear-gradient(135deg, var(--bar-1) 0%, var(--bar-2) 55%, var(--bar-3) 100%); }
 .topbar .wrap, .nav .wrap, .section-bar .wrap, .subnav .wrap { max-width: var(--gb-page-width, 1060px); padding-left: 16px; padding-right: 16px; }
-.topbar .wrap { min-height: 64px; gap: 14px; }
+.topbar .wrap { min-height: var(--gb-bar-height); gap: 14px; }
 .logo { transition: transform .25s var(--ease); }
 .logo:hover { transform: scale(1.03) rotate(-1deg); }
 .logo img { height: 50px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)); }
@@ -149,9 +143,9 @@ label { font-weight: 600; font-size: 13px; }
 .me .price { color: #ffe08a; }
 
 /* The product tabs: pills on a slightly darker red strip. */
-:root:not(.gutstober) .nav { background: linear-gradient(180deg, #a10f19, #8f0d16); border: 0;
+:root:not(.gutstober) .nav { background: linear-gradient(180deg, var(--nav-1), var(--nav-2)); border: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
-.nav .wrap { gap: 2px; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+.nav .wrap { gap: 2px; min-height: var(--gb-nav-height); padding-top: 6px; padding-bottom: 6px; }
 .nav a, .nav a:first-child { font-family: var(--gb-display); font-weight: 700; font-size: 13.5px; letter-spacing: 0; text-transform: none;
   text-shadow: none; color: rgba(255, 255, 255, .85); border: 0; box-shadow: none; border-radius: 999px; padding: 7px 14px;
   transition: background-color .18s ease, color .18s ease, transform .18s var(--ease); }
@@ -227,6 +221,27 @@ html.is-dark .theme-toggle .moon { display: block; }
     box-shadow: var(--sh-md); padding: 4px; }
 }
 .filt { padding: 4px 0; transition: color .15s ease; }
+/* Catalog tiles: the link around the picture is a block, so the Official badge sits in the
+   picture's corner instead of floating above the tile; tags stay on one line; names take
+   two lines at most so the prices in a row line up. */
+.bcard .pic-wrap { display: block; }
+.bcard .official-badge { right: 8px; bottom: 8px; }
+.limited-tag, .timed-tag { white-space: nowrap; left: 8px; top: 8px; letter-spacing: .04em; }
+.bcard .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  min-height: calc(2 * 1.3em); }
+.bprice { margin-top: 2px; font-weight: 700; }
+/* The search row: one height for the box, the list and the button. */
+.bsearch { gap: 8px; align-items: stretch; }
+.bsearch input[type=search], .bsearch select, .bsearch .btn { height: 42px; border-radius: var(--r-sm); }
+.bsearch input[type=search] { padding: 0 14px; }
+/* "All Categories" over the tiles: a heading, not shouted capitals; "Sort by" sits beside its list. */
+.bcaps { text-transform: none; font-family: var(--gb-display); font-weight: 800; font-size: 18px; letter-spacing: -.01em; }
+.bhead { align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.bhead label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
+.bhead select { height: 38px; border-radius: var(--r-sm); }
+.bpager { gap: 14px; }
+.bpager span { color: var(--muted); font-weight: 600; }
+.btip { border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--sh-md); }
 .filt:hover { color: var(--blue); }
 .filt .dot { width: 14px; height: 14px; border-radius: 5px; border-color: var(--line-strong); }
 .bmain { border-left-color: var(--line); }

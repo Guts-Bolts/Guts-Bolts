@@ -46,12 +46,14 @@ when something is fixed, mark it done with its pull request and move on.
    Also `LuaInstance.cpp` ~1622 turns `rbxassetid://N` into a Library id (wrong asset).
    **Status: open.**
 
-### Needs an owner decision
+### Owner decisions
 
-- `admin.farmBanAll` can be used by any staff member and bans (optionally permanently, plus device
-  and network blocks), while `admin.ban`, unban and accepting appeals are official-account only
-  (`worker/farmguard.js` ~294, `src/server/ServerFarm.cpp` ~293). Either tighten `farmBanAll` or
-  loosen `admin.ban` on purpose.
+- `admin.farmBanAll` (the poison ban) can be used by any staff member and bans (optionally
+  permanently, plus device and network blocks), while `admin.ban`, unban and accepting appeals are
+  official-account only (`worker/farmguard.js` ~294, `src/server/ServerFarm.cpp` ~293).
+  **Decided (Dec 24, 2026): the owner chose to keep `farmBanAll` open to all staff**, so staff can
+  clear Bolts farms without waiting for the owner. Single bans stay owner only. Not a bug: don't
+  raise it again unless the owner asks.
 
 ### Other findings
 

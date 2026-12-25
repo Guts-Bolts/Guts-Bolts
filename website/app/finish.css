@@ -1,0 +1,48 @@
+/* Finishing touches (loaded after every other stylesheet, so these win).
+   Small fixes that make the site look tidy and consistent. Colours, corners and
+   shadows come from the tokens in polish.css (--panel, --line, --r-md, --sh-md...),
+   the same values the Player app uses (src/core/Brand.h). */
+
+/* A small button next to a big one (Sign Up | Log in, Save | Cancel) is the same
+   height, so the pair lines up instead of looking like a mistake. */
+.btn.big + .btn:not(.big) { font-family: var(--gb-display); font-size: 15px; font-weight: 700; padding: 12px 22px; border-radius: var(--r-md); }
+
+/* The footer: links spaced out on one tidy line (no "|" between them). */
+.foot .links { gap: 6px 20px; padding: 14px 0; }
+.foot .links a, .foot .foot-socials summary { padding: 2px 0; }
+.foot p { max-width: 720px; margin: 10px auto 0; line-height: 1.5; }
+
+/* Product tiles with their own picture (Starstruck OS): the picture fits the square. */
+.product-icon.has-logo { background: var(--panel2); background-image: none; padding: 5px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line); }
+.product-icon.has-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* Pick of the day: the line under the name on its own line, the button under it. */
+.front-pick-body .small { display: block; color: var(--muted); }
+.front-pick-go { margin-top: 12px; }
+
+/* Ads, the cookie question and Privacy choices: the same rounded boxes as the rest. */
+.gb-ad { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); padding: 8px 12px 10px; }
+.gb-ad-label { color: var(--muted); font-weight: 600; }
+.gb-ad-placeholder { border: 1px dashed var(--line-strong); border-radius: var(--r-sm); color: var(--muted); }
+.gb-ad-club a, .gb-cookies a, .gb-choices-links a { color: var(--link); }
+.gb-cookies { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--sh-lg); padding: 14px 18px; }
+.gb-choices { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .5); padding: 18px 22px; }
+.gb-choices h2 { color: var(--text); padding-left: 0; }
+.gb-choices h2::before { display: none; }
+.gb-choice { border: 1px solid var(--line); border-radius: var(--r-sm); }
+.gb-choice:has(input:checked) { border-color: var(--blue); background: var(--gb-red-soft); }
+.gb-choice small { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gb-cookies, :root:not([data-theme="light"]) .gb-choices { background: var(--panel); color: var(--text); }
+  :root:not([data-theme="light"]) .gb-cookies a, :root:not([data-theme="light"]) .gb-ad-club a { color: var(--link); }
+}
+
+/* Home: the two columns (art | forums) end at the same line, and the gap under
+   them is the same as between every other box. */
+.front-cols { align-items: stretch; gap: 14px; margin: 14px 0; }
+.front-cols > div { display: flex; flex-direction: column; gap: 14px; }
+.front-cols > div > .box { margin: 0; }
+.front-cols > div > .box:last-child { flex: 1; }

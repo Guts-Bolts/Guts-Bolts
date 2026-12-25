@@ -106,6 +106,8 @@ export function linePages(ctx) {
     if (next && next.scrollIntoView && ln.station > 2) next.scrollIntoView({ block: 'nearest', inline: 'center' });
   };
 
+  // avatarSvg gives app.js's raw(...) wrapper ({s: '<svg...'}), galleryHtml wants the text itself.
+  const svgText = (v) => (v && typeof v === 'object' && typeof v.s === 'string' ? v.s : typeof v === 'string' ? v : '');
   // Every profile reward at once, drawn just like on a profile, and which stations give it this month.
   const rewardsPage = async () => {
     const r = await pageCall('line.get', {});
@@ -121,7 +123,7 @@ export function linePages(ctx) {
           change every month. Nobody can buy, sell or trade them: the only way to get one is to earn it.</p>
         <p><a class="btn small" href="#/line">Back to the Assembly Line</a></p>
       </div></section>
-      <div id="cosgBox">${raw(galleryHtml({ avatar: avatarSvg ? avatarSvg(null, 110) : '', smallAvatar: avatarSvg ? avatarSvg(null, 34, [], true) : '', where }))}</div>
+      <div id="cosgBox">${raw(galleryHtml({ avatar: svgText(avatarSvg && avatarSvg(null, 110)), smallAvatar: svgText(avatarSvg && avatarSvg(null, 34, [], true)), where }))}</div>
     </div>`);
     mountGallery(document.getElementById('cosgBox'));
   };

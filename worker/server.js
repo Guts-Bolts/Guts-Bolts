@@ -57,6 +57,7 @@ import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COS
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
 import { installDiscordPress } from './discord-press.js';   // Discord channel posts -> Press posts (timer in index.js)
+import { installDiscordLink } from './discord-link.js';   // linking Discord accounts + the bot's roles (timer in index.js)
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
@@ -334,6 +335,12 @@ const pngSize = (d) => (d.length > 24 && [0x89, 0x50, 0x4e, 0x47].every((v, i) =
 const maxSize = (k) => MAX_SIZE[k] || 64 * 1024;
 const sizeText = (n) => n >= 1 << 20 ? (n >> 20) + ' MB' : (n >> 10) + ' KB';   // "8 MB", "512 KB"
 const sameBytes = (x, y) => x.length === y.length && x.every((b, i) => b === y[i]);
+// A short fingerprint of some bytes (FNV-1a and the length): the same bytes, the same text.
+function fingerprint(bytes) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
+  return (h >>> 0).toString(16) + ':' + bytes.length;
+}
 const isClothing = (k) => k === 'shirt' || k === 'pants' || k === 'tshirt' || k === 'face' || isAccessory(k);   // anything you wear
 // T-shirts: any picture, worn flat on the front of the torso (over a shirt, if there is one).
 const kTShirtMaxSide = 1024;
@@ -2542,12 +2549,17 @@ export class GbServerObject extends DurableObject {
     this.saveAsset(a);
   }
 
+  // Guts (the staff account) owns them, so it can open one in Studio and publish its own
+  // changes (new sounds, say). Once it has, those are kept: a newer copy that comes with the
+  // server no longer replaces them. a.shipped is a fingerprint of the copy the server last put
+  // there; the live file matching it means nobody has changed the game since. (src/server too)
   addExampleGames(list = EXAMPLE_GAMES) {
     if (!this.official) return;
     for (const ex of list) {
       let info = {};
       try { info = JSON.parse(ex.text).info || {}; } catch { continue; }
       const data = new TextEncoder().encode(ex.text);
+      const shipped = fingerprint(data);
       let a = this.assets.get(ex.id);
       if (!a) {
         a = { id: ex.id, kind: 'game', name: cleanText(info.title || 'Game', 50), creator: this.official, price: 0,
@@ -2556,11 +2568,17 @@ export class GbServerObject extends DurableObject {
         if (ex.since) { a.access = 'private'; a.waitsFor = ex.since; }
         this.assets.set(a.id, a);
       }
+      // (older servers didn't keep the fingerprint: they always put the newest copy in, so the
+      // live one is the server's own and the newest copy goes in as before)
+      const live = a.size ? this.readFile(a.id) : null;
+      const edited = !!(a.shipped && live && fingerprint(live) !== a.shipped);
+      if (edited) continue;   // Guts changed it in Studio: theirs stays, words and all
       a.description = cleanText(info.description || '', 1000, true);
-      if (a.size !== data.length) {
+      if (!live || !sameBytes(live, data)) {
         if (a.versions && a.versions.length) this.addVersion(a, data, this.official, null);   // (if it has a history, this is a new version)
         a.size = data.length; a.updated = now(); this.writeFile(a.id, data);
       }
+      a.shipped = shipped;
       this.saveAsset(a);
     }
   }
@@ -7590,7 +7608,7 @@ export class GbServerObject extends DurableObject {
         this.scanModerationSubmission(req, reply.moderationActor, reply),
         'Fyxa WebSocket moderation scan');
     }
-    if (reply.webJob || reply.iceJob || reply.fyxaCloud || reply.stripePortal) { this.sendTo(c, Object.assign(fail('Web requests go through /api.'), 'id' in req ? { id: req.id } : {})); return; }
+    if (reply.webJob || reply.iceJob || reply.fyxaCloud || reply.stripePortal || reply.discordStart) { this.sendTo(c, Object.assign(fail('Web requests go through /api.'), 'id' in req ? { id: req.id } : {})); return; }
     if ('id' in req) reply.id = req.id;
     this.sendTo(c, reply);
   }
@@ -7781,6 +7799,7 @@ export class GbServerObject extends DurableObject {
     if (answer.ok && answer.translate) answer = await this.translate(answer);
     if (answer.ok && answer.fyxaCloud) answer = await this.fyxaCloudAnswer(answer);
     if (answer.ok && answer.stripePortal) answer = await this.clubPortalAnswer(answer);
+    if (answer.ok && answer.discordStart) answer = await this.discordStartAnswer(answer);   // discord-link.js
     if (answer.ok && answer.fyxaHome) answer = await this.fyxaHomeAnswer(answer);
     if (answer.ok && answer.webJob) answer = await this.webFetch(answer);
     if (answer.ok && answer.iceJob) answer = await this.iceFetch(answer);
@@ -7855,6 +7874,7 @@ installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);
 installDiscordPress(GbServerObject);
+installDiscordLink(GbServerObject);   // discord-link.js (wraps op() for discord.* requests)
 installImage(GbServerObject);
 installBoards(GbServerObject);
 installLeaderboards(GbServerObject);

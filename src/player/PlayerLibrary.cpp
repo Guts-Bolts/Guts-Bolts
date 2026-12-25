@@ -26,10 +26,13 @@ using namespace Site;
 
 namespace {
 // A picture fitted into a box, keeping its shape (on white).
-void fitPicture(ImVec2 p, float w, float h, unsigned tex, int tw, int th) {
+// framed: draw the white box with a thin edge (tiles draw their own round one first).
+void fitPicture(ImVec2 p, float w, float h, unsigned tex, int tw, int th, bool framed = true) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(255, 255, 255, 255));
-    dl->AddRect(p, ImVec2(p.x + w, p.y + h), IM_COL32(200, 200, 205, 255));
+    if (framed) {
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(255, 255, 255, 255));
+        dl->AddRect(p, ImVec2(p.x + w, p.y + h), IM_COL32(200, 200, 205, 255));
+    }
     if (!tex || tw <= 0 || th <= 0) return;
     float s = std::min(w / (float)tw, h / (float)th);
     float dw = tw * s, dh = th * s;
@@ -187,9 +190,10 @@ void PlayerApp::drawLibrary() {
         ImVec2 p = ImGui::GetCursorScreenPos();
         if (ImGui::InvisibleButton("##tile", ImVec2(tile, tile))) openAsset(a.value("id", std::string()));
         const bool hover = ImGui::IsItemHovered();
+        Browse::tileBack(ImGui::GetWindowDrawList(), p, tile, hover);   // round corners and a soft shadow, like the site's tiles
         int w = 0, h = 0;
         unsigned tex = libraryPicture(a, w, h);
-        fitPicture(p, tile, tile, tex, w, h);
+        fitPicture(p, tile, tile, tex, w, h, false);
         const std::string kind = a.value("kind", std::string());
         if (kind == "audio") speaker(ImVec2(p.x + tile * 0.55f, p.y + tile * 0.5f), tile * 0.6f, IM_COL32(90, 100, 115, 255));
         else if (!tex) {
@@ -197,16 +201,13 @@ void PlayerApp::drawLibrary() {
             ImVec2 ts = ImGui::CalcTextSize(t);
             ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + (tile - ts.x) * 0.5f, p.y + (tile - ts.y) * 0.5f), IM_COL32(120, 125, 135, 255), t);
         }
-        if (hover) {
-            ImGui::GetWindowDrawList()->AddRect(p, ImVec2(p.x + tile, p.y + tile), IM_COL32(245, 184, 0, 255), 0.0f, 0, 2.0f);
-            Browse::tip(a, dateText(a.value("updated", a.value("created", 0LL))), kind == "model" || kind == "animation" ? "Taken" : "Sales");
-        }
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + tile);
-        ImGui::TextColored(Classic::kLink, "%s", a.value("name", std::string()).c_str());
-        ImGui::PopTextWrapPos();
-        if (a.value("price", 0LL) > 0) Bolts::amount(a.value("price", 0LL));
-        else ImGui::TextUnformatted("Free");
+        if (a.value("creatorStaff", false)) Browse::officialBadge(ImGui::GetWindowDrawList(), p, tile);
+        if (hover) Browse::tip(a, dateText(a.value("updated", a.value("created", 0LL))), kind == "model" || kind == "animation" ? "Taken" : "Sales");
+        ImGui::Dummy(ImVec2(0, 4));
+        Browse::name(a.value("name", std::string()), tile, hover);
+        Browse::price(a.value("price", 0LL));
         if (const std::string rating = ratingText(a); !rating.empty()) ImGui::TextDisabled("%s", rating.c_str());
+        ImGui::Dummy(ImVec2(0, 10));
         ImGui::EndGroup();
         ImGui::PopID();
     }

@@ -1,5 +1,8 @@
 #include "Theme.h"
 #include "UiFont.h"
+#include "HeadFont.h"
+#include "HeadFontExt.h"
+#include "../core/BrandFonts.h"
 #include "../core/Brand.h"
 
 #include <imgui.h>
@@ -141,6 +144,29 @@ void loadFonts(float scale) {
                 ImFontConfig merge = cfg;
                 merge.MergeMode = true;
                 if (io.Fonts->AddFontFromFileTTF(path, (loaded ? 17.0f : 13.0f) * scale, &merge)) break;
+            }
+        }
+    }
+
+    // The heading font, like the website's titles (Plus Jakarta Sans ExtraBold, see
+    // core/BrandFonts.h). Letters it doesn't have come from the same fallback fonts.
+    {
+        ImFontConfig head = cfg;
+        head.FontDataOwnedByAtlas = false;
+        Brand::headFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kHeadFontData),
+                                                         static_cast<int>(kHeadFontDataSize), 17.0f * scale, &head);
+        if (Brand::headFont) {
+            ImFontConfig ext = head;
+            ext.MergeMode = true;
+            io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kHeadFontExtData),
+                                           static_cast<int>(kHeadFontExtDataSize), 17.0f * scale, &ext);
+            for (const char* path : moreLetters) {
+                if (FILE* f = std::fopen(path, "rb")) {
+                    std::fclose(f);
+                    ImFontConfig merge = cfg;
+                    merge.MergeMode = true;
+                    if (io.Fonts->AddFontFromFileTTF(path, 17.0f * scale, &merge)) break;
+                }
             }
         }
     }

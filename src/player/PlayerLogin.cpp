@@ -5,6 +5,7 @@
 // password, so you can log in on another device. The password never leaves
 // the device: only a login token made from it does (see Account::passwordKeys).
 #include "PlayerApp.h"
+#include "../core/BrandFonts.h"
 #include "SiteUi.h"
 #include "../core/Account.h"
 #include "../core/FileDialog.h"
@@ -345,9 +346,7 @@ void PlayerApp::drawLogin() {
     const float w = std::min(420.0f, ImGui::GetContentRegionAvail().x);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (ImGui::GetContentRegionAvail().x - w) * 0.5f));
     ImGui::BeginGroup();
-    ImGui::SetWindowFontScale(1.6f);
-    ImGui::TextUnformatted(m_loginTab == 0 ? "Sign Up" : "Log In");
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading(m_loginTab == 0 ? "Sign Up" : "Log In", 1.6f);   // the site's h1
     ImGui::TextDisabled(m_loginTab == 0 ? "Make your Guts&Bolts account. It's free!" : "Welcome back!");
     ImGui::Spacing();
 
@@ -355,7 +354,7 @@ void PlayerApp::drawLogin() {
     for (int i = 0; i < 2; ++i) {
         if (i) ImGui::SameLine();
         bool on = m_loginTab == i;
-        if (on ? Classic::button(tabs[i], Classic::kBlue, ImVec2((w - 8) / 2, 30)) : ImGui::Button(tabs[i], ImVec2((w - 8) / 2, 30))) {
+        if (Classic::tab(tabs[i], on, ImVec2(96, 32))) {   // pills sized to the words, like the site's
             m_loginTab = i;
             m_loginMsg.clear();
         }
@@ -486,9 +485,10 @@ void PlayerApp::drawLogin() {
     ImGui::Spacing();
     // No account? Play as a guest (games only: no chat, friends or Bolts).
     if (Online::me().value("userId", 0LL) == 0) {
-        if (Classic::button("Play as Guest", Classic::kBlue, ImVec2(ImGui::GetContentRegionAvail().x, 34)))
+        // As wide as the form above it (it used to run to the edge of the page).
+        if (Classic::button("Play as Guest", Classic::kBlue, ImVec2(w, 34)))
             m_charPickOpen = true;   // pick a boy or a girl first (drawCharacterPicker)
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w);
         ImGui::TextDisabled("Guests can play every game, alone or with others, without an account. "
                             "To chat, make friends and get Bolts, sign up (it's free).");
         ImGui::PopTextWrapPos();

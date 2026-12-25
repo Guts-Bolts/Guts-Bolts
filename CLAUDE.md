@@ -23,6 +23,12 @@
   - Translations in `website/lang/*.json` are kept in A-Z order: after adding
     some, run `python3 tools/i18n/check.py --sort`.
   - Before pushing, merge the latest `main` into your branch and fix any conflict.
+- **The Player always looks exactly like the website.** Colours and corners come from
+  one file, `design/tokens.json`: run `node tools/design/tokens.mjs` after changing it
+  (it makes `website/app/tokens.css` and `src/core/BrandTokens.h`). Never type a site
+  colour into the Player or set a shared token again in another stylesheet; a test
+  fails if they drift. A change to how the site looks gets the same change in the
+  Player in the same pull request (`docs/design-match.md`).
 - Say "Library", never "Marketplace".
 - Keep the Guts&Bolts branding; don't copy Roblox's name or logos.
 - Thumbnails are real renders or 2D pictures, never AI-generated images.

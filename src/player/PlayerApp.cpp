@@ -5,8 +5,10 @@
 #include "../core/TextFilter.h"
 #include "../core/Language.h"
 #include "../core/Pad.h"
+#include "../core/PadNav.h"
 #include <map>
 #include "SiteUi.h"
+#include "../core/BrandFonts.h"
 #include "LaunchLink.h"
 #include "WebKeyboard.h"
 #include "../game/GameGui.h"
@@ -27,6 +29,7 @@
 #include "../game/Profile.h"
 #include "../game/SettingsWindow.h"
 #include "../game/UpdateToast.h"
+#include "BrowseUi.h"
 #include "../renderer/SceneRenderer.h"
 #include "../renderer/Benchmark.h"
 #include "../core/Scalability.h"
@@ -248,6 +251,7 @@ PlayerApp::PlayerApp(PlayerOptions opts) : m_opts(std::move(opts)) {
     if (m_opts.page.rfind("board:", 0) == 0) { m_page = Page::Forum; m_forumBoard = m_opts.page.substr(6); }
     if (m_opts.page == "friends") m_page = Page::Friends;
     if (m_opts.page == "messages") m_page = Page::Messages;
+    if (m_opts.page.rfind("search:", 0) == 0) { m_topSearch = m_opts.page.substr(7); m_page = Page::Search; m_searchQ = "\x01"; }   // test: the Search page ("search:bash")
     if (m_opts.page == "outfits") { m_page = Page::Avatar; m_avatarTab = 2; }
     if (m_opts.page == "login") { m_page = Page::Login; m_loginTab = 1; }
     if (m_opts.page == "terms") { m_page = Page::Login; m_loginTab = 0; m_showTerms = true; }   // test: the Terms window
@@ -892,11 +896,15 @@ void PlayerApp::frame(float dt) {
         dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), Classic::kSkyBottom);
         dl->AddRectFilledMultiColor(pos, ImVec2(pos.x + size.x, pos.y + glow),
                                     Classic::kSkyTop, Classic::kSkyTop, Classic::kSkyBottom, Classic::kSkyBottom);
-        // Phones: thin margins, so the page gets as much of the small screen as it can.
+        // The site's frame (website/wide.css, sizes from design/tokens.json): the bars run
+        // the whole width of the window, and the page is as wide as the window (up to
+        // layoutPageWidth) with side gaps that grow with it. Phones: thin margins, so the
+        // page gets as much of the small screen as it can.
         const bool smallScreen = size.x < 700.0f || size.y < 520.0f;
-        const float gutter = smallScreen ? 6.0f : 16.0f;
-        float width = std::min(1000.0f, size.x - gutter * 2.0f);
-        ImVec2 col(pos.x + (size.x - width) * 0.5f, pos.y + (smallScreen ? 4.0f : 10.0f));
+        const float gutter = smallScreen ? 6.0f
+            : std::clamp(size.x * BrandTokens::layoutGutterVw / 100.0f, BrandTokens::layoutGutterMin, BrandTokens::layoutGutterMax);
+        float width = std::min(BrandTokens::layoutPageWidth, size.x) - gutter * 2.0f;
+        ImVec2 col(pos.x + (size.x - width) * 0.5f, pos.y);
         drawTopBar(col, width);
 
         float top = ImGui::GetCursorScreenPos().y;
@@ -937,6 +945,7 @@ void PlayerApp::frame(float dt) {
             case Page::Friends:  drawFriends(); break;
             case Page::Login:    drawLogin(); break;
             case Page::Messages: drawMessages(); break;
+            case Page::Search:   drawSearch(); break;
             default: break;
         }
         ImGui::PopTextWrapPos();
@@ -950,18 +959,23 @@ void PlayerApp::frame(float dt) {
     ImGui::End();
     drawConnectScreen();
     if (m_page != Page::Game) touchScroll();
-    if (m_showSettings) {   // dressed like the rest of the site: white box, light title bar
+    if (m_showSettings) {   // dressed like the rest of the site's popups: dimmed page behind, white rounded box
+        if (Classic::dimBackdrop("##settingsdim")) m_showSettings = false;
         Classic::pushLight();
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.97f, 0.97f, 0.98f, 1));
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(1, 1, 1, 1));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Brand::kRadiusLg);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 14.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, Brand::kPanel2);
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, Brand::kPanel);
         ImGui::PushStyleColor(ImGuiCol_TitleBg, Classic::kTitleBar);
         ImGui::PushStyleColor(ImGuiCol_TitleBgActive, Classic::kTitleBarOn);
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.86f, 0.91f, 0.98f, 1));
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.80f, 0.88f, 0.98f, 1));
+        ImGui::PushStyleColor(ImGuiCol_Header, Classic::kSoft);            // the site's red tint, not the old 2011 blue
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, Brand::kPanel2);
         ImGui::PushStyleColor(ImGuiCol_SliderGrab, Classic::kBlue);
         ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, Classic::kLink);
         SettingsWindow::draw(&m_showSettings);
         ImGui::PopStyleColor(8);
+        ImGui::PopStyleVar(3);
         Classic::popLight();
     }
     // The site's dialogs: white boxes with dark text, like its pages.
@@ -1015,15 +1029,17 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
 #ifdef GB_MOBILE
     const float bannerH = portrait ? 56.0f : (shortScreen ? 46.0f : 56.0f);   // phones: keep the bar slim
 #else
-    const float bannerH = shortScreen ? 50.0f : 66.0f;
+    const float bannerH = shortScreen ? 50.0f : BrandTokens::layoutBarHeight;   // the site's .topbar
 #endif
     const float logoSize = bannerH * 0.6f;
     ImVec2 b0 = pos, b1(pos.x + width, pos.y + bannerH);
-    Brand::shadow(dl, b0, ImVec2(b1.x, b1.y + 40.0f), Brand::kRadiusMd, 14.0f, 0.18f);
-    Brand::gradientRect(dl, b0, b1, Classic::kBarLeft, Classic::kBarRight, Brand::kRadiusMd, false, ImDrawFlags_RoundCornersTop);
-    // A soft light glow in the top-left corner (the site's radial highlight).
-    dl->AddRectFilledMultiColor(b0, ImVec2(b0.x + width * 0.45f, b1.y), IM_COL32(255, 255, 255, 30), IM_COL32(255, 255, 255, 0),
-                                IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 8));
+    // Like the site, the red bar (and the tab strip under it) run edge to edge across the
+    // whole window; what's on them lines up with the page column (pos, width).
+    const float edgeL = ImGui::GetWindowPos().x, edgeR = edgeL + ImGui::GetWindowSize().x;
+    Brand::gradientRect(dl, ImVec2(edgeL, b0.y), ImVec2(edgeR, b1.y), Classic::kBarLeft, Classic::kBarRight, 0.0f, false);
+    // A soft light glow near the top-left (the site's radial highlight).
+    dl->AddRectFilledMultiColor(ImVec2(edgeL, b0.y), ImVec2(edgeL + (edgeR - edgeL) * 0.45f, b1.y), IM_COL32(255, 255, 255, 30),
+                                IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 8));
     // The logo picture (the season's one, see Classic::logoPicture), never so wide it
     // runs into the account box on the right.
     float logoH = bannerH - (portrait ? 10.0f : 12.0f);
@@ -1040,7 +1056,10 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     }
 #ifndef GB_MOBILE
     // online / offline (phones: in the nav bar), beside the logo.
-    if (!portrait) drawServerButton(ImVec2(pos.x + 16 + lw + (Classic::gutstober ? logoSize * 1.2f : 14.0f), pos.y + (bannerH - 22.0f) * 0.5f));
+    float searchLeft = pos.x + 16 + lw + 24;
+    if (!portrait) searchLeft = drawServerButton(ImVec2(pos.x + 16 + lw + (Classic::gutstober ? logoSize * 1.2f : 14.0f), pos.y + (bannerH - 22.0f) * 0.5f)) + 18;
+#else
+    const float searchLeft = pos.x + 16 + lw + 24;
 #endif
 
     // Account box, right of the bar: name, your Bolts and a link to the avatar editor,
@@ -1061,6 +1080,13 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     dl->AddRectFilled(a, c, IM_COL32(255, 255, 255, 36), Brand::kRadiusMd);
     dl->AddRect(a, c, IM_COL32(255, 255, 255, 70), Brand::kRadiusMd);
     drawBell(ImVec2(a.x - 22, a.y + boxH * 0.5f));
+    // The site's search box, between the logo and your account (not on narrow screens).
+    if (!portrait && !shortScreen) {
+        const float searchH = std::min(42.0f, bannerH - 18.0f);
+        const float right = std::min(a.x - 46, searchLeft + 640.0f);
+        if (right - searchLeft >= 240.0f)
+            drawTopSearch(ImVec2(searchLeft, pos.y + (bannerH - searchH) * 0.5f), ImVec2(right, pos.y + (bannerH + searchH) * 0.5f));
+    }
     const float row1 = a.y + boxH * 0.5f - ImGui::GetFontSize() - 1, row2 = a.y + boxH * 0.5f + 1;
     if (staff) Badges::drawIcon(dl, ImVec2(a.x + 22, row1 + 8), 20.0f, Badges::Id::Administrator);
     float nameX = a.x + 13 + (staff ? 24.0f : 0.0f);
@@ -1089,7 +1115,7 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
 
     // --- The dark red strip with the page tabs, like the site's (wraps onto a second
     // row on narrow, portrait screens). The page you're on is a white pill. ---
-    const float navH = shortScreen ? 30.0f : 36.0f;
+    const float navH = shortScreen ? 30.0f : BrandTokens::layoutNavHeight - 8.0f;   // + the 4px above and below: the site's .nav
     const float navGap = portrait ? 18.0f : (shortScreen ? 22.0f : 26.0f);
     struct Item { const char* label; int action; };
     // "Friends (2)" when friend requests are waiting.
@@ -1109,6 +1135,8 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     // No Studio on phones.
     items.erase(std::remove_if(items.begin(), items.end(), [](const Item& i) { return i.action == 4; }), items.end());
 #endif
+    // The tab labels are in the site's heading font, like its nav (core/BrandFonts.h).
+    if (Brand::headFont) ImGui::PushFont(Brand::headFont, 0.0f);
     // Lay the items out in rows first, so the bar knows how tall to be.
     std::vector<ImVec2> at;
     {
@@ -1123,8 +1151,8 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     const float navPad = 4.0f;   // room around the pills
     float rows = (at.empty() ? 0 : at.back().y) + navH + navPad * 2;
     ImVec2 n0(pos.x, b1.y), n1(pos.x + width, b1.y + rows);
-    Brand::gradientRect(dl, n0, n1, Classic::kNavTop, Classic::kNavBottom, Brand::kRadiusMd, true, ImDrawFlags_RoundCornersBottom);
-    dl->AddLine(n0, ImVec2(n1.x, n0.y), IM_COL32(255, 255, 255, 20));
+    Brand::gradientRect(dl, ImVec2(edgeL, n0.y), ImVec2(edgeR, n1.y), Classic::kNavTop, Classic::kNavBottom, 0.0f, true);
+    dl->AddLine(ImVec2(edgeL, n0.y), ImVec2(edgeR, n0.y), IM_COL32(255, 255, 255, 20));
     for (size_t k = 0; k < items.size(); ++k) {
         Item it = items[k];
         if (it.action == 3) it.label = friendsLabel.c_str();
@@ -1176,7 +1204,8 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
             }
         }
     }
-    ImGui::SetCursorScreenPos(ImVec2(pos.x, n1.y + (portrait || shortScreen ? 6.0f : 12.0f)));
+    if (Brand::headFont) ImGui::PopFont();
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, n1.y + (portrait || shortScreen ? 6.0f : BrandTokens::layoutPageTop)));
 }
 
 bool PlayerApp::drawTile(int index) {
@@ -1216,15 +1245,9 @@ bool PlayerApp::drawTile(int index) {
 
 void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const char* seeAll) {
     if (games.empty()) return;
-    Brand::sectionTitle(title);
-    if (seeAll) {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - 80);
-        ImGui::PushID(title);
-        ImGui::PushStyleColor(ImGuiCol_Text, Classic::kLink);
-        if (ImGui::Button("See All", ImVec2(80, 0))) { m_page = Page::Games; m_category = seeAll; }
-        ImGui::PopStyleColor();
-        ImGui::PopID();
-    }
+    bool more = false;
+    Classic::beginBox(title, title, seeAll ? &more : nullptr);   // a titled box, like the site's rows
+    if (more) { m_page = Page::Games; m_category = seeAll; }
     float avail = ImGui::GetContentRegionAvail().x;
     int fit = std::max(1, (int)((avail + 14) / (150 + 14)));
     // (The same game can be in several rows: each row gets its own IDs, or hovering
@@ -1235,8 +1258,7 @@ void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const 
         drawTile(games[i]);
     }
     ImGui::PopID();
-    ImGui::Spacing();
-    ImGui::Spacing();
+    Classic::endBox();
 }
 
 void PlayerApp::drawHome() {
@@ -1683,6 +1705,14 @@ void PlayerApp::drawAvatar(float dt) {
 
 void PlayerApp::drawGame(float dt) {
     ImGuiIO& io = ImGui::GetIO();
+    // A controller plugged in or pulled out: say so. Pulled out while you were playing
+    // with it: open the menu, like a console does, so the game waits for you.
+    if (const int padChange = Pad::justChanged()) {
+        m_padToast = padChange > 0 ? "Controller connected" : "Controller disconnected";
+        m_padToastUntil = ImGui::GetTime() + 3.0;
+        if (padChange < 0 && m_padWasInUse && !m_paused && !m_photo && !m_chatOpen) { m_paused = true; m_menuTab = 0; m_menuConfirm = 0; }
+    }
+    m_padWasInUse = Pad::inUse();
     // Photo mode: F2 goes in and out; Esc (or B) also comes back out of it.
     if (m_photo && (!canTakePhotos() || (!io.WantTextInput &&
                     (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_F2, false) ||
@@ -1692,7 +1722,7 @@ void PlayerApp::drawGame(float dt) {
         startPhoto();
     else if (!m_photo && !io.WantTextInput && !m_chatOpen && !KeyBinds::waiting() && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
                                              ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) ||
-                                             (m_paused && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
+                                             (m_paused && m_listMenu.empty() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
         if (m_menuConfirm) m_menuConfirm = 0;   // Esc (or B) backs out of "Are you sure?"
         else { m_paused = !m_paused; m_menuTab = 0; }
     }
@@ -1775,15 +1805,24 @@ void PlayerApp::drawGame(float dt) {
         return;
     }
 
-    // Chat: "/" or Enter starts typing (not for guests: they sign up to chat).
+    // Chat: "/" or Enter starts typing, or a controller's D-pad right (unless the game
+    // took that button for itself). Not for guests: they sign up to chat.
     const bool guestChat = Online::online() && Online::isGuest();
+    const bool padChat = Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false) &&
+                         !m_session->scripts().inputSunk(ImGuiKey_GamepadDpadRight);
     if (!m_chatOpen && !guestChat && !io.WantTextInput && !m_paused && !m_photo &&
-        (ImGui::IsKeyPressed(ImGuiKey_Slash, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false)))
+        (ImGui::IsKeyPressed(ImGuiKey_Slash, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || padChat))
         m_chatOpen = true;
 
     // Simulate (the world keeps running while the menu is open, like Roblox).
     bool acceptInput = !m_paused && !m_showSettings && !m_chatOpen && !m_photo &&   // (photo mode: you stand still)
                        !(spectateManual() && spectating());                       // (and while watching others)
+    // The emote wheel open with a controller: the sticks and A pick an emote, so the
+    // character stands still (and doesn't jump on the A that played it).
+    if (m_padWheelHold && !ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) m_padWheelHold = false;
+    const bool padWheel = Pad::inUse() && m_scene->coreGui().emotesOpen;
+    const bool gameInput = acceptInput;   // (before the wheel takes the pad: the wheel itself still listens)
+    if (padWheel || m_padWheelHold) acceptInput = false;
     ImVec2 max(pos.x + size.x, pos.y + size.y);
     const bool touch = GraphicsSettings::get().touchEnabled();
     // VR: wait for the headset's next picture, read its controllers (they walk you
@@ -2057,9 +2096,15 @@ void PlayerApp::drawGame(float dt) {
     drawSpectate(dl, pos, max);   // "Spectating ..." with < > (PlayerSpectate.cpp)
     drawClipMsg(dl, pos, max);    // F3: save the last 30 seconds (PlayerClips.cpp)
     drawVoiceHud(dl, pos, max, touch);
-    // The emote menu: B (or the smiley button on phones) opens a wheel of your emotes.
-    EmoteMenu::update(dl, pos, max, *m_scene, acceptInput && !io.WantTextInput && !m_session->runOnly(),
-                      tapped ? &tapAt : nullptr, !touch && hovered);
+    // The emote menu: B (or the smiley button on phones, or a controller's D-pad left)
+    // opens a wheel of your emotes.
+    const bool wheelKeys = gameInput && !io.WantTextInput && !m_session->runOnly();
+    if (wheelKeys && Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) &&
+        !m_session->scripts().inputSunk(ImGuiKey_GamepadDpadLeft))
+        EmoteMenu::toggle(*m_scene);
+    const bool wheelWasOpen = m_scene->coreGui().emotesOpen;
+    EmoteMenu::update(dl, pos, max, *m_scene, wheelKeys, tapped ? &tapAt : nullptr, !touch && hovered);
+    if (wheelWasOpen && !m_scene->coreGui().emotesOpen && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) m_padWheelHold = true;
     // The game's CoreUiStyle PlayerListOpen: open or folded at the start (and when a script changes it).
     if (const bool want = m_scene->world().coreUi.playerListOpen; m_listOpenScene != m_scene.get() || want != m_listOpenWanted) {
         m_listOpenScene = m_scene.get();
@@ -2139,9 +2184,31 @@ void PlayerApp::drawGame(float dt) {
     // Menu button + FPS. (Touch screens get their own buttons instead.)
     if (touch) {
         if (acceptInput) m_touch.draw(dl);
+    } else if (Pad::inUse()) {
+        // Playing with a controller: the buttons for the menu, the player list and chat
+        // instead of a Menu button to click.
+        PadNav::Hint hints[4];
+        int n = 0;
+        hints[n++] = {PadNav::Button::Menu, "Menu"};
+        if (m_scene->world().playerList.show && m_scene->coreGui().enabled("PlayerList"))
+            hints[n++] = {PadNav::Button::View, m_listOpen ? "Hide players" : "Players"};
+        if (m_scene->coreGui().enabled("Chat") && !guestChat && !m_chatOpen) hints[n++] = {PadNav::Button::DpadRight, "Chat"};
+        if (EmoteMenu::available(*m_scene) && !m_session->runOnly() && !m_scene->coreGui().emotesOpen)
+            hints[n++] = {PadNav::Button::DpadLeft, "Emotes"};
+        float x = pos.x + 12;
+        const float hs = 26.0f;
+        for (int i = 0; i < n; ++i) x += PadNav::drawHint(dl, ImVec2(x, max.y - 12 - hs), hints[i].b, hints[i].text, hs, 0.9f) + 14.0f;
     } else {
         ImGui::SetCursorScreenPos(ImVec2(pos.x + 12, max.y - 44));
         if (bigButton("Menu (Esc)", ImVec4(0.1f, 0.1f, 0.12f, 0.8f))) m_paused = true;
+    }
+    // "Controller connected" / "Controller disconnected", top middle, fading out.
+    if (m_padToast && ImGui::GetTime() < m_padToastUntil) {
+        const ImVec2 ts = ImGui::CalcTextSize(m_padToast);
+        const float fade = (float)std::min(1.0, m_padToastUntil - ImGui::GetTime());
+        const float w = ts.x + 32, x = pos.x + (size.x - w) * 0.5f, y = pos.y + 100;
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + ts.y + 16), IM_COL32(20, 22, 28, (int)(215 * fade)), (ts.y + 16) * 0.5f);
+        dl->AddText(ImVec2(x + 16, y + 8), IM_COL32(255, 255, 255, (int)(255 * fade)), m_padToast);
     }
     if (GraphicsSettings::get().showFps) {
         char fps[32];
@@ -2437,7 +2504,10 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
             ImGui::SameLine();
             if (ImGui::Button("X", ImVec2(-1, 0))) { m_chatOpen = false; m_chatInput.clear(); }
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { m_chatOpen = false; m_chatInput.clear(); }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
+            m_chatOpen = false;   // (Esc, or a controller's B)
+            m_chatInput.clear();
+        }
     } else if (Online::online() && Online::isGuest()) {
         // Greyed out, with the reason, like Roblox's guests.
         ImGui::BeginDisabled();
@@ -2448,7 +2518,12 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Guests can't chat. Leave the game and sign up (it's free) to talk to other players.");
     } else {
-        if (!touch) ImGui::TextDisabled("Press / to chat");
+        if (Pad::inUse()) {   // (a controller: its button instead)
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float hs = ImGui::GetFrameHeight() * 0.85f;
+            const float hw = PadNav::drawHint(ImGui::GetWindowDrawList(), at, PadNav::Button::DpadRight, "to chat", hs, 0.75f);
+            ImGui::Dummy(ImVec2(hw, hs));
+        } else if (!touch) ImGui::TextDisabled("Press / to chat");
     }
     ImGui::End();
     ImGui::PopStyleVar(pushedVar);
@@ -2572,6 +2647,11 @@ void PlayerApp::drawPauseMenu() {
         bool no = bigButton(reset ? "Don't Reset" : "Don't Leave",
                             ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 44));
         if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Enter, false)) yes = true;
+        if (Pad::inUse()) {   // (a controller: which buttons do what)
+            const PadNav::Hint hints[] = {{PadNav::Button::A, "Select"}, {PadNav::Button::B, "Back"}};
+            const ImVec2 wp = ImGui::GetWindowPos();
+            PadNav::drawHintRow(ImGui::GetWindowDrawList(), wp.x, wp.x + w, wp.y + h - 46.0f, hints, 2);
+        }
         ImGui::End();
         ImGui::PopStyleVar(2);
         ImGui::PopStyleColor();
@@ -2585,8 +2665,9 @@ void PlayerApp::drawPauseMenu() {
         return;
     }
 
-    // Tabs along the top.
+    // Tabs along the top. (A controller's LB / RB flip through them.)
     const char* tabs[] = {"Players", "Settings", "Help"};
+    if (!io.WantTextInput && !KeyBinds::waiting()) PadNav::tabStep(m_menuTab, 3);
     const float tw = (w - 32 - 16) / 3.0f;
     for (int i = 0; i < 3; ++i) {
         if (i) ImGui::SameLine(0, 8);
@@ -2595,7 +2676,8 @@ void PlayerApp::drawPauseMenu() {
     }
     ImGui::Spacing();
 
-    const float bottom = 52.0f;
+    const bool padHints = Pad::inUse();   // (playing with a controller: a row of button hints above the bottom buttons)
+    const float bottom = padHints ? 86.0f : 52.0f;
     ImGui::BeginChild("##menuBody", ImVec2(0, -bottom), false);
     if (m_menuTab == 0) {
         ImGui::TextDisabled("%s", m_currentTitle.c_str());
@@ -2611,7 +2693,14 @@ void PlayerApp::drawPauseMenu() {
             ImVec2 a = ImGui::GetCursorScreenPos();
             ImVec2 z(a.x + ImGui::GetContentRegionAvail().x, a.y + 40);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(a, z, IM_COL32(40, 42, 48, 255), 6.0f);
+            // Each row is a button: click it (or pick it with a controller and press A) for
+            // the friend / follow menu, like a name on the leaderboard.
+            const bool me = e.name == Online::playerName();
+            const bool picked = ImGui::InvisibleButton("##row", ImVec2(z.x - a.x, 40));
+            const bool lit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+            if (picked && !me) openPlayerMenu(e.name, ImVec2(std::max(a.x, z.x - 200.0f), z.y));
+            ImGui::SetCursorScreenPos(a);
+            dl->AddRectFilled(a, z, lit && !me ? IM_COL32(56, 60, 70, 255) : IM_COL32(40, 42, 48, 255), 6.0f);
             dl->AddCircleFilled(ImVec2(a.x + 22, a.y + 20), 13, IM_COL32(90, 150, 230, 255));
             float x = a.x + 44;
             dl->AddText(ImVec2(x, a.y + 12), IM_COL32(255, 255, 255, 255), e.name.c_str());
@@ -2899,7 +2988,11 @@ void PlayerApp::drawPauseMenu() {
         key("LB / RB", "Last / next tool;  B / Circle puts it away");
         key("X / Square", "Use the prompt you're next to (\"Open\", \"Talk\"...)");
         key("D-pad", "Up and down zoom in and out");
-        key("Start", "Open or close this menu (the D-pad and A pick in it)");
+        key("Start", "Open or close this menu (the D-pad and A pick in it, B goes back)");
+        key("LB / RB in a menu", "Switch between the menu's tabs");
+        key("D-pad right", "Chat (B closes it)");
+        key("D-pad left", "Emotes: point a stick at one and press A (B closes)");
+        key("Players tab", "Pick a player and press A to friend or follow them");
         key("Back / Select", "Show or hide the player list");
         ImGui::SeparatorText("VR headset (Settings > Play in VR)");
         key("Left stick", "Walk the way you look");
@@ -2912,14 +3005,23 @@ void PlayerApp::drawPauseMenu() {
         key("Typing", "A keyboard shows on the floating screen: point at a key and pull the trigger");
     }
     ImGui::EndChild();
+    if (padHints) {
+        const PadNav::Hint hints[] = {{PadNav::Button::A, "Select"}, {PadNav::Button::B, "Back to game"},
+                                      {PadNav::Button::LB, nullptr}, {PadNav::Button::RB, "Tabs"}};
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        PadNav::drawHintRow(ImGui::GetWindowDrawList(), at.x, at.x + ImGui::GetContentRegionAvail().x, at.y + 2.0f, hints, 4);
+        ImGui::Dummy(ImVec2(0, 34));
+    }
 
-    // Bottom buttons, like Roblox: [R] Reset Character, [L] Leave Game, [Esc] Resume Game.
+    // Bottom buttons: Reset Character, Leave Game, Resume Game. With a keyboard they show
+    // their keys ([R], [L], [Esc]); with a controller, no keys (the hints above say it).
+    // (The "###" part keeps each button the same one when the label changes.)
     const float bw = (w - 32 - 16) / 3.0f;
-    if (bigButton("[R]  Reset Character", ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 40))) m_menuConfirm = 1;
+    if (bigButton(padHints ? "Reset Character###reset" : "[R]  Reset Character###reset", ImVec4(0.3f, 0.3f, 0.35f, 1), ImVec2(bw, 40))) m_menuConfirm = 1;
     ImGui::SameLine(0, 8);
-    if (bigButton("[L]  Leave Game", Brand::kRed, ImVec2(bw, 40))) m_menuConfirm = 2;
+    if (bigButton(padHints ? "Leave Game###leave" : "[L]  Leave Game###leave", Brand::kRed, ImVec2(bw, 40))) m_menuConfirm = 2;
     ImGui::SameLine(0, 8);
-    if (bigButton("[Esc]  Resume Game", kGreen, ImVec2(bw, 40))) m_paused = false;
+    if (bigButton(padHints ? "Resume Game###resume" : "[Esc]  Resume Game###resume", kGreen, ImVec2(bw, 40))) m_paused = false;
     ImGui::End();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
@@ -3386,9 +3488,7 @@ void PlayerApp::drawNotice() {
 
 void PlayerApp::drawCatalog() {
     if (Online::online()) { drawOnlineCatalog(); return; }   // the server's catalog
-    ImGui::SetWindowFontScale(1.5f);
-    ImGui::TextUnformatted("Catalog");
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading("Catalog", 1.6f);
     ImGui::TextDisabled("Hats, shirts and pants for your avatar.");
     ImGui::Spacing();
 
@@ -3397,7 +3497,7 @@ void PlayerApp::drawCatalog() {
     for (int i = 0; i < 4; ++i) {
         if (i > 0) ImGui::SameLine();
         bool on = m_itemType == i - 1;
-        if (on ? Classic::button(tabs[i], Classic::kBlue, ImVec2(tabW, 28)) : ImGui::Button(tabs[i], ImVec2(tabW, 28)))
+        if (Classic::tab(tabs[i], on, ImVec2(tabW, 30)))
             m_itemType = i - 1;
     }
     if (!m_catalogMsg.empty()) ImGui::TextWrapped("%s", m_catalogMsg.c_str());
@@ -3434,18 +3534,14 @@ void PlayerApp::drawCatalog() {
         if (ImGui::InvisibleButton("##item", ImVec2(tile, tile))) m_openItem = list[k];
         bool hover = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, ImVec2(p.x + tile, p.y + tile), IM_COL32(255, 255, 255, 255));
-        dl->AddRect(p, ImVec2(p.x + tile, p.y + tile), hover ? IM_COL32(225, 29, 42, 255) : IM_COL32(160, 165, 175, 255),
-                    0, 0, hover ? 2.0f : 1.0f);
+        Browse::tileBack(dl, p, tile, hover);   // round corners and a soft shadow, like the site's tiles
         itemPicture(dl, ImVec2(p.x + tile * 0.5f, p.y + tile * 0.5f), tile * 0.8f, it);
         if (Catalog::isWearing(it))
-            dl->AddText(ImVec2(p.x + 6, p.y + 4), IM_COL32(20, 140, 60, 255), "Wearing");
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + tile);
-        ImGui::TextColored(Classic::kLink, "%s", it.name.c_str());
-        ImGui::PopTextWrapPos();
+            dl->AddText(ImVec2(p.x + 10, p.y + 8), IM_COL32(20, 140, 60, 255), "Wearing");
+        ImGui::Dummy(ImVec2(0, 4));
+        Browse::name(it.name, tile, hover);
         if (Catalog::owns(it) && it.price > 0) ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Owned");
-        else if (it.price > 0) Bolts::amount(it.price);
-        else ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Free");
+        else Browse::price(it.price);
         ImGui::EndGroup();
         ImGui::PopID();
     }
@@ -3559,6 +3655,7 @@ void PlayerApp::drawPlayerMenu() {
     bool keep = true;
     ImGui::Begin("##playermenu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    if (ImGui::IsWindowAppearing()) ImGui::SetWindowFocus();   // (so a controller's D-pad moves through it)
     ImGui::TextUnformatted(who.c_str());
     ImGui::Separator();
     auto send = [this, who](const char* op, const char* done) {
@@ -3610,5 +3707,17 @@ void PlayerApp::drawPlayerMenu() {
     ImGui::End();
     ImGui::PopStyleVar();
     Classic::popLight();
-    if (!keep || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_listMenu.clear();
+    if (!keep || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (Pad::connected() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        m_listMenu.clear();   // (Esc, or a controller's B)
+}
+
+void PlayerApp::openPlayerMenu(const std::string& who, ImVec2 at) {
+    m_listMenu = who;
+    m_listMenuAt = at;
+    m_listRel = nlohmann::json();
+    m_listMsg.clear();
+    if (!Online::isGuest())
+        Online::request("friends.relation", {{"user", who}}, [this, who](const nlohmann::json& r) {
+            if (m_listMenu == who) m_listRel = r;
+        });
 }

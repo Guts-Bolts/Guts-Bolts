@@ -449,6 +449,10 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/logo/logo-autumn.png" kLogoAutumnPng "${GB_
 gb_embed("${CMAKE_SOURCE_DIR}/assets/logo/logo-christmas.png" kLogoChristmasPng "${GB_GENERATED}/LogoChristmasPng.h")
 # The UI font for Studio and the Player (Inter Medium, free and made for screens; see assets/fonts/OFL.txt).
 gb_embed("${CMAKE_SOURCE_DIR}/assets/fonts/Inter-Medium.otf" kUiFontData "${GB_GENERATED}/UiFont.h")
+# The heading font, like the website's titles: Plus Jakarta Sans ExtraBold (free, see
+# assets/fonts/OFL-PlusJakartaSans.txt), cut from website/fonts at weight 800.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/fonts/PlusJakartaSans-ExtraBold.ttf" kHeadFontData "${GB_GENERATED}/HeadFont.h")
+gb_embed("${CMAKE_SOURCE_DIR}/assets/fonts/PlusJakartaSans-ExtraBold-LatinExt.ttf" kHeadFontExtData "${GB_GENERATED}/HeadFontExt.h")
 # Recorded sound effects (the rest are made in code, see Audio.cpp).
 gb_embed("${CMAKE_SOURCE_DIR}/assets/sounds/jump.wav"    kSoundJump    "${GB_GENERATED}/SoundJump.h")
 gb_embed("${CMAKE_SOURCE_DIR}/assets/sounds/respawn.wav" kSoundRespawn "${GB_GENERATED}/SoundRespawn.h")
@@ -570,6 +574,7 @@ add_library(gb_engine STATIC
     src/core/KeyBinds.cpp
     src/core/I18n.cpp
     src/core/Pad.cpp
+    src/core/PadNav.cpp
     src/core/Vr.cpp
     src/core/Paths.cpp
     src/core/FileDialog.cpp
@@ -1245,6 +1250,14 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerAssetVersionsTests gb_version)
     target_link_libraries(ServerAssetVersionsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerAssetVersionsTests COMMAND ServerAssetVersionsTests)
+    add_executable(ServerBuiltinGameEditsTests tests/ServerBuiltinGameEditsTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerBuiltinGameEditsTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerBuiltinGameEditsTests gb_version)
+    target_link_libraries(ServerBuiltinGameEditsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerBuiltinGameEditsTests COMMAND ServerBuiltinGameEditsTests)
+    add_executable(BuiltinGamesTests tests/BuiltinGamesTests.cpp)
+    target_include_directories(BuiltinGamesTests PRIVATE src/)
+    add_test(NAME BuiltinGamesTests COMMAND BuiltinGamesTests)
 
     # Leaderboards and upload achievements (ServerLeaderboards.cpp).
     add_executable(ServerLeaderboardsTests tests/ServerLeaderboardsTests.cpp ${GB_SERVER_TEST_SOURCES})
@@ -1875,9 +1888,17 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(UiPropsTests PRIVATE gb_engine)
     add_test(NAME UiPropsTests COMMAND UiPropsTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Menus with a controller: LB / RB tabs, plugged in / pulled out, the selection ring, button hints.
+    add_executable(PadNavTests tests/PadNavTests.cpp)
+    target_link_libraries(PadNavTests PRIVATE gb_engine)
+    add_test(NAME PadNavTests COMMAND PadNavTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CoreUiThemeTests tests/CoreUiThemeTests.cpp)
     target_link_libraries(CoreUiThemeTests PRIVATE gb_engine)
     add_test(NAME CoreUiThemeTests COMMAND CoreUiThemeTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(MarbleHudFitTests tests/MarbleHudFitTests.cpp)
+    target_link_libraries(MarbleHudFitTests PRIVATE gb_engine)
+    add_test(NAME MarbleHudFitTests COMMAND MarbleHudFitTests "${CMAKE_SOURCE_DIR}/games/Ball Bearing Bash.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CopsAndRobbersApiTests tests/CopsAndRobbersApiTests.cpp)
     target_link_libraries(CopsAndRobbersApiTests PRIVATE gb_engine)
@@ -1953,6 +1974,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(CutsceneTests tests/CutsceneTests.cpp)
     target_link_libraries(CutsceneTests PRIVATE gb_engine)
     add_test(NAME CutsceneTests COMMAND CutsceneTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(FollowCameraTests tests/FollowCameraTests.cpp)
+    target_link_libraries(FollowCameraTests PRIVATE gb_engine)
+    add_test(NAME FollowCameraTests COMMAND FollowCameraTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Game templates: each builds, saves, loads and plays with no script errors.
     add_executable(GameTemplatesTests tests/GameTemplatesTests.cpp src/editor/GameTemplates.cpp src/editor/LevelGen.cpp src/editor/Premades.cpp)
