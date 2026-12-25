@@ -57,6 +57,7 @@ import { installGroupPages, GROUP_PAGE_OPS, GROUP_PAGE_LOOK_ONLY, GROUP_PAGE_COS
 import { installGroupChannels, CHANNEL_OPS, CHANNEL_COSTLY } from './group-channels.js';   // Discord-style channels in groups
 import { installPress, PRESS_LOOK_ONLY, PRESS_COSTLY } from './press.js';   // Press: news, creator spotlights
 import { installDiscordPress } from './discord-press.js';   // Discord channel posts -> Press posts (timer in index.js)
+import { installDiscordLink } from './discord-link.js';   // linking Discord accounts + the bot's roles (timer in index.js)
 import { installImage, IMAGE_LOOK_ONLY, IMAGE_COSTLY } from './image.js';   // G&B Image: put pictures online, share a link
 import { installBoards, BOARDS_LOOK_ONLY, BOARDS_COSTLY } from './boards.js';   // G&B Boards: plan with cards in columns
 import { installLevels, LEVELS_LOOK_ONLY, LEVELS_COSTLY } from './levels.js';   // levels, XP, daily streaks, profile walls
@@ -7607,7 +7608,7 @@ export class GbServerObject extends DurableObject {
         this.scanModerationSubmission(req, reply.moderationActor, reply),
         'Fyxa WebSocket moderation scan');
     }
-    if (reply.webJob || reply.iceJob || reply.fyxaCloud || reply.stripePortal) { this.sendTo(c, Object.assign(fail('Web requests go through /api.'), 'id' in req ? { id: req.id } : {})); return; }
+    if (reply.webJob || reply.iceJob || reply.fyxaCloud || reply.stripePortal || reply.discordStart) { this.sendTo(c, Object.assign(fail('Web requests go through /api.'), 'id' in req ? { id: req.id } : {})); return; }
     if ('id' in req) reply.id = req.id;
     this.sendTo(c, reply);
   }
@@ -7798,6 +7799,7 @@ export class GbServerObject extends DurableObject {
     if (answer.ok && answer.translate) answer = await this.translate(answer);
     if (answer.ok && answer.fyxaCloud) answer = await this.fyxaCloudAnswer(answer);
     if (answer.ok && answer.stripePortal) answer = await this.clubPortalAnswer(answer);
+    if (answer.ok && answer.discordStart) answer = await this.discordStartAnswer(answer);   // discord-link.js
     if (answer.ok && answer.fyxaHome) answer = await this.fyxaHomeAnswer(answer);
     if (answer.ok && answer.webJob) answer = await this.webFetch(answer);
     if (answer.ok && answer.iceJob) answer = await this.iceFetch(answer);
@@ -7872,6 +7874,7 @@ installGroupPages(GbServerObject, say);
 installGroupChannels(GbServerObject, say);   // group-channels.js
 installPress(GbServerObject);
 installDiscordPress(GbServerObject);
+installDiscordLink(GbServerObject);   // discord-link.js (wraps op() for discord.* requests)
 installImage(GbServerObject);
 installBoards(GbServerObject);
 installLeaderboards(GbServerObject);

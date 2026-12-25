@@ -30,12 +30,16 @@
 //   ADSENSE_CLIENT / ADSENSE_SLOT / ADS_GOOGLE_CONSENT  banner ads (Google AdSense); see worker/ads.js.
 //   STRIPE_SECRET_KEY (Secret), STRIPE_PUBLISHABLE_KEY, STRIPE_PRICE_ID, STRIPE_WEBHOOK_SECRET (Secret)
 //                Boltworks Club card payments; see worker/stripe.js and STRIPE_INTEGRATION_TODO.md.
+//   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET (Secret), DISCORD_PUBLIC_KEY, DISCORD_GUILD_ID, DISCORD_ROLES
+//                linking Discord accounts, the bot's roles and /verify (worker/discord-link.js).
+//   DISCORD_ALWAYS_ONLINE  "on" keeps the bot showing as online (worker/discord-gateway.js; it costs
+//                Durable Object time). Setup for all of them: docs/discord-bot.md.
 {
   "name": "project-guts-and-bolts",
   "main": "worker/index.js",
   "compatibility_date": "2026-09-01",
   "keep_vars": true,
-  "triggers": { "crons": ["0 3 * * *", "*/5 * * * *"] },   // nightly backup; every 5 minutes: Discord -> Press (worker/discord-press.js)
+  "triggers": { "crons": ["0 3 * * *", "*/5 * * * *"] },   // nightly backup; every 5 minutes: Discord -> Press, Discord roles, bot online (worker/discord-*.js)
   // Persist sampled request logs and detect recurring production failures.
   // Query strings are redacted so tokens and other URL parameters are not stored.
   // Traces remain disabled until their volume and cost can be evaluated.
@@ -86,7 +90,9 @@
     "bindings": [
       { "name": "GB_SERVER_OBJECT", "class_name": "GbServerObject" },
       { "name": "REMOTE_CONTROL", "class_name": "RemoteControlObject" },
-      { "name": "INFRA_CONTROL", "class_name": "InfrastructureObject" }
+      { "name": "INFRA_CONTROL", "class_name": "InfrastructureObject" },
+      // The Discord bot's green "online" dot (worker/discord-gateway.js). Costs nothing until DISCORD_ALWAYS_ONLINE=on is set.
+      { "name": "DISCORD_GATEWAY", "class_name": "DiscordGatewayObject" }
     ]
   },
   // Cloudflare's translator for in-game chat (chat.translate in worker/server.js). Free up to a
@@ -110,6 +116,7 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GbServerObject"] },
     { "tag": "v2", "new_sqlite_classes": ["RemoteControlObject"] },
-    { "tag": "v3", "new_sqlite_classes": ["InfrastructureObject"] }
+    { "tag": "v3", "new_sqlite_classes": ["InfrastructureObject"] },
+    { "tag": "v4", "new_sqlite_classes": ["DiscordGatewayObject"] }
   ]
 }
