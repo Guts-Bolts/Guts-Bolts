@@ -79,7 +79,7 @@ void gameCard(ImDrawList* dl, ImVec2 a, ImVec2 b, const std::string& id, const s
 // Connecting
 // ---------------------------------------------------------------------------
 
-void PlayerApp::drawServerButton(ImVec2 at) {
+float PlayerApp::drawServerButton(ImVec2 at) {
     // A little pill on the banner: green = online, grey = offline, red = trouble.
     Online::Status st = Online::status();
     std::string label = st == Online::Status::Online ? Online::serverInfo().value("name", std::string("Online"))
@@ -99,6 +99,7 @@ void PlayerApp::drawServerButton(ImVec2 at) {
     dl->AddCircleFilled(ImVec2(at.x + 12, at.y + 11), 5.0f, dot);
     dl->AddText(ImVec2(at.x + 22, at.y + 11 - ts.y * 0.5f), IM_COL32(30, 40, 60, 255), label.c_str());
     if (hover) ImGui::SetTooltip("%s%s", Online::statusText().c_str(), st == Online::Status::Online ? "" : "\nClick to try again");
+    return b.x;
 }
 
 
@@ -228,27 +229,21 @@ void PlayerApp::drawOnlineCatalog() {
         if (ImGui::InvisibleButton("##item", ImVec2(tile, tile))) { m_openOnlineItem = index; m_onlineMsg.clear(); }
         const bool hover = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, ImVec2(p.x + tile, p.y + tile), IM_COL32(255, 255, 255, 255));
-        dl->AddRect(p, ImVec2(p.x + tile, p.y + tile), hover ? IM_COL32(245, 184, 0, 255) : IM_COL32(211, 215, 220, 255), 0, 0, hover ? 2.0f : 1.0f);
+        Browse::tileBack(dl, p, tile, hover);   // round corners and a soft shadow, like the site's tiles
         itemPicture(dl, ImVec2(p.x + tile * 0.5f, p.y + tile * 0.5f), tile * 0.8f, it);
         const json lim = a.value("limited", json());
-        auto tag = [&](const char* t, ImU32 col) {
-            ImVec2 ts = ImGui::CalcTextSize(t);
-            dl->AddRectFilled(ImVec2(p.x + 5, p.y + 5), ImVec2(p.x + 13 + ts.x, p.y + 9 + ts.y), col, 2);
-            dl->AddText(ImVec2(p.x + 9, p.y + 7), IM_COL32(255, 255, 255, 255), t);
-        };
-        if (lim.is_object()) tag("LIMITED", IM_COL32(26, 127, 55, 255));
-        else if (a.value("offsaleAt", 0LL) > 0) tag(a.value("offsale", false) ? "OFF SALE" : "TIMED", IM_COL32(217, 98, 11, 255));
-        if (itemOn(it)) dl->AddText(ImVec2(p.x + 6, p.y + tile - 20), IM_COL32(20, 140, 60, 255), Catalog::isEquipped(it.type) ? "Equipped" : "Wearing");
+        if (lim.is_object()) Browse::tag(dl, p, "LIMITED", IM_COL32(26, 127, 55, 255));
+        else if (a.value("offsaleAt", 0LL) > 0) Browse::tag(dl, p, a.value("offsale", false) ? "OFF SALE" : "TIMED", IM_COL32(217, 98, 11, 255));
+        if (a.value("creatorStaff", false)) Browse::officialBadge(dl, p, tile);
+        if (itemOn(it)) dl->AddText(ImVec2(p.x + 10, p.y + tile - 24), IM_COL32(20, 140, 60, 255), Catalog::isEquipped(it.type) ? "Equipped" : "Wearing");
         if (hover) Browse::tip(a, ago(a.value("updated", a.value("created", 0LL))));
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + tile);
-        ImGui::TextColored(Classic::kLink, "%s", it.name.c_str());
-        ImGui::PopTextWrapPos();
+        ImGui::Dummy(ImVec2(0, 4));
+        Browse::name(it.name, tile, hover);
         if (Online::owns(it.id) && it.price > 0) ImGui::TextColored(ImVec4(0.1f, 0.55f, 0.2f, 1), "Owned");
         else if (lim.is_object() && lim.value("left", 0) <= 0) ImGui::TextDisabled("Sold out");
         else if (a.value("offsale", false)) ImGui::TextDisabled("Off sale");
-        else if (it.price > 0) Bolts::amount(it.price);
-        else ImGui::TextUnformatted("Free");
+        else Browse::price(it.price);
+        ImGui::Dummy(ImVec2(0, 10));
         ImGui::EndGroup();
         ImGui::PopID();
     }

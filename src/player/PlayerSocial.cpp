@@ -20,6 +20,9 @@ using namespace Site;
 using json = nlohmann::json;
 
 #include "SocialUi.h"
+#include "../game/UpdateToast.h"
+#include <cctype>
+#include <cfloat>
 using namespace Social;
 
 namespace {
@@ -1286,4 +1289,193 @@ void PlayerApp::drawGroup() {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Search: the box in the top bar and the results page, like the website's
+// (website/app/sitesearch.js). The server's search.all finds games, catalog items,
+// people, groups, videos, audio, art, forum threads and courses; the Player's own pages
+// are matched right here.
+// ---------------------------------------------------------------------------
+
+namespace {
+std::string lowerText(std::string s) {
+    for (char& c : s) c = (char)std::tolower((unsigned char)c);
+    return s;
+}
+// The little square in front of a result: a letter for its kind, tinted like the site's.
+void kindSquare(ImDrawList* dl, ImVec2 p, float size, const char* label) {
+    dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), ImGui::GetColorU32(Classic::kSoft), Brand::kRadiusSm);
+    char letter[2] = {label && *label ? (char)std::toupper((unsigned char)label[0]) : '?', 0};
+    ImFont* f = Brand::headFont ? Brand::headFont : ImGui::GetFont();
+    const float fs = ImGui::GetFontSize() * 1.05f;
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, letter);
+    dl->AddText(f, fs, ImVec2(p.x + (size - ts.x) * 0.5f, p.y + (size - ts.y) * 0.5f), ImGui::GetColorU32(Classic::kLink), letter);
+}
+} // namespace
+
+void PlayerApp::drawTopSearch(ImVec2 a, ImVec2 b) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float h = b.y - a.y;
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(1, 1, 1, 1));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1, 1, 1, 1));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1, 1, 1, 1));
+    ImGui::PushStyleColor(ImGuiCol_Text, Brand::kInk);
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, Brand::kMuted);
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1, 1, 1, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, h * 0.5f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(42.0f, (h - ImGui::GetFontSize()) * 0.5f));
+    ImGui::SetNextItemWidth(b.x - a.x);
+    // "/" jumps into the box from anywhere (like the site), unless you're typing somewhere.
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Slash, false)) ImGui::SetKeyboardFocusHere();
+    const bool go = ImGui::InputTextWithHint("##topsearch", "Search games, items, people, videos...", &m_topSearch,
+                                             ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool active = ImGui::IsItemActive();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(6);
+    // The magnifier on the left and the "/" key on the right, as on the site.
+    const ImVec2 c(a.x + 22, a.y + h * 0.5f - 1);
+    const ImU32 red = ImGui::GetColorU32(Brand::kRed);
+    dl->AddCircle(c, 6.0f, red, 16, 2.2f);
+    dl->AddLine(ImVec2(c.x + 4.5f, c.y + 4.5f), ImVec2(c.x + 9.0f, c.y + 9.0f), red, 2.4f);
+    if (!active && m_topSearch.empty()) {
+        const ImVec2 k0(b.x - 34, a.y + h * 0.5f - 11), k1(b.x - 14, a.y + h * 0.5f + 11);
+        dl->AddRect(k0, k1, ImGui::GetColorU32(Brand::kLineStrong), 6.0f);
+        const ImVec2 ts = ImGui::CalcTextSize("/");
+        dl->AddText(ImVec2((k0.x + k1.x - ts.x) * 0.5f, (k0.y + k1.y - ts.y) * 0.5f), ImGui::GetColorU32(Brand::kMuted), "/");
+    }
+    if (go) runSearch(m_topSearch);
+}
+
+void PlayerApp::runSearch(const std::string& query) {
+    std::string q = query;
+    while (!q.empty() && q.back() == ' ') q.pop_back();
+    while (!q.empty() && q.front() == ' ') q.erase(q.begin());
+    m_searchQ = q;
+    m_page = Page::Search;
+    m_searchGroups = json::array();
+    m_searchWaiting = false;
+    m_searchError.clear();
+    if (q.size() < 2 || !Online::online()) return;   // (the site also waits for 2 letters)
+    m_searchWaiting = true;
+    Online::request("search.all", {{"q", q}, {"each", 10}}, [this, q](const json& r) {
+        if (q != m_searchQ) return;
+        m_searchWaiting = false;
+        if (r.value("ok", false) && r.contains("groups") && r["groups"].is_array()) m_searchGroups = r["groups"];
+        else m_searchError = r.value("error", std::string("The search didn't work. Try again in a moment."));
+    });
+}
+
+void PlayerApp::openSearchResult(const std::string& kind, const json& x) {
+    const std::string id = x.value("id", std::string());
+    if (kind == "people") { openProfile(id); return; }
+    if (kind == "groups") { openGroup(id); return; }
+    if (kind == "forum") { m_page = Page::Forum; m_forumThread = id; m_forumPage = -1; return; }
+    if (kind == "games" || kind == "items") {
+        Online::request("asset.info", {{"id", id}}, [this, kind](const json& r) {
+            if (!r.value("ok", false) || !r.contains("asset")) return;
+            const json a = r["asset"];
+            if (kind == "games") { m_page = Page::Games; m_openGame = a; m_openOnlineGame = 0; m_onlineMsg.clear(); return; }
+            int index = -1;
+            for (size_t i = 0; i < m_onlineItems.size(); ++i)
+                if (m_onlineItems[i].value("id", std::string()) == a.value("id", std::string())) index = (int)i;
+            if (index < 0) { m_onlineItems.push_back(a); index = (int)m_onlineItems.size() - 1; }
+            m_page = Page::Catalog;
+            m_openOnlineItem = index;
+            m_onlineMsg.clear();
+        });
+        return;
+    }
+    // Videos, audio, art and courses live on the website: open the same page there.
+    const std::string href = x.value("href", std::string());
+    if (href.rfind("#/", 0) == 0) UpdateToast::openUrl("https://gutsandbolts.net/app/" + href);
+}
+
+void PlayerApp::drawSearch() {
+    if (m_searchQ == "\x01" && !Online::pending() && !Online::me().empty()) runSearch(m_topSearch);   // (tests: --page search:words, once signed in)
+    if (m_searchQ.empty() || m_searchQ == "\x01") {
+        Brand::heading("Search", 1.9f);
+        if (m_searchQ == "\x01") { ImGui::TextDisabled("Searching..."); return; }
+        ImGui::TextDisabled("Type in the search box at the top of the page.");
+        return;
+    }
+    const std::string title = "Search results for \"" + m_searchQ + "\"";
+    Brand::heading(title.c_str(), 1.6f);
+    ImGui::Spacing();
+
+    // One box of results: a row each, with a letter square, the name and a grey line under it.
+    auto row = [&](const char* id, const char* kindLabel, const std::string& name, const std::string& sub) {
+        ImGui::PushID(id);
+        const float w = ImGui::GetContentRegionAvail().x, h = 48;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##r", ImVec2(w, h));
+        const bool hover = ImGui::IsItemHovered();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (hover) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(Brand::kPanel2), Brand::kRadiusSm);
+        kindSquare(dl, ImVec2(p.x + 6, p.y + 6), h - 12, kindLabel);
+        ImFont* f = Brand::headFont ? Brand::headFont : ImGui::GetFont();
+        const float fs = ImGui::GetFontSize();
+        dl->AddText(f, fs, ImVec2(p.x + h + 6, p.y + 7), ImGui::GetColorU32(hover ? Classic::kLink : Brand::kInk), name.c_str());
+        dl->AddText(ImVec2(p.x + h + 6, p.y + 9 + fs), ImGui::GetColorU32(Brand::kMuted), sub.c_str());
+        ImGui::PopID();
+        return clicked;
+    };
+
+    int shown = 0;
+    // The Player's own pages first, matched right here (with extra words people might type,
+    // like the site's SITE_PAGES).
+    struct PlayerPage { const char* title; const char* words; Page page; };
+    static const PlayerPage kSearchPages[] = {
+        {"Home", "start feed", Page::Home},
+        {"Games", "play games all popular", Page::Games},
+        {"Catalog", "shop store items hats clothes accessories buy", Page::Catalog},
+        {"Bolts", "currency money coins wallet", Page::Bolts},
+        {"Create", "make build develop upload studio library models decals", Page::Create},
+        {"Friends", "friend requests followers", Page::Friends},
+        {"Messages", "inbox mail dm private message", Page::Messages},
+        {"People", "users players find", Page::People},
+        {"Groups", "clans communities", Page::Groups},
+        {"Forum", "forums discuss threads posts", Page::Forum},
+        {"Avatar", "character outfit clothes customize customise look body", Page::Avatar},
+    };
+    const std::string q = lowerText(m_searchQ);
+    std::vector<const PlayerPage*> pages;
+    for (const PlayerPage& pg : kSearchPages)
+        if (lowerText(std::string(pg.title) + " " + pg.words).find(q) != std::string::npos) pages.push_back(&pg);
+    if (!pages.empty()) {
+        Classic::beginBox("##searchpages", "Pages");
+        for (const PlayerPage* pg : pages)
+            if (row(pg->title, "Pages", pg->title, "A page in the Player")) m_page = pg->page;
+        Classic::endBox();
+        ImGui::Spacing();
+        shown += (int)pages.size();
+    }
+    for (size_t g = 0; g < m_searchGroups.size(); ++g) {
+        const json& grp = m_searchGroups[g];
+        const json results = grp.value("results", json::array());
+        if (!results.is_array() || results.empty()) continue;
+        const std::string kind = grp.value("kind", std::string()), label = grp.value("label", kind);
+        const int total = grp.value("total", (int)results.size());
+        std::string head = label;
+        if (total > (int)results.size()) head += "  (" + std::to_string(results.size()) + " of " + std::to_string(total) + ")";
+        ImGui::PushID((int)g);
+        Classic::beginBox(("##sg" + kind).c_str(), head.c_str());
+        for (size_t i = 0; i < results.size(); ++i) {
+            const json& x = results[i];
+            if (row(std::to_string(i).c_str(), label.c_str(), x.value("title", std::string("?")), x.value("sub", std::string()))) {
+                const json pick = x;
+                openSearchResult(kind, pick);
+            }
+        }
+        Classic::endBox();
+        ImGui::PopID();
+        ImGui::Spacing();
+        shown += (int)results.size();
+    }
+    if (!m_searchError.empty() && !shown) ImGui::TextDisabled("%s", m_searchError.c_str());
+    else if ((m_searchWaiting || m_searchQ == "\x01") && !shown) ImGui::TextDisabled("Searching...");
+    else if (!shown) ImGui::TextDisabled("Nothing found. Try fewer or different words.");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Tip: press / anywhere to jump into the search box.");
 }

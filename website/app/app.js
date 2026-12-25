@@ -1497,7 +1497,7 @@ function browsePage({ title, cats, cat, heading, shown, total, filters, side = '
       <span>Page ${page} of ${Math.ceil(total / BROWSE_PAGE)}</span>
       ${to < total ? html`<a class="btn" href="${browseLink({ page: page + 1 })}">Next &gt;</a>` : ''}</div>` : '';
   return html`<div class="btop"><h1>${title}</h1>
-      <form class="bsearch" data-form="browseSearch"><input type="search" name="q" value="${query}" aria-label="Search ${title}">
+      <form class="bsearch" data-form="browseSearch"><input type="search" name="q" value="${query}" placeholder="Search the ${title.toLowerCase()}" aria-label="Search ${title}">
         <select name="cat">${flat.map(([k, l]) => html`<option value="${k}" ${k === cat ? 'selected' : ''}>${l}</option>`)}</select>
         <button class="btn">Search</button></form></div>
     <div class="browse">

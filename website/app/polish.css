@@ -221,6 +221,27 @@ html.is-dark .theme-toggle .moon { display: block; }
     box-shadow: var(--sh-md); padding: 4px; }
 }
 .filt { padding: 4px 0; transition: color .15s ease; }
+/* Catalog tiles: the link around the picture is a block, so the Official badge sits in the
+   picture's corner instead of floating above the tile; tags stay on one line; names take
+   two lines at most so the prices in a row line up. */
+.bcard .pic-wrap { display: block; }
+.bcard .official-badge { right: 8px; bottom: 8px; }
+.limited-tag, .timed-tag { white-space: nowrap; left: 8px; top: 8px; letter-spacing: .04em; }
+.bcard .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  min-height: calc(2 * 1.3em); }
+.bprice { margin-top: 2px; font-weight: 700; }
+/* The search row: one height for the box, the list and the button. */
+.bsearch { gap: 8px; align-items: stretch; }
+.bsearch input[type=search], .bsearch select, .bsearch .btn { height: 42px; border-radius: var(--r-sm); }
+.bsearch input[type=search] { padding: 0 14px; }
+/* "All Categories" over the tiles: a heading, not shouted capitals; "Sort by" sits beside its list. */
+.bcaps { text-transform: none; font-family: var(--gb-display); font-weight: 800; font-size: 18px; letter-spacing: -.01em; }
+.bhead { align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.bhead label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
+.bhead select { height: 38px; border-radius: var(--r-sm); }
+.bpager { gap: 14px; }
+.bpager span { color: var(--muted); font-weight: 600; }
+.btip { border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--sh-md); }
 .filt:hover { color: var(--blue); }
 .filt .dot { width: 14px; height: 14px; border-radius: 5px; border-color: var(--line-strong); }
 .bmain { border-left-color: var(--line); }
