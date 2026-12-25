@@ -315,21 +315,20 @@ export async function handleDownload(request, env, url) {
       if (text === null) return json({ ok: false, error: 'Manifest is too large.' }, 413);
       let m;
       try { m = JSON.parse(text); } catch { return json({ ok: false, error: 'Bad manifest.' }, 400); }
+      if (!canPublishProductUpload(claims, '', false)) return json({ ok: false, error: 'Only the Guts&Bolts release workflow can publish the main manifest.' }, 403);
       const safe = normalizeReleaseManifest(m);
       if (!safe) return json({ ok: false, error: 'Bad manifest.' }, 400);
       // Publish the manifest only after every advertised package exists in
       // both its versioned key and the public latest/ key.
-      const productName = url.searchParams.get('product') || '';
-      const manifestPrefix = productName ? 'products/' + productName + '/' : '';
       const missing = [];
       for (const name of Object.values(safe.files)) {
-        const versioned = await env.DOWNLOADS.head(manifestPrefix + safe.version + '/' + name);
-        const latest = await env.DOWNLOADS.head(manifestPrefix + 'latest/' + name);
+        const versioned = await env.DOWNLOADS.head(safe.version + '/' + name);
+        const latest = await env.DOWNLOADS.head('latest/' + name);
         if (!versioned || !latest) missing.push(name);
       }
       if (missing.length) return json({ ok: false, error: 'Release files are not fully uploaded.', missing }, 409);
       const manifest = { ...safe, date: Math.floor(Date.now() / 1000) };
-      await env.DOWNLOADS.put(manifestPrefix + 'latest.json', JSON.stringify(manifest), { httpMetadata: { contentType: 'application/json' } });
+      await env.DOWNLOADS.put('latest.json', JSON.stringify(manifest), { httpMetadata: { contentType: 'application/json' } });
       return json({ ok: true, manifest });
     }
     const [name, step = ''] = rest.slice('upload/'.length).split('/');
