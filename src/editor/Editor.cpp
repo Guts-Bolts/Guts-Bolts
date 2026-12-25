@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include "LearnHighlight.h"
+#include "../online/BuiltinGames.h"
 #include "../scene/Skin.h"
 #include "../scene/MaterialGraph.h"
 #include <sstream>
@@ -2827,6 +2828,10 @@ void Editor::saveFile(const std::string& path, bool sync) {
         if (published.empty()) {
             Log::system("Saved to " + path + ". It's only on this computer: use File > Publish to put it online "
                         "for everyone (and on the website).");
+        } else if (!BuiltinGames::canUpdate(published, Online::me().value("official", false))) {
+            // One of the games that come with Guts&Bolts: only the Guts account updates the live one.
+            Log::system("Saved to " + path + ". This is one of the built-in games, so only the Guts account can update it on "
+                        "the site: use File > Publish to put your own copy online.");
         } else if (sync && Online::online() && !Account::id().empty() && Online::me().value("userId", 0LL) > 0) {
             // Published: send the new version to the server, so the website and everyone playing it get it.
             Log::system("Saved to " + path + ". Updating the published game...");

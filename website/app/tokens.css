@@ -1,0 +1,56 @@
+/* The Guts&Bolts design values, shared with the Player app (src/core/BrandTokens.h).
+   Made by tools/design/tokens.mjs from design/tokens.json. Do not edit: change
+   design/tokens.json and run `node tools/design/tokens.mjs` (docs/design-match.md). */
+:root {
+  --gb-red: #e11d2a;
+  --gb-red-2: #b3121d;
+  --gb-red-soft: rgba(225, 29, 42, .1);
+  --blue: #e11d2a;
+  --blue-dark: #b3121d;
+  --link: #c8141f;
+  --red: #dc2626;
+  --green: #16a34a;
+  --green-dark: #15803d;
+  --panel: #ffffff;
+  --panel2: #f6f7f9;
+  --stripe: #fafafb;
+  --text: #15171c;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
+  --bg: #f2f3f5;
+  --gold: #b45309;
+  --bar-1: #ec2a35;
+  --bar-2: #c8141f;
+  --bar-3: #a10f19;
+  --nav-1: #a10f19;
+  --nav-2: #8f0d16;
+  --r-lg: 20px;
+  --r-md: 14px;
+  --r-sm: 10px;
+  /* The frame: page width, side gaps (they grow with the window), bar heights. */
+  --gb-page-width: 2200px;
+  --gb-gutter: clamp(12px, 2.2vw, 44px);
+  --gb-page-top: 22px;
+  --gb-bar-height: 64px;
+  --gb-nav-height: 48px;
+}
+/* Dark mode: when your device is set to dark (and you haven't picked light), or when you
+   pick dark (theme.js turns this on and off). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --blue: #f0414c;
+    --blue-dark: #c81e2a;
+    --link: #ff7b82;
+    --gb-red-soft: rgba(240, 65, 76, .16);
+    --panel: #16191f;
+    --panel2: #1d2129;
+    --stripe: #1a1d24;
+    --text: #eceef2;
+    --muted: #9ba3af;
+    --line: #2a2f39;
+    --line-strong: #3a404c;
+    --bg: #0c0e12;
+    --gold: #f5b942;
+  }
+}

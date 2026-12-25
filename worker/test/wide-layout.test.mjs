@@ -18,9 +18,11 @@ test('both pages load wide.css after the other stylesheets and before the theme 
 
 test('the page is much wider than the old 1060px box, with growing side gaps', () => {
   const css = read('website/wide.css');
-  const width = Number(css.match(/--gb-page-width:\s*(\d+)px/)[1]);
+  // The width and gutters live in the shared tokens (design/tokens.json -> app/tokens.css).
+  const tokens = read('website/app/tokens.css');
+  const width = Number(tokens.match(/--gb-page-width:\s*(\d+)px/)[1]);
   assert.ok(width >= 1600, 'page width ' + width);
-  assert.match(css, /--gb-gutter:\s*clamp\(/);
+  assert.match(tokens, /--gb-gutter:\s*clamp\(/);
   assert.match(css, /\.page[^{]*\{[^}]*max-width:\s*var\(--gb-page-width\)/s);
   // The video player never gets taller than the window.
   assert.match(css, /\.video-watch \.video-stage \{[^}]*max-height:\s*calc\(100vh/);
