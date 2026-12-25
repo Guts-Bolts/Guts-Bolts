@@ -516,11 +516,22 @@ jobs:
             echo
           done
           python3 - <<'PY' > manifest.json
-          import json, os
+          import json, os, pathlib
+          # Exact names prevent the dedicated-server ZIP from being mistaken for
+          # the Windows Player/Studio package.
+          packages = {
+              "GutsAndBoltsPlayer-Android.apk": "android",
+              "GutsAndBoltsPlayer-Quest.apk": "quest",
+              "GutsAndBolts-Windows.zip": "windows",
+              "GutsAndBolts-macOS.zip": "mac",
+              "GutsAndBolts-Linux.tar.gz": "linux",
+          }
           files = {}
-          for f in os.listdir("out"):
-              kind = "quest" if "Quest" in f else "android" if f.endswith(".apk") else "windows" if "Windows" in f else "mac" if "macOS" in f else "linux" if "Linux" in f else None
-              if kind: files[kind] = f
+          for filename, kind in packages.items():
+              path = pathlib.Path("out") / filename
+              if not path.is_file() or path.stat().st_size == 0:
+                  raise SystemExit(f"Missing or empty release package: {filename}")
+              files[kind] = filename
           print(json.dumps({"version": os.environ["TAG"], "name": os.environ.get("NAME", ""), "commit": os.environ["GITHUB_SHA"],
                             "notes": open("release_notes_latest.md", encoding="utf-8").read(), "files": files}))
           PY
@@ -538,7 +549,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.notes.outputs.name }}
           files: out/*
-          prerelease: true
+          prerelease: false
           body_path: release_notes_latest.md
       # Tell Discord (see devlog.yml; releases made here don't start other workflows).
       - name: Announce on Discord
