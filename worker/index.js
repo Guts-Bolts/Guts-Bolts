@@ -16,6 +16,8 @@
 // Object), so it's online even when your computer is off. If GB_SERVER is set
 // (host:port), /api is passed on to that server instead, over TCP.
 import { checkDiscordPress, kDiscordCron } from './discord-press.js';   // Discord -> Press (the 5-minute timer)
+import { handleDiscord, syncDiscordRoles } from './discord-link.js';   // linking Discord accounts, the bot's roles and /verify
+import { DiscordGatewayObject, keepDiscordOnline, alwaysOnline } from './discord-gateway.js';   // the bot's green "online" dot (off unless DISCORD_ALWAYS_ONLINE=on)
 import { connect } from 'cloudflare:sockets';
 import { GbServerObject } from './server.js';
 import { RemoteControlObject } from './remote-control.js';
@@ -35,7 +37,7 @@ import { soundResponse } from './audio.js';   // /sound/<id> with Range (the Aud
 import { checkSupabaseHealth, listSupabaseActivity, supabasePublicConfig } from './supabase.js';
 import { videoRange, VIDEO_MIME, kChunk as kVideoChunk } from './videos.js';
 import { kMostSegBytes } from './streams.js';
-export { GbServerObject, RemoteControlObject, InfrastructureObject };
+export { GbServerObject, RemoteControlObject, InfrastructureObject, DiscordGatewayObject };
 
 const MAX_REQUEST = 40 * 1024 * 1024;   // a whole game, base64
 const MAX_REPLY   = 48 * 1024 * 1024;
@@ -250,6 +252,10 @@ export default {
     // (discord-press.js; off until DISCORD_BOT_TOKEN and DISCORD_PRESS_CHANNELS are set).
     if (controller.cron === kDiscordCron) {
       if (!env.GB_SERVER) ctx.waitUntil(checkDiscordPress(env, stub).then((r) => { if (r.report && r.report.some((x) => x.error || x.made)) console.log('Discord -> Press:', JSON.stringify(r.report)); }));
+      // The same timer gives people their Discord roles (discord-link.js; off until the role settings are set)
+      // and keeps the bot looking online (discord-gateway.js; off until DISCORD_ALWAYS_ONLINE=on).
+      if (!env.GB_SERVER) ctx.waitUntil(syncDiscordRoles(env, stub).then((r) => { if (r.errors && r.errors.length) console.log('Discord roles:', JSON.stringify(r)); }).catch((e) => console.log('Discord roles failed:', String(e && e.message || e))));
+      if (alwaysOnline(env)) ctx.waitUntil(keepDiscordOnline(env).then((r) => { if (r.lastError || r.stopped) console.log('Discord online:', JSON.stringify(r)); }).catch((e) => console.log('Discord online failed:', String(e && e.message || e))));
       return;
     }
     ctx.waitUntil(stub.backupToR2().catch((error) => {
@@ -287,6 +293,10 @@ async function route(request, env, ctx) {
     const legal = handleLegal(request, url);   // robots.txt, sitemap.xml, security.txt, gpc.json, /terms (legal.js)
     if (legal) return legal;
     if (url.pathname === '/api/turnstile') return passCheck(request, env, url);
+    // Linking Discord accounts and /verify (discord-link.js). Discord itself calls /callback (with the person's
+    // browser) and /interactions (signature-checked), so these skip the bot check.
+    if (url.pathname.startsWith('/api/discord/')) return handleDiscord(request, env, url, ctx,
+      env.GB_SERVER ? null : env.GB_SERVER_OBJECT.get(env.GB_SERVER_OBJECT.idFromName('main')));
     // Stripe's own servers call this (signature-checked in stripe.js), so it skips the bot check.
     if (url.pathname === '/api/stripe/webhook') return handleStripe(request, env, url);
     // Blockonomics calls this endpoint (callback secret checked and payment intent re-fetched in bitcoin.js), so it skips the bot check too.

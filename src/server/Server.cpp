@@ -816,6 +816,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("ai.", 0) == 0) return fail("Fyxa's AI features only run on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
     if (name.rfind("team.", 0) == 0) return fail("Cloud Team Create only runs on the main Guts&Bolts server (gutsandbolts.net), not on this one.");
     if (name == "club.manage") return fail("Boltworks Club payments are only on the main Guts&Bolts server (gutsandbolts.net).");
+    // Linking Discord for the bot's roles (worker/discord-link.js) needs the Cloudflare Worker's timer and address.
+    if (name.rfind("discord.", 0) == 0) return fail("Linking Discord is only on the main Guts&Bolts server (gutsandbolts.net).");
     if (name == "staff.database.stats") return fail("Database diagnostics are only on the main Guts&Bolts server.");
     if (name == "profile.background") return backgroundOp(me, args);   // ServerBackgrounds.cpp
     if (name.rfind("experiments.", 0) == 0 || name == "analytics.log") return experimentsOp(name, me, args);   // ServerExperiments.cpp
