@@ -4,10 +4,7 @@
    gentle motion, and dark mode (theme.js adds the switch). */
 
 :root {
-  --blue: #e11d2a; --blue-dark: #b3121d; --link: #c8141f; --gb-red-soft: rgba(225, 29, 42, .1);
-  --panel: #ffffff; --panel2: #f6f7f9; --text: #15171c; --muted: #6b7280; --line: #e5e7eb; --line-strong: #d1d5db; --bg: #f2f3f5;
   --head1: var(--panel); --head2: var(--panel); --headText: var(--text); --tile1: var(--panel); --tile2: var(--panel2);
-  --r-lg: 22px; --r-md: 14px; --r-sm: 10px;
   --sh-xs: 0 1px 2px rgba(16, 24, 40, .06);
   --sh-sm: 0 1px 3px rgba(16, 24, 40, .08), 0 1px 2px rgba(16, 24, 40, .04);
   --sh-md: 0 8px 20px -6px rgba(16, 24, 40, .14), 0 3px 6px -3px rgba(16, 24, 40, .08);
@@ -17,8 +14,6 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --blue: #f0414c; --link: #ff7b82; --gb-red-soft: rgba(240, 65, 76, .16);
-    --panel: #16191f; --panel2: #1d2129; --text: #eceef2; --muted: #9ba3af; --line: #2a2f39; --line-strong: #3a404c; --bg: #0c0e12;
     --head1: var(--panel); --head2: var(--panel); --headText: var(--text); --tile1: var(--panel); --tile2: var(--panel2);
     --sh-xs: 0 1px 2px rgba(0, 0, 0, .4); --sh-sm: 0 1px 3px rgba(0, 0, 0, .45);
     --sh-md: 0 10px 24px -8px rgba(0, 0, 0, .6); --sh-lg: 0 26px 50px -16px rgba(0, 0, 0, .75);

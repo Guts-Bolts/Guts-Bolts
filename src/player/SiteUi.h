@@ -222,6 +222,77 @@ inline bool button(const char* label, ImVec4 col, ImVec2 size = ImVec2(0, 0)) {
     return r;
 }
 
+// A tab like the site's .tabs .btn: a pill, red with white text for the one you're on,
+// white with a hairline for the others.
+inline bool tab(const char* label, bool on, ImVec2 size = ImVec2(0, 0)) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, Brand::kPill);
+    const bool r = on ? button(label, kBlue, size) : ImGui::Button(label, size);
+    ImGui::PopStyleVar();
+    return r;
+}
+
+// "See all »" at the right end of a section title, like the site's h2 links: small,
+// grey, red when you point at it. Call it right after the title.
+inline bool seeAll(const char* id, const char* label = "See all \xC2\xBB") {
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ts.x);
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##seeall", ts);
+    const bool hover = ImGui::IsItemHovered();
+    ImGui::GetWindowDrawList()->AddText(p, Brand::u32(hover ? kBlue : kInkDim), label);
+    if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImGui::PopID();
+    return clicked;
+}
+
+// A box on the page, like the site's .box with a title (.box > .boxhead): white,
+// rounded, a hairline border, the title with its red bar on a strip across the top
+// and a hairline under it. `seeAllClicked` (optional) adds a "See all »" link on the
+// right of the title. Always pair with endBox().
+inline void beginBox(const char* id, const char* title, bool* seeAllClicked = nullptr) {
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, Brand::kRadiusMd);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Brand::kPanel);
+    ImGui::PushStyleColor(ImGuiCol_Border, Brand::kLine);
+    ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::SetCursorPosY(14.0f);
+    Brand::sectionTitle(title, 1.05f);
+    if (seeAllClicked) *seeAllClicked = seeAll(id);
+    const float lineY = ImGui::GetCursorScreenPos().y + 6.0f;
+    const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(wp.x + 1, lineY), ImVec2(wp.x + ws.x - 1, lineY), Brand::u32(Brand::kLine));
+    ImGui::Dummy(ImVec2(0, 16.0f));
+}
+inline void endBox() {
+    ImGui::Dummy(ImVec2(0, 10.0f));
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    ImGui::Dummy(ImVec2(0, 4.0f));   // the site's 14px between boxes (with the item spacing)
+}
+
+// The dark see-through layer behind a popup, like the site's .modal backdrop. Call it
+// just before the popup's window. Gives back true when it was clicked (close the popup).
+inline bool dimBackdrop(const char* id) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(10 / 255.0f, 12 / 255.0f, 16 / 255.0f, 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                  ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoDocking);
+    // (No "never bring to front" flag here: ImGui would then draw it under the page.)
+    const bool clicked = ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+    return clicked;
+}
+
 // The page box: white, rounded, with a hairline border (it used to be striped).
 inline void stripes(ImDrawList* dl, ImVec2 a, ImVec2 b) {
     dl->AddRectFilled(a, b, kStripeA, Brand::kRadiusLg);

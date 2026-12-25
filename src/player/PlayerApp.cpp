@@ -8,6 +8,7 @@
 #include "../core/PadNav.h"
 #include <map>
 #include "SiteUi.h"
+#include "../core/BrandFonts.h"
 #include "LaunchLink.h"
 #include "WebKeyboard.h"
 #include "../game/GameGui.h"
@@ -893,11 +894,15 @@ void PlayerApp::frame(float dt) {
         dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), Classic::kSkyBottom);
         dl->AddRectFilledMultiColor(pos, ImVec2(pos.x + size.x, pos.y + glow),
                                     Classic::kSkyTop, Classic::kSkyTop, Classic::kSkyBottom, Classic::kSkyBottom);
-        // Phones: thin margins, so the page gets as much of the small screen as it can.
+        // The site's frame (website/wide.css, sizes from design/tokens.json): the bars run
+        // the whole width of the window, and the page is as wide as the window (up to
+        // layoutPageWidth) with side gaps that grow with it. Phones: thin margins, so the
+        // page gets as much of the small screen as it can.
         const bool smallScreen = size.x < 700.0f || size.y < 520.0f;
-        const float gutter = smallScreen ? 6.0f : 16.0f;
-        float width = std::min(1000.0f, size.x - gutter * 2.0f);
-        ImVec2 col(pos.x + (size.x - width) * 0.5f, pos.y + (smallScreen ? 4.0f : 10.0f));
+        const float gutter = smallScreen ? 6.0f
+            : std::clamp(size.x * BrandTokens::layoutGutterVw / 100.0f, BrandTokens::layoutGutterMin, BrandTokens::layoutGutterMax);
+        float width = std::min(BrandTokens::layoutPageWidth, size.x) - gutter * 2.0f;
+        ImVec2 col(pos.x + (size.x - width) * 0.5f, pos.y);
         drawTopBar(col, width);
 
         float top = ImGui::GetCursorScreenPos().y;
@@ -951,18 +956,23 @@ void PlayerApp::frame(float dt) {
     ImGui::End();
     drawConnectScreen();
     if (m_page != Page::Game) touchScroll();
-    if (m_showSettings) {   // dressed like the rest of the site: white box, light title bar
+    if (m_showSettings) {   // dressed like the rest of the site's popups: dimmed page behind, white rounded box
+        if (Classic::dimBackdrop("##settingsdim")) m_showSettings = false;
         Classic::pushLight();
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.97f, 0.97f, 0.98f, 1));
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(1, 1, 1, 1));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Brand::kRadiusLg);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 14.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, Brand::kPanel2);
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, Brand::kPanel);
         ImGui::PushStyleColor(ImGuiCol_TitleBg, Classic::kTitleBar);
         ImGui::PushStyleColor(ImGuiCol_TitleBgActive, Classic::kTitleBarOn);
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.86f, 0.91f, 0.98f, 1));
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.80f, 0.88f, 0.98f, 1));
+        ImGui::PushStyleColor(ImGuiCol_Header, Classic::kSoft);            // the site's red tint, not the old 2011 blue
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, Brand::kPanel2);
         ImGui::PushStyleColor(ImGuiCol_SliderGrab, Classic::kBlue);
         ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, Classic::kLink);
         SettingsWindow::draw(&m_showSettings);
         ImGui::PopStyleColor(8);
+        ImGui::PopStyleVar(3);
         Classic::popLight();
     }
     // The site's dialogs: white boxes with dark text, like its pages.
@@ -1016,15 +1026,17 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
 #ifdef GB_MOBILE
     const float bannerH = portrait ? 56.0f : (shortScreen ? 46.0f : 56.0f);   // phones: keep the bar slim
 #else
-    const float bannerH = shortScreen ? 50.0f : 66.0f;
+    const float bannerH = shortScreen ? 50.0f : BrandTokens::layoutBarHeight;   // the site's .topbar
 #endif
     const float logoSize = bannerH * 0.6f;
     ImVec2 b0 = pos, b1(pos.x + width, pos.y + bannerH);
-    Brand::shadow(dl, b0, ImVec2(b1.x, b1.y + 40.0f), Brand::kRadiusMd, 14.0f, 0.18f);
-    Brand::gradientRect(dl, b0, b1, Classic::kBarLeft, Classic::kBarRight, Brand::kRadiusMd, false, ImDrawFlags_RoundCornersTop);
-    // A soft light glow in the top-left corner (the site's radial highlight).
-    dl->AddRectFilledMultiColor(b0, ImVec2(b0.x + width * 0.45f, b1.y), IM_COL32(255, 255, 255, 30), IM_COL32(255, 255, 255, 0),
-                                IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 8));
+    // Like the site, the red bar (and the tab strip under it) run edge to edge across the
+    // whole window; what's on them lines up with the page column (pos, width).
+    const float edgeL = ImGui::GetWindowPos().x, edgeR = edgeL + ImGui::GetWindowSize().x;
+    Brand::gradientRect(dl, ImVec2(edgeL, b0.y), ImVec2(edgeR, b1.y), Classic::kBarLeft, Classic::kBarRight, 0.0f, false);
+    // A soft light glow near the top-left (the site's radial highlight).
+    dl->AddRectFilledMultiColor(ImVec2(edgeL, b0.y), ImVec2(edgeL + (edgeR - edgeL) * 0.45f, b1.y), IM_COL32(255, 255, 255, 30),
+                                IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 8));
     // The logo picture (the season's one, see Classic::logoPicture), never so wide it
     // runs into the account box on the right.
     float logoH = bannerH - (portrait ? 10.0f : 12.0f);
@@ -1090,7 +1102,7 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
 
     // --- The dark red strip with the page tabs, like the site's (wraps onto a second
     // row on narrow, portrait screens). The page you're on is a white pill. ---
-    const float navH = shortScreen ? 30.0f : 36.0f;
+    const float navH = shortScreen ? 30.0f : BrandTokens::layoutNavHeight - 8.0f;   // + the 4px above and below: the site's .nav
     const float navGap = portrait ? 18.0f : (shortScreen ? 22.0f : 26.0f);
     struct Item { const char* label; int action; };
     // "Friends (2)" when friend requests are waiting.
@@ -1110,6 +1122,8 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     // No Studio on phones.
     items.erase(std::remove_if(items.begin(), items.end(), [](const Item& i) { return i.action == 4; }), items.end());
 #endif
+    // The tab labels are in the site's heading font, like its nav (core/BrandFonts.h).
+    if (Brand::headFont) ImGui::PushFont(Brand::headFont, 0.0f);
     // Lay the items out in rows first, so the bar knows how tall to be.
     std::vector<ImVec2> at;
     {
@@ -1124,8 +1138,8 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
     const float navPad = 4.0f;   // room around the pills
     float rows = (at.empty() ? 0 : at.back().y) + navH + navPad * 2;
     ImVec2 n0(pos.x, b1.y), n1(pos.x + width, b1.y + rows);
-    Brand::gradientRect(dl, n0, n1, Classic::kNavTop, Classic::kNavBottom, Brand::kRadiusMd, true, ImDrawFlags_RoundCornersBottom);
-    dl->AddLine(n0, ImVec2(n1.x, n0.y), IM_COL32(255, 255, 255, 20));
+    Brand::gradientRect(dl, ImVec2(edgeL, n0.y), ImVec2(edgeR, n1.y), Classic::kNavTop, Classic::kNavBottom, 0.0f, true);
+    dl->AddLine(ImVec2(edgeL, n0.y), ImVec2(edgeR, n0.y), IM_COL32(255, 255, 255, 20));
     for (size_t k = 0; k < items.size(); ++k) {
         Item it = items[k];
         if (it.action == 3) it.label = friendsLabel.c_str();
@@ -1177,7 +1191,8 @@ void PlayerApp::drawTopBar(ImVec2 pos, float width) {
             }
         }
     }
-    ImGui::SetCursorScreenPos(ImVec2(pos.x, n1.y + (portrait || shortScreen ? 6.0f : 12.0f)));
+    if (Brand::headFont) ImGui::PopFont();
+    ImGui::SetCursorScreenPos(ImVec2(pos.x, n1.y + (portrait || shortScreen ? 6.0f : BrandTokens::layoutPageTop)));
 }
 
 bool PlayerApp::drawTile(int index) {
@@ -1217,15 +1232,9 @@ bool PlayerApp::drawTile(int index) {
 
 void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const char* seeAll) {
     if (games.empty()) return;
-    Brand::sectionTitle(title);
-    if (seeAll) {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - 80);
-        ImGui::PushID(title);
-        ImGui::PushStyleColor(ImGuiCol_Text, Classic::kLink);
-        if (ImGui::Button("See All", ImVec2(80, 0))) { m_page = Page::Games; m_category = seeAll; }
-        ImGui::PopStyleColor();
-        ImGui::PopID();
-    }
+    bool more = false;
+    Classic::beginBox(title, title, seeAll ? &more : nullptr);   // a titled box, like the site's rows
+    if (more) { m_page = Page::Games; m_category = seeAll; }
     float avail = ImGui::GetContentRegionAvail().x;
     int fit = std::max(1, (int)((avail + 14) / (150 + 14)));
     // (The same game can be in several rows: each row gets its own IDs, or hovering
@@ -1236,8 +1245,7 @@ void PlayerApp::drawRow(const char* title, const std::vector<int>& games, const 
         drawTile(games[i]);
     }
     ImGui::PopID();
-    ImGui::Spacing();
-    ImGui::Spacing();
+    Classic::endBox();
 }
 
 void PlayerApp::drawHome() {
@@ -3467,9 +3475,7 @@ void PlayerApp::drawNotice() {
 
 void PlayerApp::drawCatalog() {
     if (Online::online()) { drawOnlineCatalog(); return; }   // the server's catalog
-    ImGui::SetWindowFontScale(1.5f);
-    ImGui::TextUnformatted("Catalog");
-    ImGui::SetWindowFontScale(1.0f);
+    Brand::heading("Catalog", 1.6f);
     ImGui::TextDisabled("Hats, shirts and pants for your avatar.");
     ImGui::Spacing();
 
@@ -3478,7 +3484,7 @@ void PlayerApp::drawCatalog() {
     for (int i = 0; i < 4; ++i) {
         if (i > 0) ImGui::SameLine();
         bool on = m_itemType == i - 1;
-        if (on ? Classic::button(tabs[i], Classic::kBlue, ImVec2(tabW, 28)) : ImGui::Button(tabs[i], ImVec2(tabW, 28)))
+        if (Classic::tab(tabs[i], on, ImVec2(tabW, 30)))
             m_itemType = i - 1;
     }
     if (!m_catalogMsg.empty()) ImGui::TextWrapped("%s", m_catalogMsg.c_str());
