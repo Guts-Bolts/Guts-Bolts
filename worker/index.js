@@ -103,6 +103,10 @@ async function ask(address, text) {
 //        -> { id, username, avatar }   (id is their user number, as text; avatar a picture's URL or null)
 //   POST /api/oauth/revoke  (token, + client_id/client_secret or Basic auth) -> 200 (RFC 7009)
 // authorize takes scope=... (space-separated, see CONNECT_SCOPES in server.js); none means "identify".
+// Desktop apps that can't keep a secret (ContentForge) link with a code instead (worker/connect-device.js):
+//   POST /api/oauth/device  (client_id, scope) -> { device_code, user_code, verification_uri(_complete), expires_in, interval }
+//   POST /api/oauth/token   (grant_type=urn:ietf:params:oauth:grant-type:device_code, device_code, client_id)
+//   POST /api/oauth/videos/start  (Authorization: Bearer <token>; JSON video.start args) -> { ok, video, upload, most }
 // The server answers them as connect.* requests (unsigned: the secret or the token is the proof).
 
 // Ask the server one thing, wherever it runs (here, or on a computer with GB_SERVER).
@@ -220,7 +224,7 @@ async function handleOauth(request, env, url) {
       body = Object.fromEntries(new URLSearchParams(text));
     }
     const args = {};
-    for (const k of ['grant_type', 'code', 'redirect_uri', 'client_id', 'client_secret', 'token'])
+    for (const k of ['grant_type', 'code', 'redirect_uri', 'client_id', 'client_secret', 'token', 'device_code'])
       if (typeof body[k] === 'string') args[k] = body[k];
     const basic = /^Basic\s+(.+)$/i.exec(request.headers.get('authorization') || '');
     if (basic) {
@@ -232,7 +236,36 @@ async function handleOauth(request, env, url) {
     const r = await serverAsk(env, { op: path === 'token' ? 'connect.token' : 'connect.revoke', args });
     if (!r.ok) return oauthError(r);
     if (path === 'revoke') return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } });
-    return reply({ access_token: r.access_token, token_type: r.token_type, expires_in: r.expires_in, scope: r.scope });
+    return reply(Object.assign({ access_token: r.access_token, token_type: r.token_type, expires_in: r.expires_in, scope: r.scope },
+      r.user ? { user: r.user } : {}));
+  }
+  if (path === 'device') {   // a desktop app asks for a code to show the person (connect-device.js)
+    if (request.method !== 'POST') return oauthError({ oauth: 'invalid_request', error: 'Use POST.' });
+    const text = await readLimitedText(request, 4096);
+    if (text === null) return oauthError({ oauth: 'invalid_request', error: 'Request body is too large.' });
+    let body = {};
+    if ((request.headers.get('content-type') || '').includes('json')) {
+      try { body = JSON.parse(text) || {}; } catch { body = {}; }
+    } else body = Object.fromEntries(new URLSearchParams(text));
+    const args = { origin: url.origin };
+    for (const k of ['client_id', 'scope']) if (typeof body[k] === 'string') args[k] = body[k];
+    const r = await serverAsk(env, { op: 'connect.deviceStart', args });
+    if (!r.ok) return oauthError(r);
+    return reply({ device_code: r.device_code, user_code: r.user_code, verification_uri: r.verification_uri,
+      verification_uri_complete: r.verification_uri_complete, expires_in: r.expires_in, interval: r.interval });
+  }
+  if (path === 'videos/start') {   // a linked app starts a G&B Videos upload as that person (then PUTs the file to `upload`)
+    if (request.method !== 'POST') return reply({ ok: false, error: 'Use POST.' }, 405);
+    const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
+    if (!bearer) return oauthError({ oauth: 'invalid_token', error: 'Send the access token as "Authorization: Bearer <token>".' });
+    const text = await readLimitedText(request, 512 * 1024);   // (the picture is at most 200 KB, base64)
+    if (text === null) return reply({ ok: false, error: 'Request body is too large.' }, 413);
+    let body;
+    try { body = JSON.parse(text); } catch { body = null; }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return reply({ ok: false, error: 'Send JSON.' }, 400);
+    const r = await serverAsk(env, { op: 'connect.videoStart', args: Object.assign({}, body, { token: bearer[1] }) });
+    if (!r.ok && r.oauth === 'invalid_token') return oauthError(r);
+    return reply(r, r.ok ? 200 : r.oauth === 'insufficient_scope' ? 403 : 400);
   }
   if (path === 'userinfo') {
     const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
@@ -241,7 +274,7 @@ async function handleOauth(request, env, url) {
     if (!r.ok) return oauthError(r);
     return reply(r.user);
   }
-  return oauthError({ oauth: 'invalid_request', error: 'Unknown address. Use /api/oauth/authorize, /token, /revoke or /userinfo.' });
+  return oauthError({ oauth: 'invalid_request', error: 'Unknown address. Use /api/oauth/authorize, /token, /revoke, /userinfo, /device or /videos/start.' });
 }
 
 export default {

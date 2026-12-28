@@ -43,6 +43,7 @@ import { pressPages } from './press.js';   // Press: news and creator spotlights
 import { calendarPages } from './calendar.js';   // the events calendar
 import { earningsPage } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
 import { jamPages } from './jams.js';   // Game Jams (#/jams, #/jam/<id>, #/jamnew)
+import { linkPages } from './link.js';   // #/link: linking a desktop app (ContentForge) with a code
 import { togetherPages } from './together.js';   // missions, tournaments, watch parties, spaces, G&B Convention
 import { creatorPages, mountSupportBox } from './creators.js';   // Supporters (#/supporters) and the hiring board (#/jobs, #/job/<id>, #/jobnew)
 import { groupPages } from './groups.js';
@@ -982,6 +983,7 @@ Object.assign(pages, pressPages({ html, show, call, pageCall, signedIn, toast, v
 // The events calendar (#/calendar, #/calevent/<id>, #/calnew): its pages live in calendar.js.
 Object.assign(pages, calendarPages({ html, show, call, pageCall, signedIn, toast, needSignIn, reportLink, verified, me: () => me }));
 Object.assign(pages, jamPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, me: () => me }));   // jams.js
+Object.assign(pages, linkPages({ html, show, call, pageCall, signedIn, connectPicture: () => connectPicture(), me: () => me }));   // link.js
 const together = togetherPages({ html, show, call, pageCall, signedIn, toast, needSignIn, gamePic, itemCard, headshot, popup, me: () => me });   // together.js
 Object.assign(pages, together.pages);
 // G&B Radio was taken down (2026-12): old links go to Audio, where the same music is.
@@ -3741,8 +3743,8 @@ function connectBox(ca) {
     <p class="small muted">Partner apps people can link their account to. Each needs a client secret: make it here, then send it to the
       app's owner privately. It's only shown once, and making a new one stops the old one working.</p>
     <div class="list">${ca.apps.map((a) => html`<div><span class="grow"><b>${a.name}</b>
-        <span class="small muted">client id <code>${a.id}</code> · ${a.people} connected · ${a.secretAt ? 'secret made ' + ago(a.secretAt) : 'no secret yet'}</span></span>
-        <button class="btn small${a.secretAt ? '' : ' green'}" data-act="connectSecret" data-id="${a.id}" data-name="${a.name}" data-made="${a.secretAt ? '1' : ''}">${a.secretAt ? 'Make a new secret' : 'Make secret'}</button></div>`)}</div></div>`;
+        <span class="small muted">client id <code>${a.id}</code> · ${a.people} connected · ${a.device ? 'links with a code (no secret needed)' : a.secretAt ? 'secret made ' + ago(a.secretAt) : 'no secret yet'}</span></span>
+        ${a.device ? '' : html`<button class="btn small${a.secretAt ? '' : ' green'}" data-act="connectSecret" data-id="${a.id}" data-name="${a.name}" data-made="${a.secretAt ? '1' : ''}">${a.secretAt ? 'Make a new secret' : 'Make secret'}</button>`}</div>`)}</div></div>`;
 }
 
 // New decals, sounds and T-shirts from creators who aren't Verified: look, listen, then OK or turn down.
@@ -4516,6 +4518,7 @@ const SCOPE_TEXT = {
   identify: 'See your username, user number and a picture of your avatar',
   'studio.read': 'Look at the game open in your Studio: its objects, scripts, output, errors and screenshots',
   'studio.write': 'Change the game open in your Studio: add, change and delete things, write scripts, run playtests, undo',
+  'videos.upload': 'Upload videos to G&B Videos for you (they get the same checks as videos you upload on the website)',
 };
 pages.connect = async () => {
   const q = hashParams();
@@ -4579,7 +4582,7 @@ async function connectPicture() {
 function afterLogin() {
   let back = '';
   try { back = sessionStorage.getItem('gb.back') || ''; sessionStorage.removeItem('gb.back'); } catch { back = ''; }
-  location.hash = back.startsWith('#/connect?') ? back : '#/';
+  location.hash = back.startsWith('#/connect?') || back.startsWith('#/link') ? back : '#/';
 }
 
 pages.login = async () => loginPage(false);
