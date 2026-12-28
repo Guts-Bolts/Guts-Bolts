@@ -20,6 +20,9 @@
 #ifdef GB_IOS
 #include "IosPlatform.h"
 #endif
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <imgui.h>
 #include <backends/imgui_impl_sdl2.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -105,6 +108,27 @@ ImVec4 iosWorkAreaInsets(ImGuiViewport*) {
     const float s = g_iosUiScale && *g_iosUiScale > 0.0f ? *g_iosUiScale : 1.0f;   // points -> UI pixels
     return ImVec4(std::max(a.left, 0.0f) / s, std::max(a.top, 0.0f) / s,
                   std::max(a.right, 0.0f) / s, std::max(a.bottom, 0.0f) / s);
+}
+#endif
+
+#ifdef __EMSCRIPTEN__
+// The web Player on a phone (Safari "Add to Home Screen", or landscape in the browser):
+// the page reaches under the notch and the home bar too (viewport-fit=cover), so ImGui
+// gets the same insets as the iPhone app. The page measures them with CSS
+// (env(safe-area-inset-*) on the hidden #gbsafe box in web/index.html), in CSS pixels,
+// which are also the window's units here.
+EM_JS(double, gb_webSafeInset, (int side), {
+    var el = document.getElementById('gbsafe');
+    if (!el) return 0;
+    var cs = getComputedStyle(el);
+    var v = [cs.paddingLeft, cs.paddingTop, cs.paddingRight, cs.paddingBottom][side];
+    return parseFloat(v) || 0;
+});
+const float* g_webUiScale = nullptr;
+ImVec4 webWorkAreaInsets(ImGuiViewport*) {
+    const float s = g_webUiScale && *g_webUiScale > 0.0f ? *g_webUiScale : 1.0f;
+    return ImVec4((float)gb_webSafeInset(0) / s, (float)gb_webSafeInset(1) / s,
+                  (float)gb_webSafeInset(2) / s, (float)gb_webSafeInset(3) / s);
 }
 #endif
 
@@ -203,6 +227,10 @@ AppWindow::AppWindow(const char* title, int width, int height, const char* layou
     g_iosUiScale = &m_uiScale;
     ImGui::GetPlatformIO().Platform_GetWindowWorkAreaInsets = iosWorkAreaInsets;
 #endif
+#ifdef __EMSCRIPTEN__
+    g_webUiScale = &m_uiScale;
+    ImGui::GetPlatformIO().Platform_GetWindowWorkAreaInsets = webWorkAreaInsets;
+#endif
 
     m_lastTime = m_nextFrame = now();
     Audio::init();
@@ -213,6 +241,10 @@ AppWindow::~AppWindow() {
     ImGui::GetPlatformIO().Platform_GetWindowWorkAreaInsets = nullptr;
     g_iosWindow = nullptr;
     g_iosUiScale = nullptr;
+#endif
+#ifdef __EMSCRIPTEN__
+    ImGui::GetPlatformIO().Platform_GetWindowWorkAreaInsets = nullptr;
+    g_webUiScale = nullptr;
 #endif
     Audio::shutdown();
     MeshLibrary::clear();

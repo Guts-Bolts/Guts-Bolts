@@ -20,6 +20,9 @@
   #bar { width: 220px; height: 6px; background: #2a3140; border-radius: 3px; overflow: hidden; }
   #bar i { display: block; height: 100%; width: 0; background: #f0a030; }
   /* The hidden text box that opens the phone's keyboard (16px so Safari doesn't zoom in). */
+  /* Measures the notch / home-bar insets for the Player (webWorkAreaInsets in AppWindowSDL.cpp). */
+  #gbsafe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #kb { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0;
         font-size: 16px; pointer-events: none; }
 </style>
@@ -28,6 +31,7 @@
 <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 <input id="kb" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
        enterkeyhint="done" aria-hidden="true" tabindex="-1">
+<div id="gbsafe"></div>
 <div id="status"><b>Guts&amp;Bolts</b><span id="msg">Loading…</span><div id="bar"><i></i></div></div>
 <script>
   // The web Player (web/README.md). ?game=Obby%20of%20Doom jumps straight into a game that
@@ -112,7 +116,19 @@
     kb.value = FILL;
   });
   window.onerror = (e) => { if (!String(e).includes('unwind')) showError(e); };
+
+  // The Player draws with WebGL 2. Old iPhones (before iOS 15) and some locked-down
+  // browsers don't have it: say so in plain words instead of a confusing error.
+  if (!document.createElement('canvas').getContext('webgl2')) {
+    msg.textContent = 'This browser can\'t show 3D games (it has no WebGL 2). On an iPhone or iPad, '
+      + 'update to iOS 15 or newer, or try another browser.';
+    bar.parentNode.style.display = 'none';
+  } else {
+    const s = document.createElement('script');
+    s.src = 'GutsAndBoltsPlayer.js';
+    s.async = true;
+    document.body.appendChild(s);
+  }
 </script>
-<script async src="GutsAndBoltsPlayer.js"></script>
 </body>
 </html>

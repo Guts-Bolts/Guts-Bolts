@@ -258,8 +258,19 @@ uniform vec4 uLightColor[MAX_LIGHTS];      // rgb colour * brightness, w: 0 poin
 uniform vec4 uLightDir[MAX_LIGHTS];        // xyz direction, w cos(half angle)
 // Lamp shadows: a few lamps with Shadows on get six little depth pictures each (one
 // per side, like a cube), packed in one texture: slot s, side f is tile
-// ((s%2)*3 + f%3, (s/2)*2 + f/3) of a 6 x 4 grid. -1 = this light has none.
-uniform float     uLampShadowSlot[MAX_LIGHTS];
+// ((s%2)*3 + f%3, (s/2)*2 + f/3) of a 6 x 4 grid.
+// uLightClip, one per light: xyz = 0 -> w is its shadow slot (-1 = none). Otherwise a
+// wall it must not shine through: xyz that wall's way out (towards the light), and
+// dot(xyz, p) + w < 0 behind it (lamps without Shadows, and bounce glows).
+uniform vec4      uLightClip[MAX_LIGHTS];
+float lampSlot(int i) { return dot(uLightClip[i].xyz, uLightClip[i].xyz) < 0.25 ? uLightClip[i].w : -1.0; }
+// 1 on the light's side of its wall, 0 behind it (soft over a few hundredths of a stud,
+// so the wall's own front face stays lit and its back face doesn't).
+float wallCut(int i) {
+    vec4 c = uLightClip[i];
+    if (dot(c.xyz, c.xyz) < 0.25) return 1.0;
+    return smoothstep(-0.12, -0.03, dot(c.xyz, vWorldPos) + c.w);
+}
 uniform sampler2D uLampShadows;
 uniform float     uLampTileTexel;    // 1 / pixels across one tile
 // Bounced light traced across the screen last frame (TemporalShaders.h ssgiFrag): rgb the
@@ -413,7 +424,7 @@ float shadowFrom(sampler2D map, sampler2DShadow cmap, mat4 lightSpace, float tex
 // How much of lamp i reaches this spot (0 = blocked, 1 = lit). Works out which side
 // of the lamp the spot is on, and reads that side's depth picture (soft 3x3 edges).
 float lampVisibility(int i, vec3 N) {
-    float slot = uLampShadowSlot[i];
+    float slot = lampSlot(i);
     if (slot < 0.0) return 1.0;
     vec3  lp  = uLightPosRange[i].xyz;
     float far = max(uLightPosRange[i].w, 0.2);
@@ -1007,11 +1018,12 @@ void main() {
                 // surface it came from (uLightDir = that surface's way out), not back onto it.
                 // (Only to the side it faces: it used to reach 30% behind it too, which
                 // glowed through the floor or wall it bounced off.)
-                float lobe = smoothstep(-0.05, 0.35, dot(-Ld, uLightDir[i].xyz));
+                float lobe = smoothstep(-0.05, 0.35, dot(-Ld, uLightDir[i].xyz)) * wallCut(i);
                 color += albedo * (1.0 - metal) * uLightColor[i].rgb * fall * 6.0 * lobe * (max(dot(N, Ld), 0.0) * 0.7 + 0.3);
                 continue;
             }
-            if (uLampShadowSlot[i] >= 0.0) fall *= lampVisibility(i, N);
+            if (lampSlot(i) >= 0.0) fall *= lampVisibility(i, N);
+            else fall *= wallCut(i);
             color += shade(N, V, Ld, albedo, rough, metal, uLightColor[i].rgb * fall * 6.0);
         }
 

@@ -20,6 +20,7 @@
 #include "../scene/SmoothBody.h"
 #include "../scene/Cloth.h"
 #include "../scene/BounceLight.h"
+#include "LitLights.h"
 #include "../scene/LipSync.h"
 #include "../scene/Realism.h"
 #include "../core/Settings.h"
@@ -39,6 +40,8 @@
 #include <cstdlib>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <cstdio>
+#include <string>
 #include <map>
 #include <chrono>
 #include <cmath>
@@ -157,7 +160,27 @@ void bindTex(int unit, unsigned int tex) {
 
 SceneRenderer::SceneRenderer() {
     using namespace Shaders;
-    m_lit       = std::make_unique<Shader>(litVert, litFrag);
+    // (For before/after pictures: GB_TEST_NO_WALL_CUT=1 lets lamps shine through walls again.)
+    lightClips = std::getenv("GB_TEST_NO_WALL_CUT") == nullptr;
+    // The lit shader, with as many lamps as this graphics chip has room for (LitLights.h).
+    {
+        GLint vectors = 0;
+        glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_VECTORS, &vectors);
+        // (Tests: GB_TEST_UNIFORM_VECTORS=224 acts like the smallest phone.)
+        if (const char* t = std::getenv("GB_TEST_UNIFORM_VECTORS")) vectors = std::atoi(t);
+        for (int n = vectors > 0 ? LitLights::fit(vectors) : LitLights::kMost; n > 0; n = LitLights::smaller(n)) {
+            try {
+                const std::string src = LitLights::source(litFrag, n);
+                m_lit = std::make_unique<Shader>(litVert, src.c_str());
+                m_litLights = n;
+                if (n < LitLights::kMost) std::fprintf(stderr, "[renderer] lit shader built for %d lamps (this chip has room for %d uniform vectors)\n", n, (int)vectors);
+                break;
+            } catch (const std::exception& e) {
+                if (LitLights::smaller(n) == 0) throw;
+                std::fprintf(stderr, "[renderer] lit shader with %d lamps didn't fit (%s); trying fewer\n", n, e.what());
+            }
+        }
+    }
     m_grid      = std::make_unique<Shader>(gridVert, gridFrag);
     m_overlay   = std::make_unique<Shader>(overlayVert, overlayFrag);
     m_puff      = std::make_unique<Shader>(puffVert, puffFrag);
@@ -927,6 +950,14 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
             const SkyProps* sk = m_fx.sky ? &m_fx.sky->sky : nullptr;
             m_sky->setBool("uSkyObj", sk != nullptr);
             bool box = false, sunTex = false, moonTex = false;
+            // Every picture slot points at its own unit, emptied, even when there's no
+            // picture: left alone they all read unit 0, which holds the picture being drawn
+            // into, and WebGL (Safari, Chrome) then refuses to draw the sky at all ("feedback
+            // loop"): the web Player had a black sky. (Desktop OpenGL let it pass.)
+            {
+                static const char* const slots[8] = {"uSkyBk", "uSkyDn", "uSkyFt", "uSkyLf", "uSkyRt", "uSkyUp", "uSunTex", "uMoonTex"};
+                for (int i = 0; i < 8; ++i) { bindTex(1 + i, 0); m_sky->setInt(slots[i], 1 + i); }
+            }
             if (sk) {
                 const std::string* faces[6] = {&sk->bk, &sk->dn, &sk->ft, &sk->lf, &sk->rt, &sk->up};
                 static const char* const names[6] = {"uSkyBk", "uSkyDn", "uSkyFt", "uSkyLf", "uSkyRt", "uSkyUp"};
@@ -1050,7 +1081,7 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     setCascadeUniforms(*m_lit);
 
     // Collect point / spot lights; keep the ones closest to the camera.
-    struct LightItem { glm::vec4 pos, col, dir; float dist; const SceneNode* node; };
+    struct LightItem { glm::vec4 pos, col, dir; float dist; const SceneNode* node; glm::vec4 clip{0.0f}; };
     FrameList<LightItem> lights(m_frame, 32);   // (frame memory: nothing asked from the system here)
     glm::vec3 camPos = camera.position();
     scene.forEach([&](SceneNode* n) {
@@ -1066,7 +1097,7 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
                           glm::vec4(dir, cosHalf), glm::length(pos - camPos), n});
     });
     std::sort(lights.begin(), lights.end(), [](auto& a, auto& b) { return a.dist < b.dist; });
-    const int most = std::min(kMaxLights, gs.maxLights);
+    const int most = std::min({kMaxLights, gs.maxLights, m_litLights});
     // The nearest real lamps also glow in the volumetric fog.
     m_fogLightCount = 0;
     for (const LightItem& l : lights) {
@@ -1091,7 +1122,7 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
         }
         if ((int)lights.size() > most) lights.resize((size_t)most);
         for (const BounceLight::Point& b : m_bounce)
-            if ((int)lights.size() < most) lights.push_back({glm::vec4(b.pos, b.range), glm::vec4(b.color, 2.0f), glm::vec4(b.normal, 0.0f), 0.0f, nullptr});
+            if ((int)lights.size() < most) lights.push_back({glm::vec4(b.pos, b.range), glm::vec4(b.color, 2.0f), glm::vec4(b.normal, 0.0f), 0.0f, nullptr, b.clip});
     } else {
         m_bounce.clear();
     }
@@ -1102,13 +1133,39 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     m_lit->setVec4Array("uLightPosRange", lp, count);
     m_lit->setVec4Array("uLightColor", lc, count);
     m_lit->setVec4Array("uLightDir", ld, count);
-    float slots[kMaxLights];
-    for (int i = 0; i < count; ++i) {
-        slots[i] = -1.0f;
-        for (size_t k = 0; k < m_lampShadowNodes.size(); ++k)
-            if (m_lampShadowNodes[k] == lights[i].node) slots[i] = (float)k;
+    // Per light, one vec4 (uLightClip): a lamp with a shadow picture gets its slot in w;
+    // the others (lamps without Shadows, bounce glows) get the plane of the nearest wall
+    // they mustn't shine through (BounceLight::wallPlane), worked out about twice a second.
+    // (One vec4 instead of a float plus a plane: phones only have room for so many.)
+    glm::vec4 extra[kMaxLights];
+    {
+        const double t = now();
+        for (auto it = m_lampWalls.begin(); it != m_lampWalls.end();)
+            it = (t - it->second.at > 2.0 || t < it->second.at) ? m_lampWalls.erase(it) : std::next(it);
+        int looked = 0;
+        for (int i = 0; i < count; ++i) {
+            float slot = -1.0f;
+            for (size_t k = 0; k < m_lampShadowNodes.size(); ++k)
+                if (m_lampShadowNodes[k] == lights[i].node) slot = (float)k;
+            if (slot >= 0.0f) { extra[i] = glm::vec4(0.0f, 0.0f, 0.0f, slot); continue; }
+            glm::vec4 clip = lightClips ? lights[i].clip : glm::vec4(0.0f);
+            if (lights[i].node && lightClips) {
+                const glm::vec3 p(lights[i].pos);
+                LampWall& w = m_lampWalls[lights[i].node];
+                const bool stale = w.at <= 0.0 || t - w.at > 0.5 || glm::length(p - w.pos) > 0.1f;
+                if (stale && looked < 8) {   // (at most 8 lamps looked at a frame)
+                    ++looked;
+                    const SceneNode* housing = lights[i].node->parent;
+                    w.plane = BounceLight::wallPlane(scene, p, lights[i].pos.w, housing && housing->isPart() ? housing : nullptr);
+                    w.pos = p;
+                    w.at = t;
+                }
+                clip = w.plane;
+            }
+            extra[i] = glm::dot(glm::vec3(clip), glm::vec3(clip)) > 0.25f ? clip : glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
+        }
     }
-    m_lit->setFloatArray("uLampShadowSlot", slots, count);
+    m_lit->setVec4Array("uLightClip", extra, count);
     m_lit->setInt("uLampShadows", 10);
     m_lit->setFloat("uLampTileTexel", m_lampTile > 0 ? 1.0f / (float)m_lampTile : 0.01f);
     // Soft-shadow and reflection noise: a new pattern each frame when frames get mixed.
