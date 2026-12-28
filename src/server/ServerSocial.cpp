@@ -251,9 +251,11 @@ json GbServer::socialOp(const std::string& name, User& me, const json& args) {
             if (me.favorites.size() >= kMaxFavorites) return fail("You have " + std::to_string(kMaxFavorites) + " favourites. Take one off first.");
             me.favorites.insert(me.favorites.begin(), a.id);
             ++count;
+            tally(&a, "favs");   // (Create > Stats: favourites over time, ServerDashboard.cpp)
         } else if (!want && had) {
             me.favorites.erase(std::remove(me.favorites.begin(), me.favorites.end(), a.id), me.favorites.end());
             count = std::max(0LL, count - 1);
+            tally(&a, "unfavs");
         }
         a.meta["favorites"] = count;
         saveUsers();

@@ -31,6 +31,7 @@ import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // 
 import { installCreatorSubs, SUB_COSTLY, SUB_LOOK_ONLY } from './creator-subs.js';   // Supporters: back a creator with Bolts every month
 import { installJobs, JOB_COSTLY, JOB_LOOK_ONLY } from './jobs.js';   // the hiring board (Communities > Jobs)
 import { installEarnings, splitSale } from './earnings.js';   // Create > Earnings: Bolts earned and fees per thing you made
+import { installCreatorDashboard, dashboardSeries, DASHBOARD_GUEST_OK, DASHBOARD_COSTLY } from './creator-dashboard.js';   // Create > Stats: page views and favourites over time
 import { installTesters, isTester } from './testers.js';   // early testers: a few people play a game before it's public
 import { installRatings, ratingAllowed } from './ratings.js';   // content levels from a few questions
 import { installLaunchpad } from './launchpad.js';   // Launchpad: staff help picked creators build big games
@@ -385,7 +386,7 @@ const kMaxInbox = 100, kMaxSent = 50, kMessagesPerDay = 40;
 // make up your friends' My Feed), and player badges earned by doing things.
 const kMaxBlurb = 1000, kMaxStatus = 140, kMaxPosts = 10, kStatusesPerDay = 30;
 // Blocking and reports (ServerSafety.cpp has the same).
-const kMaxBlocked = 200, kReportsPerDay = 20, kMaxReports = 3000;
+const kMaxBlocked = 200, kReportsPerDay = 20, kMaxReports = 3000, kBulkReports = 100;   // (kBulkReports: closed at once by admin.closeReports)
 // The staff action log: what staff did (bans, checks, badges...), newest kept (ServerSafety.cpp has the same).
 const kMaxStaffLog = 3000;
 // Promo codes the official account makes (like GUTSTOBER2026 for 1000 Bolts): everyone can use
@@ -655,6 +656,7 @@ Object.assign(COSTLY, ACADEMY_COSTLY);   // academy.js
 Object.assign(COSTLY, EXPERIMENTS_COSTLY);   // experiments.js
 Object.assign(COSTLY, JOURNEYS_COSTLY);   // journeys.js
 Object.assign(COSTLY, SHARE_COSTLY);   // sharelinks.js
+Object.assign(COSTLY, DASHBOARD_COSTLY);   // creator-dashboard.js
 const LOOK_ONLY = new Set(['forum.boards', 'forum.list', 'forum.thread', 'forum.search', 'pass.list', 'pass.owned', 'list', 'asset.info', 'items.worn', 'item.copies', 'profile', 'profile.inventory', 'people.list', 'users.search', 'groups.list', 'groups.get', 'servers.list', 'stats', 'thumb.get', 'icon.get', 'updates.list', 'comments.list', 'shots.get', 'roadmap.get', 'game.leaderboards', 'gamelog.list', 'events.list']);
 const UPDATE_TAGS = ['Engine', 'Studio', 'Website', 'Player', 'Server', 'Fix'];
 // Email codes (adding an email, forgot password, two-step login).
@@ -709,6 +711,7 @@ for (const op of DISCOVER_LOOK_ONLY) GUEST_OK.add(op);   // discover.js (Game of
 for (const op of SEARCH_LOOK_ONLY) GUEST_OK.add(op);   // sitesearch.js (the search box)
 for (const op of EXPERIMENTS_GUEST_OK) GUEST_OK.add(op);   // experiments.js (guests host games too)
 for (const op of SHARE_GUEST_OK) GUEST_OK.add(op);   // sharelinks.js (anyone can open a link)
+for (const op of DASHBOARD_GUEST_OK) GUEST_OK.add(op);   // creator-dashboard.js (page views count for guests too)
 
 // In-game chat translation: each player's app asks for the lines that were said in another
 // language, and Cloudflare's translator (Workers AI, the "AI" binding) turns them into theirs.
@@ -4220,8 +4223,10 @@ export class GbServerObject extends DurableObject {
       if (want && !had) {
         if (favs.length >= kMaxFavorites) return fail('You have ' + kMaxFavorites + ' favourites. Take one off first.');
         favs.unshift(a.id); a.favorites = (a.favorites || 0) + 1;
+        this.tally(a, 'favs');   // (Create > Stats: favourites over time, creator-dashboard.js)
       } else if (!want && had) {
         me.favorites = favs.filter((x) => x !== a.id); a.favorites = Math.max(0, (a.favorites || 0) - 1);
+        this.tally(a, 'unfavs');
       }
       this.saveUser(me); this.saveAsset(a);
       return okay({ asset: this.publicAsset(a, me) });
@@ -4238,8 +4243,10 @@ export class GbServerObject extends DurableObject {
       if (want && !had) {
         if (favs.length >= kMaxItemFavorites) return fail('You have ' + kMaxItemFavorites + ' favourite items. Take one off first.');
         favs.unshift(a.id); a.favorites = (a.favorites || 0) + 1;
+        this.tally(a, 'favs');
       } else if (!want && had) {
         me.itemFavorites = favs.filter((x) => x !== a.id); a.favorites = Math.max(0, (a.favorites || 0) - 1);
+        this.tally(a, 'unfavs');
       }
       this.saveUser(me); this.saveAsset(a);
       return okay({ asset: this.publicAsset(a, me) });
@@ -4644,14 +4651,22 @@ export class GbServerObject extends DurableObject {
         const outcome = str(args, 'outcome') === 'dismissed' ? 'dismissed' : 'done';
         const r = this.reports.find((x) => x.id === str(args, 'id'));
         if (!r) return fail('That report isn\'t there any more.');
-        // Close the other open reports about the same thing too.
-        for (const x of this.reports)
-          if (x.status === 'open' && x.kind === r.kind && x.target === r.target) {
-            x.status = 'closed'; x.outcome = outcome; x.closedBy = me.id; x.closedAt = now();
-          }
-        this.staffDid(me, 'report', (outcome === 'dismissed' ? 'Dismissed' : 'Closed') + ' the reports about a ' + r.kind + ' (' + (BAN_REASONS[r.reason] || r.reason) + ')', r.about);
-        this.dirty.reports = true;
+        this.closeReportsAbout(me, r, outcome);
         return okay({ reports: this.reportsJson('open') });
+      }
+      if (name === 'admin.closeReports') {
+        // Bulk review: close many at once (ticked on the Staff page). Each one closes every open
+        // report about the same thing, like one at a time. (ServerSafety.cpp has the same.)
+        const outcome = str(args, 'outcome') === 'dismissed' ? 'dismissed' : 'done';
+        const ids = Array.isArray(args.ids) ? [...new Set(args.ids.filter((x) => typeof x === 'string'))].slice(0, kBulkReports) : [];
+        if (!ids.length) return fail('Tick some reports first.');
+        let closed = 0;
+        for (const id of ids) {
+          const r = this.reports.find((x) => x.id === id && x.status === 'open');
+          if (r) closed += this.closeReportsAbout(me, r, outcome);
+        }
+        if (!closed) return fail('Those reports were already closed.');
+        return okay({ closed, reports: this.reportsJson('open') });
       }
       if (name === 'admin.promos' || name === 'admin.promoMake' || name === 'admin.promoStop')
         return this.isOfficial(me) ? this.promoAdmin(name, me, args) : fail('Only the official Guts account can do that.');
@@ -5610,6 +5625,7 @@ export class GbServerObject extends DurableObject {
       return okay();
     }
     if (name === 'creator.earnings') return this.earningsOp(name, me);   // earnings.js
+    if (name === 'asset.view') return this.assetViewOp(me, args);   // creator-dashboard.js
     // Creator stats: everything you made, with totals and the last 30 days (plays, sales, Bolts earned).
     if (name === 'creator.stats') {
       if (me.userId === 0) return fail('Sign up first.');
@@ -5622,7 +5638,7 @@ export class GbServerObject extends DurableObject {
         const sum = (f) => Object.values(d).reduce((n, x) => n + (x[f] || 0), 0);
         return { id: a.id, num: a.num || 0, kind: a.kind, name: a.name, plays: a.plays || 0, sales: a.sales || 0, price: a.price || 0,
           favorites: a.favorites || 0, likes: a.likes || 0, dislikes: a.dislikes || 0, playing: a.kind === 'game' ? this.playingIn(a.id) : 0,
-          plays30: series('plays'), sales30: series('sales'), bolts30: series('bolts'), bolts60: sum('bolts') };
+          plays30: series('plays'), sales30: series('sales'), bolts30: series('bolts'), bolts60: sum('bolts'), ...dashboardSeries(a, days) };
       }).sort((x, y) => (y.plays + y.sales) - (x.plays + x.sales));
       return okay({ days, items });
     }
@@ -6602,6 +6618,19 @@ export class GbServerObject extends DurableObject {
     } else return fail('Unknown request.');
     this.dirty.tickets = true;
     return okay({ tickets: this.ticketsJson('open') });
+  }
+
+  // Close every open report about the same thing as r ("done" or "dismissed"), log it once,
+  // and say how many closed. (ServerSafety.cpp closeReportsAbout is the same.)
+  closeReportsAbout(me, r, outcome) {
+    let n = 0;
+    for (const x of this.reports)
+      if (x.status === 'open' && x.kind === r.kind && x.target === r.target) {
+        x.status = 'closed'; x.outcome = outcome; x.closedBy = me.id; x.closedAt = now(); n++;
+      }
+    this.staffDid(me, 'report', (outcome === 'dismissed' ? 'Dismissed' : 'Closed') + ' the reports about a ' + r.kind + ' (' + (BAN_REASONS[r.reason] || r.reason) + ')', r.about);
+    this.dirty.reports = true;
+    return n;
   }
 
   // Reports for the Staff page, with names filled in. Open: oldest first (first come, first served).
@@ -7848,6 +7877,7 @@ installGameFeedback(GbServerObject, say);
 installCreatorSubs(GbServerObject, say);
 installJobs(GbServerObject, say);
 installEarnings(GbServerObject);
+installCreatorDashboard(GbServerObject);
 installTesters(GbServerObject);
 installFyxaCloud(GbServerObject);
 installClubPay(GbServerObject);

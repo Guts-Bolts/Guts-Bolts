@@ -245,26 +245,56 @@ json GbServer::reportsJson(const std::string& status) const {
     return out;
 }
 
-json GbServer::closeReport(const User& staff, const std::string& id, const std::string& outcomeArg) {
-    // Staff looked at it: "done" (they did something, like a ban or a warning) or "dismissed" (nothing wrong).
-    const std::string outcome = outcomeArg == "dismissed" ? "dismissed" : "done";
-    const json* found = nullptr;
-    for (const json& x : m_reports) if (x.value("id", "") == id) { found = &x; break; }
-    if (!found) return fail("That report isn't there any more.");
-    const std::string kind = found->value("kind", ""), target = found->value("target", "");
-    // Close the other open reports about the same thing too.
+// Close every open report about the same thing as `r` ("done" or "dismissed"), log it once and
+// say how many closed (worker/server.js closeReportsAbout is the same). `r` is copied first,
+// because closing changes the list it came from.
+int GbServer::closeReportsAbout(const User& staff, json r, const std::string& outcome) {
+    const std::string kind = r.value("kind", ""), target = r.value("target", "");
+    int n = 0;
     for (json& x : m_reports)
         if (x.value("status", "") == "open" && x.value("kind", "") == kind && x.value("target", "") == target) {
             x["status"] = "closed";
             x["outcome"] = outcome;
             x["closedBy"] = staff.id;
             x["closedAt"] = Online::unixNow();
+            ++n;
         }
-    const char* why = Online::banReasonTitle(found->value("reason", std::string()));
+    const char* why = Online::banReasonTitle(r.value("reason", std::string()));
     staffDid(staff, "report", std::string(outcome == "dismissed" ? "Dismissed" : "Closed") + " the reports about a " + kind + " (" +
-             (why ? why : found->value("reason", std::string())) + ")", found->value("about", std::string()));
+             (why ? why : r.value("reason", std::string())) + ")", r.value("about", std::string()));
+    return n;
+}
+
+json GbServer::closeReport(const User& staff, const std::string& id, const std::string& outcomeArg) {
+    // Staff looked at it: "done" (they did something, like a ban or a warning) or "dismissed" (nothing wrong).
+    const std::string outcome = outcomeArg == "dismissed" ? "dismissed" : "done";
+    const json* found = nullptr;
+    for (const json& x : m_reports) if (x.value("id", "") == id) { found = &x; break; }
+    if (!found) return fail("That report isn't there any more.");
+    closeReportsAbout(staff, *found, outcome);   // (closes the other open reports about the same thing too)
     saveReports();
     json r = okay(); r["reports"] = reportsJson("open"); return r;
+}
+
+// Bulk review (admin.closeReports): close the ticked reports at once, each like closeReport.
+json GbServer::closeReports(const User& staff, const json& ids, const std::string& outcomeArg) {
+    constexpr size_t kBulkReports = 100;
+    const std::string outcome = outcomeArg == "dismissed" ? "dismissed" : "done";
+    std::vector<std::string> want;
+    if (ids.is_array())
+        for (const json& x : ids)
+            if (x.is_string() && std::find(want.begin(), want.end(), x.get<std::string>()) == want.end() && want.size() < kBulkReports)
+                want.push_back(x.get<std::string>());
+    if (want.empty()) return fail("Tick some reports first.");
+    int closed = 0;
+    for (const std::string& id : want) {
+        json found;
+        for (const json& x : m_reports) if (x.value("id", "") == id && x.value("status", "") == "open") { found = x; break; }
+        if (found.is_object()) closed += closeReportsAbout(staff, found, outcome);
+    }
+    if (!closed) return fail("Those reports were already closed.");
+    saveReports();
+    json r = okay(); r["closed"] = closed; r["reports"] = reportsJson("open"); return r;
 }
 
 void GbServer::saveReports() {

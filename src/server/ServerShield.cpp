@@ -63,6 +63,9 @@ constexpr Rule kCostly[] = {
     {"stream.start", 10, 30, 3600},   // ServerStream.cpp (worker/streams.js STREAM_COSTLY)
     {"stream.chat", 60, 180, 600},
     {"stream.snap", 120, 360, 3600},
+    {"stream.react", 120, 360, 600},
+    {"stream.pin", 60, 180, 600},
+    {"asset.view", 120, 360, 600},   // (Create > Stats page views, ServerDashboard.cpp)
     {"paste.make", 60, 180, 3600},   // ServerPaste.cpp (worker/paste.js PASTE_COSTLY)
     {"feedback.send", 20, 60, 86400},   // ServerGameFeedback.cpp (worker/game-feedback.js FEEDBACK_COSTLY)
     {"sub.join", 10, 30, 86400},   // ServerSubs.cpp (worker/creator-subs.js SUB_COSTLY)

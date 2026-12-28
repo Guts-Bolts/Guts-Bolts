@@ -477,9 +477,11 @@ json GbServer::itemOp(const std::string& name, User& me, const json& args) {
             if (favs.size() >= kMaxItemFavorites) return fail("You have " + std::to_string(kMaxItemFavorites) + " favourite items. Take one off first.");
             favs.insert(favs.begin(), a.id);
             ++count;
+            tally(&a, "favs");   // (Create > Stats: favourites over time, ServerDashboard.cpp)
         } else if (!want && had) {
             favs.erase(std::remove(favs.begin(), favs.end(), a.id), favs.end());
             count = std::max(0LL, count - 1);
+            tally(&a, "unfavs");
         }
         a.meta["favorites"] = count;
         saveUsers();

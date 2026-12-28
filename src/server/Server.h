@@ -268,6 +268,8 @@ private:
     nlohmann::json inventoryOf(const User& u, const std::string& cat, const User& viewer) const;
     nlohmann::json reportsJson(const std::string& status) const;   // for the Staff page
     nlohmann::json closeReport(const User& staff, const std::string& id, const std::string& outcome);
+    nlohmann::json closeReports(const User& staff, const nlohmann::json& ids, const std::string& outcome);
+    int closeReportsAbout(const User& staff, nlohmann::json report, const std::string& outcome);
     // Ban appeals (ServerSafety.cpp; worker/server.js has the same): one short note per ban, for staff to answer.
     nlohmann::json appealOp(const std::string& name, User& me, const nlohmann::json& args);
     bool           appealIsCurrent(const User& u) const;   // their appeal is for the ban they have now
@@ -433,6 +435,7 @@ private:
     bool farmSignupBlocked(const From& from);
     // ServerStream.cpp: G&B Live (streams.json; pieces only in memory), same rules as worker/streams.js.
     nlohmann::json streamOp(const std::string& name, User* me, const nlohmann::json& args);
+    nlohmann::json streamReacts(const std::string& id) const;
     nlohmann::json streamJson(const nlohmann::json& s, const User* me, long long t);
     void streamEnd(nlohmann::json& s, long long t, const std::string& why);
     void streamTidy(long long t);
@@ -571,6 +574,12 @@ private:
     nlohmann::json promoJson(const Asset& a) const;   // {text, until} while it's running, else null
     // ServerEarnings.cpp: Create > Earnings, Bolts earned and fees per thing you made (worker/earnings.js).
     nlohmann::json earningsOp(User& me);
+    // ServerDashboard.cpp: Create > Stats page views and favourites over time (worker/creator-dashboard.js).
+    nlohmann::json assetViewOp(User& me, const nlohmann::json& args);
+    void dashboardSeries(const Asset& a, const nlohmann::json& days, nlohmann::json& item) const;
+    std::string m_viewsDay;              // the day m_viewsSeen is for (UTC "YYYY-MM-DD")
+    std::set<std::string> m_viewsSeen;   // "<who>:<asset>" already counted today (memory only)
+    long long m_viewsSavedAt = 0;        // when a view last saved the assets
     void recordEarning(Asset& a, long long share, long long fee);
     // ServerNotifyPrefs.cpp: Settings > Notifications, mute kinds of bell notes (worker/notify-prefs.js).
     nlohmann::json notifyPrefsOp(const std::string& name, User& me, const nlohmann::json& args);
@@ -765,6 +774,7 @@ private:
     nlohmann::json m_streams = {{"streams", nlohmann::json::object()}, {"made", nlohmann::json::object()}, {"told", nlohmann::json::object()}};   // ServerStream.cpp
     std::map<std::string, std::map<long long, std::string>> m_streamPieces;   // stream id -> piece number -> bytes (ServerStream.cpp)
     std::map<std::string, std::map<std::string, long long>> m_streamWatch;    // stream id -> watcher -> last seen
+    std::map<std::string, std::map<std::string, long long>> m_streamReacts;   // stream id -> reaction -> how many (memory only)
     nlohmann::json m_experiments = {{"games", nlohmann::json::object()}, {"data", nlohmann::json::object()}, {"journeys", nlohmann::json::object()}, {"jdata", nlohmann::json::object()}};   // ServerExperiments.cpp
     nlohmann::json m_shareLinks = {{"links", nlohmann::json::object()}, {"seen", nlohmann::json::object()}};   // ServerShareLinks.cpp
     nlohmann::json m_feedback = nlohmann::json::object();   // game id -> {items, rang} (ServerGameFeedback.cpp)

@@ -203,6 +203,7 @@ json GbServer::checkRequest(const json& req, User*& out) {
     static const std::set<std::string> kCommunityLook = {"tourney.list", "tourney.get", "tourney.ranks", "space.get", "con.list", "con.get"};
     if (me.userId == 0 && kCommunityLook.count(opName)) { out = &me; return nullptr; }
     if (me.userId == 0 && opName == "asset.licenses") { out = &me; return nullptr; }   // the license choices (ServerLicenses.cpp)
+    if (me.userId == 0 && opName == "asset.view") { out = &me; return nullptr; }   // page views count for guests too (ServerDashboard.cpp)
     // (A game server machine's own account is never signed up, but staff are let in.)
     if (me.userId == 0 && opName != "hello" && opName != "ping" && opName.rfind("account.", 0) != 0 &&
         !kLookOnly.count(opName) && opName != "support.send" && opName != "support.mine" && !isStaff(me))
@@ -853,6 +854,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
     if (name.rfind("academy.", 0) == 0) return academyOp(name, &me, args);   // ServerAcademy.cpp
     if (name == "notes.prefs" || name == "notes.mute") return notifyPrefsOp(name, me, args);   // ServerNotifyPrefs.cpp
     if (name == "creator.earnings") return earningsOp(me);   // ServerEarnings.cpp
+    if (name == "asset.view") return assetViewOp(me, args);   // ServerDashboard.cpp
     if (name == "game.testers" || name == "game.addTester" || name == "game.removeTester" || name == "game.testerNote" || name == "game.amTester")
         return testerOp(name, me, args);   // ServerTesters.cpp
     // Fyxa in the cloud (worker/fyxa-cloud.js) needs Cloudflare's AI, which this server doesn't have.
@@ -1079,6 +1081,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             json r = okay(); r["reports"] = reportsJson(str("status") == "closed" ? "closed" : "open"); return r;
         }
         if (name == "admin.closeReport") return closeReport(me, str("id"), str("outcome"));
+        if (name == "admin.closeReports") return closeReports(me, args.contains("ids") ? args["ids"] : json::array(), str("outcome"));
         if (name == "admin.appeals") {
             json r = okay(); r["appeals"] = appealsJson(str("status") == "closed" ? "closed" : "open"); return r;
         }
@@ -2006,6 +2009,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
                              {"price", a.price}, {"favorites", a.meta.value("favorites", 0LL)}, {"likes", a.likes},
                              {"dislikes", a.dislikes}, {"playing", playing},
                              {"plays30", series("plays")}, {"sales30", series("sales")}, {"bolts30", series("bolts")}, {"bolts60", bolts60}});
+            dashboardSeries(a, days, items.back());   // views and favourites over time (ServerDashboard.cpp)
         }
         std::sort(items.begin(), items.end(), [](const json& x, const json& y) {
             return x["plays"].get<long long>() + x["sales"].get<long long>() > y["plays"].get<long long>() + y["sales"].get<long long>(); });

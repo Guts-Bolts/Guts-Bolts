@@ -647,6 +647,14 @@ html.gutstober .status { color: #2a0f3a; }   /* light text was unreadable on the
 .report:first-child { border-top: 0; }
 .report p { margin: 4px 0; }
 .report-note { font-style: italic; white-space: pre-wrap; }
+.report-kinds { display: flex; flex-wrap: wrap; gap: 4px; text-transform: capitalize; }
+.report-bulk { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; margin: 6px 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.report-bulk .choice { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.report-bulk .choice input { display: inline-block; width: 18px; height: 18px; margin: 0; padding: 0; }
+.report-tick input { display: inline-block; width: 18px; height: 18px; vertical-align: -3px; margin: 0 4px 0 0; padding: 0; cursor: pointer; }
+.report-more summary { cursor: pointer; color: var(--muted); }
+.report-more p { margin: 2px 0 2px 14px; }
 .ticket-reply { white-space: pre-wrap; margin-left: 12px !important; padding-left: 8px; border-left: 3px solid var(--line); }
 .review-preview { width: 120px; min-height: 60px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .review-preview img { max-width: 120px; max-height: 120px; border-radius: 4px; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px; }

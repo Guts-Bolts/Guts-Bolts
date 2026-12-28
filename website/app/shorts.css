@@ -42,3 +42,31 @@
   .short-btn { color: #fff; }
   .short-btn span { background: rgba(0, 0, 0, .45); border-color: transparent; }
 }
+/* 0.8.4 polish: progress line, double-tap heart, Follow, comments panel, Auto-next */
+.shorts-auto { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; cursor: pointer; }
+.short-who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.short-follow { pointer-events: auto; border: 0; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12px; font-weight: bold; cursor: pointer;
+  background: var(--gb-red, #d4202a); color: #fff; }
+.short-follow.on { background: rgba(255, 255, 255, .25); }
+.short-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; cursor: pointer; display: flex; align-items: flex-end; }
+.short-progress i { display: block; height: 3px; width: 0; background: var(--gb-red, #d4202a); transition: width .25s linear; }
+.short-progress:hover i { height: 5px; }
+.short-words { bottom: 14px; }
+.short-heart { position: absolute; inset: 0; margin: auto; width: 96px; height: 96px; display: grid; place-items: center; font-size: 84px; line-height: 1;
+  color: var(--gb-red, #d4202a); opacity: 0; transform: scale(.4); pointer-events: none; text-shadow: 0 2px 12px rgba(0, 0, 0, .4); }
+.short-heart.go { animation: short-heart .8s ease-out; }
+@keyframes short-heart { 15% { opacity: 1; transform: scale(1.15); } 35% { transform: scale(.95); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(1.05) translateY(-30px); } }
+@media (prefers-reduced-motion: reduce) { .short-heart.go { animation-duration: .01s; } .short-progress i { transition: none; } }
+.short-comments { position: absolute; left: 0; right: 0; bottom: 0; max-height: 70%; display: flex; flex-direction: column; background: var(--panel); color: var(--text);
+  border-radius: 12px 12px 0 0; box-shadow: 0 -6px 18px rgba(0, 0, 0, .35); z-index: 3; }
+.short-comments[hidden] { display: none; }
+.short-comments-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.short-x { border: 0; background: none; color: var(--text); font-size: 24px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.short-comments-list { overflow-y: auto; padding: 6px 12px; flex: 1; }
+.short-comment { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.short-comment p { margin: 2px 0 0; white-space: pre-wrap; }
+.short-comment-form { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.short-comment-form input { flex: 1; min-width: 0; }
+.short.talking .short-words { display: none; }
+.shorts-help kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; background: var(--panel2); }
+@media (max-width: 560px) { .short.talking .short-side { display: none; } .short-comments { max-height: 62%; } }

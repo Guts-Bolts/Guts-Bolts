@@ -1011,7 +1011,7 @@ Object.assign(pages, linePages({ html, raw, show, call, pageCall, signedIn, toas
 const liveParts = streamPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, me: () => me, watchTogether: together.startParty });
 Object.assign(pages, liveParts.pages);
 Object.assign(pages, videoPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, headshot, me: () => me, liveRow: liveParts.liveRow, watchTogether: together.startParty }));
-Object.assign(pages, shortsPages({ html, show, call, pageCall, signedIn, toast, verified }));   // (shorts.js)
+Object.assign(pages, shortsPages({ html, show, call, pageCall, signedIn, toast, verified, ago, me: () => me }));   // (shorts.js)
 // G&B Academy (#/academy, #/course/<id>, #/lesson/<course>/<lesson>, #/coursewrite): its pages live in academy.js.
 Object.assign(pages, academyPages({ html, show, call, pageCall, signedIn, toast, ago, needSignIn, reportLink, verified, richText, me: () => me }));
 
@@ -1585,6 +1585,7 @@ pages.library = async (id = '') => {
   // Catalog items and games have their own pages already.
   if (isCatalogItem(a.kind)) { location.replace('#/item/' + a.id); return; }
   if (a.kind === 'game') { location.replace('#/game/' + a.id); return; }
+  countView(a.id);
   const useIt = {
     decal: 'In Studio, select a Decal (or a Part) and paste the ID into its Texture. Scripts can use it too: decal.Texture = "' + assetNum(a) + '"',
     audio: 'In Studio, select a Sound and paste the ID into its File (SoundId). Scripts can use it too: sound.SoundId = "' + assetNum(a) + '"',
@@ -1822,10 +1823,13 @@ function leaderboardsBlock(lb) {
         <span class="grow">${e.userId ? html`<a class="link" href="#/user/${e.userId}">${e.name}</a>` : e.name}</span>
         <b>${score(e.score)}</b></li>`)}</ol></div>`)}</div>`;
 }
+// A page view for the creator's stats (creator-dashboard.js): once a day each, never blocks the page.
+const countView = (id) => { try { call('asset.view', { id }).catch(() => {}); } catch { /* (no account yet) */ } };
 pages.game = async (id) => {
   const [r, s] = await Promise.all([pageCall('list', { kind: 'game', limit: 100 }), pageCall('servers.list', { game: id })]);
   const g = r.ok && r.assets.find((a) => a.id === id || String(a.num) === id);
   if (!g) { show(html`<h1>Game not found</h1><p class="muted">${r.ok ? 'It may have been deleted, or its creator made it private.' : r.error}</p>`); return; }
+  countView(g.id);
   const [pr, cr, lb, lr] = await Promise.all([pageCall('pass.list', { game: g.id }), pageCall('comments.list', { game: g.id }),
     pageCall('game.leaderboards', { id: g.id }), pageCall('gamelog.list', { id: g.id })]);
   const passes = pr.ok ? pr.passes.filter((p) => !p.offsale || p.owned) : [];
@@ -2018,6 +2022,7 @@ pages.item = async (id) => {
   const r = await pageCall('asset.info', { id });
   const a = r.ok && isCatalogItem(r.asset.kind) ? r.asset : null;
   if (!a) { show(html`<h1>Item not found</h1>`); return; }
+  countView(a.id);
   const owned = signedIn() && (me.owned || []).includes(a.id);
   const gearOn = a.kind === 'gear' && signedIn() && (me.gear || []).includes(a.id);
   const emoteSlot = a.kind === 'emote' && signedIn() ? (me.emotes || []).indexOf(a.id) : -1;   // 0-7, or -1
@@ -2723,7 +2728,24 @@ const statsPage = async (head) => {
         ${a.kind === 'game' ? html`<div><span class="small muted">Plays, last 30 days: ${sum(a.plays30)}</span>${statBars(a.plays30, r.days, 'plays')}</div>` : ''}
         <div><span class="small muted">${a.kind === 'game' ? 'Things bought in it' : 'Sales'}, last 30 days: ${sum(a.sales30)}</span>${statBars(a.sales30, r.days, 'sales')}</div>
         <div><span class="small muted">Bolts earned, last 30 days: ${sum(a.bolts30)}</span>${statBars(a.bolts30, r.days, 'Bolts')}</div>
+        ${a.views30 ? html`<div><span class="small muted">Page views, last 30 days: ${sum(a.views30)}</span>${statBars(a.views30, r.days, 'views')}</div>
+        <div><span class="small muted">New favorites, last 30 days: ${sum(a.favs30)}${sum(a.unfavs30 || []) ? html` (${sum(a.unfavs30)} taken off)` : ''}</span>${statBars(a.favs30, r.days, 'favorites')}</div>` : ''}
       </div></div>`;
+  // The dashboard at the top: views and favourites over time for everything you made (creator-dashboard.js).
+  const total = (f) => r.days.map((_, i) => sum(r.items.filter((a) => Array.isArray(a[f])).map((a) => a[f][i] || 0)));
+  const views = total('views30'), favs = total('favs30'), unfavs = total('unfavs30');
+  const half = (v) => [sum(v.slice(0, 15)), sum(v.slice(15))];
+  const trend = (v) => { const [a, b] = half(v); return !a && !b ? '' : !a ? 'new this fortnight' : b >= a ? 'up ' + Math.round((b - a) / a * 100) + '% on the 2 weeks before' : 'down ' + Math.round((a - b) / a * 100) + '% on the 2 weeks before'; };
+  const topViewed = r.items.filter((a) => Array.isArray(a.views30) && sum(a.views30) > 0).sort((x, y) => sum(y.views30) - sum(x.views30)).slice(0, 5);
+  const dashboard = html`<div class="box creator-dash"><h2 class="boxhead">Views and favorites over time</h2>
+      <div class="stats-tiles">${tile(sum(views), 'page views in 30 days')}${tile(sum(favs), 'new favorites in 30 days')}${tile(sum(favs) - sum(unfavs), 'favorites gained (after take-offs)')}</div>
+      <div class="charts">
+        <div><span class="small muted">Page views a day${trend(views) ? ' · ' + trend(views) : ''}</span>${statBars(views, r.days, 'views')}</div>
+        <div><span class="small muted">New favorites a day${trend(favs) ? ' · ' + trend(favs) : ''}</span>${statBars(favs, r.days, 'favorites')}</div>
+      </div>
+      ${topViewed.length ? html`<p class="small"><b>Most viewed:</b> ${topViewed.map((a, i) => html`${i ? ' · ' : ''}${a.kind === 'game' ? html`<a href="#/game/${a.id}">${a.name}</a>` : a.name} (${sum(a.views30).toLocaleString()})`)}</p>` : ''}
+      <p class="small muted">A view is someone opening the page of your game or item (once a day each; your own visits don't count).
+        Video views are on <a href="#/videostats">Videos &gt; Stats</a>.</p></div>`;
   show(html`${head}
     ${selectedGame ? html`<div class="box"><h2 class="boxhead">Detailed analytics: ${selectedGame.name}</h2>
       <p class="small muted">This view isolates player activity for this game. Sales and Bolts totals remain in the creator overview below.</p>
@@ -2731,6 +2753,7 @@ const statsPage = async (head) => {
     <div class="stats-tiles">${tile(all('plays30'), 'plays in 30 days')}${tile(all('sales30'), 'sales in 30 days')}${tile(all('bolts30'), 'Bolts earned in 30 days')}</div>
     <p class="small muted">Plays count when someone else opens your game. Passes and products bought inside a game count on that game too.
       Days are in UTC; hover a bar to see its day.</p>
+    ${selectedGame ? '' : dashboard}
     ${playtimesBlock(pt, selectedGame ? 'this game' : 'all your games')}
     <h2>Games</h2>${games.length ? games.map(card) : html`<p class="muted">You haven't published a game yet.</p>`}
     <h2>Things you sell</h2>${sold.length ? sold.map(card) : html`<p class="muted">Nothing sold yet.</p>`}`);
@@ -3604,7 +3627,7 @@ function fyxaModerationBox(result) {
   </div>`;
 }
 
-function reportsBox(rep, closed) {
+function reportsBox(rep, closed, kind = '') {
   const tabs = html`<a class="btn small ${closed ? '' : 'blue'}" href="#/staff?tab=reports">Open</a> <a class="btn small ${closed ? 'blue' : ''}" href="#/staff?reports=closed">Closed</a>`;
   if (!rep.ok) return html`<div class="box"><h2 class="boxhead">Reports</h2><p class="error">${rep.error}</p></div>`;
   const reasonName = (k) => (REPORT_REASONS.find((x) => x[0] === k) || ['', k])[1];
@@ -3628,21 +3651,43 @@ function reportsBox(rep, closed) {
     const href = isCatalogItem(x.assetKind) ? '#/item/' + x.target : '#/library/' + x.target;
     return html`<a href="${href}">${x.name}</a> (${KINDS[x.assetKind] || 'item'}) by ${person(x.about)}`;
   };
+  // Bulk review: reports about the same thing sit together in one row (the first report, then
+  // what the others said), a row of kinds filters the list, and the ticked rows close in one go.
+  const groups = [];
+  for (const x of rep.reports) {
+    const g = groups.find((y) => y.kind === x.kind && y.target === x.target);
+    if (g) g.more.push(x); else groups.push(Object.assign({}, x, { more: [] }));
+  }
+  const kinds = [...new Set(groups.map((g) => g.kind))];
+  const shown = kind ? groups.filter((g) => g.kind === kind) : groups;
+  const kindName = (k) => (k === 'stream' ? 'live' : k);
+  const filters = kinds.length > 1 ? html`<p class="report-kinds">
+      <a class="btn small ${kind ? '' : 'blue'}" href="#/staff?${closed ? 'reports=closed' : 'tab=reports'}">Everything (${groups.length})</a>
+      ${kinds.map((k) => html` <a class="btn small ${kind === k ? 'blue' : ''}" href="#/staff?${closed ? 'reports=closed&' : 'tab=reports&'}kind=${k}">${kindName(k)} (${groups.filter((g) => g.kind === k).length})</a>`)}</p>` : '';
+  const others = (g) => (g.more.length ? html`<details class="report-more"><summary class="small">${g.more.length} more report${g.more.length === 1 ? '' : 's'} about this</summary>
+      ${g.more.map((y) => html`<p class="small"><b>${reasonName(y.reason)}</b> from ${person(y.from)} · ${ago(y.at)}${y.note ? html`: "${y.note}"` : ''}</p>`)}</details>` : '');
   const row = (x) => html`<div class="report">
-      <p><b>${reasonName(x.reason)}</b>: ${what(x)}
+      <p>${closed ? '' : html`<label class="report-tick"><input type="checkbox" data-report-tick value="${x.id}" aria-label="Tick this report"></label> `}<b>${reasonName(x.reason)}</b>: ${what(x)}
         ${x.reports > 1 ? html` <span class="badge-pill">${x.reports} reports</span>` : ''}
         <span class="small muted">· from ${person(x.from)} · ${ago(x.at)}</span></p>
       ${x.note ? html`<p class="report-note">"${x.note}"</p>` : ''}
       ${x.copy ? html`<div class="report-copy"><b>${x.copy.subject}</b><div>${x.copy.body}</div></div>` : ''}
+      ${others(x)}
       <p>${x.about && x.about.username ? html`<a class="btn small" href="#/staff?q=${encodeURIComponent(x.about.username)}">${me.official ? 'Warn or ban' : 'Look up'} ${x.about.username}</a> ` : ''}
         ${closed ? html`<span class="small muted">${x.outcome === 'dismissed' ? 'Dismissed' : 'Done'} by ${person(x.closedBy)} ${ago(x.closedAt)}</span>`
           : html`<button class="btn small green" data-act="closeReport" data-id="${x.id}" data-outcome="done">Done</button>
             <button class="btn small" data-act="closeReport" data-id="${x.id}" data-outcome="dismissed">Nothing wrong</button>`}</p></div>`;
+  const bulk = !closed && shown.length > 1 ? html`<div class="report-bulk" data-report-bulk>
+      <label class="choice"><input type="checkbox" data-report-all> Tick all ${shown.length}</label>
+      <span class="small muted" data-report-count>Nothing ticked</span>
+      <button class="btn small green" data-act="closeReports" data-outcome="done" disabled>Done for ticked</button>
+      <button class="btn small" data-act="closeReports" data-outcome="dismissed" disabled>Nothing wrong for ticked</button></div>` : '';
   return html`<div class="box"><h2 class="boxhead">Reports${closed ? '' : html` (${rep.reports.length})`}</h2>
-    <p>${tabs}</p>
-    ${rep.reports.length ? html`<div class="reports">${rep.reports.map(row)}</div>`
+    <p>${tabs}</p>${filters}${bulk}
+    ${shown.length ? html`<div class="reports">${shown.map(row)}</div>`
       : html`<p class="muted small">${closed ? 'No closed reports yet.' : 'Nothing to look at right now.'}</p>`}
-    <p class="small muted">"Done" means you did something about it (a warning, a ban, deleting it). Closing one closes every report about the same thing.</p></div>`;
+    <p class="small muted">"Done" means you did something about it (a warning, a ban, deleting it). Closing one closes every report about the same thing.
+      Tick a few (or all) to close them together.</p></div>`;
 }
 
 // Ban appeals: banned people asking to be unbanned, with the ban (why, the note, when and who) and what they wrote.
@@ -3935,7 +3980,7 @@ pages.staff = async () => {
   let body;
   if (tab === 'tickets') body = ticketsBox(tk, ticketsClosed);
   else if (tab === 'uploads') body = uploadsBox(up);
-  else if (tab === 'reports') body = reportsBox(rep, closed);
+  else if (tab === 'reports') body = reportsBox(rep, closed, params.get('kind') || '');
   else if (tab === 'appeals') body = appealsBox(ap, appealsClosed);
   else if (tab === 'ideas') body = staffIdeasBox(rm);
   else if (tab === 'moderation') body = fyxaModerationBox(moderation);
@@ -5554,6 +5599,17 @@ const actions = {
     toast(r.ok ? (accept ? d.name + ' is unbanned.' : 'Appeal denied.') : r.error);
     if (r.ok) render();
   },
+  async closeReports(d, el) {   // bulk review: the ticked reports on the Staff page
+    const ids = [...document.querySelectorAll('[data-report-tick]:checked')].map((x) => x.value);
+    if (!ids.length) { toast('Tick some reports first.'); return; }
+    const what = d.outcome === 'dismissed' ? 'as "Nothing wrong"' : 'as "Done"';
+    if (!confirm('Close ' + ids.length + ' report' + (ids.length === 1 ? '' : 's') + ' ' + what + '? Other reports about the same things close too.')) return;
+    el.disabled = true;
+    const r = await call('admin.closeReports', { ids, outcome: d.outcome });
+    if (!r.ok) { el.disabled = false; toast(r.error); return; }
+    toast('Closed ' + r.closed + ' report' + (r.closed === 1 ? '' : 's') + '.');
+    render();
+  },
   async closeReport(d) {
     const r = await call('admin.closeReport', { id: d.id, outcome: d.outcome });
     if (!r.ok) { toast(r.error); return; }
@@ -6362,6 +6418,20 @@ const forms = {
   },
 };
 
+// Staff > Reports bulk review: "Tick all", the count, and the two buttons that close what's ticked.
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!t.matches || !(t.matches('[data-report-tick]') || t.matches('[data-report-all]'))) return;
+  const ticks = [...document.querySelectorAll('[data-report-tick]')];
+  if (t.matches('[data-report-all]')) ticks.forEach((x) => { x.checked = t.checked; });
+  const n = ticks.filter((x) => x.checked).length;
+  const bar = document.querySelector('[data-report-bulk]');
+  if (!bar) return;
+  bar.querySelector('[data-report-count]').textContent = n ? n + ' ticked' : 'Nothing ticked';
+  bar.querySelectorAll('[data-act="closeReports"]').forEach((b) => { b.disabled = !n; });
+  const all = bar.querySelector('[data-report-all]');
+  all.checked = n === ticks.length; all.indeterminate = n > 0 && n < ticks.length;
+});
 // Drop-downs that go somewhere when you pick (like the catalog's "Sort by").
 document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('select[data-go]')) location.hash = e.target.value; });
 // Staff > People: pick someone's Boltworks Club tier (giving one takes the old one away on the server).

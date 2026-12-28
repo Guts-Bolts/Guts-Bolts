@@ -9,6 +9,7 @@
 //     moderate, staff can end any stream; followers are told when someone goes live (once per kTellGap)
 //   stream.list {}  stream.get {id, after, viewer}  stream.start {title, cat, mime, thumb}  stream.snap {id, thumb}
 //   stream.end {id}  stream.chat {id, text}  stream.unchat {id, chat}  stream.timeout {id, user}  stream.slow {id, secs}
+//   stream.pin {id, chat} (the streamer or staff; chat "" unpins)  stream.react {id, kind} (counted in memory only)
 //   No account (worker/index.js asks): stream.push {id, t, n, data}  stream.piece {id, n}  stream.picture {id}
 // Kept in streams.json ({streams: id -> stream, made: account -> {day, n}, told: account -> when});
 // pictures are files/livethumb-<id>.
@@ -31,6 +32,7 @@ constexpr long long kQuiet = 30, kMostSecs = 4 * 3600, kPerDay = 10, kTimeout = 
 constexpr long long kThumbBytes = 200 * 1024;
 constexpr size_t kTitle = 100, kChatText = 300, kChatKept = 200, kChatPerGet = 50, kTellFollowers = 500;
 const long long kSlowChoices[] = {0, 5, 15, 60};
+const char* kReactKinds[] = {"heart", "laugh", "fire", "clap", "wow"};
 
 std::string sv(const json& j, const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); }
 double nv(const json& j, const char* k) { return j.contains(k) && j[k].is_number() ? j[k].get<double>() : 0; }
@@ -67,6 +69,7 @@ void GbServer::streamEnd(json& s, long long t, const std::string& why) {
     s.erase("token");
     m_streamPieces.erase(sv(s, "id"));
     m_streamWatch.erase(sv(s, "id"));
+    m_streamReacts.erase(sv(s, "id"));
     s["first"] = s.value("last", -1LL) + 1;
     saveStreams();
 }
@@ -107,7 +110,23 @@ json GbServer::streamJson(const json& s, const User* me, long long t) {
             {"slow", s.value("slow", 0LL)}, {"mime", sv(s, "mime").empty() ? kMimes[0] : sv(s, "mime")}, {"src", "/live/" + id + "/"},
             {"poster", s.value("thumb", false) ? "/live/" + id + "/pic?v=" + std::to_string(s.value("thumbAt", 0LL)) : ""},
             {"mine", mine}, {"canMod", mine || staff}, {"canEnd", (mine || staff) && live},
-            {"following", me && owner != m_users.end() && owner->second.followers.count(me->id) > 0}};
+            {"following", me && owner != m_users.end() && owner->second.followers.count(me->id) > 0},
+            {"pin", s.contains("pin") && s["pin"].is_object()
+                        ? json{{"id", sv(s["pin"], "id")}, {"text", sv(s["pin"], "text")}, {"at", s["pin"].value("at", 0LL)}, {"by", person(sv(s["pin"], "by"))}}
+                        : json(nullptr)},
+            {"reacts", streamReacts(id)}};
+}
+
+// How many of each quick reaction a stream has had (only kept in memory, like who's watching).
+json GbServer::streamReacts(const std::string& id) const {
+    json out = json::object();
+    auto it = m_streamReacts.find(id);
+    for (const char* k : kReactKinds) {
+        long long n = 0;
+        if (it != m_streamReacts.end()) { auto x = it->second.find(k); if (x != it->second.end()) n = x->second; }
+        out[k] = n;
+    }
+    return out;
 }
 
 // For report.send (ServerSafety.cpp): "" when it worked, or why not.
@@ -146,8 +165,11 @@ json GbServer::streamOp(const std::string& name, User* me, const json& args) {
         User* by = findUser(sv(c, "by"));
         json who = by ? json{{"id", by->id}, {"name", by->name}, {"userId", by->userId}, {"verified", isVerified(*by)}, {"followers", by->followers.size()}}
                        : json{{"id", sv(c, "by")}, {"name", "?"}, {"userId", 0}, {"verified", false}, {"followers", 0}};
-        return json{{"n", c.value("n", 0LL)}, {"id", sv(c, "id")}, {"text", sv(c, "text")}, {"at", c.value("at", 0LL)}, {"by", who},
-                    {"canDelete", me && (sv(c, "by") == me->id || sv(s, "by") == me->id || isStaff(*me))}};
+        json line = {{"n", c.value("n", 0LL)}, {"id", sv(c, "id")}, {"text", sv(c, "text")}, {"at", c.value("at", 0LL)}, {"by", who},
+                     {"canDelete", me && (sv(c, "by") == me->id || sv(s, "by") == me->id || isStaff(*me))}};
+        if (sv(c, "by") == sv(s, "by")) line["streamer"] = true;   // (badges by the name)
+        if (by && isStaff(*by)) line["staff"] = true;
+        return line;
     };
     if (name == "stream.list") {
         std::vector<json> live, recent;
@@ -292,6 +314,7 @@ json GbServer::streamOp(const std::string& name, User* me, const json& args) {
         (*s)["timeouts"][who->id] = t + kTimeout;
         json& chat = (*s)["chat"];   // (their lines go too)
         chat.erase(std::remove_if(chat.begin(), chat.end(), [&](const json& c) { return sv(c, "by") == who->id; }), chat.end());
+        if (s->contains("pin") && sv((*s)["pin"], "by") == who->id) s->erase("pin");
         saveStreams();
         json r = okay(); r["until"] = t + kTimeout; return r;
     }
@@ -301,9 +324,31 @@ json GbServer::streamOp(const std::string& name, User* me, const json& args) {
         auto c = std::find_if(chat.begin(), chat.end(), [&](const json& x) { return sv(x, "id") == cid; });
         if (c == chat.end()) return fail("That chat line isn't there any more.");
         if (sv(*c, "by") != me->id && !mod) return fail("You can only delete your own chat lines.");
+        if (s->contains("pin") && sv((*s)["pin"], "id") == cid) s->erase("pin");   // (a deleted line can't stay pinned)
         chat.erase(c);
         saveStreams();
         return okay();
+    }
+    if (name == "stream.pin") {
+        if (!mod) return fail("Only the streamer or staff can pin a line.");
+        const std::string cid = sv(args, "chat");
+        if (cid.empty()) s->erase("pin");
+        else {
+            const json& chat = (*s)["chat"];
+            auto c = std::find_if(chat.begin(), chat.end(), [&](const json& x) { return sv(x, "id") == cid; });
+            if (c == chat.end()) return fail("That chat line isn't there any more.");
+            (*s)["pin"] = {{"id", cid}, {"text", sv(*c, "text")}, {"by", sv(*c, "by")}, {"at", c->value("at", 0LL)}};
+        }
+        saveStreams();
+        json r = okay(); r["stream"] = streamJson(*s, me, t); return r;
+    }
+    if (name == "stream.react") {
+        if (sv(*s, "state") != "live") return fail("This stream has ended.");
+        const std::string kind = sv(args, "kind");
+        if (std::none_of(std::begin(kReactKinds), std::end(kReactKinds), [&](const char* k) { return kind == k; }))
+            return fail("You can't react with that.");
+        ++m_streamReacts[id][kind];
+        json r = okay(); r["reacts"] = streamReacts(id); return r;
     }
     if (name == "stream.chat") {
         if (sv(*s, "state") != "live") return fail("This stream has ended, so its chat is closed.");

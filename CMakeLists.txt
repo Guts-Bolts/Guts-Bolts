@@ -35,6 +35,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerSubs.cpp
     src/server/ServerJobs.cpp
     src/server/ServerEarnings.cpp
+    src/server/ServerDashboard.cpp
     src/server/ServerExperiments.cpp
     src/server/ServerJourneys.cpp
     src/server/ServerPromoText.cpp
@@ -1454,6 +1455,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerEarningsTests gb_version)
     target_link_libraries(ServerEarningsTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerEarningsTests COMMAND ServerEarningsTests)
+    # 0.8.4 creator and staff tools: page views and favourites over time (ServerDashboard.cpp),
+    # closing ticked reports together (ServerSafety.cpp), Live chat pins and reactions (ServerStream.cpp).
+    add_executable(ServerCreatorStaffTests tests/ServerCreatorStaffTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerCreatorStaffTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerCreatorStaffTests gb_version)
+    target_link_libraries(ServerCreatorStaffTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerCreatorStaffTests COMMAND ServerCreatorStaffTests)
     # Experiments (A/B tests): versions, metrics from the game's server, results (ServerExperiments.cpp).
     add_executable(ServerExperimentsTests tests/ServerExperimentsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerExperimentsTests PRIVATE src/ ${GB_GENERATED})
