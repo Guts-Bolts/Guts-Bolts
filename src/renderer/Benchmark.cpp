@@ -7,6 +7,7 @@
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
 #include "../core/Settings.h"
+#include "../core/FrameProfile.h"
 #include <algorithm>
 #include <chrono>
 #include <memory>
@@ -112,6 +113,25 @@ float run(SceneRenderer& renderer, int w, int h, int frames) {
     return measure(renderer, scene, w, h, frames, true, [](GraphicsSettings& gs) { gs.applyPreset(GraphicsSettings::High); });
 }
 
+int pickLevel(SceneRenderer& renderer, int w, int h, float budgetMs, float& highMs) {
+    highMs = 0.0f;
+    if (w <= 0 || h <= 0 || budgetMs <= 0.0f) return 2;
+    Scene scene;
+    buildWorld(scene);
+    const float room = budgetMs * 0.8f;   // (the same room for the game as Scalability::pickLevel)
+    using GS = GraphicsSettings;
+    auto at = [&](int q) { return measure(renderer, scene, w, h, 12, true, [q](GS& gs) { gs.applyPreset(q); }); };
+    highMs = at(GS::High);
+    if (highMs <= 0.0f) return 2;
+    if (highMs <= room) return 2;
+    if (highMs > room * 12.0f) return -1;   // (hopelessly slow: don't spend seconds on the others)
+    const float mediumMs = at(GS::Medium);
+    if (mediumMs > 0.0f && mediumMs <= room) return 1;
+    const float lowMs = at(GS::Low);
+    if (lowMs > 0.0f && lowMs <= room) return 0;
+    return -1;
+}
+
 bool writeReport(SceneRenderer& renderer, const std::string& path) {
     int w = 1280, h = 720, frames = 12;
     if (const char* sz = std::getenv("GB_PERF_SIZE")) std::sscanf(sz, "%dx%d", &w, &h);
@@ -128,6 +148,9 @@ bool writeReport(SceneRenderer& renderer, const std::string& path) {
     // At High on a computer, with one group turned down a step (or shadows off).
     auto without = [](int group, int level) {
         return [group, level](GS& gs) { gs.setDevice("", Desktop); gs.applyPreset(GS::High); gs.setGroup(group, level); };
+    };
+    auto mediumWithout = [](int group, int level) {
+        return [group, level](GS& gs) { gs.setDevice("", Desktop); gs.applyPreset(GS::Medium); gs.setGroup(group, level); };
     };
     const std::vector<Line> lines = {
         {"Very Low", 60, preset(GS::VeryLow)},
@@ -146,6 +169,13 @@ bool writeReport(SceneRenderer& renderer, const std::string& path) {
         {"High, effects Medium (no light-catching fog, 3D clouds, sun rays)", 60, without(PostProcess, 1)},
         {"High, anti-aliasing Low (FXAA instead of TSR)", 60, without(AntiAliasing, 0)},
         {"High, resolution Medium (75% of the pixels)", 60, without(ScreenPercentage, 1)},
+        // Medium is the level every computer should manage (an Intel Celeron included): what each part of it costs.
+        {"Medium, shadows Low", 60, mediumWithout(Shadow, 0)},
+        {"Medium, lighting Low", 60, mediumWithout(GlobalIllumination, 0)},
+        {"Medium, reflections Low", 60, mediumWithout(Reflection, 0)},
+        {"Medium, effects Low", 60, mediumWithout(PostProcess, 0)},
+        {"Medium, anti-aliasing Low", 60, mediumWithout(AntiAliasing, 0)},
+        {"Medium, resolution Low", 60, mediumWithout(ScreenPercentage, 0)},
     };
     // A first pass to load every shader, so the first line isn't charged for it.
     for (const Line& l : lines) measure(renderer, scene, w, h, 4, false, l.setup);
@@ -159,7 +189,10 @@ bool writeReport(SceneRenderer& renderer, const std::string& path) {
     std::snprintf(buf, sizeof buf, "%-66s %9s %8s %10s %9s\n", "Settings", "ms/frame", "max FPS", "busy at cap", "memory MB");
     out << buf;
     float highMs = 0.0f;
+    const char* only = std::getenv("GB_PERF_ONLY");   // just the lines whose name has this in it
     for (const Line& l : lines) {
+        if (only && *only && std::string(l.name).find(only) == std::string::npos) continue;
+        FrameProfile::clearTotals();
         const float ms = measure(renderer, scene, w, h, frames, false, l.setup);
         if (std::string(l.name) == "High") highMs = ms;
         // "busy at cap": how much of each second the graphics chip spends drawing at that
@@ -169,6 +202,16 @@ bool writeReport(SceneRenderer& renderer, const std::string& path) {
                       busy, l.fpsLimit, memoryMb());
         out << buf;
         std::printf("%s", buf);
+        if (FrameProfile::exact()) {   // GB_FRAME_PROFILE=1: where that line's frame went, slowest first
+            auto parts = FrameProfile::totals();
+            std::sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.second.first > b.second.first; });
+            for (const auto& [name, t] : parts) {
+                const double each = t.first / std::max(1, frames);
+                if (each < 0.05) continue;
+                std::snprintf(buf, sizeof buf, "    %-40s %8.2f ms a frame\n", name.c_str(), each);
+                out << buf;
+            }
+        }
     }
     std::snprintf(buf, sizeof buf, "\n(High took %.2f ms a frame.)\n", highMs);
     out << buf;

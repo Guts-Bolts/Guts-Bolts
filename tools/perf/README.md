@@ -18,3 +18,25 @@ the absolute numbers only mean something on the same machine. On a computer with
 real graphics chip (llvmpipe, SwiftShader) the processor does the drawing, so every
 number is far bigger than on a phone, but which effects cost the most still shows.
 "memory MB" is the whole program; with a software driver it includes the graphics memory.
+
+It also has a "Medium, ... Low" line for each group: Medium is the level every computer
+should manage (an Intel Celeron included), so those show what each part of Medium costs.
+
+```sh
+GB_PERF_ONLY=Medium GB_FRAME_PROFILE=1 GB_PERF_REPORT=perf.txt ./GutsAndBoltsPlayer
+```
+
+`GB_PERF_ONLY` keeps only the lines whose name has that text in it. With
+`GB_FRAME_PROFILE=1` each line also lists where its frame went (shadows, solid parts,
+see-through parts, bloom, the upscaler, tone mapping...), slowest first.
+
+## Dynamic resolution and Auto (GraphicsSettings)
+
+On a computer the Player measures how long the graphics chip itself takes to draw each
+frame (an OpenGL timer query, `renderer/GpuTimer.h`). When that's over the frame's
+budget, dynamic resolution draws fewer pixels (in 5% steps, never under half the
+screen) and the upscaler fills them in; when there's time to spare it goes sharper
+again. Auto only turns effects down once dynamic resolution is as low as it goes, and
+never when the graphics chip is idle for most of the frame (then scripts or physics are
+the slow part, and lower graphics wouldn't help). The first-start benchmark draws High,
+then Medium, then Low for real instead of guessing them from High's time.

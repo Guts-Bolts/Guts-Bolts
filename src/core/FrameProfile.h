@@ -39,6 +39,10 @@ const std::vector<float>& frames(); // whole frames (ms), oldest first
 void clear();
 
 void report();                      // GB_FRAME_PROFILE: print the averages
+// GB_FRAME_PROFILE's running totals (ms in all, how many times), and starting them again:
+// tools/perf's report uses these to show where each settings line spends its time.
+std::vector<std::pair<std::string, std::pair<double, long>>> totals();
+void clearTotals();
 
 // The graphics card's "wait until you're done" (set by the renderer).
 void (*&finishGpu())();

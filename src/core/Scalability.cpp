@@ -64,6 +64,21 @@ void capAll(DeviceProfile& p, int g0, int g1, int g2, int g3, int g4, int g5, in
 }
 } // namespace
 
+bool entryLevelIntel(const std::string& gpuName) {
+    const std::string g = lower(gpuName);
+    if (!has(g, "intel")) return false;
+    // By name (Windows) or by Mesa's code name in brackets (Linux, ChromeOS).
+    static const char* const names[] = {
+        "uhd graphics 600", "uhd graphics 605", "hd graphics 500", "hd graphics 505", "hd graphics 400", "hd graphics 405",
+        "(byt", "(bsw", "(apl", "(glk", "(jsl", "(ehl", "(adl-n", "bay trail", "cherryview", "braswell", "gemini lake",
+        "apollo lake", "jasper lake", "elkhart lake",
+    };
+    for (const char* n : names)
+        if (has(g, n)) return true;
+    // Windows calls the plain Celeron / Pentium Silver / N100 chips just "Intel(R) UHD Graphics" (no number).
+    return g == "intel(r) uhd graphics" || g == "intel uhd graphics";
+}
+
 DeviceProfile profileFor(const std::string& gpuName, Platform platform) {
     DeviceProfile p;
     const std::string g = lower(gpuName);
@@ -77,7 +92,13 @@ DeviceProfile profileFor(const std::string& gpuName, Platform platform) {
         p.name = "Phone or tablet";
         capAll(p,               1,   0,  1,   1,   2,  2,   0,  3);
     }
-    if (has(g, "intel") && !has(g, "uhd") && !has(g, "iris") && !has(g, "arc") &&
+    if (entryLevelIntel(g)) {
+        // The small Intel chips in Celerons, Pentium Silvers and Atoms (and the N100 kind):
+        // Medium at most, so the game is smooth there. Textures and view distance cost
+        // little on these, so those stay at High.
+        p.name = "Entry-level Intel graphics (Celeron, Pentium Silver)";
+        capAll(p,               1,   1,  1,   1,   2,  2,   1,  1);
+    } else if (has(g, "intel") && !has(g, "uhd") && !has(g, "iris") && !has(g, "arc") &&
         (has(g, "hd graphics") || has(g, "gma"))) {
         // Older Intel chips built into the processor: shadows and bounce light are
         // the slow parts there, so those stay on the cheaper versions.
