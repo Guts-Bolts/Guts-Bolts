@@ -46,7 +46,9 @@ test('the calendar picks the season by itself', () => {
   assert.equal(on(2026, 11, 30), 'autumn');
   assert.equal(on(2026, 12, 1), 'christmas');
   assert.equal(on(2026, 12, 25), 'christmas');
-  assert.equal(on(2027, 1, 6), 'christmas');
+  assert.equal(on(2026, 12, 30), 'christmas');
+  assert.equal(on(2026, 12, 31), 'newyear');   // (New Year takes over: new-year-theme.test.mjs)
+  assert.equal(on(2027, 1, 6), 'newyear');
   assert.equal(on(2027, 1, 7), '');
   assert.equal(on(2027, 6, 15), '');
 });

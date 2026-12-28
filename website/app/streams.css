@@ -27,3 +27,23 @@
   .live-setup-grid { grid-template-columns: 1fr; }
   .live-lines { height: 260px; }
 }
+/* 0.8.4 chat polish: pinned line, "New messages" button, badges, your-name highlight, quick reactions */
+.live-pin { border: 1px solid var(--line); border-left: 4px solid var(--gb-red, #e11d2a); background: var(--panel); padding: 6px 8px; margin-bottom: 6px;
+  font-size: 13px; overflow-wrap: anywhere; }
+.live-pin[hidden] { display: none; }
+.live-pin a { float: right; }
+.live-lines-wrap { position: relative; }
+.live-newer { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.live-newer[hidden] { display: none; }
+.live-role { display: inline-block; font-size: 10px; font-weight: bold; line-height: 1; padding: 2px 4px; border-radius: 3px; margin-right: 3px; vertical-align: 1px; }
+.live-role.streamer { background: var(--gb-red, #e11d2a); color: #fff; font-size: 11px; }
+.live-role.staff { background: var(--text); color: var(--panel); }
+.live-line.live-me { background: rgba(225, 29, 42, .1); border-left: 3px solid var(--gb-red, #e11d2a); padding-left: 4px; }
+.live-reacts { display: flex; gap: 4px; justify-content: space-between; margin: 6px 0; }
+.live-react { flex: 1; border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: 4px 0; font-size: 18px; line-height: 1.2; cursor: pointer; }
+.live-react:hover, .live-react:focus-visible { border-color: var(--gb-red, #e11d2a); }
+.live-react:active { transform: scale(.92); }
+.live-stage, .live-chat { position: relative; }
+.live-bubble { position: absolute; bottom: 12px; font-size: 28px; pointer-events: none; z-index: 5; opacity: 0; animation: live-bubble 2.4s ease-out forwards; }
+@keyframes live-bubble { 0% { opacity: 0; transform: translateY(0) scale(.6); } 12% { opacity: 1; transform: translateY(-20px) scale(1.1); }
+  100% { opacity: 0; transform: translateY(-220px) translateX(-16px) scale(1); } }

@@ -15,6 +15,19 @@ import { VIDEO_CAT_NAMES, videoCount } from './videos.js';
 import { gbPlayer } from './videoplayer.js';   // the YouTube-style player (live mode)
 
 const POLL_MS = 2500;   // how often the page asks what's new (newest piece, chat, viewers)
+// One reaction floating up from the bottom right of `stage`, then gone.
+function bubble(stage, emoji, i) {
+  const b = document.createElement('span');
+  b.className = 'live-bubble';
+  b.textContent = emoji;
+  b.setAttribute('aria-hidden', 'true');
+  b.style.right = (12 + Math.round(Math.random() * 40)) + 'px';
+  b.style.animationDelay = (i * 0.18) + 's';
+  stage.appendChild(b);
+  setTimeout(() => b.remove(), 2600 + i * 180);
+}
+// Quick reactions while a stream is live (worker/streams.js REACT_KINDS): they float up the video.
+const REACTS = [['heart', '\u2764\uFE0F', 'Love it'], ['laugh', '\u{1F602}', 'Funny'], ['fire', '\u{1F525}', 'Fire'], ['clap', '\u{1F44F}', 'Clap'], ['wow', '\u{1F62E}', 'Wow']];
 const SNAP_MS = 60000;  // how often the streamer's page sends a new picture for the list
 const QUALITY = { 480: [854, 480, 900000], 720: [1280, 720, 1800000] };   // height -> [w, h, bits a second]
 // What this browser records in, best first (worker/streams.js STREAM_MIMES).
@@ -124,16 +137,25 @@ export function streamPages(ctx) {
         <span class="small muted">${VIDEO_CAT_NAMES[s.cat] || 'Other'} &middot; ${s.state === 'live' ? 'started ' + ago(s.at) : 'was live ' + ago(s.ended)}</span></span></a>`;
 
   // Chat lines, with the tools you're allowed to use on each.
-  const chatLine = (stream, c) => html`<div class="live-line" data-line="${c.id}"><a class="live-who" href="#/user/${c.by.userId}">${c.by.name}</a>${verified(c.by.verified)}
+  // Your name in a line (like @you) lights it up; the streamer and staff get little badges.
+  const mentionsMe = (text) => {
+    const name = signedIn() && me() && me().name;
+    return !!name && new RegExp('(^|[^\\w])@?' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])', 'i').test(text);
+  };
+  const chatLine = (stream, c) => html`<div class="live-line ${mentionsMe(c.text) && c.by.id !== (me() || {}).id ? 'live-me' : ''}" data-line="${c.id}">${c.streamer ? html`<span class="live-role streamer" title="The streamer">&#127897;</span>` : ''}${c.staff ? html`<span class="live-role staff" title="Guts&amp;Bolts staff">Staff</span>` : ''}<a class="live-who" href="#/user/${c.by.userId}">${c.by.name}</a>${verified(c.by.verified)}
       <span class="live-text">${c.text}</span>
-      <span class="live-tools">${c.canDelete ? html`<a href="#" data-chat-del="${c.id}" title="Delete">&times;</a>` : ''}
+      <span class="live-tools">${stream.canMod ? html`<a href="#" data-chat-pin="${c.id}" title="Pin this line on top">&#128204;</a>` : ''}${c.canDelete ? html`<a href="#" data-chat-del="${c.id}" title="Delete">&times;</a>` : ''}
         ${stream.canMod && c.by.id !== stream.by.id && c.by.id !== me().id ? html`<a href="#" data-chat-timeout="${c.by.id}" title="Time out for 10 minutes">&#9208;</a>` : ''}
         ${signedIn() && c.by.id !== me().id ? reportLink('stream', stream.id + ':' + c.id, 'this chat line by ' + c.by.name) : ''}</span></div>`;
 
   // The chat panel: used by watchers and by the streamer's own page.
   function chatPanel(stream) {
     return html`<aside class="live-chat box"><h2 class="boxhead">Live chat</h2>
-      <div class="live-lines" id="liveLines"><p class="small muted" id="liveQuiet">Nothing yet. Say hi!</p></div>
+      <div class="live-pin" id="livePin" hidden></div>
+      <div class="live-lines-wrap"><div class="live-lines" id="liveLines" aria-live="polite"><p class="small muted" id="liveQuiet">Nothing yet. Say hi!</p></div>
+        <button type="button" class="btn small live-newer" id="liveNewer" hidden>New messages &darr;</button></div>
+      ${stream.state === 'live' ? html`<div class="live-reacts" role="group" aria-label="Quick reactions">${REACTS.map(([k, e, label]) =>
+        html`<button type="button" class="live-react" data-react="${k}" title="${label}" aria-label="${label}">${e}</button>`)}</div>` : ''}
       ${stream.state !== 'live' ? html`<p class="small muted">This stream has ended, so its chat is closed.</p>`
         : signedIn() ? html`<form class="live-say" data-live-say><input type="text" name="text" maxlength="300" placeholder="Say something" autocomplete="off" required>
           <button class="btn small green">Send</button></form><p class="small muted" id="liveSlow">${stream.slow ? 'Slow mode: one line every ' + stream.slow + ' seconds.' : ''}</p>`
@@ -143,8 +165,35 @@ export function streamPages(ctx) {
   }
   // Keeps the chat panel up to date; returns poll(), which asks the server what's new.
   function chatKeeper(id, onStream) {
-    let after = 0, stream = null, stopped = false;
+    let after = 0, stream = null, stopped = false, seenReacts = null;
     const lines = () => document.getElementById('liveLines');
+    // The pinned line on top of the chat (the streamer or staff can take it off).
+    const drawPin = (st) => {
+      const el = document.getElementById('livePin');
+      if (!el) return;
+      const p = st.pin;
+      if (!p) { el.hidden = true; el.innerHTML = ''; el.dataset.pin = ''; return; }
+      if (el.dataset.pin === p.id) return;
+      el.dataset.pin = p.id;
+      el.innerHTML = html`<span class="small muted">&#128204; Pinned</span> <b>${p.by.name}</b>: ${p.text}
+        ${st.canMod ? html`<a href="#" class="small" data-chat-unpin title="Unpin">Unpin</a>` : ''}`.s;
+      el.hidden = false;
+    };
+    // Reactions since the last look float up the video (a few at most, and none with less motion).
+    const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const floatReacts = (now) => {
+      if (!now) return;
+      const was = seenReacts;
+      seenReacts = Object.assign({}, now);
+      if (!was || calm()) return;
+      const stage = document.querySelector('.live-stage') || document.querySelector('.live-chat');
+      if (!stage) return;
+      let shown = 0;
+      for (const [k, e] of REACTS) {
+        const more = Math.min(4, Math.max(0, (now[k] || 0) - (was[k] || 0)));
+        for (let i = 0; i < more && shown < 10; i++, shown++) bubble(stage, e, i);
+      }
+    };
     const viewer = signedIn() ? '' : guestViewer();
     const poll = async () => {
       if (stopped) return null;
@@ -158,13 +207,37 @@ export function streamPages(ctx) {
         after = r.chat[r.chat.length - 1].n;
         while (box.children.length > 200) box.firstElementChild.remove();
         if (stick) box.scrollTop = box.scrollHeight;
+        else if (after > 0) { const nb = document.getElementById('liveNewer'); if (nb) nb.hidden = false; }   // (reading older lines: don't jump)
       }
+      drawPin(stream);
+      floatReacts(stream.reacts);
       onStream(r);
       return r;
     };
     document.addEventListener('click', async function tools(e) {
       if (!lines()) { document.removeEventListener('click', tools); return; }
       const del = e.target.closest('[data-chat-del]'), out = e.target.closest('[data-chat-timeout]');
+      const pin = e.target.closest('[data-chat-pin]'), unpin = e.target.closest('[data-chat-unpin]');
+      const react = e.target.closest('[data-react]'), newer = e.target.closest('#liveNewer');
+      if (newer) { const box = lines(); box.scrollTop = box.scrollHeight; newer.hidden = true; return; }
+      if (react) {
+        if (!signedIn()) { toast('Sign up or log in to react.'); return; }
+        const emoji = (REACTS.find((x) => x[0] === react.dataset.react) || [])[1];
+        const stage = document.querySelector('.live-stage') || document.querySelector('.live-chat');
+        if (emoji && stage && !calm()) bubble(stage, emoji, 0);
+        const r = await call('stream.react', { id, kind: react.dataset.react });
+        if (!r.ok) { toast(r.error); return; }
+        seenReacts = Object.assign({}, r.reacts);   // (yours already floated)
+        return;
+      }
+      if (pin || unpin) {
+        e.preventDefault();
+        const r = await call('stream.pin', { id, chat: pin ? pin.dataset.chatPin : '' });
+        if (!r.ok) { toast(r.error); return; }
+        drawPin(r.stream);
+        toast(pin ? 'Pinned on top of the chat.' : 'Unpinned.');
+        return;
+      }
       if (!del && !out) return;
       e.preventDefault();
       if (del) {
@@ -178,6 +251,10 @@ export function streamPages(ctx) {
         document.querySelectorAll('[data-chat-timeout="' + CSS.escape(out.dataset.chatTimeout) + '"]').forEach((a) => a.closest('.live-line').remove());
         toast('Timed out for 10 minutes.');
       }
+    });
+    const box0 = lines();
+    if (box0) box0.addEventListener('scroll', () => {
+      if (box0.scrollHeight - box0.scrollTop - box0.clientHeight < 40) { const nb = document.getElementById('liveNewer'); if (nb) nb.hidden = true; }
     });
     const form = document.querySelector('[data-live-say]');
     if (form) form.addEventListener('submit', async (e) => {

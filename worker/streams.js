@@ -27,6 +27,11 @@
 //   stream.unchat  {id, chat}               -> {}                             (who wrote it, the streamer or staff)
 //   stream.timeout {id, user}               -> {}                             (the streamer or staff: no chat for kTimeout seconds)
 //   stream.slow    {id, secs}               -> {stream}                       (the streamer or staff: 0, 5, 15 or 60)
+//   stream.pin     {id, chat}               -> {stream}                       (the streamer or staff: pin a chat line on top; chat '' unpins)
+//   stream.react   {id, kind}               -> {reacts}                       (a quick heart, laugh, fire, clap or wow while it's live)
+//   The stream (stream.get) carries `pin` (the pinned line or null) and `reacts` (how many of each so far;
+//   watchers float the new ones up the video). Reactions are only counted in memory: nothing is saved.
+//   Chat lines say who's the streamer (streamer) and who's staff (staff), for their little badges.
 // And on the server on a computer (GB_SERVER), where worker/index.js passes the pieces on:
 //   stream.push {id, t, n, data}  stream.piece {id, n}  stream.picture {id}   (ServerStream.cpp)
 import { clean } from './banlists.js';
@@ -36,10 +41,12 @@ export const kSegSecs = 4, kKeep = 15, kLeastSegBytes = 1000, kMostSegBytes = 4 
 export const kQuiet = 30, kMostSecs = 4 * 3600, kPerDay = 10, kTitle = 100, kChatText = 300, kChatKept = 200, kChatPerGet = 50;
 export const kTimeout = 600, kWatching = 15, kTellGap = 1800, kTellFollowers = 500, kEndedKept = 7 * 86400, kThumbBytes = 200 * 1024;
 export const kSlowChoices = [0, 5, 15, 60];
+export const REACT_KINDS = ['heart', 'laugh', 'fire', 'clap', 'wow'];
 // What the streamer's browser records in (watchers' browsers need to know to play it).
 export const STREAM_MIMES = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'];
 export const STREAM_LOOK_ONLY = ['stream.list', 'stream.get'];
-export const STREAM_COSTLY = { 'stream.start': [10, 30, 3600], 'stream.chat': [60, 180, 600], 'stream.snap': [120, 360, 3600] };
+export const STREAM_COSTLY = { 'stream.start': [10, 30, 3600], 'stream.chat': [60, 180, 600], 'stream.snap': [120, 360, 3600],
+  'stream.react': [120, 360, 600], 'stream.pin': [60, 180, 600] };
 
 const okay = (extra) => Object.assign({ ok: true }, extra || {});
 const fail = (error) => ({ ok: false, error });
@@ -65,6 +72,7 @@ export function installStreams(Cls) {
     this.sql.exec('CREATE TABLE IF NOT EXISTS streams (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.streams = new Map();
     this.streamWatch = new Map();   // stream id -> Map(watcher -> last seen): only in memory
+    this.streamReacts = new Map();   // stream id -> {heart: n, ...}: only in memory
     for (const r of this.sql.exec('SELECT id, data FROM streams')) this.streams.set(r.id, JSON.parse(r.data));
   };
   P.streamSave = function (s) {
@@ -85,6 +93,7 @@ export function installStreams(Cls) {
     this.streamDrop(s, s.first, s.last);
     s.first = s.last + 1;
     this.streamWatch.delete(s.id);
+    if (this.streamReacts) this.streamReacts.delete(s.id);
     this.streamSave(s);
   };
   P.streamForget = function (s) {
@@ -121,11 +130,15 @@ export function installStreams(Cls) {
       viewers, peak: s.peak || 0, first: s.first, last: s.last, segSecs: kSegSecs, slow: s.slow || 0, mime: s.mime || STREAM_MIMES[0],
       src: '/live/' + encodeURIComponent(s.id) + '/', poster: s.thumb ? '/live/' + encodeURIComponent(s.id) + '/pic?v=' + (s.thumbAt || 0) : '',
       mine, canMod: mine || staff, canEnd: (mine || staff) && s.state === 'live',
-      following: !!me && !!owner && (owner.followers || []).includes(me.id) };
+      following: !!me && !!owner && (owner.followers || []).includes(me.id),
+      pin: s.pin ? { id: s.pin.id, text: s.pin.text, at: s.pin.at, by: this.streamPerson(s.pin.by) } : null,
+      reacts: Object.assign(Object.fromEntries(REACT_KINDS.map((k) => [k, 0])), (this.streamReacts && this.streamReacts.get(s.id)) || {}) };
   };
   P.streamChatJson = function (s, c, me) {
     const staff = !!me && this.isStaff(me);
+    const who = this.users.get(c.by);
     return { n: c.n, id: c.id, text: c.text, at: c.at, by: this.streamPerson(c.by),
+      streamer: c.by === s.by || undefined, staff: (!!who && this.isStaff(who)) || undefined,
       canDelete: !!me && (c.by === me.id || s.by === me.id || staff) };
   };
   P.streamReportTarget = function (id, me) {
@@ -304,6 +317,7 @@ export function installStreams(Cls) {
       s.timeouts = s.timeouts || {};
       s.timeouts[who.id] = t + kTimeout;
       s.chat = s.chat.filter((c) => c.by !== who.id);   // (their lines go too)
+      if (s.pin && s.pin.by === who.id) delete s.pin;
       this.streamSave(s);
       return okay({ until: s.timeouts[who.id] });
     }
@@ -312,8 +326,30 @@ export function installStreams(Cls) {
       if (!c) return fail('That chat line isn\'t there any more.');
       if (c.by !== me.id && !mod) return fail('You can only delete your own chat lines.');
       s.chat = s.chat.filter((x) => x !== c);
+      if (s.pin && s.pin.id === c.id) delete s.pin;   // (a deleted line can't stay pinned)
       this.streamSave(s);
       return okay();
+    }
+    if (name === 'stream.pin') {
+      if (!mod) return fail('Only the streamer or staff can pin a line.');
+      const cid = str(args, 'chat');
+      if (!cid) delete s.pin;
+      else {
+        const c = s.chat.find((x) => x.id === cid);
+        if (!c) return fail('That chat line isn\'t there any more.');
+        s.pin = { id: c.id, text: c.text, by: c.by, at: c.at };
+      }
+      this.streamSave(s);
+      return okay({ stream: this.streamJson(s, me, t) });
+    }
+    if (name === 'stream.react') {
+      if (s.state !== 'live') return fail('This stream has ended.');
+      const kind = str(args, 'kind');
+      if (!REACT_KINDS.includes(kind)) return fail('You can\'t react with that.');
+      const r = this.streamReacts.get(s.id) || {};
+      r[kind] = (r[kind] || 0) + 1;
+      this.streamReacts.set(s.id, r);
+      return okay({ reacts: this.streamJson(s, me, t).reacts });
     }
     if (name === 'stream.chat') {
       if (s.state !== 'live') return fail('This stream has ended, so its chat is closed.');

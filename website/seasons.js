@@ -4,9 +4,13 @@
 //   halloween ("Gutstober"): all of October. The Halloween logo (orange, purple, bats);
 //     the site (app/) also turns on its Gutstober colours, pumpkins and bats.
 //   autumn: all of November. The autumn logo (orange BOLTS, brown gear, falling leaves).
-//   christmas ("Tinsel Town"): 1 December to 6 January. The Christmas logo (Santa hat,
+//   christmas ("Tinsel Town"): 1 to 30 December. The Christmas logo (Santa hat,
 //     holly, green gear), twinkling lights under the top bar, a "Merry Christmas"
 //     ribbon with Santa waving, light snowfall behind the page, snow and holly on the page box (christmas.css).
+//   newyear ("Auld Lang Shine"): 31 December to 6 January. The normal logo, a gold and red
+//     ribbon that counts down to midnight on the 31st (in the visitor's own time) and then
+//     says Happy New Year, gold confetti on the page box, and a few fireworks behind the
+//     page (newyear.js + newyear.css, brought in only then).
 //
 // Everything is drawn with CSS, SVG and a small <canvas>: the only pictures are
 // Script's own seasonal logos (img/logo-halloween.png, logo-autumn.png, logo-christmas.png)
@@ -14,12 +18,12 @@
 //
 // SWITCHES
 //   FORCE below: '' = follow the calendar (normal), or 'halloween' / 'autumn' / 'christmas' /
-//     'none' to force one season (or none) for everybody.
-//   ?theme=halloween / autumn / christmas / none / auto on any page forces it for that browser
+//     'newyear' / 'none' to force one season (or none) for everybody.
+//   ?theme=halloween / autumn / christmas / newyear / none / auto on any page forces it for that browser
 //     tab only (handy for testing; 'auto' goes back to the calendar).
 //   Visitors: the Santa hat button in the top bar turns Christmas off for their
-//     browser (localStorage 'gb.christmas'); Gutstober has its switch in Settings
-//     (localStorage 'gb.gutstober').
+//     browser (localStorage 'gb.christmas'), and the party popper does the same for New Year
+//     ('gb.newyear'); Gutstober has its switch in Settings (localStorage 'gb.gutstober').
 //
 // Load it in <head> right after theme.js. It brings in a season's stylesheet (from
 // the same folder) only while that season is on, so the rest of the year costs nothing.
@@ -28,7 +32,8 @@
   var SEASONS = {
     halloween: { from: [10, 1], to: [10, 31], logo: 'logo-halloween.png', key: 'gb.gutstober', css: '' },
     autumn: { from: [11, 1], to: [11, 30], logo: 'logo-autumn.png', key: 'gb.autumn', css: '' },
-    christmas: { from: [12, 1], to: [1, 6], logo: 'logo-christmas.png', key: 'gb.christmas', css: 'christmas.css' },
+    christmas: { from: [12, 1], to: [12, 30], logo: 'logo-christmas.png', key: 'gb.christmas', css: 'christmas.css' },
+    newyear: { from: [12, 31], to: [1, 6], logo: 'logo.png', key: 'gb.newyear', css: 'newyear.css', js: 'newyear.js' },
   };
   var root = document.documentElement;
   var LOGO = /(^|\/)logo(-halloween|-autumn|-christmas)?\.png(\?.*)?$/;
@@ -78,6 +83,17 @@
   }
 
   window.gbSeasons = { season: season, byDate: byDate, logo: logoFile, refresh: function () { swapLogos(logoFile()); } };
+  var me = document.currentScript && document.currentScript.src;
+  // New Year: its own stylesheet and script (newyear.js does the ribbon, fireworks and switch).
+  if (current === 'newyear') {
+    window.gbChristmas = { isOn: isOn, available: available, set: function () {} };
+    root.classList.add('gb-ny-season');
+    try { if (localStorage.getItem(SEASONS.newyear.key) !== 'off') root.classList.add('gb-ny'); } catch (e) { root.classList.add('gb-ny'); }
+    addSeasonFiles('newyear');
+    var nyGo = function () { swapLogos(logoFile()); watchLogos(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', nyGo); else nyGo();
+    return;
+  }
   if (current !== 'christmas') {
     window.gbChristmas = { isOn: isOn, available: available, set: function () {} };
     if (current) {
@@ -87,7 +103,6 @@
     return;
   }
 
-  var me = document.currentScript && document.currentScript.src;
   if (me && !document.querySelector('link[data-gb-season]')) {
     var link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -243,4 +258,19 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchLogos); else watchLogos();
   window.gbChristmas = { isOn: isOn, available: available, set: set };
+
+  // A season's own stylesheet (and script, if it has one), from the same folder as this file.
+  function addSeasonFiles(name) {
+    if (!me || document.querySelector('link[data-gb-season]')) return;
+    var css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = me.replace(/seasons\.js(\?.*)?$/, SEASONS[name].css);
+    css.setAttribute('data-gb-season', name);
+    document.head.appendChild(css);
+    if (!SEASONS[name].js) return;
+    var js = document.createElement('script');
+    js.src = me.replace(/seasons\.js(\?.*)?$/, SEASONS[name].js);
+    js.defer = true;
+    document.head.appendChild(js);
+  }
 })();
