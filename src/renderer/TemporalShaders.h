@@ -76,9 +76,14 @@ void main() {
     ivec2 base = ivec2(floor(p + uJitter));
     vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
     float wsum = 0.0, wbest = 0.0, nearest = 1.0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x) {
-            ivec2 q = clamp(base + ivec2(x, y), ivec2(0), isz - 1);
+    // TAA (Medium) looks at the pixel and its 4 side neighbours (a plus), the upscaler at
+    // all 9 around it: the plus reads about half as much, which matters on small graphics chips.
+    const ivec2 kTaps[9] = ivec2[](ivec2(0, 0), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
+                                   ivec2(1, 1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1));
+    int taps = uQuality < 2 ? 5 : 9;
+    float inv = 1.0 / float(taps);
+    for (int k = 0; k < taps; ++k) {
+            ivec2 q = clamp(base + kTaps[k], ivec2(0), isz - 1);
             vec3 c = squash(max(texelFetch(uCur, q, 0).rgb, vec3(0.0)));
             vec2 d = vec2(q) + 0.5 - uJitter - p;
             float w = exp(-2.29 * dot(d, d));
@@ -115,7 +120,8 @@ void main() {
         ivec2 hsz = ivec2(uOutSize) - 1;
         int st = max(1, int(uOutSize.x / uInSize.x + 0.5));
         bool same = false;
-        for (int k = 0; k < 5; ++k) {
+        int checks = uQuality < 2 ? 3 : 5;   // (TAA: the pixel and its two side neighbours)
+        for (int k = 0; k < checks && !same; ++k) {
             ivec2 o = k == 0 ? ivec2(0) : k == 1 ? ivec2(st, 0) : k == 2 ? ivec2(-st, 0) : k == 3 ? ivec2(0, st) : ivec2(0, -st);
             float was = texelFetch(uHist, clamp(hp + o, ivec2(0), hsz), 0).a;
             if (abs(was - expect) <= max(0.06 * min(was, expect), 0.15)) same = true;
@@ -123,7 +129,7 @@ void main() {
         ok = same;
         // Newly seen pixels have no past frames to smooth them, so their edges would come
         // out jagged: soften them a little with the pixels around instead.
-        if (!same) cur = mix(cur, fromYCoCg(m1 / 9.0), 0.4);
+        if (!same) cur = mix(cur, fromYCoCg(m1 * inv), 0.4);
     }
 
     float a = 1.0;
@@ -131,8 +137,8 @@ void main() {
     if (ok) {
         // Keep the old colour inside the range of colours around this pixel now: anything
         // that moved or appeared can't leave a ghost behind.
-        vec3 mean = m1 / 9.0;
-        vec3 sd = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
+        vec3 mean = m1 * inv;
+        vec3 sd = sqrt(max(m2 * inv - mean * mean, vec3(0.0)));
         float gamma = uQuality >= 3 ? 1.25 : 1.0;
         vec3 center = mean, ext = sd * gamma + 1e-4;
         vec3 h = toYCoCg(squash(histAt(prevUV)));

@@ -15,6 +15,16 @@ endif()
 
 include(FetchContent)
 
+# Crash hunting (for engine developers): -DGB_SANITIZE=address,undefined builds Studio and
+# the Player with AddressSanitizer + UndefinedBehaviorSanitizer, which stop at the first
+# bad memory read or write and print where it happened. Slower (about 2x), never shipped.
+# See docs/engine/crash-hunting.md.
+set(GB_SANITIZE "" CACHE STRING "Sanitizers to build with (e.g. address,undefined); empty = none")
+if(GB_SANITIZE AND NOT MSVC)
+    add_compile_options(-fsanitize=${GB_SANITIZE} -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${GB_SANITIZE})
+endif()
+
 # The server's source files (used by both the full build and GB_SERVER_ONLY).
 set(GB_SERVER_SOURCES
     src/server/ServerMain.cpp
@@ -601,6 +611,7 @@ add_library(gb_engine STATIC
     src/renderer/SceneRendererTemporal.cpp
     src/renderer/SceneRendererFog.cpp
     src/renderer/Benchmark.cpp
+    src/renderer/GpuTimer.cpp
     src/renderer/GpuCaps.cpp
     src/renderer/OceanGpu.cpp
     src/renderer/GpuCulling.cpp
@@ -1778,6 +1789,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME ScalabilityTests COMMAND ScalabilityTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Phones and battery: battery saver's caps and 30 FPS, phone defaults, the "running slowly" hint.
+    add_executable(DynamicResolutionTests tests/DynamicResolutionTests.cpp)
+    target_link_libraries(DynamicResolutionTests PRIVATE gb_engine)
+    add_test(NAME DynamicResolutionTests COMMAND DynamicResolutionTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(BatterySaverTests tests/BatterySaverTests.cpp)
     target_link_libraries(BatterySaverTests PRIVATE gb_engine)
     add_test(NAME BatterySaverTests COMMAND BatterySaverTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -2170,6 +2184,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(SmoothB15Tests PRIVATE src/)
     target_link_libraries(SmoothB15Tests PRIVATE gb_engine)
     add_test(NAME SmoothB15Tests COMMAND SmoothB15Tests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Shirts and pants on B15 bodies drawn as blocks (smooth bending off, cut-off limbs).
+    add_executable(B15BlockClothingTests tests/B15BlockClothingTests.cpp)
+    target_include_directories(B15BlockClothingTests PRIVATE src/)
+    target_link_libraries(B15BlockClothingTests PRIVATE gb_engine)
+    add_test(NAME B15BlockClothingTests COMMAND B15BlockClothingTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(RagdollCalmTests tests/RagdollCalmTests.cpp)
     target_link_libraries(RagdollCalmTests PRIVATE gb_engine)
     add_test(NAME RagdollCalmTests COMMAND RagdollCalmTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

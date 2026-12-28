@@ -66,7 +66,8 @@ import { installCosmetics, COSMETICS_COSTLY, EMOJI_IDS } from './cosmetics.js'; 
 import { installFarmGuard } from './farmguard.js';   // Farm Guard: no farming free Bolts with lots of accounts
 import { installLeaderboards, LEADER_LOOK_ONLY } from './leaderboards.js';   // site-wide top lists (#/leaderboards)
 import { installSeo } from './seo.js';   // pages search engines can read (seoAsk)
-import { installVideos, VIDEO_LOOK_ONLY, VIDEO_COSTLY } from './videos.js';   // G&B Videos: upload and watch videos
+import { installVideos, VIDEO_LOOK_ONLY, VIDEO_COSTLY } from './videos.js';
+import { installConnectDevice, DEVICE_GRANT } from './connect-device.js';   // desktop apps (ContentForge) link with a code   // G&B Videos: upload and watch videos
 import { installLicenses, LICENSE_LOOK_ONLY } from './licenses.js';   // licenses + "how to use this" notes on Library uploads
 import { installStreams, STREAM_LOOK_ONLY, STREAM_COSTLY } from './streams.js';   // G&B Live: live streams in Videos
 import { installAcademy, ACADEMY_LOOK_ONLY, ACADEMY_COSTLY } from './academy.js';   // G&B Academy: courses anyone can write
@@ -433,6 +434,10 @@ const pictureType = (d) => (pngSize(d) ? 'png' : jpgFile(d) ? 'jpg' : webpFile(d
 export const CONNECT_APPS = {
   lyreto: { name: 'Lyreto', site: 'https://lyreto.com', redirects: ['https://lyreto.com/api/connections/gutsandbolts/callback'],
     scopes: ['identify', 'studio.read', 'studio.write'] },   // what this app may ask for
+  // ContentForge (the video maker you download from G&B) is a desktop app, so it can't keep a secret:
+  // it links with a code instead (device: true, worker/connect-device.js), and has no return address.
+  contentforge: { name: 'ContentForge', site: 'https://gutsandbolts.net/products/contentforge', redirects: [], device: true,
+    scopes: ['identify', 'videos.upload'] },
 };
 // What an app can ask for (the "scope" on /api/oauth/authorize, space-separated). Every token has
 // "identify". The words are what the Connect page shows. (Which Studio tools each one opens: worker/mcp-policy.js.)
@@ -440,6 +445,7 @@ export const CONNECT_SCOPES = {
   identify: 'See your username, user number and a picture of your avatar',
   'studio.read': 'Look at the game open in your Studio: its objects, scripts, output, errors and screenshots',
   'studio.write': 'Change the game open in your Studio: add, change and delete things, write scripts, run playtests, undo',
+  'videos.upload': 'Upload videos to G&B Videos for you (they get the same checks as videos you upload on the website)',
 };
 // The scopes asked for, checked: { scopes } (always with 'identify', in CONNECT_SCOPES order) or { bad }.
 export function connectScopes(app, text) {
@@ -457,7 +463,8 @@ const kConnectCodeLife = 300;              // the one-time code: 5 minutes to sw
 const kConnectTokenLife = 365 * 86400;     // an access token: a year, or until you disconnect the app
 const kMaxAvatarPicture = 256 << 10, kAvatarPictureSide = 512;
 // The requests that come from an app's server, not a signed-in person, so they aren't signed.
-export const CONNECT_OPEN = new Set(['connect.token', 'connect.userinfo', 'connect.avatarPicture', 'connect.revoke', 'connect.tokenInfo']);
+export const CONNECT_OPEN = new Set(['connect.token', 'connect.userinfo', 'connect.avatarPicture', 'connect.revoke', 'connect.tokenInfo',
+  'connect.deviceStart', 'connect.videoStart']);   // (the last two: linking with a code, worker/connect-device.js)
 // The forum (ServerForum.cpp has the same boards and limits). Boards are fixed; anyone can
 // read, signed-up players post, staff pin, lock and delete. Each thread keeps its posts, oldest first.
 const FORUM_BOARDS = [
@@ -1112,7 +1119,7 @@ export class GbServerObject extends DurableObject {
     this.events = new Events(this.getMeta('events', []));   // timed events with a free item (extras.js)
     // Connected apps: { secrets: {app: {hash, at}}, codes: [{hash, account, app, redirect, at}],
     // tokens: [{hash, account, app, at, expires}], pictures: {account: when its avatar picture was saved} }
-    this.connect = Object.assign({ secrets: {}, codes: [], tokens: [], pictures: {} }, this.getMeta('connect', {}));
+    this.connect = Object.assign({ secrets: {}, codes: [], tokens: [], pictures: {}, devices: [] }, this.getMeta('connect', {}));
     const ids = this.getMeta('ids', { next: 2, taken: [] });
     this.nextUserId = Math.max(2, ids.next || 2);
     this.nextAssetNum = Math.max(1, ids.asset || 1);
@@ -6333,6 +6340,7 @@ export class GbServerObject extends DurableObject {
   connectApp(args) {   // the app and return address asked for, if both are ones we know
     const id = str(args, 'client_id'), app = Object.hasOwn(CONNECT_APPS, id) ? CONNECT_APPS[id] : null;
     if (!app) return { bad: fail('That app isn\'t one Guts&Bolts knows.') };
+    if (app.device) return { bad: fail(app.name + ' links with a code: press "Link" in ' + app.name + ' and it opens the right page.') };
     if (!app.redirects.includes(str(args, 'redirect_uri')))
       return { bad: fail(app.name + ' asked to send you back to an address Guts&Bolts doesn\'t know, so it won\'t.') };
     return { id, app };
@@ -6372,6 +6380,7 @@ export class GbServerObject extends DurableObject {
   // Signed requests from the website: the Connect page, and Settings > Connected apps.
   connectOp(name, me, args) {
     const t = now();
+    if (name === 'connect.device' || name === 'connect.deviceApprove') return this.connectDeviceOp(name, me, args);   // connect-device.js
     if (name === 'connect.app' || name === 'connect.approve') {
       const c = this.connectApp(args);
       if (c.bad) return c.bad;
@@ -6407,6 +6416,8 @@ export class GbServerObject extends DurableObject {
   // Failures carry `oauth`, the error word OAuth apps expect (worker/index.js sends it on).
   connectOpen(name, args) {
     const t = now(), oauthFail = (word, why) => Object.assign(fail(why), { oauth: word });
+    if (name === 'connect.deviceStart' || name === 'connect.videoStart' || (name === 'connect.token' && str(args, 'grant_type') === DEVICE_GRANT))
+      return this.connectDeviceOpen(name, args);   // apps that link with a code (connect-device.js)
     if (name === 'connect.token') {
       if (str(args, 'grant_type') && str(args, 'grant_type') !== 'authorization_code')
         return oauthFail('unsupported_grant_type', 'Only grant_type=authorization_code is supported.');
@@ -6479,7 +6490,7 @@ export class GbServerObject extends DurableObject {
   connectAppsJson() {
     const t = now();
     return Object.entries(CONNECT_APPS).map(([id, app]) => ({ id, name: app.name, site: app.site, redirects: app.redirects,
-      secretAt: (this.connect.secrets[id] || {}).at || 0, people: this.connect.tokens.filter((x) => x.app === id && x.expires > t).length }));
+      device: !!app.device, secretAt: (this.connect.secrets[id] || {}).at || 0, people: this.connect.tokens.filter((x) => x.app === id && x.expires > t).length }));
   }
 
   // --- Support tickets (ServerSupport.cpp has the same) ---
@@ -7880,6 +7891,7 @@ installBoards(GbServerObject);
 installLeaderboards(GbServerObject);
 installSeo(GbServerObject);
 installVideos(GbServerObject);
+installConnectDevice(GbServerObject, { hashHex, randomHex });   // connect-device.js: desktop apps link with a code
 installStreams(GbServerObject);
 installAcademy(GbServerObject);
 installMissions(GbServerObject);   // missions.js (wraps op() to count missions)

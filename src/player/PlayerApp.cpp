@@ -115,9 +115,10 @@ PlayerApp::PlayerApp(PlayerOptions opts) : m_opts(std::move(opts)) {
             gs.setBenchmark(gpu, 1000.0f, 1000.0f / 60.0f);
             gs.save();
         } else if (!testing && (gs.needsBenchmark(gpu) || force)) {
-            const float ms = GraphicsBenchmark::run(*m_renderer, 1280, 720);
+            float ms = 0.0f;
+            const int level = GraphicsBenchmark::pickLevel(*m_renderer, 1280, 720, 1000.0f / 60.0f, ms);
             if (ms > 0.0f) {
-                gs.setBenchmark(gpu, ms, 1000.0f / 60.0f);
+                gs.setBenchmarkLevel(gpu, ms, level);
                 gs.save();
                 Log::info("Graphics benchmark on " + gpu + ": " + std::to_string((int)(ms + 0.5f)) + " ms a frame at High, starting at " +
                           (gs.benchLevel >= 2 ? "High" : gs.benchLevel == 1 ? "Medium" : gs.benchLevel == 0 ? "Low" : "Very Low"));
@@ -446,7 +447,12 @@ void PlayerApp::frame() {
         { FrameProfile::Scope prof("frame (all of it)", true); frame(dt); }
         FrameProfile::endFrame(dt * 1000.0);   // (the Live Profiler, when it's open)
         // Auto graphics quality: steps down when a game gets laggy (not in tests: they use a fixed clock).
-        if (m_page == Page::Game && m_scene && m_opts.screenshot.empty()) GraphicsSettings::get().autoAdjust(dt);
+        // Dynamic resolution first (it reacts in half a second), then Auto's bigger steps.
+        if (m_page == Page::Game && m_scene && m_opts.screenshot.empty()) {
+            GraphicsSettings& gs = GraphicsSettings::get();
+            gs.dynamicAdjust(dt, m_gpuTimer.lastMs());
+            gs.autoAdjust(dt);
+        }
         perfTick(dt);   // battery saver and the "running slowly" hint (PlayerPerf.cpp)
         WebKeyboard::update();   // (the browser Player: the phone's keyboard)
         if (std::getenv("GB_TRACE_POS") && m_scene)   // test: the character's height every frame
@@ -1960,7 +1966,9 @@ void PlayerApp::drawGame(float dt) {
     } else {
         m_view.resize((int)px.x, (int)px.y);
         m_renderer->temporal = true;    // (the game view: the upscaler and bounce light build on the frames before)
+        m_gpuTimer.begin();
         m_renderer->render(*m_scene, shownCam, m_view, false);
+        m_gpuTimer.end();
         m_renderer->temporal = false;
         recordClipFrame();   // (the clip recorder: PlayerClips.cpp)
     }
@@ -2833,6 +2841,19 @@ void PlayerApp::drawPauseMenu() {
             }
             ImGui::SetCursorPosX(labelW);
             ImGui::TextDisabled("Lower = blurrier but faster");
+        }
+        {
+            // GraphicsSettings::dynamicRes: fewer pixels for a moment instead of stuttering.
+            const bool had = gs.dynamicRes;
+            onOff("Dynamic Resolution", gs.dynamicRes);
+            if (gs.dynamicRes != had) changed = true;
+            ImGui::SetCursorPosX(labelW);
+            ImGui::PushTextWrapPos(0);
+            if (gs.dynamicRes && gs.dynScale() < 0.999f)
+                ImGui::TextDisabled("Sharpness is at %d%% right now to keep it smooth.", (int)std::lround(gs.drawScale() * 100.0f));
+            else
+                ImGui::TextDisabled("When the game gets heavy, it draws fewer pixels for a moment instead of stuttering.");
+            ImGui::PopTextWrapPos();
         }
         {
             // Render distance, like the old graphics bar: - [][][][][][][][][][] +

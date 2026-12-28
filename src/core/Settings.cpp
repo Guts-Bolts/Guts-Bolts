@@ -1,6 +1,7 @@
 #include "Settings.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -130,6 +131,7 @@ void GraphicsSettings::applyLevels(int level) {
 void GraphicsSettings::setDevice(const std::string& gpuName, Scalability::Platform platform) {
     m_device = Scalability::profileFor(gpuName, platform);
     m_softwareGpu = Scalability::isSoftwareGpu(gpuName);
+    m_entryGpu = Scalability::entryLevelIntel(gpuName);
     // A preset picks again with the caps; Custom keeps your own mix (the renderer's
     // values still can't go over the caps: see groupLevel).
     if (quality != Custom) applyPreset(quality);
@@ -148,10 +150,19 @@ void GraphicsSettings::setBenchmark(const std::string& gpuName, float highMs, fl
     if (quality == Auto) applyPreset(Auto);
 }
 
+void GraphicsSettings::setBenchmarkLevel(const std::string& gpuName, float highMs, int level) {
+    benchGpu = gpuName;
+    benchMs = highMs;
+    benchLevel = std::clamp(level, -1, 2);
+    m_autoStart = autoStartFor(benchLevel);
+    if (quality == Auto) applyPreset(Auto);
+}
+
 void GraphicsSettings::applyPreset(int q) {
     if (q == Auto) {   // starts where the benchmark said (High if it never ran) and finds its own level while you play
         m_autoClock = 0.0f; m_autoFrames = 0; m_autoGood = 0; m_autoHold = 0.0f; m_autoBad = -1;
-        applyAutoLevel(m_autoStart);
+        // A chip capped at Medium (the small Intel ones) starts no higher than Medium.
+        applyAutoLevel(m_entryGpu ? std::max(m_autoStart, 2) : m_autoStart);
         return;
     }
     quality = q;
@@ -222,7 +233,7 @@ void GraphicsSettings::load() {
     rd("volume", volume); rd("fullscreen", fullscreen);
     rd("voiceChat", voiceChat); rd("voiceOpenMic", voiceOpenMic); rd("voiceVolume", voiceVolume);
     rd("translateChat", translateChat);
-    rd("studioBlenderKeys", studioBlenderKeys); rd("studioSimpleLayout", studioSimpleLayout);
+    rd("dynamicRes", dynamicRes); rd("studioBlenderKeys", studioBlenderKeys); rd("studioSimpleLayout", studioSimpleLayout);
     if (j.contains("keys")) KeyBinds::fromJson(j["keys"], keys);
     rd("breakMinutes", breakMinutes);
     breakMinutes = std::clamp(breakMinutes, 0, 24 * 60);
@@ -301,6 +312,49 @@ const char* GraphicsSettings::autoLevelName(int level) {
     return names[std::clamp(level, 0, kAutoLevels - 1)];
 }
 
+float GraphicsSettings::dynFloor() const {
+    // Never under half the screen in each direction (a quarter of the pixels).
+    return std::clamp(0.5f / std::max(renderScale, 0.01f), 0.0f, 1.0f);
+}
+
+bool GraphicsSettings::dynamicAdjust(float dt, float gpu) {
+    if (gpu >= 0.0f) { m_autoGpuSum += gpu; ++m_autoGpuFrames; }   // (for Auto's two-second look)
+    if (dt <= 0.0f || dt > 1.0f) return false;   // (a long hitch, like loading, doesn't count)
+    m_dynHold = std::max(0.0f, m_dynHold - dt);
+    if (gpu < 0.0f) return false;   // no timing from this graphics chip: nothing to go on
+    m_dynClock += dt;
+    m_dynGpuSum += gpu;
+    ++m_dynFrames;
+    if (m_dynClock < 0.5f) return false;   // judge half a second at a time
+    m_gpuAvg = m_dynGpuSum / (float)std::max(1, m_dynFrames);
+    m_dynClock = 0.0f;
+    m_dynGpuSum = 0.0f;
+    m_dynFrames = 0;
+    if (!dynamicResOn()) { m_dynScale = 1.0f; return false; }
+    // The graphics chip's share of a frame: 60 FPS (or the FPS limit if that's lower),
+    // with some room left so it isn't always right at the edge.
+    const int cap = frameCap();
+    const float fps = cap > 0 ? std::min(60.0f, (float)cap) : 60.0f;
+    const float budget = 1000.0f / fps * 0.85f;
+    const float lo = dynFloor();
+    float next = m_dynScale;
+    if (m_gpuAvg > budget && m_dynScale > lo + 0.001f) {
+        // Too slow: the drawing time goes with the number of pixels (the square of the
+        // scale), so straight to the size that should fit, in 5% steps.
+        next = m_dynScale * std::sqrt(budget / m_gpuAvg);
+        next = std::floor(next * 20.0f) / 20.0f;
+        if (next >= m_dynScale - 0.001f) next = m_dynScale - 0.05f;
+        next = std::max(lo, next);
+    } else if (m_gpuAvg < budget * 0.6f && m_dynScale < 1.0f && m_dynHold <= 0.0f) {
+        next = std::min(1.0f, m_dynScale + 0.05f);   // time to spare: a little sharper
+    }
+    if (std::abs(next - m_dynScale) < 0.001f) return false;
+    // After going down, wait a couple of seconds before trying sharper again (no flicker).
+    m_dynHold = next < m_dynScale ? 2.0f : 1.0f;
+    m_dynScale = next;
+    return true;
+}
+
 bool GraphicsSettings::autoAdjust(float dt) {
     if (quality != Auto || dt <= 0.0f || dt > 1.0f) return false;   // (a long hitch, like loading, doesn't count)
     m_autoClock += dt;
@@ -310,12 +364,25 @@ bool GraphicsSettings::autoAdjust(float dt) {
     if (m_autoBadTime <= 0.0f) m_autoBad = -1;
     if (m_autoClock < 2.0f) return false;   // judge two seconds at a time
     m_autoFps = m_autoFrames / m_autoClock;
+    // How long the graphics chip took a frame in these two seconds (-1: it can't say).
+    const float gpuAvg = m_autoGpuFrames > 0 ? m_autoGpuSum / (float)m_autoGpuFrames : -1.0f;
     m_autoClock = 0.0f;
     m_autoFrames = 0;
+    m_autoGpuSum = 0.0f;
+    m_autoGpuFrames = 0;
     // What "smooth" means here: 60 FPS, or the FPS limit if that's lower (30 on battery saver).
     const int cap = frameCap();
     const float target = cap > 0 ? std::min(60.0f, (float)cap) : 60.0f;
-    if (m_autoFps < target * 0.8f && m_autoLevel < kAutoLevels - 1) {   // laggy: a step down
+    // Slow because of the game itself (scripts, physics, lots of water), not the drawing:
+    // the graphics chip is idle for most of each frame, so lower graphics wouldn't help.
+    // Stay as it is instead of making the game look worse for nothing.
+    const float frameMs = 1000.0f / std::max(m_autoFps, 0.1f);
+    const bool gameBound = gpuAvg >= 0.0f && gpuAvg < frameMs * 0.55f;
+    // Dynamic resolution goes first: while it can still draw fewer pixels, that's a
+    // smoother change than turning effects off. Only when it's as low as it goes does
+    // Auto step down.
+    const bool pixelsLeft = dynamicResOn() && gpuAvg >= 0.0f && m_dynScale > dynFloor() + 0.001f;
+    if (m_autoFps < target * 0.8f && m_autoLevel < kAutoLevels - 1 && !gameBound && !pixelsLeft) {   // laggy: a step down
         m_autoBad = m_autoLevel;
         m_autoBadTime = 90.0f;
         m_autoGood = 0;
@@ -325,7 +392,9 @@ bool GraphicsSettings::autoAdjust(float dt) {
     }
     if (m_autoFps >= target * 0.95f) ++m_autoGood; else m_autoGood = 0;
     // Smooth for 10 seconds: try one step up (unless that step was too slow lately).
-    if (m_autoGood >= 5 && m_autoHold <= 0.0f && m_autoLevel > 0 && m_autoLevel - 1 != m_autoBad) {
+    // (Not while dynamic resolution is drawing fewer pixels: no time to spare yet.)
+    const bool fullSize = !dynamicResOn() || m_dynScale >= 0.999f;
+    if (m_autoGood >= 5 && m_autoHold <= 0.0f && m_autoLevel > 0 && m_autoLevel - 1 != m_autoBad && fullSize) {
         m_autoGood = 0;
         m_autoHold = 10.0f;
         applyAutoLevel(m_autoLevel - 1);
@@ -384,7 +453,7 @@ void GraphicsSettings::save() const {
         {"voiceChat", voiceChat}, {"voiceOpenMic", voiceOpenMic}, {"voiceVolume", voiceVolume}, {"translateChat", translateChat},
         {"colorBlind", colorBlind}, {"textSize", textSize}, {"captions", captions}, {"clipRecorder", clipRecorder},
         {"waterQuality", waterQuality}, {"graphicsApi", graphicsApi}, {"renderDistance", renderDistance},
-        {"studioBlenderKeys", studioBlenderKeys}, {"studioSimpleLayout", studioSimpleLayout}, {"breakMinutes", breakMinutes},
+        {"dynamicRes", dynamicRes}, {"studioBlenderKeys", studioBlenderKeys}, {"studioSimpleLayout", studioSimpleLayout}, {"breakMinutes", breakMinutes},
     };
     if (nlohmann::json k = KeyBinds::toJson(keys); !k.empty()) j["keys"] = k;
     std::ofstream f(settingsFile());

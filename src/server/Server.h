@@ -639,6 +639,7 @@ private:
     nlohmann::json connectsJson(const User& u) const;
     std::filesystem::path avatarPicturePath(const std::string& account) const;
     void loadConnect();
+    nlohmann::json& deviceCodes();   // the linking codes still in time (ServerConnect.cpp)
     void saveConnect();
     nlohmann::json m_connect = nlohmann::json::object();
     nlohmann::json checkRequest(const nlohmann::json& req, User*& me);   // null = fine, else the failure reply

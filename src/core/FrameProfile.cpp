@@ -121,6 +121,13 @@ void report() {
     std::fflush(stdout);
 }
 
+std::vector<std::pair<std::string, std::pair<double, long>>> totals() {
+    const State& s = state();
+    return {s.totals.begin(), s.totals.end()};
+}
+
+void clearTotals() { state().totals.clear(); }
+
 void (*&finishGpu())() {
     static void (*fn)() = nullptr;
     return fn;

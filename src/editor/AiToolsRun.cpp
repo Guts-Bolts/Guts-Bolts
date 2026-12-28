@@ -622,8 +622,8 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
                     {"buzzer", "a scoreboard buzzer (end of a period)"}, {"kick", "a ball being kicked"},
                 };
                 json list = json::array();
-                // (One copy: realSoundNames() makes a new list each call, and begin() of one with
-                // end() of another walked off into memory and crashed Studio now and then.)
+                // (One copy: realSoundNames() gives a new list each call, so begin() and end()
+                // of two calls belong to different lists, and the search ran off the end.)
                 const std::vector<std::string> recorded = Audio::realSoundNames();
                 for (const std::string& n : Audio::builtinNames()) {
                     auto it = what.find(n);

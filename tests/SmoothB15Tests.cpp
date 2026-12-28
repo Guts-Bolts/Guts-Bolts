@@ -169,9 +169,12 @@ int main() {
             check(lo.x < -0.45f && hi.x > 0.45f && lo.y < -0.45f && hi.y > 0.45f && hi.x < 0.51f && hi.y < 0.51f,
                   "the torso piece fills its own box, so a T-shirt covers the chest");
         }
-        bool bare = true;
-        for (const std::string& n : SmoothBody::coveredParts()) bare = bare && rig->findChild(n)->texture.empty();
-        check(bare && SmoothBody::active(SmoothBody::skinOf(rig)), "dressed, the parts stay bare and the skin stays on");
+        // (the parts under the skin get the clothes laid out for blocks, for when the skin
+        // steps aside: they still count as the plain body, so the skin stays on)
+        SmoothBody::update(s);
+        bool hidden = true;
+        for (const std::string& n : SmoothBody::coveredParts()) hidden = hidden && rig->findChild(n)->skinCovered;
+        check(hidden && SmoothBody::active(SmoothBody::skinOf(rig)), "dressed, the parts stay hidden and the skin stays on");
         // Lean the chest: the torso piece (and its T-shirt) turn with it.
         SceneNode* ut = rig->findChild("UpperTorso");
         ut->transform.rotation = {20, 0, 0};
@@ -184,8 +187,8 @@ int main() {
         b6s.world().smoothB15 = false;
         SceneNode* plain = b15(b6s);
         Player::applyClothing(plain, "shirt.png", "pants.png", "");
-        check(!SmoothBody::dress(plain, "shirt.png", "pants.png", "") && plain->findChild("LeftUpperArm")->texture.empty(),
-              "with smooth bending off, the fifteen blocks are left as they were");
+        check(!SmoothBody::dress(plain, "shirt.png", "pants.png", "") && plain->findChild("LeftUpperArm")->texture == "shirt.png",
+              "with smooth bending off, the blocks wear the shirt themselves");
     }
 
     // --- 2. The skin steps aside when the parts stop looking like a body ----------------

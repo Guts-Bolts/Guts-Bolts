@@ -120,6 +120,13 @@ bool clothingUVs(EditMesh& m, const std::string& rigPart) {
     return true;
 }
 
+bool clothingUVsIn(EditMesh& m, const std::string& rigPart, const glm::vec3& lo, const glm::vec3& hi) {
+    const BoxLayout* boxes = boxesFor(rigPart);
+    if (!boxes || m.verts.empty() || m.faces.empty()) return false;
+    layOut(m, *boxes, lo, hi);
+    return true;
+}
+
 std::shared_ptr<EditMesh> mesh(const std::string& rigPart) {
     auto it = parts().find(rigPart);
     return it == parts().end() ? nullptr : it->second.mesh;

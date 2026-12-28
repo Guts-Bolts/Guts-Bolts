@@ -414,12 +414,13 @@ void Editor::avatarMovementTab() {
     ImGui::EndDisabled();
 }
 
-// --test-mesh "avatar:open|b15|b6|choice|sizes|make|make15|dog|ball|car|tab-Movement|done|report" (screenshot runs).
+// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report" (screenshot runs).
 void Editor::testAvatar(const std::string& step) {
     if (step == "open") m_showAvatarSettings = true;
     else if (step == "b15" || step == "r15") m_scene->world().avatarType = AvatarType::B15;   // (old step names still work)
     else if (step == "b6" || step == "r6") m_scene->world().avatarType = AvatarType::B6;
     else if (step == "choice") m_scene->world().avatar.playersChoice = true;
+    else if (step == "smoothoff") m_scene->world().smoothB15 = false;   // (B15 bodies after this are drawn as their blocks)
     else if (step == "sizes") { m_scene->world().avatar.smallest = {0.6f, 0.6f, 0.6f, 0.8f, 0.0f, 0.0f}; m_scene->world().avatar.biggest = {1.6f, 1.4f, 1.4f, 1.1f, 1.0f, 0.0f}; }
     else if (step.rfind("tab-", 0) == 0) m_avatarTab = step.substr(4);
     else if (step == "dog" || step == "ball" || step == "car") StarterCharacter::makeTemplate(*m_scene, step);
@@ -443,9 +444,14 @@ void Editor::testAvatar(const std::string& step) {
             bits.push_back(step.substr(at, end - at));
         }
         if (bits.size() < 3) return;
-        std::ifstream in(bits[0]);
-        std::stringstream ss; ss << in.rdbuf();
-        const nlohmann::json file = nlohmann::json::parse(ss.str(), nullptr, false);
+        // ("plain" for the file: one character with no bundle, just the clothes)
+        nlohmann::json file;
+        if (bits[0] == "plain") file = {{"items", {{{"name", "Plain"}, {"bundle", {{"body", nlohmann::json::object()}}}}}}};
+        else {
+            std::ifstream in(bits[0]);
+            std::stringstream ss; ss << in.rdbuf();
+            file = nlohmann::json::parse(ss.str(), nullptr, false);
+        }
         if (!file.is_object() || !file.contains("items")) { Log::warn("avatar: can't read " + bits[0]); return; }
         int n = 0;
         int count = 0;
@@ -454,7 +460,11 @@ void Editor::testAvatar(const std::string& step) {
             if (!it.contains("bundle") || !it["bundle"].contains("body")) continue;
             const auto path = std::filesystem::temp_directory_path() / ("gb-bundle-look-" + std::to_string(n) + ".json");
             std::ofstream(path) << nlohmann::json{{"format", "gbbundle"}, {"body", it["bundle"]["body"]}}.dump();
-            const glm::vec3 feet((float)n * 2.2f - (float)(count - 1) * 1.1f, 0.0f, 0.0f);
+            glm::vec3 feet((float)n * 2.2f - (float)(count - 1) * 1.1f, 0.0f, 0.0f);
+            if (bits[0] == "plain") {   // (on top of the spawn pad, not sunk into it)
+                feet = editSpot(*m_scene, feet);
+                Log::info("avatar: plain character at y " + std::to_string(feet.y));
+            }
             SceneNode* r = b15 ? StarterCharacter::buildB15(*m_scene, it.value("name", std::string("Bundle")), feet)
                                : Player::buildRig(*m_scene, it.value("name", std::string("Bundle")), feet);
             Player::applyColors(r, {{0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f}, {0.96f, 0.8f, 0.65f},
