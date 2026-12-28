@@ -857,6 +857,13 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     bindTarget(m_hdr);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
+    // Both sides of every part, always. The shadow passes above leave culling off, and
+    // the parts are drawn that way on every level with shadows. With shadows off (Very
+    // Low, "Low (no shadows)" on Auto, a game with Shadows unticked) nothing turned it off,
+    // so it was still on from the frame before: parts lost their outside faces and only
+    // their dark insides showed, and the whole map looked invisible. (Draws that want
+    // culling, like water, still turn it on and off themselves.)
+    glDisable(GL_CULL_FACE);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
