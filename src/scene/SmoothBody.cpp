@@ -248,6 +248,8 @@ bool healthy(Scene& scene, const Body& b, SceneNode* rig, std::vector<SceneNode*
         if (glm::length(n->transform.scale - p.scale) > 1e-3f) return false;
         if (BundleB15::hasSlice(*n)) {   // a bundle slice (with its clothing picture): its layer steps aside
             if (k < b.layerOf.size() && b.layerOf[k] < (int)bundled.size()) bundled[b.layerOf[k]] = true;
+        } else if (BundleB15::isDressedBlock(*n)) {
+            // a plain block wearing the shirt / pants (for when the skin steps aside): still the body
         } else if (n->mesh.get() != p.mesh || !n->texture.empty()) {
             return false;
         }
@@ -300,7 +302,7 @@ SceneNode* add(Scene& scene, SceneNode* rig) {
         index[name] = (int)body.pieces.size();
         // (a piece already wearing a bundle slice is a plain block underneath: that's what
         // it goes back to when the bundle comes off, see BundleB15::takeOff)
-        const void* shape = BundleB15::hasSlice(*n) ? MeshLibrary::get(PrimitiveType::Cube).get() : n->mesh.get();
+        const void* shape = BundleB15::hasSlice(*n) || BundleB15::isDressedBlock(*n) ? MeshLibrary::get(PrimitiveType::Cube).get() : n->mesh.get();
         body.pieces.push_back({name, n->id, glm::inverse(rigid(n->transform)), n->transform.scale, shape});
         nodes.push_back(n);
     }

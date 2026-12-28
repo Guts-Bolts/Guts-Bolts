@@ -43,4 +43,17 @@ int takeOff(SceneNode* rig, const std::string& b6Part = "");
 // Does this B15 piece have a bundle slice on it (so it has a clothing UV map)?
 bool hasSlice(const SceneNode& part);
 
+// Shirts and pants on the plain B15 blocks (no bundle): a plain block becomes the same
+// block with the clothing template laid over it, its share of the B6 part's picture (the
+// upper arm gets the top of the sleeve, the hand the cuff, the lower torso the belt line),
+// so a B15 body wears clothes like a B6 one even where the smooth skin isn't drawn (smooth
+// bending off, a cut-off limb, a custom StarterCharacter made of blocks). Only plain cube
+// pieces change; false for anything else. The block's shape doesn't change.
+bool dressBlock(SceneNode* rig, SceneNode& piece);
+// Back to the plain block (no clothing layout). False if it wasn't a dressed block.
+bool undressBlock(SceneNode& piece);
+// Is this piece a plain block wearing the clothing layout (dressBlock)? It still counts as
+// the plain body (the smooth skin stays on over it), not a bundle slice.
+bool isDressedBlock(const SceneNode& part);
+
 } // namespace BundleB15

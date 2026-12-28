@@ -22,6 +22,10 @@ const char* nameOf(const EditMesh* m);
 // of its bounding box it faces. `rigPart` picks the template boxes ("Torso", "Left
 // Arm", "Right Leg"...). False for a part clothing doesn't cover (the Head).
 bool clothingUVs(EditMesh& m, const std::string& rigPart);
+// The same, but `lo`..`hi` is the box laid over the template (in the mesh's own space)
+// instead of the mesh's bounding box: a mesh that is only part of the box (one band of a
+// B15 arm) gets only its share of the picture.
+bool clothingUVsIn(EditMesh& m, const std::string& rigPart, const glm::vec3& lo, const glm::vec3& hi);
 // Give a rig part its body shape (the GPU copy is shared by every character).
 bool apply(SceneNode& node);
 

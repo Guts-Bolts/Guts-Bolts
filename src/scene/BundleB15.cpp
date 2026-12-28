@@ -2,12 +2,15 @@
 #include "BundleRig.h"
 #include "EditMesh.h"
 #include "SceneNode.h"
+#include "PlayerModel.h"
 #include "../renderer/MeshLibrary.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <tuple>
 #include <vector>
 
@@ -206,7 +209,64 @@ int wear(SceneNode* rig, const std::string& b6Part, const EditMesh& whole, const
 
 bool hasSlice(const SceneNode& part) {
     return isPiece(part.name) && part.primitiveType == PrimitiveType::Mesh && part.editMesh && !part.editMesh->uvs.empty() &&
-           part.editMesh->uvs.size() == part.editMesh->faces.size();
+           part.editMesh->uvs.size() == part.editMesh->faces.size() && !isDressedBlock(part);
+}
+
+namespace {
+// Dressed blocks, one per piece and share of the picture: every character with the same
+// body shares them (and their GPU copy), like the B6 body parts (PlayerModel::apply).
+struct Block { std::shared_ptr<EditMesh> mesh; std::shared_ptr<Mesh> gpu; };
+std::map<std::string, Block>& blocks() { static std::map<std::string, Block> b; return b; }
+std::set<const EditMesh*>& blockMeshes() { static std::set<const EditMesh*> s; return s; }
+} // namespace
+
+bool isDressedBlock(const SceneNode& part) {
+    return part.editMesh && blockMeshes().count(part.editMesh.get()) > 0;
+}
+
+bool dressBlock(SceneNode* rig, SceneNode& piece) {
+    if (!rig || !piece.isPart()) return false;
+    const char* from = sourceOf(piece.name);
+    const Chain* chain = from ? chainOf(from) : nullptr;
+    if (!chain) return false;
+    if (!isDressedBlock(piece) && (piece.primitiveType != PrimitiveType::Cube || piece.editMesh)) return false;
+    // Where this piece sits in its B6 part, top to bottom: the heights of the pieces above
+    // and below it (only the ones the character has), measured in this piece's own height.
+    int at = -1;
+    for (int i = 0; i < chain->count; ++i) if (piece.name == chain->pieces[i]) at = i;
+    const float h = std::max(piece.transform.scale.y, 1e-4f);
+    float above = 0.0f, below = 0.0f;
+    for (int i = 0; i < chain->count; ++i) {
+        if (i == at) continue;
+        const SceneNode* n = rig->findChild(chain->pieces[i]);
+        if (!n || !n->isPart()) continue;
+        (i < at ? above : below) += std::max(n->transform.scale.y, 0.0f);
+    }
+    const glm::vec3 lo(-0.5f, -0.5f - below / h, -0.5f), hi(0.5f, 0.5f + above / h, 0.5f);
+    char key[96];
+    std::snprintf(key, sizeof(key), "%s|%.3f|%.3f", piece.name.c_str(), lo.y, hi.y);
+    Block& b = blocks()[key];
+    if (!b.mesh) {
+        b.mesh = MeshEdit::fromPrimitive(PrimitiveType::Cube);
+        PlayerModel::clothingUVsIn(*b.mesh, from, lo, hi);
+        blockMeshes().insert(b.mesh.get());
+    }
+    piece.primitiveType = PrimitiveType::Mesh;
+    piece.editMesh = b.mesh;
+    if (!b.gpu) {
+        MeshEdit::refresh(piece);
+        b.gpu = piece.mesh;
+    }
+    piece.mesh = b.gpu;
+    return true;
+}
+
+bool undressBlock(SceneNode& piece) {
+    if (!isDressedBlock(piece)) return false;
+    piece.editMesh.reset();
+    piece.primitiveType = PrimitiveType::Cube;
+    piece.mesh = MeshLibrary::get(PrimitiveType::Cube);
+    return true;
 }
 
 int takeOff(SceneNode* rig, const std::string& b6Part) {
