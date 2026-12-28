@@ -57,6 +57,11 @@ Platform thisPlatform();
 // versions of the costliest things.
 DeviceProfile profileFor(const std::string& gpuName, Platform platform);
 
+// True for the small Intel graphics in Celerons, Pentium Silvers and Atoms (and the
+// N100 kind): from their names on Windows ("Intel(R) UHD Graphics 600") or Mesa's code
+// names on Linux ("(GLK 2)"). These get Medium at most, and Auto starts at Medium there.
+bool entryLevelIntel(const std::string& gpuName);
+
 // True for a graphics "chip" that is really the processor drawing (llvmpipe, SwiftShader,
 // Microsoft Basic Render Driver...): always slow, so the benchmark isn't needed there.
 bool isSoftwareGpu(const std::string& gpuName);

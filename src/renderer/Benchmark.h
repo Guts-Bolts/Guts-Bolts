@@ -12,6 +12,13 @@ namespace GraphicsBenchmark {
 // Milliseconds per frame at High, drawing w x h pixels (0 if it couldn't run).
 float run(SceneRenderer& renderer, int w, int h, int frames = 12);
 
+// The level Auto should start at on this chip, found by really drawing each one: High
+// first, and only if that doesn't fit in `budgetMs` (with room for the game itself),
+// Medium, then Low. 2 High, 1 Medium, 0 Low, -1 Very Low. `highMs` gets High's time.
+// (Guessing Medium and Low from High's time alone was often wrong: the costly extras
+// High adds aren't the same share of a frame on every graphics chip.)
+int pickLevel(SceneRenderer& renderer, int w, int h, float budgetMs, float& highMs);
+
 // This graphics chip's name (OpenGL's GL_RENDERER).
 std::string gpuName();
 

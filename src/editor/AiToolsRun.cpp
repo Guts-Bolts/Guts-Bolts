@@ -622,9 +622,12 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
                     {"buzzer", "a scoreboard buzzer (end of a period)"}, {"kick", "a ball being kicked"},
                 };
                 json list = json::array();
+                // (One copy: realSoundNames() gives a new list each call, so begin() and end()
+                // of two calls belong to different lists, and the search ran off the end.)
+                const std::vector<std::string> recorded = Audio::realSoundNames();
                 for (const std::string& n : Audio::builtinNames()) {
                     auto it = what.find(n);
-                    const bool real = std::find(Audio::realSoundNames().begin(), Audio::realSoundNames().end(), n) != Audio::realSoundNames().end();
+                    const bool real = std::find(recorded.begin(), recorded.end(), n) != recorded.end();
                     std::string about = it != what.end() ? it->second : n;
                     if (it == what.end()) { std::replace(about.begin(), about.end(), '_', ' '); }
                     list.push_back({{"name", n}, {"what", about}, {"recorded", real}});

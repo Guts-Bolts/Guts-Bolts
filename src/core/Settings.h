@@ -153,6 +153,25 @@ struct GraphicsSettings {
 
     void applyPreset(int q);
 
+    // Dynamic resolution: when the graphics chip can't keep up, the game draws fewer pixels
+    // for a while (down to half of them, in small steps) and the upscaler fills them in, so
+    // it stays smooth instead of stuttering; when there's time to spare it goes sharper
+    // again. On by default (not in Cinematic: pictures should be exact). It only reacts to
+    // the graphics chip's own time, so a game that's slow because of its scripts or physics
+    // doesn't go blurry for nothing.
+    bool  dynamicRes    = true;
+    float dynScale() const { return dynamicResOn() ? m_dynScale : 1.0f; }
+    bool  dynamicResOn() const { return dynamicRes && quality != Cinematic; }
+    float drawScale() const { return renderScale * dynScale(); }   // what the renderer really uses
+    // The lowest dynScale may go: never under half the screen's pixels in each direction
+    // (and not at all when the preset already draws that few).
+    float dynFloor() const;
+    // Call once a frame with the frame's time and how long the graphics chip took to draw
+    // it (GpuTimer, -1 = unknown). True when the drawing size changed. Not in tests with a
+    // fixed clock.
+    bool  dynamicAdjust(float dt, float gpuMs);
+    float gpuMs() const { return m_gpuAvg; }    // the graphics chip's time a frame lately (-1 unknown)
+
     // Scalability (Scalability.h): each group's level, 0 Low .. 3 Epic. A preset sets them
     // all the same; setGroup() changes one (and makes the quality Custom). applyGroups()
     // turns the levels into the settings above, capped by this device's profile.
@@ -175,6 +194,8 @@ struct GraphicsSettings {
     int   benchLevel = 2;
     bool  needsBenchmark(const std::string& gpuName) const { return quality == Auto && benchGpu != gpuName; }
     void  setBenchmark(const std::string& gpuName, float highMs, float budgetMs);
+    // The same, with the level already found by drawing each one (GraphicsBenchmark::pickLevel).
+    void  setBenchmarkLevel(const std::string& gpuName, float highMs, int level);
 
     // Auto quality: while you play, it watches the frame rate. Too slow for a few
     // seconds and it steps the graphics down (sharpness, water, shadows...); smooth
@@ -189,9 +210,16 @@ struct GraphicsSettings {
     float autoFps() const { return m_autoFps; }    // the frame rate it measured last
 private:
     void applyAutoLevel(int level);
+    float m_dynScale = 1.0f;
+    float m_dynClock = 0.0f, m_dynHold = 0.0f, m_dynGpuSum = 0.0f;
+    int   m_dynFrames = 0;
+    float m_gpuAvg = -1.0f;                         // average GPU ms over the last half second
+    float m_autoGpuSum = 0.0f;                      // (Auto's two-second window: GPU ms added up...)
+    int   m_autoGpuFrames = 0;                      // (...and the frames that had a GPU time)
     void applyLevels(int level);                    // every group at `level` (no quality change)
     Scalability::DeviceProfile m_device;
     bool m_softwareGpu = false;   // llvmpipe, SwiftShader...: the processor draws
+    bool m_entryGpu = false;      // a Celeron / Pentium Silver's small Intel chip (Medium at most)
     int   m_autoStart = 0;                          // where Auto starts (from the benchmark)
     int   m_autoLevel = 0;
     float m_autoClock = 0.0f, m_autoFps = 0.0f;
