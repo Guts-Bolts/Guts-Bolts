@@ -388,14 +388,21 @@ void Player::applyClothing(SceneNode* r, const std::string& shirt, const std::st
     if (SceneNode* torso = r->findChild("Torso")) torso->tshirt = tshirt;
     set("Left Arm", shirt); set("Right Arm", shirt);
     set("Left Leg", pants); set("Right Leg", pants);
-    // B15: only the pieces a body bundle was cut into have the clothing template's layout
-    // (the plain blocks don't, so a shirt would be squashed onto every side of them).
+    // B15: the pieces a body bundle was cut into keep the bundle's clothing layout; the
+    // plain blocks get the template laid over them, each its share of the B6 part's
+    // picture (BundleB15::dressBlock), so the shirt isn't squashed onto every side.
+    // Other shapes (a custom StarterCharacter's meshes) are left bare.
     for (auto& c : r->children) {
         if (!c->isPart() || !BundleB15::isPiece(c->name)) continue;
         const std::string from = BundleB15::sourceOf(c->name);
         const std::string& pic = from == "Torso" ? (shirt.empty() ? pants : shirt) : from.find("Arm") != std::string::npos ? shirt : pants;
-        c->texture = BundleB15::hasSlice(*c) ? pic : std::string();
+        if (BundleB15::hasSlice(*c)) { c->texture = pic; continue; }
+        if (!pic.empty() && BundleB15::dressBlock(r, *c)) { c->texture = pic; continue; }
+        BundleB15::undressBlock(*c);
+        c->texture.clear();
     }
+    // The T-shirt on the front of the chest (a B6 body's whole torso).
+    if (SceneNode* chest = r->findChild("UpperTorso")) if (chest->isPart()) chest->tshirt = tshirt;
     // A smooth B15 body wears them on its skin (SmoothBody.h): the same pictures, laid out
     // over its torso, arms and legs.
     SmoothBody::dress(r, shirt, pants, tshirt);

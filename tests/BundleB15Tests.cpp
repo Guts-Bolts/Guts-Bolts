@@ -128,17 +128,23 @@ int main(int argc, char** argv) {
     check(b15->findChild("RightFoot")->texture == "pants.png", "the pants go on a sliced leg");
     check(b15->findChild("LowerTorso")->texture == "shirt.png", "the shirt goes on the sliced torso");
 
-    // Off again: the plain blocks, and no squashed shirt on them.
+    // Off again: the plain blocks, wearing the clothes laid out for blocks (not a squashed
+    // picture on every side, see B15BlockClothingTests).
     Player::applyBody(s, b15, "");
     Player::applyClothing(b15, "shirt.png", "pants.png", "");
-    int blocks = 0, bare = 0;
+    int blocks = 0, dressed = 0;
     for (const char* n : kPieces)
         if (SceneNode* p = b15->findChild(n)) {
-            if (p->primitiveType == PrimitiveType::Cube && !p->editMesh) ++blocks;
-            if (p->texture.empty()) ++bare;
+            if (!BundleB15::hasSlice(*p) && BundleB15::isDressedBlock(*p)) ++blocks;
+            if (!p->texture.empty()) ++dressed;
         }
-    check(blocks == 14, "taking it off puts the 14 plain blocks back (" + std::to_string(blocks) + ")");
-    check(bare == 14, "plain blocks don't get the shirt");
+    check(blocks == 14, "taking it off puts the 14 blocks back (" + std::to_string(blocks) + ")");
+    check(dressed == 14, "the blocks wear the shirt and pants laid out for blocks");
+    Player::applyClothing(b15, "", "", "");
+    blocks = 0;
+    for (const char* n : kPieces)
+        if (SceneNode* p = b15->findChild(n)) blocks += p->primitiveType == PrimitiveType::Cube && !p->editMesh && p->texture.empty();
+    check(blocks == 14, "with no clothes, the 14 plain blocks (" + std::to_string(blocks) + ")");
 
     // One piece of a bundle (just its left leg) on B15: only that leg changes.
     Player::applyBody(s, b15, "", {{"Left Leg", dogFile}});
