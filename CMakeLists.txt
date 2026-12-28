@@ -691,6 +691,7 @@ add_library(gb_engine STATIC
     src/scripting/ScriptActions.cpp
     src/scripting/ScriptHelp.cpp
     src/scripting/ScriptCheck.cpp
+    src/scripting/DebugVariables.cpp
     src/game/GameSession.cpp
     src/game/LiveProfiler.cpp
     src/game/Videos.cpp

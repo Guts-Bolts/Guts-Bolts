@@ -8,6 +8,7 @@
 #include <cmath>
 #include <unordered_map>
 #include <unordered_set>
+#include <functional>
 #include "../scene/Guis.h"
 #include "../game/Profile.h"
 #include "../scene/EditMesh.h"
@@ -1595,36 +1596,110 @@ void Editor::renderLuaDebugger() {
             }
         }
     }
+    // Running again (Continue or a step, from here or from an AI app): the jump above put the
+    // text cursor in the Script Editor, so let go of it, or keys like W would type into the
+    // script instead of moving your character.
+    if (m_debugWasPaused && !scripts.debugPaused() && ImGui::GetIO().WantTextInput) ImGui::ClearActiveID();
+    m_debugWasPaused = scripts.debugPaused();
     if (!m_showLuaDebugger) return;
     {   // first time: over the right side, so the Script Editor stays in view
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - 540, vp->WorkPos.y + 140), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(520, 440), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(520, 560), ImGuiCond_FirstUseEver);
     }
     if (!ImGui::Begin("Lua Debugger", &m_showLuaDebugger)) { ImGui::End(); return; }
     const bool playing = m_playing && m_session->running();
+
+    // For beginners: what a debugger is and how to use this one, in four steps.
+    if (ImGui::CollapsingHeader("How to use the debugger", scripts.debugBreakpoints().empty() ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextWrapped("A debugger lets you stop a script in the middle and look inside it, so you can see what it's really doing.");
+        ImGui::TextWrapped("1. Open a script and click a line number. A red dot (a breakpoint) appears.");
+        ImGui::TextWrapped("2. Press Play. When the script gets to that line, everything waits.");
+        ImGui::TextWrapped("3. Look at Variables: every name the script has made, and what's in it right now.");
+        ImGui::TextWrapped("4. Step Over runs one line. Step Into goes inside a function. Continue runs on to the next breakpoint.");
+        ImGui::PopTextWrapPos();
+        if (!playing && ImGui::Button("Try it: add a practice script")) addDebuggerPractice();
+        if (!playing && ImGui::IsItemHovered())
+            ImGui::SetTooltip("Adds a short script that counts coins, with a breakpoint already on it. Then press Play.");
+    }
 
     if (playing && scripts.debugPaused()) {
         ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.25f, 1.0f), "Paused at %s line %d", scripts.debugSourceForUi().c_str(), scripts.debugLine());
         ImGui::TextDisabled(scripts.debugReason() == "step" ? "(after a step)" : "(a breakpoint)");
         ImGui::TextDisabled("The game waits while a script is paused.");
+        if (scripts.debugPauses() != m_debugFramePauses) { m_debugFramePauses = scripts.debugPauses(); m_debugFrame = 0; }
         if (ImGui::Button("Continue")) scripts.debugContinue();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Run on until the next breakpoint.");
         ImGui::SameLine(); if (ImGui::Button("Step Over")) scripts.debugStepOver();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Run this one line, then pause again.\nA function it calls runs all the way through.");
         ImGui::SameLine(); if (ImGui::Button("Step Into")) scripts.debugStepInto();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Run this line, but if it calls one of your functions,\npause on that function's first line.");
         ImGui::SameLine(); if (ImGui::Button("Step Out")) scripts.debugStepOut();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Finish this function and pause back where it was called from.");
+
         ImGui::SeparatorText("Call stack");
+        ImGui::TextDisabled("Which function called which, newest at the top. Click one to see its variables.");
+        const auto stack = scripts.debugCallStack();
+        if (m_debugFrame >= (int)stack.size()) m_debugFrame = 0;
         {
             I18n::Pause keep;   // script names and code, not Studio's words
-            for (const auto& frame : scripts.debugCallStack()) ImGui::BulletText("%s", frame.c_str());
+            for (int i = 0; i < (int)stack.size(); ++i) {
+                ImGui::PushID(i);
+                if (ImGui::Selectable(stack[(size_t)i].c_str(), m_debugFrame == i)) m_debugFrame = i;
+                ImGui::PopID();
+            }
         }
-        ImGui::SeparatorText("Locals");
-        const auto locals = scripts.debugLocals();
-        if (locals.empty()) ImGui::TextDisabled("No local variables here.");
-        {
-            I18n::Pause keep;
-            for (const auto& local : locals) ImGui::BulletText("%s", local.c_str());
+
+        // The variables, with tables opened up like folders.
+        std::function<void(const ScriptEngine::DebugVar&, int)> row = [&](const ScriptEngine::DebugVar& v, int id) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::PushID(id);
+            bool open = false;
+            {
+                I18n::Pause keep;
+                if (!v.children.empty())
+                    open = ImGui::TreeNodeEx(v.name.c_str(), ImGuiTreeNodeFlags_SpanFullWidth);
+                else
+                    ImGui::TreeNodeEx(v.name.c_str(), ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanFullWidth);
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(v.value.c_str());
+                if (ImGui::IsItemHovered() && v.value.size() > 30) ImGui::SetTooltip("%s", v.value.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextDisabled("%s", v.type.c_str());
+            }
+            if (open) {
+                for (size_t i = 0; i < v.children.size(); ++i) row(v.children[i], (int)i);
+                if (v.notShown > 0) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextDisabled("... and %d more", v.notShown);
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        };
+        auto table = [&](const char* id, const std::vector<ScriptEngine::DebugVar>& vars) {
+            if (!ImGui::BeginTable(id, 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable)) return;
+            ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 0.35f);
+            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 0.45f);
+            ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch, 0.2f);
+            ImGui::TableHeadersRow();
+            for (size_t i = 0; i < vars.size(); ++i) row(vars[i], (int)i);
+            ImGui::EndTable();
+        };
+        ImGui::SeparatorText("Variables");
+        const auto locals = scripts.debugVariables(m_debugFrame, false);
+        if (locals.empty()) ImGui::TextDisabled("No variables made here yet.");
+        else table("##locals", locals);
+        const auto outside = scripts.debugVariables(m_debugFrame, true);
+        if (!outside.empty()) {
+            ImGui::SeparatorText("Used from outside this function");
+            ImGui::TextDisabled("Variables made earlier in the script that this function uses.");
+            table("##outside", outside);
         }
-        ImGui::TextDisabled("Values are shown as they are. Tables aren't opened up.");
+        ImGui::TextDisabled("Click the arrow next to a table to see what's in it.");
     } else if (playing) {
         ImGui::TextDisabled(scripts.debugBreakpoints().empty() ? "Add a breakpoint and the script pauses when it reaches that line."
                                                                : "Running. A script pauses when it reaches a breakpoint.");
@@ -1674,6 +1749,38 @@ void Editor::renderLuaDebugger() {
     if (remove.first) scripts.debugSetBreakpoint(remove.first, remove.second, false);   // (not while looping over them)
     if (!scripts.debugBreakpoints().empty() && ImGui::Button("Remove all")) scripts.debugClearBreakpoints();
     ImGui::End();
+}
+
+// The Lua Debugger's "Try it" button: a short script with a table, a function and a loop,
+// and a breakpoint inside the loop, so a beginner can press Play and see it pause.
+void Editor::addDebuggerPractice() {
+    static const char* kPractice = R"(-- Debugger practice! There's a breakpoint (red dot) on line 12.
+-- Press Play: the script pauses there. Look at Variables, then press Step Over.
+local coins = 0
+local player = { name = "Builder", level = 1, items = { "Sword", "Hat" } }
+
+local function addCoins(amount)
+    coins = coins + amount
+    return coins
+end
+
+for round = 1, 3 do
+    addCoins(round * 10)
+    print("Round " .. round .. ": " .. player.name .. " has " .. coins .. " coins")
+end
+)";
+    SceneNode* parent = m_scene->serviceFolder("ServerScriptService", true);
+    auto s = std::make_unique<SceneNode>("DebuggerPractice", NodeKind::Script);
+    s->source = kPractice;
+    SceneNode* n = m_scene->insert(std::move(s), parent);
+    if (!n) return;
+    m_session->scripts().debugSetBreakpoint(n->id, 12, true);
+    m_scene->select(n);
+    m_scriptEditor->open(n->id);
+    m_scriptEditor->goToLine(12);
+    m_showPanel[kPanelScript] = true;
+    m_dirty = true;
+    Log::system("Added DebuggerPractice (in ServerScriptService) with a breakpoint on line 12. Press Play to see it pause.");
 }
 
 // Performance Doctor turns the monitor's recent samples into ranked, explainable advice.
@@ -2930,7 +3037,7 @@ void Editor::handleShortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_S, false)) { if (io.KeyShift) { m_nameInput = m_scene->info().title; m_openSaveAs = true; } else save(); }
         if (ImGui::IsKeyPressed(ImGuiKey_O, false)) { m_pending = Pending::Open; m_openDiscard = unsavedChanges(); if (!m_dirty) m_openOpen = true; }
         if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_N, false)) negateSelected();
-        else if (ImGui::IsKeyPressed(ImGuiKey_N, false)) { m_pending = Pending::New;  m_openDiscard = unsavedChanges(); if (!m_dirty) { newScene(); m_pending = Pending::None; } }
+        else if (ImGui::IsKeyPressed(ImGuiKey_N, false)) openNewGame();
         if (ImGui::IsKeyPressed(ImGuiKey_A, false)) selectAll();
         if (ImGui::IsKeyPressed(ImGuiKey_G, false)) { if (io.KeyShift) unionSelected(0); else groupSelected(); }
         if (ImGui::IsKeyPressed(ImGuiKey_U, false)) { if (io.KeyShift) separateSelected(); else ungroupSelected(); }
@@ -3938,10 +4045,7 @@ void Editor::renderMenuBar() {
     const bool fileMenuOpen = ImGui::BeginMenu("File");
     StudioLearnHighlight::mark("file.menu");
     if (fileMenuOpen) {
-        if (ImGui::MenuItem("New Game", "Ctrl+N")) {
-            m_pending = Pending::New;
-            if (unsavedChanges()) m_openDiscard = true; else { newScene(); m_pending = Pending::None; }
-        }
+        if (ImGui::MenuItem("New Game...", "Ctrl+N")) openNewGame();   // empty baseplate or a template
         if (ImGui::MenuItem("New from Template...")) m_showTemplates = true;
         if (ImGui::MenuItem("Open...", "Ctrl+O")) {
             m_pending = Pending::Open;

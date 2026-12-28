@@ -133,8 +133,9 @@ private:
     void renderMaterialGraph();     // EditorMaterialGraph.cpp
     void renderScriptHistory();     // EditorScriptHistory.cpp
     void renderLevelGenerator();               // (EditorLevelGen.cpp)
-    void renderTemplates();                    // File > New from Template (EditorTemplates.cpp)
-    void newFromTemplate(int kind);
+    void renderTemplates();                    // the New Game window: File > New Game / New from Template (EditorTemplates.cpp)
+    void newFromTemplate(int kind);            // -1 = the empty baseplate
+    void openNewGame();
     void renderCutscenes();                    // Tools > Cutscene Maker (EditorCutscenes.cpp)
     void stopCutscenePreview();
     void renderPhysicsReplay();     // EditorPhysicsReplay.cpp
@@ -538,6 +539,10 @@ private:
     bool m_showLuaDebugger = false;
     int m_debugLineInput = 1;
     int m_debugSeenPauses = 0;   // the Lua Debugger's pause count we've already jumped to
+    int m_debugFrame = 0;        // the call stack row whose variables the Lua Debugger shows
+    int m_debugFramePauses = -1; // (back to row 0 after each new pause)
+    bool m_debugWasPaused = false;
+    void addDebuggerPractice();  // the Lua Debugger's "Try it" script (Editor.cpp)
     bool m_showSceneValidator = false;
     // Check my game (EditorGameCheck.cpp): the whole place at once, in plain words, with Fix it buttons
     bool m_showGameCheck = false, m_gameCheckTips = false;

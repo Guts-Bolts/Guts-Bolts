@@ -12,6 +12,7 @@
 
 #include <imgui.h>
 #include <cstdlib>
+#include <fstream>
 #include <algorithm>
 #include <iostream>
 #include <memory>
@@ -42,7 +43,9 @@ int main(int argc, char** argv) {
     int fw = 0, fh = 0;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &fw, &fh);
 
-    check(GameTemplates::list().size() == 5, "there are five templates");
+    check(GameTemplates::list().size() == 6, "there are six templates");
+    for (const GameTemplates::Info& info : GameTemplates::list())
+        check(info.howTo && std::string(info.howTo).size() > 40, std::string(info.name) + ": it says how it works");
     for (const GameTemplates::Info& info : GameTemplates::list()) {
         const std::string name = info.name;
         std::vector<Log::Entry> lines;
@@ -58,10 +61,25 @@ int main(int argc, char** argv) {
         if (info.kind == GameTemplates::Kind::Tycoon) check(countNamed(scene, "Dropper1") == 1 && countNamed(scene, "Collector") == 1, name + ": droppers and a collector");
         if (info.kind == GameTemplates::Kind::SwordFight) check(countNamed(scene, "Sword") == 1, name + ": a sword for everyone");
         if (info.kind == GameTemplates::Kind::Racing) check(countNamed(scene, "Car") == 3 && countNamed(scene, "FinishLine") == 1, name + ": cars and a finish line");
+        if (info.kind == GameTemplates::Kind::Shooter) {
+            check(countNamed(scene, "Blaster") == 1 && countNamed(scene, "ShooterScores") == 1, name + ": a Blaster for everyone and the scores script");
+            int teamSpawns = 0;
+            scene.forEach([&](SceneNode* n) { if (n->isSpawnLocation() && !n->spawnNeutral) ++teamSpawns; });
+            check(teamSpawns == 2, name + ": a spawn for each team");
+            SceneNode* teams = scene.serviceFolder("Teams", false);
+            check(teams && teams->findChild("Red") && teams->findChild("Blue"), name + ": Red and Blue teams");
+            bool tagged = false;
+            scene.forEach([&](SceneNode* n) { if (n->isScript() && n->source.find("SetAttribute(\"LastHitBy\"") != std::string::npos) tagged = true; });
+            check(tagged, name + ": the Blaster says who hit who (for Eliminations)");
+        }
         if (info.kind == GameTemplates::Kind::DisasterSurvival) check(countNamed(scene, "House") == 3 && countNamed(scene, "DisasterRounds") == 1, name + ": houses and the disaster rounds");
 
-        // It saves and loads back.
+        // It saves and loads back. (GB_TEMPLATES_SAVE_DIR=folder also writes each one there, to open in Studio.)
         const std::string saved = Serializer::saveScene(scene);
+        if (const char* dir = std::getenv("GB_TEMPLATES_SAVE_DIR")) {
+            std::ofstream out(std::string(dir) + "/" + name + ".gbscene", std::ios::binary);
+            out << saved;
+        }
         Scene again;
         std::string err;
         check(Serializer::loadScene(again, saved, &err) && countNamed(again, "SpawnLocation") == countNamed(scene, "SpawnLocation"),
@@ -69,6 +87,21 @@ int main(int argc, char** argv) {
 
         // Play it for a bit. In the tycoon, walk into the gate and check that Cash comes in.
         const bool tycoon = info.kind == GameTemplates::Kind::Tycoon;
+        const bool shooter = info.kind == GameTemplates::Kind::Shooter;
+        if (shooter) {   // joins a team, and getting knocked out adds a Death
+            auto watch = std::make_unique<SceneNode>("TestWatch", NodeKind::Script);
+            watch->source = R"(task.wait(1)
+local p = game:GetService("Players"):GetPlayers()[1]
+print("TEST team " .. tostring(p and p.Team and p.Team.Name))
+local h = p and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+if h then h.Health = 0 end
+for _ = 1, 20 do
+    task.wait(0.1)
+    local d = p and p:FindFirstChild("leaderstats") and p.leaderstats:FindFirstChild("Deaths")
+    if d and d.Value == 1 then print("TEST deaths 1") break end
+end)";
+            scene.insert(std::move(watch), nullptr);
+        }
         if (tycoon) {
             auto watch = std::make_unique<SceneNode>("TestWatch", NodeKind::Script);
             watch->source = R"(task.wait(1)
@@ -93,6 +126,15 @@ end)";
                 ImGui::EndFrame();
             }
             session.stop();
+        }
+        if (shooter) {
+            bool team = false, died = false;
+            for (const Log::Entry& e : lines) {
+                if (e.text.find("TEST team Red") != std::string::npos || e.text.find("TEST team Blue") != std::string::npos) team = true;
+                if (e.text.find("TEST deaths 1") != std::string::npos) died = true;
+            }
+            check(team, name + ": the player joins Red or Blue");
+            check(died, name + ": getting knocked out adds a Death");
         }
         if (tycoon) {
             bool claimed = false, paid = false;

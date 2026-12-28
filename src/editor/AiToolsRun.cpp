@@ -622,9 +622,12 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
                     {"buzzer", "a scoreboard buzzer (end of a period)"}, {"kick", "a ball being kicked"},
                 };
                 json list = json::array();
+                // (One copy: realSoundNames() makes a new list each call, and begin() of one with
+                // end() of another walked off into memory and crashed Studio now and then.)
+                const std::vector<std::string> recorded = Audio::realSoundNames();
                 for (const std::string& n : Audio::builtinNames()) {
                     auto it = what.find(n);
-                    const bool real = std::find(Audio::realSoundNames().begin(), Audio::realSoundNames().end(), n) != Audio::realSoundNames().end();
+                    const bool real = std::find(recorded.begin(), recorded.end(), n) != recorded.end();
                     std::string about = it != what.end() ? it->second : n;
                     if (it == what.end()) { std::replace(about.begin(), about.end(), '_', ' '); }
                     list.push_back({{"name", n}, {"what", about}, {"recorded", real}});
@@ -1749,6 +1752,22 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
                        {"line", scripts.debugLine()}, {"reason", scripts.debugReason()}};
             d["call_stack"] = scripts.debugCallStack();
             d["locals"] = scripts.debugLocals();
+            // The same with tables opened up (two levels), and what the function uses from outside it.
+            std::function<json(const ScriptEngine::DebugVar&)> var = [&](const ScriptEngine::DebugVar& v) {
+                json j = {{"name", v.name}, {"type", v.type}, {"value", v.value}};
+                if (!v.children.empty()) {
+                    json kids = json::array();
+                    for (const auto& c : v.children) kids.push_back(var(c));
+                    j["children"] = kids;
+                }
+                if (v.notShown > 0) j["not_shown"] = v.notShown;
+                return j;
+            };
+            json vars = json::array(), outside = json::array();
+            for (const auto& v : scripts.debugVariables(0, false)) vars.push_back(var(v));
+            for (const auto& v : scripts.debugVariables(0, true)) outside.push_back(var(v));
+            d["variables"] = vars;
+            d["upvalues"] = outside;
         }
         json bps = json::array();
         for (const auto& bp : scripts.debugBreakpoints()) {

@@ -485,15 +485,111 @@ void disasterSurvival(Scene& scene) {
     title(scene, "Natural Disaster Survival", "Every round a tornado, lightning storm, tsunami or earthquake hits the island. Survive to score!");
 }
 
+
+// ------------------------------------------------------------------ Shooter
+// Red against Blue in a walled arena with cover. Everyone gets the ready-made Blaster, and
+// knocking someone out adds one to your Eliminations.
+const char* kShooterScores = R"(-- Shooter scores: Eliminations go up when your shot knocks someone out,
+-- Deaths go up when you get knocked out. (The Blaster tells this script who hit who.)
+local Players = game:GetService("Players")
+
+local function watch(player)
+    player.CharacterAdded:Connect(function(character)
+        local humanoid = character:WaitForChild("Humanoid")
+        humanoid.Died:Connect(function()
+            local stats = player:FindFirstChild("leaderstats")
+            if stats then stats.Deaths.Value = stats.Deaths.Value + 1 end
+            -- Who hit them last? The Blaster writes their name on the Humanoid.
+            local hitBy = Players:FindFirstChild(humanoid:GetAttribute("LastHitBy") or "")
+            local theirStats = hitBy and hitBy:FindFirstChild("leaderstats")
+            if theirStats and hitBy ~= player then
+                theirStats.Eliminations.Value = theirStats.Eliminations.Value + 1
+            end
+        end)
+    end)
+end
+Players.PlayerAdded:Connect(watch)
+for _, player in ipairs(Players:GetPlayers()) do watch(player) end
+)";
+
+// The one line added to the template's Blaster so the scores script knows who hit who.
+constexpr const char* kBlasterDamageLine = "victim:TakeDamage(";
+constexpr const char* kBlasterTagLine = "victim:SetAttribute(\"LastHitBy\", player.Name)  -- for the Eliminations score\n            ";
+
+void team(Scene& scene, const char* name, glm::vec3 color) {
+    SceneNode* folder = scene.serviceFolder("Teams", true);
+    auto t = std::make_unique<SceneNode>(name, NodeKind::Model);
+    Attribute cls; cls.name = "RobloxClass"; cls.type = Attribute::String; cls.s = "Team";
+    Attribute col; col.name = "TeamColor"; col.type = Attribute::Color3; col.v = color;
+    Attribute aa; aa.name = "AutoAssignable"; aa.type = Attribute::Bool; aa.b = true;
+    t->attributes = {cls, col, aa};
+    scene.insert(std::move(t), folder);
+}
+
+void shooter(Scene& scene) {
+    const glm::vec3 red(0.85f, 0.15f, 0.15f), blue(0.15f, 0.35f, 0.9f);
+    if (SceneNode* base = scene.root()->findChild("Baseplate")) base->color = {0.32f, 0.33f, 0.35f};
+    SceneNode* arena = model(scene, "Arena");
+    part(scene, arena, "Floor", Cube, {0, 0.05f, 0}, {70, 0.1f, 50}, {0.42f, 0.42f, 0.44f}, Material::Concrete);
+    for (int i = 0; i < 4; ++i) {   // walls around it
+        const bool side = i % 2;
+        const float sign = i < 2 ? 1.0f : -1.0f;
+        const glm::vec3 c = side ? glm::vec3(sign * 35.5f, 3.5f, 0) : glm::vec3(0, 3.5f, sign * 25.5f);
+        part(scene, arena, "Wall", Cube, c, side ? glm::vec3(1, 7, 52) : glm::vec3(72, 7, 1), {0.5f, 0.5f, 0.53f}, Material::Concrete);
+    }
+    // Cover: crates and low walls, the same on both halves so neither team has it easier.
+    SceneNode* cover = model(scene, "Cover", arena);
+    for (float sign : {-1.0f, 1.0f}) {
+        part(scene, cover, "Crate", Cube, {sign * 18, 1.5f, -8}, {3, 3, 3}, {0.6f, 0.45f, 0.25f}, Material::Wood);
+        part(scene, cover, "Crate", Cube, {sign * 18, 1.5f, 8}, {3, 3, 3}, {0.6f, 0.45f, 0.25f}, Material::Wood);
+        part(scene, cover, "LowWall", Cube, {sign * 10, 1.0f, 0}, {1, 2, 10}, {0.55f, 0.55f, 0.58f}, Material::Brick);
+        part(scene, cover, "LowWall", Cube, {sign * 6, 1.0f, sign * 15}, {8, 2, 1}, {0.55f, 0.55f, 0.58f}, Material::Brick);
+    }
+    // A tower in the middle: high ground worth fighting for.
+    part(scene, cover, "Tower", Cube, {0, 2.0f, 0}, {6, 4, 6}, {0.62f, 0.62f, 0.64f}, Material::Concrete);
+    SceneNode* ramp = part(scene, cover, "TowerRamp", Cube, {0, 2.0f, 7.0f}, {3, 0.5f, 9}, {0.55f, 0.45f, 0.35f}, Material::Wood);
+    ramp->transform.rotation = {27, 0, 0};
+
+    // Teams and their spawns at each end (the default spawn would mix the teams up).
+    if (SceneNode* spawn = scene.root()->findChild("SpawnLocation")) scene.removeNode(spawn);
+    team(scene, "Red", red);
+    team(scene, "Blue", blue);
+    for (int i = 0; i < 2; ++i) {
+        const glm::vec3 color = i ? blue : red;
+        SceneNode* s = part(scene, arena, "SpawnLocation", Cube, {i ? 30.0f : -30.0f, 0.2f, 0}, {5, 0.4f, 8}, color);
+        s->teamColor = color;
+        s->spawnNeutral = false;
+    }
+
+    // Everyone starts with the Blaster. Tag who hit who for the scores.
+    buildPremade(scene, Premade::GearBlaster, {0, 6, 0});
+    scene.forEach([](SceneNode* n) {
+        if (!n->isScript() || n->source.find("Blaster (server half)") == std::string::npos) return;
+        const size_t at = n->source.find(kBlasterDamageLine);
+        if (at != std::string::npos) n->source.insert(at, kBlasterTagLine);
+    });
+    script(scene, nullptr, "Scores", leaderstatsScript(R"("Eliminations", "Deaths")").c_str());
+    script(scene, nullptr, "ShooterScores", kShooterScores);
+    scene.environment().clockTime = 15.0f;
+    title(scene, "Team Shooter", "Red against Blue! Grab your Blaster, use the cover and take the tower in the middle.");
+}
+
 } // namespace
 
 const std::vector<Info>& list() {
     static const std::vector<Info> all = {
-        {Kind::Obby, "Obby", "An obstacle course: jump across platforms, with checkpoints and a Stage counter"},
-        {Kind::Tycoon, "Tycoon", "Claim a plot, collect Cash from droppers on a belt and buy more droppers"},
-        {Kind::SwordFight, "Sword Fight", "An arena where everyone gets a classic sword, with Wipeouts on the leaderboard"},
-        {Kind::Racing, "Racing", "An oval track with cars and a lap timer that keeps your best lap"},
-        {Kind::DisasterSurvival, "Disaster Survival", "An island hit by a tornado, lightning, a tsunami or an earthquake every round; survivors score"},
+        {Kind::Obby, "Obby", "An obstacle course: jump across platforms, with checkpoints and a Stage counter",
+         "The platforms are in the Obby model and the Checkpoints move your Stage up (the StageCounter script). Try first: drag platforms further apart to make it harder, or add a Kill Brick from Insert."},
+        {Kind::Tycoon, "Tycoon", "Claim a plot, collect Cash from droppers on a belt and buy more droppers",
+         "Everything is in the Tycoon model. TycoonScript does the claiming, the Cash and the buying. Try first: change a dropper's Price or Value in its Attributes (Properties panel)."},
+        {Kind::SwordFight, "Sword Fight", "An arena where everyone gets a classic sword, with Wipeouts on the leaderboard",
+         "The Sword is a Tool everyone starts with (In StarterPack is ticked). CountWipeouts counts knock-outs. Try first: open the Sword's script and change how much damage it does."},
+        {Kind::Racing, "Racing", "An oval track with cars and a lap timer that keeps your best lap",
+         "The road is in the Track model. LapTimer counts a lap when you drive through Halfway and then the FinishLine. Try first: drag road pieces to change the track's shape."},
+        {Kind::DisasterSurvival, "Disaster Survival", "An island hit by a tornado, lightning, a tsunami or an earthquake every round; survivors score",
+         "DisasterRounds picks a disaster each round and gives survivors a point. Try first: change how long a round lasts at the top of DisasterRounds."},
+        {Kind::Shooter, "Shooter", "Red against Blue in an arena with cover; everyone gets a Blaster, with Eliminations on the leaderboard",
+         "The Blaster is a Tool everyone starts with. Players join the team with fewer people and spawn on their team's colour. ShooterScores counts Eliminations and Deaths. Try first: change DAMAGE or MAG_SIZE at the top of the Blaster's script."},
     };
     return all;
 }
@@ -506,6 +602,7 @@ void build(Scene& scene, Kind kind) {
         case Kind::SwordFight: swordFight(scene); break;
         case Kind::Racing: racing(scene); break;
         case Kind::DisasterSurvival: disasterSurvival(scene); break;
+        case Kind::Shooter: shooter(scene); break;
     }
 }
 
