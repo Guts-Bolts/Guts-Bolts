@@ -39,6 +39,7 @@
 #include <cstdlib>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <optional>
 #include <map>
 #include <chrono>
 #include <cmath>
@@ -789,8 +790,8 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     }
     Mesh::trianglesDrawn = 0;
 
-    int w = std::max(1, (int)(target.width()  * std::clamp(gs.renderScale, 0.25f, 2.0f)));
-    int h = std::max(1, (int)(target.height() * std::clamp(gs.renderScale, 0.25f, 2.0f)));
+    int w = std::max(1, (int)(target.width()  * std::clamp(gs.drawScale(), 0.25f, 2.0f)));
+    int h = std::max(1, (int)(target.height() * std::clamp(gs.drawScale(), 0.25f, 2.0f)));
     ensureTargets(w, h);
     // The temporal upscaler (High and up): this frame is drawn moved by a fraction of a pixel.
     beginTemporal(camera, target.width(), target.height(), w, h);
@@ -2194,6 +2195,8 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
         m_lit->bind();
     }
     glDisable(GL_BLEND);
+    std::optional<FrameProfile::Scope> profSolid;
+    profSolid.emplace("draw: solid parts", true);
     if (!forGpu.empty()) {
         m_lit->setBool("uInstanced", true);
         m_lastGpuDraws = m_gpuCull.draw(m_gpuPlan);
@@ -2214,6 +2217,7 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
         tm->draw();
     }
     if (shading == Shading::Wireframe) { wireframe(false); glEnable(GL_CULL_FACE); }
+    profSolid.reset();
     if (m_fogVolOn) {
         // The fog over the solid things; what's drawn from here on (see-through parts,
         // water, sparks) fogs itself the simple way.
@@ -2410,7 +2414,7 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
         if (shading == Shading::Wireframe) wireframe(true);
         glDisable(GL_CULL_FACE);
     }
-    for (auto& it : transparent) draw(it);
+    { FrameProfile::Scope prof("draw: see-through parts", true); for (auto& it : transparent) draw(it); }
     if (xrayOn) {
         m_lit->setFloat("uXrayFade", 0.0f);
         wireframe(false);
@@ -3324,6 +3328,17 @@ void SceneRenderer::postProcess(Scene& scene, const Camera& camera, Framebuffer&
     bool useAO = ao.slices > 0 && env.aoIntensity > 0.0f;
     if (useAO) {
         FrameProfile::Scope prof("draw: ambient occlusion", true);
+        // Low and Medium work it out at half the size (a quarter of the pixels): soft dark
+        // corners don't need every pixel, and on small graphics chips (a Celeron's) the
+        // full-size version was close to a third of a Low frame. Read back smoothly, and
+        // the lit shader's distance check keeps it from bleeding over edges.
+        const bool half = gs.giQuality <= 1;
+        const int aoW = half ? std::max(1, m_hdr.w / 2) : m_hdr.w, aoH = half ? std::max(1, m_hdr.h / 2) : m_hdr.h;
+        if (m_ao.w != aoW || m_ao.h != aoH || !m_ao.fbo) {
+            createTarget(m_ao, aoW, aoH, hdrFormat(), false);
+            createTarget(m_aoRaw, aoW, aoH, GL_R8, false);
+            m_aoReady = false;
+        }
         const glm::mat4 proj = camera.projection(), invProj = glm::inverse(proj);
         bindTarget(m_aoRaw);
         m_gtao->bind();
@@ -3365,6 +3380,7 @@ void SceneRenderer::postProcess(Scene& scene, const Camera& camera, Framebuffer&
                                        : kBloomLevels;
     bool useBloom = gs.bloom && bloomIntensity > 0.0f;
     if (useBloom) {
+        FrameProfile::Scope prof("draw: bloom", true);
         bindTarget(m_bloom[0]);
         m_bloomPre->bind();
         bindTex(0, m_hdr.color);
@@ -3516,6 +3532,7 @@ void SceneRenderer::postProcess(Scene& scene, const Camera& camera, Framebuffer&
     }
 
     // --- Composite: tone mapping + grading, then optional FXAA ---
+    FrameProfile::Scope profComposite("draw: tone mapping and FXAA", true);
     bool useFxaa = gs.aaQuality == 0 && !upscaled;
     if (useFxaa) bindTarget(m_ldr);
     else         target.bind();

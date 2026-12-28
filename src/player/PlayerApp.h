@@ -9,6 +9,7 @@
 #include <vector>
 #include "../renderer/Camera.h"
 #include "../renderer/Framebuffer.h"
+#include "../renderer/GpuTimer.h"
 #include "../scene/Scene.h"
 
 namespace Catalog { struct Item; }
@@ -352,6 +353,7 @@ private:
     PlayerOptions                  m_opts;
     std::unique_ptr<AppWindow>     m_window;
     std::unique_ptr<SceneRenderer> m_renderer;
+    GpuTimer m_gpuTimer;   // the game view's drawing time on the graphics chip (dynamic resolution, Auto)
     std::unique_ptr<Scene>         m_scene;        // the game being played
     std::unique_ptr<GameSession>   m_session;
     std::unique_ptr<Scene>         m_avatarScene;  // preview on the Avatar page
