@@ -94,7 +94,9 @@ int main() {
                           {"item-mesh-viking-helmet", "hat", "gbaccessory"}, {"item-mesh-round-glasses", "faceacc", "gbaccessory"},
                           {"item-mesh-bolt-chain", "neck", "gbaccessory"}, {"item-mesh-rubber-duck", "shoulder", "gbaccessory"},
                           {"item-mesh-fox-tail", "waist", "gbaccessory"}, {"item-mesh-bolt-blade", "gear", "gbmodel"},
-                          {"item-mesh-red-balloon", "gear", "gbmodel"}};
+                          {"item-mesh-red-balloon", "gear", "gbmodel"}, {"item-mesh-braided-pigtails", "hair", "gbaccessory"},
+                          {"item-mesh-royal-crown", "hat", "gbaccessory"}, {"item-mesh-parrot", "shoulder", "gbaccessory"},
+                          {"item-mesh-dragon-wings", "waist", "gbaccessory"}, {"item-mesh-guitar", "gear", "gbmodel"}};
     int good = 0;
     for (const Want& w : wants) {
         json r = askAs(s, bob, "asset.info", {{"id", w.id}});

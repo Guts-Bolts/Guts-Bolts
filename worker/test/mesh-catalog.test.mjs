@@ -14,9 +14,9 @@ const meshOf = (it) => (it.kind === 'gear' ? it.gear.nodes[0].children.find((c) 
 test('lots of hairs, hats, accessories and gear, each a real textured mesh', () => {
   assert.equal(file.format, 'gbitems');
   const count = (k) => file.items.filter((it) => it.kind === k).length;
-  assert.ok(count('hair') >= 8, 'at least 8 hairs');
-  assert.ok(count('hat') >= 8, 'at least 8 hats');
-  assert.ok(count('gear') >= 6, 'at least 6 gear');
+  assert.ok(count('hair') >= 16, 'at least 16 hairs');
+  assert.ok(count('hat') >= 15, 'at least 15 hats');
+  assert.ok(count('gear') >= 12, 'at least 12 gear');
   assert.ok(['faceacc', 'neck', 'shoulder', 'waist'].every((k) => count(k) >= 1), 'an accessory for every body spot');
   const ids = new Set();
   const decals = new Set(file.decals.map((d) => d.id));
@@ -44,7 +44,7 @@ test('lots of hairs, hats, accessories and gear, each a real textured mesh', () 
       assert.ok(Array.isArray(tool.gripPos) && tool.gripPos.length === 3, it.id + ' says where the hand holds it');
     }
   }
-  assert.ok(text.length < 4 << 20, 'the file stays small enough to ship in the worker');
+  assert.ok(text.length < 8 << 20, 'the file stays small enough to ship in the worker (about 2 MB once compressed)');
 });
 
 test('the catalog sells them; gear can be bought and put in the backpack', () => {

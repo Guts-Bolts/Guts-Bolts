@@ -777,6 +777,341 @@ def bob_cut():
            "A sleek dark bob with straight-cut bangs, ending at the jaw. A real mesh, made by Guts.", 70, material="Plastic")
 
 
+# --- hair, batch two ---------------------------------------------------------------------------
+def flicked(pts, outs, amount, start=0.6):
+    """Lift the end of a lock off the head (a flick or a curl): amount = how far at the tip."""
+    n = len(pts)
+    res = []
+    for k, (p, o) in enumerate(zip(pts, outs)):
+        u = k / (n - 1)
+        e = max(0.0, (u - start) / (1 - start)) ** 2
+        res.append(np.array(p) + np.array(o) * amount * e)
+    return res
+
+
+def fan_locks(m, L, root, ends, w0, t0, n=8, lift=None, flick=0.0, rise=0.18, blunt=False, rng=None, point=1.0):
+    """Locks from one root point (a crown, a part) out to each (th, aa) end, over the dome."""
+    lift = lift or (lambda u: 0.012 + 0.035 * math.sin(math.pi * u))
+    for th, aa in ends:
+        e, _ = at(th, aa, 0.006)
+        pts, outs = over(root, e, n, lift, mid=(np.array(root) + e) / 2 + np.array((0, rise, 0)))
+        f = flick * (rng.uniform(0.6, 1.2) if rng is not None else 1.0)
+        if f: pts = flicked(pts, outs, f)
+        add_lock(m, pts, outs, taper(w0, blunt=blunt, point=point), taper(t0, root=0.9, blunt=blunt, point=point), L)
+
+
+def crown_cover(m, L, th, aa, count=7, reach=0.5, w0=0.085, t0=0.03):
+    """Short locks spiralling out of the crown, so no cap shows where the long locks meet."""
+    root, _ = at(th, aa, -0.004)
+    q0 = root - np.array((0, HEAD_Y, 0))
+    for k in range(count):
+        ang = TAU * k / count
+        # a direction along the dome, round the crown
+        n = q0 / np.linalg.norm(q0)
+        e1 = np.cross(n, (0, 0, 1.0)) if abs(n[2]) < 0.9 else np.cross(n, (1.0, 0, 0))
+        e1 /= np.linalg.norm(e1); e2 = np.cross(n, e1)
+        d = math.cos(ang) * e1 + math.sin(ang) * e2
+        e, _ = proj(root + d * reach * 0.42 + np.cross(n, d) * 0.08, 0.02)
+        pts, outs = over(root, e, 6, lambda u: 0.016 + 0.03 * math.sin(math.pi * u))
+        add_lock(m, pts, outs, taper(w0), taper(t0), L)
+
+
+def tail_bundle(m, L, spine, count=10, rad=None, w0=0.075, t0=0.045, twist=1.2, n=11):
+    """A bundle of locks along spine(u) (a ponytail, a pigtail), twisting a little."""
+    rad = rad or (lambda u: 0.03 + 0.1 * math.sin(min(1.0, u * 2.2) * math.pi * 0.75) * (1 - 0.55 * u) + 0.02 * u ** 3)
+    for j in range(count):
+        ph = TAU * j / count
+        pts, outs = [], []
+        for k in range(n):
+            u = k / (n - 1)
+            c = spine(u)
+            tg = spine(min(1, u + 0.02)) - spine(max(0, u - 0.02)); tg /= np.linalg.norm(tg)
+            e1 = np.cross(tg, (1.0, 0, 0)) if abs(tg[0]) < 0.9 else np.cross(tg, (0, 0, 1.0))
+            e1 /= np.linalg.norm(e1); e2 = np.cross(tg, e1)
+            a2 = ph + twist * u
+            off = math.cos(a2) * e1 + math.sin(a2) * e2
+            pts.append(c + off * rad(u)); outs.append(off)
+        add_lock(m, pts, outs, taper(w0, root=0.6, point=0.8), taper(t0, root=0.8, point=0.8), L, under=0.7)
+
+
+def coil_bun(m, base, nrm, tilt, uv_coil, uv_fill, r=0.135, turns=3.0):
+    """A bun: a ball wound round with a thick coil of hair, sitting on the head at base."""
+    cen = base + nrm * (r * 0.6)
+    sphere(m, tuple(cen), r * 0.9, 10, uv_fill)
+    ax = nrm * 0.7 + np.array(tilt, float); ax /= np.linalg.norm(ax)
+    e1 = np.cross(ax, (0, 0, 1.0)) if abs(ax[2]) < 0.9 else np.cross(ax, (1.0, 0, 0))
+    e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
+    pts, outs = [], []
+    N = 46
+    for k in range(N):
+        u = k / (N - 1)
+        ph = TAU * turns * u
+        lat = -0.5 + (math.pi / 2 - 0.05 + 0.5) * u ** 0.85
+        d = math.cos(lat) * (math.cos(ph) * e1 + math.sin(ph) * e2) + math.sin(lat) * ax
+        pts.append(cen + d * r); outs.append(d)
+    add_lock(m, pts, outs, lambda u: r * 0.41 * (1 - 0.6 * u ** 2) + 0.004, lambda u: r * 0.3 * (1 - 0.5 * u ** 2) + 0.004,
+             uv_coil, under=0.6)
+
+
+def pulled_back(m, L, target, ths, aa_of, lift_top=0.024, w=(0.045, 0.045)):
+    """Flat locks from the hairline (at each angle th) all running to one point (a tie, a bun)."""
+    for th in ths:
+        h, _ = at(th, aa_of(th), 0.0)
+        mid = (h + target) / 2 + np.array((0, 0.2, 0))
+        pts, outs = over(h, target, 9, lambda u: lift_top * math.sin(math.pi * u) ** 0.7, mid=mid)
+        pts.reverse(); outs.reverse()
+        add_lock(m, pts, outs, lambda u, w=w: w[0] + w[1] * u ** 0.7, lambda u: 0.018, L)
+
+
+def coil_tex(col, seed):
+    def f(s, t):
+        sw = vnoise(s * 0.3, t * 6, 50, seed, 3) * 0.5 + 0.5
+        return col * (0.62 + 0.25 * sw)[..., None]
+    return f
+
+
+def messy_curls():
+    m = Mesh()
+    col = rgb("#b98a4e")
+    a, L, C, _ = hair_atlas(col, 181, shine=0.35, tips=1.18, waves=0.4)
+    hair_cap(m, C, C, C, front=1.0, side=1.5, back=2.0)
+    r = np.random.default_rng(18)
+    # two crowns so the locks go every which way, with springy flicked-up ends
+    for ci, (cth, caa) in enumerate(((math.pi, 0.3), (0.4, 0.35))):
+        root, _ = at(cth, caa, -0.005)
+        ends = []
+        for k in range(14):
+            th = math.pi + TAU * (k + 0.5 * ci + r.uniform(-0.2, 0.2)) / 14
+            f = math.cos(th)
+            aa = 1.1 + 0.4 * (1 - max(f, 0)) + 0.3 * max(-f, 0) + r.uniform(-0.08, 0.06)
+            if ci == 1 and f < -0.2: continue
+            ends.append((th, aa))
+        fan_locks(m, L, root, ends, 0.085, 0.034, flick=0.07, rng=r, rise=0.22)
+    # a top layer of short curls standing up a bit
+    for k in range(10):
+        th = r.uniform(-math.pi, math.pi); aa = r.uniform(0.15, 0.75)
+        root, _ = at(th, aa, -0.005)
+        e, _ = at(th + r.uniform(-0.6, 0.6), aa + 0.45, 0.02)
+        pts, outs = over(root, e, 7, lambda u: 0.02 + 0.05 * math.sin(math.pi * u))
+        pts = flicked(pts, outs, 0.09, 0.4)
+        add_lock(m, pts, outs, taper(0.075), taper(0.032), L)
+    finish(m, a, "item-mesh-messy-curls", "hair", "Messy Curls",
+           "Dark blonde hair in big messy curls that flick out every which way. A real mesh, made by Guts.", 70, material="Plastic")
+
+
+def braided_pigtails():
+    m = Mesh()
+    col = rgb("#b5532f")
+    a, L, C, R_EXTRA = hair_atlas(col, 191, shine=0.3, root=0.82)
+    a.paint(R_EXTRA, plastic(rgb("#f6d24a"), 192, 0.3))
+    band = region(R_EXTRA)
+    hair_cap(m, C, C, C, front=1.0, side=1.6, back=2.1)
+    for side in (1, -1):
+        tie = np.array((side * 0.4, 2.14, -0.14))
+        # from a middle part, down each side to a tie behind the ear
+        for k in range(10):
+            v = k / 9
+            pa = 1.0 - 1.6 * v
+            root, _ = at(0.0 if pa >= 0 else math.pi, abs(pa) + 0.02, -0.01)
+            root = root + np.array((side * 0.012, 0, 0))
+            tgt, _ = proj(tie, 0.02)
+            mid = (root + tgt) / 2 + np.array((side * 0.12, 0.1, 0))
+            pts, outs = over(root, tgt, 9, lambda u: 0.012 + 0.03 * math.sin(math.pi * u), mid=mid)
+            add_lock(m, pts, outs, taper(0.085, root=0.8, point=0.5), taper(0.03, root=0.9, point=0.5), L)
+        for k in range(9):        # the back of the head, from the middle of the back to the tie
+            th = side * math.radians(178 if k % 2 == 0 else 150)
+            h, _ = at(th, 2.0 - 0.13 * k, 0.0)
+            tgt, _ = proj(tie, 0.015)
+            pts, outs = over(h, tgt, 7, lambda u: 0.006 + 0.025 * math.sin(math.pi * u))
+            pts.reverse(); outs.reverse()
+            add_lock(m, pts, outs, lambda u: 0.05 + 0.055 * u ** 0.7, lambda u: 0.02, L)
+        # a lock down the middle of the back covers the seam where the two sides meet
+        top, _ = at(math.pi + side * 0.12, 0.9 + 0.3 * (side > 0), -0.004)
+        low, _ = at(math.pi + side * 0.05, 2.05, 0.0)
+        pts, outs = over(top, low, 8, lambda u: 0.012 + 0.02 * math.sin(math.pi * u))
+        add_lock(m, pts, outs, lambda u: 0.11, lambda u: 0.022, L)
+        # the braid: three strands plaited round a line hanging in front of the shoulder
+        a0 = np.array((side * 0.43, 2.12, -0.1)); c1 = np.array((side * 0.46, 2.1, 0.36))
+        c2 = np.array((side * 0.42, 2.02, 0.45)); a3 = np.array((side * 0.4, 1.5, 0.37))
+        spine = lambda u, a0=a0, c1=c1, c2=c2, a3=a3: ((1 - u) ** 3 * a0 + 3 * u * (1 - u) ** 2 * c1
+                                                      + 3 * u * u * (1 - u) * c2 + u ** 3 * a3)
+        for j in range(3):
+            pts, outs = [], []
+            for k in range(24):
+                u = k / 23
+                c = spine(u)
+                tg = spine(min(1, u + 0.02)) - spine(max(0, u - 0.02)); tg /= np.linalg.norm(tg)
+                e1 = np.cross(tg, (1.0, 0, 0)); e1 /= np.linalg.norm(e1); e2 = np.cross(tg, e1)
+                ph = TAU * 4.5 * u + j * TAU / 3
+                off = math.cos(ph) * e1 + math.sin(ph) * e2 * 0.6
+                rr = 0.042 * (1 - 0.35 * u)
+                pts.append(c + off * rr); outs.append(off + tg * 0.3)
+            add_lock(m, pts, outs, lambda u: 0.045 * (1 - 0.3 * u), lambda u: 0.035 * (1 - 0.3 * u), L, under=0.8)
+        ring_around(m, spine(0.02), spine(0.05) - spine(0.0), 0.05, 0.016, band)
+        ring_around(m, spine(0.9), spine(0.92) - spine(0.88), 0.038, 0.014, band)
+        # the little tuft below the bottom tie
+        end = spine(0.9)
+        d = spine(1.0) - spine(0.88); d /= np.linalg.norm(d)
+        tail_bundle(m, L, lambda u, end=end, d=d: end + d * 0.17 * u, count=6,
+                    rad=lambda u: 0.02 + 0.04 * u, w0=0.035, t0=0.022, twist=0.3, n=6)
+    finish(m, a, "item-mesh-braided-pigtails", "hair", "Braided Pigtails",
+           "Auburn hair parted in the middle and plaited into two braids with yellow hair ties. A real mesh, made by Guts.", 85,
+           material="Plastic")
+
+
+def long_wavy():
+    m = Mesh()
+    col = rgb("#9a6a42")
+    a, L, C, _ = hair_atlas(col, 201, shine=0.22, root=0.8, tips=1.12, waves=0.6)
+    hair_cap(m, C, C, C, reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5)
+    r = np.random.default_rng(20)
+    part = math.radians(28)          # a side part, over to the left
+    for side in (1, -1):
+        K = 12 if side < 0 else 11
+        for k in range(K):
+            v = k / (K - 1)
+            pa = 1.0 - 1.5 * v
+            root, _ = at(part * (1 - v) if pa >= 0 else math.pi, abs(pa) + 0.02, -0.01)
+            if k < 3:
+                th_e = side * math.radians(62 + 9 * k)
+                to = (side * (0.37 + 0.03 * k), 0.31 - 0.02 * k)
+                y_end = 1.5 + r.uniform(-0.04, 0.04)
+            else:
+                th_e = side * math.radians(100 + 78 * (k - 3) / (K - 4))
+                to = (side * 0.42 * abs(math.sin(th_e)) * 0.85, min(-0.34, 0.43 * math.cos(th_e)))
+                y_end = 1.32 + r.uniform(-0.06, 0.05)
+            e, ne = at(th_e, 1.72, 0.03)
+            mid = (root + e) / 2 + np.array((side * 0.1, 0.14, 0))
+            p1, o1 = over(root, e, 7, lambda u: 0.014 + 0.035 * u, mid=mid)
+            rad = np.array((e[0], 0, e[2])); rad /= np.linalg.norm(rad)
+            ph = r.uniform(0, 1)
+            p2, o2 = hang(e, ne, y_end, 9, to=to,
+                          swing=lambda u, rad=rad, ph=ph: tuple(rad * 0.045 * math.sin((u * 2.6 + ph * 0.3) * math.pi) * min(1, u * 3)))
+            add_lock(m, p1 + p2[1:], o1 + o2[1:], taper(0.095, root=0.7, point=0.6), taper(0.032, root=0.9, point=0.6), L)
+    finish(m, a, "item-mesh-long-wavy", "hair", "Long Wavy Hair",
+           "Long chestnut hair with a side part and soft waves all the way down the back. A real mesh, made by Guts.", 85,
+           material="Plastic")
+
+
+def man_bun():
+    m = Mesh()
+    col = rgb("#7a5234")
+    a, L, C, R_EXTRA = hair_atlas(col, 211, shine=0.3, root=0.85)
+    a.paint(R_EXTRA, coil_tex(col, 212))
+    hair_cap(m, C, C, C, front=0.98, side=1.5, back=2.0)
+    top, nt = at(math.pi, 0.42, 0.0)
+    pulled_back(m, L, top, [TAU * (k + 0.5) / 24 - math.pi for k in range(24)],
+                lambda th: min(1.02 + 0.5 * (1 - max(math.cos(th), 0)) + 0.45 * max(-math.cos(th), 0), 1.95))
+    coil_bun(m, top, nt, (0, 0.3, -0.3), region(R_EXTRA), C, r=0.125, turns=2.6)
+    finish(m, a, "item-mesh-man-bun", "hair", "Top Knot Bun",
+           "Brown hair pulled back smooth and tied up in a round bun at the back of the head. A real mesh, made by Guts.", 70,
+           material="Plastic")
+
+
+def big_quiff():
+    m = Mesh()
+    col = rgb("#6e4a32")
+    a, L, C, _ = hair_atlas(col, 221, shine=0.4, root=0.78, tips=1.1)
+    hair_cap(m, C, C, C, front=0.95, side=1.45, back=1.95)
+    r = np.random.default_rng(22)
+    # short, neat back and sides
+    crown, _ = at(math.pi, 0.12, -0.01)
+    ends = [(math.radians(55 + 250 * k / 19), 1.5 + 0.35 * max(0, -math.cos(math.radians(55 + 250 * k / 19)))) for k in range(20)]
+    fan_locks(m, L, crown, ends, 0.09, 0.03, lift=lambda u: 0.01 + 0.13 * (1 - u) ** 2.2 + 0.02 * math.sin(math.pi * u), blunt=True)
+    # the quiff: big locks from the hairline swept up high and back over the top, over a
+    # soft rounded filler so nothing shows through underneath
+    ss = lambda e0, e1, x: min(1.0, max(0.0, (x - e0) / (e1 - e0))) ** 2 * (3 - 2 * min(1.0, max(0.0, (x - e0) / (e1 - e0))))
+    lift = lambda u: 0.01 + 0.17 * ss(0.0, 0.3, u) * (1 - ss(0.45, 1.0, u)) * (1 - 0.0 * u)
+    top0, n0 = at(0.0, 0.32, 0.0)
+    sphere(m, tuple(top0 - n0 * 0.02), 0.24, 14, L, squash=(1.05, 0.55, 0.8))
+    for layer in range(2):
+        for k in range(9 - layer):
+            th = math.radians(-36 + 72 * (k + 0.5 * layer) / 8)
+            root, _ = at(th, 1.02, -0.005)
+            e, _ = at(math.pi + th * 0.5, 0.5, -0.01)
+            top, _ = at(th * 0.6, 0.1, 0.0)
+            pts, outs = over(root, e, 12, (lambda u: lift(u) * 0.75) if layer else lift, mid=top)
+            add_lock(m, pts, outs, taper(0.1, root=0.85), taper(0.045, root=0.9), L)
+    finish(m, a, "item-mesh-big-quiff", "hair", "Big Quiff",
+           "Short neat sides and a big glossy quiff swept up high and back. A real mesh, made by Guts.", 75, material="Plastic")
+
+
+def midnight_fringe():
+    m = Mesh()
+    col = rgb("#3e4c86")
+    a, L, C, _ = hair_atlas(col, 231, shine=0.32, root=0.75, tips=1.2)
+    hair_cap(m, C, C, C, front=1.0, side=1.6, back=2.1)
+    r = np.random.default_rng(23)
+    # layered, pointy back and sides, flicking out at the ends
+    crown, _ = at(math.pi, 0.3, -0.01)
+    ends = []
+    for k in range(18):
+        th = math.radians(55 + 250 * k / 17)
+        ends.append((th, 1.7 + 0.3 * max(0, -math.cos(th)) + r.uniform(-0.06, 0.06)))
+    fan_locks(m, L, crown, ends, 0.09, 0.03, flick=0.05, rng=r, rise=0.2)
+    crown_cover(m, L, math.pi, 0.3)
+    crown_cover(m, L, -math.radians(45), 0.4, count=6, reach=0.4)
+    # the long fringe swept from the right over one eye
+    part, _ = at(-math.radians(45), 0.4, -0.01)
+    for k in range(8):
+        v = k / 7
+        e, _ = at(math.radians(-25 + 85 * v), 1.25 + 0.35 * v - 0.12 * abs(v - 0.45), 0.03)
+        pts, outs = over(part, e, 10, lambda u: 0.015 + 0.05 * math.sin(math.pi * u) ** 0.8)
+        add_lock(m, pts, outs, taper(0.095, root=0.8, point=0.8), taper(0.034, root=0.9), L)
+    finish(m, a, "item-mesh-midnight-fringe", "hair", "Midnight Fringe",
+           "Deep midnight blue hair with layered points and a long fringe swept over one eye. A real mesh, made by Guts.", 80,
+           material="Plastic")
+
+
+def twin_tails():
+    m = Mesh()
+    col = rgb("#7cc8f0")
+    a, L, C, R_EXTRA = hair_atlas(col, 241, shine=0.35, root=0.85, tips=1.1)
+    a.paint(R_EXTRA, plastic(rgb("#ff5aa5"), 242, 0.3))
+    band = region(R_EXTRA)
+    hair_cap(m, C, C, C, front=1.0, side=1.5, back=2.05)
+    for side in (1, -1):
+        tie, nt = proj(np.array((side * 0.33, 2.6, -0.12)), 0.02)
+        pulled_back(m, L, tie, [side * math.radians(10 + 170 * k / 11) for k in range(12)],
+                    lambda th: min(1.0 + 0.5 * (1 - max(math.cos(th), 0)) + 0.45 * max(-math.cos(th), 0), 1.95),
+                    lift_top=0.026)
+        spine = lambda u, tie=tie, s=side: tie + np.array((s * (0.07 * math.sin(u * 2.2) + 0.05 * u),
+                                                            0.05 * math.sin(u * math.pi) - 1.05 * u ** 1.3,
+                                                            -0.06 - 0.26 * math.sin(min(1.0, u * 2.0) * math.pi / 2)))
+        tail_bundle(m, L, spine, count=9)
+        ring_around(m, spine(0.03), spine(0.05) - spine(0.0), 0.05, 0.018, band)
+    # a short fringe
+    root, _ = at(0, 0.4, -0.01)
+    fan_locks(m, L, root, [(math.radians(-40 + 80 * k / 6), 1.18 + 0.05 * (k % 2)) for k in range(7)], 0.075, 0.03)
+    finish(m, a, "item-mesh-twin-tails", "hair", "Twin Tails",
+           "Sky blue hair in two long, bouncy pigtails tied high with pink ties. A real mesh, made by Guts.", 85, material="Plastic")
+
+
+def shaggy_surfer():
+    m = Mesh()
+    col = rgb("#e0b86a")
+    a, L, C, _ = hair_atlas(col, 251, shine=0.35, root=0.7, tips=1.18, waves=0.3)
+    hair_cap(m, C, C, C, front=1.02, side=1.65, back=2.15)
+    r = np.random.default_rng(25)
+    crown, _ = at(math.pi, 0.25, -0.01)
+    # the under layer: down to the neck all round, scruffy pointed ends
+    for layer, (n_, aa0, w0) in enumerate(((20, 1.95, 0.095), (16, 1.55, 0.09))):
+        ends = []
+        for k in range(n_):
+            th = math.radians(50 + 260 * (k + 0.5 * layer) / n_)
+            ends.append((th, aa0 + 0.2 * max(0, -math.cos(th)) + r.uniform(-0.08, 0.08)))
+        fan_locks(m, L, crown, ends, w0, 0.03, flick=0.045, rng=r, rise=0.22,
+                  lift=lambda u, l=layer: 0.014 + 0.012 * l + 0.035 * math.sin(math.pi * u))
+    crown_cover(m, L, math.pi, 0.25)
+    # the front: messy locks falling over the forehead from a middle part
+    root, _ = at(0, 0.45, -0.01)
+    ends = [(math.radians(-58 + 116 * k / 7) + r.uniform(-0.05, 0.05), 1.22 + 0.08 * abs(k - 3.5) / 3.5 + r.uniform(0, 0.06))
+            for k in range(8)]
+    fan_locks(m, L, root, ends, 0.08, 0.032, flick=0.03, rng=r)
+    finish(m, a, "item-mesh-shaggy-surfer", "hair", "Shaggy Surfer",
+           "Sun-bleached sandy hair, long, shaggy and scruffy, down to the neck. A real mesh, made by Guts.", 75, material="Plastic")
+
+
 # --- hats ------------------------------------------------------------------------------------
 def bolt_cap():
     m, a = Mesh(), Atlas()
@@ -1573,10 +1908,600 @@ def squeaky_hammer():
 
 
 # ---------------------------------------------------------------------------------------------
+def logo_on(base_fn, col, cx, cy, scale, stretch):
+    """The bolt logo on a texture whose s is `stretch` times longer (in studs) than its t."""
+    mask_fn = bolt_logo(fill(np.zeros(3)), np.ones(3), cx=0.5, cy=cy, scale=scale)
+
+    def f(s, t):
+        c = base_fn(s, t)
+        mk = mask_fn((s - cx) * stretch + 0.5, t)[..., 0] > 0.5
+        c[mk] = col
+        return c
+    return f
+
+
+# --- hats, batch two ---------------------------------------------------------------------------
+def lathe_hat(m, prof, uv, uv_in, seg=56, shape=None, cy=2.53, depth=0.02, zs=1.05):
+    """A hat turned from a profile [(radius, height above the band)], outside to the middle of the top;
+    shape(th, j, r, y) can bend each point. Made with some thickness so the brim shows from below."""
+    def P(i, j):
+        th = math.pi + TAU * i / seg
+        r, y = prof[j]
+        if shape: r, y = shape(th, j, r, y)
+        return (r * math.sin(th), cy + y, r * math.cos(th) * zs)
+    thick(m, P, seg, len(prof) - 1, depth, uv, uv_in, uv, lambda p: np.array((0, cy + 0.07, 0)), rims=("top",))
+
+
+def silk(base, seed):
+    def f(s, t):
+        sheen = 0.18 * np.exp(-((s % 0.25 - 0.12) / 0.05) ** 2)
+        return base * (0.9 + vnoise(s, t, 20, seed, 2) * 0.05)[..., None] + sheen[..., None]
+    return f
+
+
+def top_hat():
+    m, a = Mesh(), Atlas()
+    R_HAT, R_BAND, R_IN = (0, 0, 512, 384), (0, 384, 512, 96), (0, 480, 512, 32)
+    a.paint(R_HAT, silk(rgb("#3b3335"), 501))
+    a.paint(R_BAND, silk(rgb("#c8121b"), 502))
+    a.paint(R_IN, fill(rgb("#1a1a1e")))
+    prof = [(0.64, 0.05), (0.62, 0.02), (0.55, 0.0), (0.41, 0.0), (0.4, 0.03), (0.39, 0.3), (0.4, 0.55), (0.41, 0.6),
+            (0.38, 0.62), (0.001, 0.62)]
+
+    def shape(th, j, r, y):
+        if j <= 2: y += 0.06 * abs(math.sin(th)) ** 2 * (2 - j) / 2    # the brim curls up at the sides
+        return r, y
+    lathe_hat(m, prof, region(R_HAT), region(R_IN), shape=shape)
+    lathe(m, [(0.41, 0.03), (0.414, 0.045), (0.408, 0.15), (0.404, 0.165)], 56, region(R_BAND), center=(0, 2.53, 0))
+    finish(m, a, "item-mesh-top-hat", "hat", "Tall Top Hat",
+           "A very tall, very smart charcoal top hat with a red silk band. A real mesh, made by Guts.", 90)
+
+
+def tricorn():
+    m, a = Mesh(), Atlas()
+    R_HAT, R_IN = (0, 0, 512, 448), (0, 448, 512, 64)
+
+    def felt_trim(s, t):
+        col = felt(rgb("#3b302b"), 511, 0.08)(s, t)
+        trim = t < 0.16
+        col[trim] = rgb("#d9a93a") * (0.9 + 0.15 * np.sin(s[trim] * TAU * 30))[..., None]
+        return col
+    a.paint(R_HAT, felt_trim)
+    a.paint(R_IN, fill(rgb("#1e1c22")))
+    prof = [(0.72, 0.0), (0.66, -0.01), (0.55, -0.01), (0.42, 0.0), (0.41, 0.04), (0.405, 0.2), (0.37, 0.32),
+            (0.26, 0.37), (0.001, 0.38)]
+
+    def shape(th, j, r, y):
+        if j <= 3:
+            up = 1 - abs(math.cos(1.5 * th))      # three corners (front, back left, back right) stay low
+            k = (3 - j) / 3
+            y += 0.34 * up ** 1.2 * k ** 0.7
+            r *= 1 + 0.12 * abs(math.cos(1.5 * th)) ** 6 * k - 0.12 * up * k
+        return r, y
+    lathe_hat(m, prof, region(R_HAT), region(R_IN), shape=shape, depth=0.025)
+    finish(m, a, "item-mesh-tricorn", "hat", "Pirate Tricorn",
+           "A black three-cornered pirate captain's hat with gold trim round the brim. Arr! A real mesh, made by Guts.", 85)
+
+
+def royal_crown():
+    m, a = Mesh(), Atlas()
+    R_GOLD, R_RUBY, R_SAPH, R_VEL = (0, 0, 512, 256), (0, 256, 256, 128), (256, 256, 256, 128), (0, 384, 512, 128)
+    a.paint(R_GOLD, metal(rgb("#f0bf3a"), 521, brushed=False, shine=0.55))
+    a.paint(R_RUBY, plastic(rgb("#d1121f"), 522, 0.5))
+    a.paint(R_SAPH, plastic(rgb("#1f5fd6"), 523, 0.5))
+    a.paint(R_VEL, velvet(rgb("#8a1420"), 524))
+    g = region(R_GOLD)
+    # the band, a velvet cap inside it, and eight points with little balls on top
+    lathe(m, [(0.37, 0.0), (0.385, 0.01), (0.39, 0.16), (0.375, 0.17), (0.36, 0.16), (0.355, 0.0)], 48, g, center=(0, 2.52, 0))
+    sphere(m, (0, 2.6, 0), 0.355, 24, region(R_VEL), squash=(1, 0.5, 1))
+    for k in range(8):
+        th = TAU * k / 8
+        base = np.array((0.38 * math.sin(th), 2.68, 0.38 * math.cos(th)))
+        tip = base + np.array((0.04 * math.sin(th), 0.2 if k % 2 == 0 else 0.15, 0.04 * math.cos(th)))
+        cone(m, tuple(base), tuple(tip), 0.06, g, seg=8, n=3)
+        sphere(m, tuple(tip + (0, 0.02, 0)), 0.028, 8, g)
+        gem = np.array((0.395 * math.sin(th + TAU / 16), 2.6, 0.395 * math.cos(th + TAU / 16)))
+        sphere(m, tuple(gem), 0.035, 10, region(R_RUBY if k % 2 == 0 else R_SAPH), squash=(1, 1.2, 0.6))
+    sphere(m, (0, 2.82, 0), 0.05, 10, g)
+    finish(m, a, "item-mesh-royal-crown", "hat", "Royal Crown",
+           "A shining gold crown with red velvet inside and rubies and sapphires round the band. A real mesh, made by Guts.", 150,
+           material="Metal")
+
+
+def party_hat():
+    m, a = Mesh(), Atlas()
+    R_CONE, R_POM = (0, 0, 512, 384), (0, 384, 512, 128)
+
+    def stripes(s, t):
+        k = ((s * 6 + t * 3) % 1.0)
+        col = np.where((k < 0.5)[..., None], rgb("#e3141d"), rgb("#ffd21f"))
+        dots = (((s * 18) % 1 - 0.5) ** 2 + ((t * 9) % 1 - 0.5) ** 2) < 0.03
+        col[dots] = rgb("#ffffff")
+        return col * (0.92 + 0.1 * np.sin(s * math.pi))[..., None]
+    a.paint(R_CONE, stripes)
+    a.paint(R_POM, felt(rgb("#3bb0ff"), 531, 0.15))
+    k0 = len(m.v)
+    lathe(m, [(0.27, 0.0), (0.2, 0.18), (0.1, 0.38), (0.004, 0.52)], 28, region(R_CONE), center=(0, 0, 0))
+    # tip it a little to one side, on top of the head
+    ang = math.radians(12)
+    m.v[k0:] = [(x * math.cos(ang) - y * math.sin(ang) + 0.06, 2.62 + x * math.sin(ang) + y * math.cos(ang), z)
+                for x, y, z in m.v[k0:]]
+    tip = (-0.52 * math.sin(ang) + 0.06, 2.62 + 0.52 * math.cos(ang), 0)
+    sphere(m, tip, 0.065, 12, region(R_POM), bumps=lumps(53, 0.12, 8))
+    finish(m, a, "item-mesh-party-hat", "hat", "Party Hat",
+           "A striped red and yellow party hat with a fluffy blue pompom, worn at a jaunty angle. A real mesh, made by Guts.", 30)
+
+
+def bucket_hat():
+    m, a = Mesh(), Atlas()
+    R_HAT, R_IN = (0, 0, 512, 448), (0, 448, 512, 64)
+
+    def canvas(s, t):
+        weave = 0.05 * np.sin(s * TAU * 120) * np.sin(t * TAU * 90)
+        stitch = (np.abs(((t * 9) % 1.0) - 0.5) < 0.03) & (t < 0.45)
+        col = rgb("#c4ad7c") * (0.92 + weave + vnoise(s, t, 12, 541, 2) * 0.05)[..., None]
+        col[stitch] *= 0.8
+        return col
+    a.paint(R_HAT, canvas)
+    a.paint(R_IN, fill(rgb("#8a774e")))
+    prof = [(0.6, -0.14), (0.55, -0.1), (0.47, -0.04), (0.41, 0.0), (0.405, 0.05), (0.4, 0.2), (0.36, 0.3),
+            (0.25, 0.34), (0.001, 0.35)]
+    lathe_hat(m, prof, region(R_HAT), region(R_IN), depth=0.022,
+              shape=lambda th, j, r, y: (r * (1 + 0.03 * math.sin(th * 3) * (j <= 2)), y))
+    finish(m, a, "item-mesh-bucket-hat", "hat", "Bucket Hat",
+           "A soft sandy canvas bucket hat with a floppy brim and rows of stitching. A real mesh, made by Guts.", 45)
+
+
+def hard_hat():
+    m, a = Mesh(), Atlas()
+    R_SHELL, R_IN = (0, 0, 512, 448), (0, 448, 512, 64)
+    a.paint(R_SHELL, logo_on(plastic(rgb("#ffc400"), 551, 0.3), rgb("#c8121b"), 0.5, 0.58, 0.3, 2.8))
+    a.paint(R_IN, fill(rgb("#2b2b2b")))
+    prof = [(0.6, -0.02), (0.56, 0.0), (0.44, 0.02), (0.42, 0.04), (0.41, 0.12), (0.39, 0.26), (0.33, 0.36),
+            (0.2, 0.42), (0.001, 0.44)]
+
+    def shape(th, j, r, y):
+        f = math.cos(th)
+        if j <= 2:   # a long peak at the front, a short lip round the rest
+            k = (2 - j) / 2
+            r = 0.42 + (r - 0.42) * (0.35 + 0.75 * max(f, 0) ** 2)
+            y -= 0.04 * max(f, 0) * k
+        return r, y
+    lathe_hat(m, prof, region(R_SHELL), region(R_IN), shape=shape, depth=0.025)
+    # the ridge over the top, front to back
+    ridge = [(0, 2.53 + 0.44 * math.cos(a_) + 0.012, 0.36 * math.sin(a_)) for a_ in np.linspace(-1.0, 1.0, 12)]
+    tube(m, ridge, lambda t: 0.035, 10, region(R_SHELL), shape=(0.6, 1.0), caps=True)
+    finish(m, a, "item-mesh-hard-hat", "hat", "Builder's Hard Hat",
+           "A bright yellow safety hard hat with a ridge on top and the red bolt on the front. A real mesh, made by Guts.", 40)
+
+
+def cat_ears():
+    m, a = Mesh(), Atlas(256)
+    R_FUR, R_PINK = (0, 0, 256, 160), (0, 160, 256, 96)
+
+    def fur(s, t):
+        return rgb("#2d2a33") * (0.85 + 0.3 * (vnoise(s * 3, t * 0.4, 50, 561, 3) * 0.5 + 0.5))[..., None] + 0.08
+    a.paint(R_FUR, fur)
+    a.paint(R_PINK, felt(rgb("#f49ac1"), 562, 0.1))
+    F, P = region(R_FUR, 256), region(R_PINK, 256)
+    # a thin headband over the top...
+    band = [(0.42 * math.sin(a_), 2.3 + 0.39 * math.cos(a_), 0.04) for a_ in np.linspace(-1.75, 1.75, 18)]
+    tube(m, band, lambda t: 0.022, 8, F, shape=(0.6, 1.0), caps=True, twist_up=(0, 0, 1))
+    # ...and two pointy ears, flat at the back, with pink inside
+    for side in (1, -1):
+        base = np.array((side * 0.25, 2.64, 0.04))
+        tip = base + np.array((side * 0.1, 0.26, -0.02))
+        pts = [base + (tip - base) * u for u in np.linspace(0, 1, 6)]
+        add_lock(m, pts, [(0, 0, 1.0)] * 6, lambda u: 0.11 * (1 - u) ** 0.9 + 0.004, lambda u: 0.035 * (1 - u) + 0.004, F, under=0.6)
+        inner = [p + np.array((0, 0.01, 0.025)) for p in pts[:5]]
+        add_lock(m, inner, [(0, 0, 1.0)] * 5, lambda u: 0.065 * (1 - u) ** 0.9 + 0.003, lambda u: 0.012, P, under=0.3)
+    finish(m, a, "item-mesh-cat-ears", "hat", "Cat Ears",
+           "A headband with two soft black cat ears, pink inside. Meow. A real mesh, made by Guts.", 40, material="Plastic")
+
+
+# --- accessories, batch two --------------------------------------------------------------------
+def aviators():
+    m, a = Mesh(), Atlas(256)
+    R_GOLD, R_LENS = (0, 0, 256, 96), (0, 96, 256, 160)
+    a.paint(R_GOLD, metal(rgb("#e2b648"), 571, brushed=False, shine=0.5))
+
+    def lens(s, t):
+        col = mix(rgb("#1d2a22"), rgb("#5e7a5c"), np.clip(t * 1.1, 0, 1))
+        return col + 0.3 * np.exp(-((s + t - 0.75) / 0.06) ** 2)[..., None]
+    a.paint(R_LENS, lens)
+    G, LN = region(R_GOLD, 256), region(R_LENS, 256)
+    # a teardrop: wider at the top outer corner, coming down to a round bottom
+    drop = lambda th: 0.1 * (1 + 0.16 * math.sin(th) - 0.16 * math.cos(2 * th) + 0.22 * math.exp(-((th % TAU - 0.55) / 0.6) ** 2)
+                             + 0.12 * math.exp(-((th % TAU - 4.7) / 0.5) ** 2))
+    for side in (1, -1):
+        c = np.array((side * 0.165, 2.36, 0.41))
+        R = lambda th, side=side: drop(th if side > 0 else math.pi - th)
+        flat_shape(m, R, 48, tuple(c), 1.0, 0.008, LN, G)
+        rim = [c + np.array((R(t) * math.cos(t) * 1.04, R(t) * math.sin(t) * 1.04, 0.002)) for t in np.linspace(0, TAU, 33)]
+        tube(m, rim, lambda t: 0.009, 6, G)
+        sx = side * (0.165 + 0.11)
+        arm = [(sx, 2.4, 0.405), (side * 0.37, 2.4, 0.36), (side * 0.385, 2.4, 0.2), (side * 0.385, 2.39, 0.0),
+               (side * 0.375, 2.34, -0.07)]
+        tube(m, arm, lambda t: 0.009, 6, G, caps=True)
+    for y, bow in ((2.44, 0.012), (2.4, 0.0)):   # the double bridge
+        tube(m, [(-0.065, y, 0.41), (0, y + bow, 0.415), (0.065, y, 0.41)], lambda t: 0.008, 6, G, caps=True)
+    finish(m, a, "item-mesh-aviators", "faceacc", "Aviator Shades",
+           "Cool gold-rimmed aviator sunglasses with dark green teardrop lenses. A real mesh, made by Guts.", 45, material="Metal")
+
+
+def rounded_box(m, center, half, uv, power=0.25, seg=16):
+    """A soft box (a superellipsoid): half = half sizes; power near 0 = boxy, 1 = round."""
+    cx, cy, cz = center
+    hx, hy, hz = half
+    sg = lambda v, e: math.copysign(abs(v) ** e, v)
+
+    def P(i, j):
+        th = TAU * i / seg
+        ph = -math.pi / 2 + math.pi * j / (seg // 2)
+        cp, sp = math.cos(ph), math.sin(ph)
+        return (cx + hx * sg(cp, power) * sg(math.sin(th), power), cy + hy * sg(sp, power),
+                cz + hz * sg(cp, power) * sg(math.cos(th), power))
+    grid(m, P, seg, seg // 2, uv)
+
+
+def backpack():
+    m, a = Mesh(), Atlas()
+    R_CANVAS, R_STRAP, R_FLAP = (0, 0, 512, 256), (0, 256, 256, 256), (256, 256, 256, 256)
+
+    def canvas(s, t):
+        weave = 0.04 * np.sin(s * TAU * 140) * np.sin(t * TAU * 110)
+        return rgb("#c8955a") * (0.9 + weave + vnoise(s, t, 10, 581, 2) * 0.06)[..., None]
+    a.paint(R_CANVAS, canvas)
+    a.paint(R_STRAP, leather(rgb("#6a3f22"), 582))
+
+    def flap(s, t):
+        col = canvas(s, t) * 0.85
+        buckle = (np.abs(s - 0.5) < 0.06) & (t > 0.7)
+        col[buckle] = rgb("#d9c27a")
+        return col
+    a.paint(R_FLAP, flap)
+    C, S, Fl = region(R_CANVAS), region(R_STRAP), region(R_FLAP)
+    rounded_box(m, (0, 1.52, -0.42), (0.3, 0.36, 0.15), C)
+    rounded_box(m, (0, 1.35, -0.58), (0.2, 0.14, 0.05), C, power=0.35)        # the front pocket
+    rounded_box(m, (0, 1.78, -0.45), (0.31, 0.12, 0.16), Fl, power=0.3)       # the flap on top
+    sphere(m, (0, 1.95, -0.45), 0.04, 8, S, squash=(1.6, 1, 0.6))            # the carry loop
+    for side in (1, -1):   # the straps: over the shoulder and down the front
+        strap = [(side * 0.2, 1.85, -0.3), (side * 0.22, 2.04, -0.15), (side * 0.22, 2.05, 0.1), (side * 0.22, 1.95, 0.27),
+                 (side * 0.22, 1.6, 0.275), (side * 0.25, 1.3, 0.27), (side * 0.25, 1.25, 0.15), (side * 0.24, 1.25, -0.27)]
+        tube(m, strap, lambda t: 0.035, 6, S, shape=(1.0, 0.35), caps=True, twist_up=(1, 0, 0))
+    finish(m, a, "item-mesh-backpack", "neck", "Explorer Backpack",
+           "A tan canvas explorer's backpack with brown leather straps and a front pocket. A real mesh, made by Guts.", 70,
+           material="Plastic")
+
+
+def dragon_wings():
+    m, a = Mesh(), Atlas()
+    R_SKIN, R_BONE = (0, 0, 512, 384), (0, 384, 512, 128)
+
+    def skin(s, t):
+        veins = np.abs(vnoise(s, t, 9, 591, 3)) < 0.04
+        col = rgb("#b51d27") * (0.85 + 0.2 * t + vnoise(s, t, 30, 592, 2) * 0.05)[..., None]
+        col[veins] *= 0.7
+        return col
+    a.paint(R_SKIN, skin)
+    a.paint(R_BONE, leather(rgb("#5a1218"), 593))
+    SK, BO = region(R_SKIN), region(R_BONE)
+    for side in (1, -1):
+        root = np.array((side * 0.15, 1.75, -0.3))
+        elbow = root + np.array((side * 0.45, 0.35, -0.18))
+        tips = [elbow + np.array((side * 0.55, 0.35, -0.1)), elbow + np.array((side * 0.62, -0.05, -0.08)),
+                elbow + np.array((side * 0.5, -0.45, -0.05)), elbow + np.array((side * 0.25, -0.75, 0.0))]
+        tube(m, [root, (root + elbow) / 2 + (0, 0.06, 0), elbow], lambda t: 0.04 - 0.01 * t, 8, BO, caps=True)
+        for tp in tips:
+            tube(m, [elbow, (elbow + tp) / 2 + (0, 0.04, 0), tp], lambda t: 0.028 * (1 - t) + 0.006, 6, BO, caps=True)
+        cone(m, tuple(tips[0]), tuple(tips[0] + np.array((side * 0.08, 0.1, 0))), 0.02, BO, seg=6, n=2)
+        # the skin between the fingers (and between the last finger and the back), its edge scalloped in
+        rims = [tips[0], tips[1], tips[2], tips[3], root + np.array((0, -0.25, 0.02))]
+        for k in range(len(rims) - 1):
+            p0, p1 = rims[k], rims[k + 1]
+
+            def P(i, j, p0=p0, p1=p1):
+                u, v = i / 8, j / 6
+                edge = p0 + (p1 - p0) * u
+                mid = (p0 + p1) / 2
+                edge = edge + (elbow - mid) * 0.28 * math.sin(math.pi * u)    # the scallop
+                return elbow + (edge - elbow) * v + np.array((0, 0, -0.015 * math.sin(math.pi * v)))
+            for flip in (1, -1):   # both sides of the skin, a hair apart
+                oriented_grid(m, lambda i, j, P=P, flip=flip: tuple(P(i, j) + np.array((0, 0, -0.004 * flip))), 8, 6, SK,
+                              lambda c, flip=flip: np.array((0, 0, -flip)))
+    finish(m, a, "item-mesh-dragon-wings", "waist", "Dragon Wings",
+           "Big red dragon wings with dark bones and veined skin, spread out from your back. A real mesh, made by Guts.", 140,
+           material="Plastic")
+
+
+def parrot():
+    m, a = Mesh(), Atlas()
+    R_RED, R_BLUE, R_YEL, R_BEAK, R_EYE = (0, 0, 512, 256), (0, 256, 256, 128), (256, 256, 256, 128), (0, 384, 384, 128), (384, 384, 128, 128)
+
+    def feathers(col, seed):
+        def f(s, t):
+            rows = np.abs(((t * 10 + np.sin(s * TAU * 6) * 0.1) % 1.0) - 0.5) < 0.06
+            c = col * (0.88 + 0.12 * (vnoise(s, t, 40, seed, 2) * 0.5 + 0.5))[..., None]
+            c[rows] *= 0.85
+            return c
+        return f
+    a.paint(R_RED, feathers(rgb("#d8202a"), 601))
+    a.paint(R_BLUE, feathers(rgb("#1f62d0"), 602))
+    a.paint(R_YEL, feathers(rgb("#f6c21a"), 603))
+    a.paint(R_BEAK, plastic(rgb("#e9e2d0"), 604, 0.2))
+    a.paint(R_EYE, fill(rgb("#111111")))
+    RD, BL, YL = region(R_RED), region(R_BLUE), region(R_YEL)
+    sh = np.array((-0.55, 2.0, 0.0))     # on the right shoulder (the character's right is -X)
+    sphere(m, tuple(sh + (0, 0.17, 0)), 0.11, 16, RD, squash=(0.85, 1.25, 0.95))
+    sphere(m, tuple(sh + (0, 0.36, 0.03)), 0.085, 16, RD)
+    beak = [sh + (0, 0.37, 0.1), sh + (0, 0.35, 0.15), sh + (0, 0.3, 0.16)]
+    add_lock(m, beak, [(0, 1.0, 0)] * 3, lambda u: 0.035 * (1 - u) + 0.005, lambda u: 0.035 * (1 - u) + 0.005, region(R_BEAK), under=1.0)
+    for side in (1, -1):
+        sphere(m, tuple(sh + (side * 0.06, 0.38, 0.07)), 0.014, 8, region(R_EYE))
+        # wings folded along the sides: blue with a yellow edge
+        pts = [sh + (side * 0.09, 0.24 - 0.2 * u, -0.02 - 0.05 * u) for u in np.linspace(0, 1, 6)]
+        add_lock(m, pts, [(side * 1.0, 0, 0)] * 6, taper(0.07, root=0.9), taper(0.025), BL, under=0.8)
+        pts = [p + np.array((side * 0.01, -0.03, -0.01)) for p in pts]
+        add_lock(m, pts, [(side * 1.0, 0, 0)] * 6, taper(0.045, root=0.9), taper(0.02), YL, under=0.8)
+    for k, (dx, ln) in enumerate(((-0.025, 0.32), (0.0, 0.38), (0.025, 0.3))):   # the long tail
+        pts = [sh + (dx * (1 + u), 0.08 - ln * u, -0.06 - 0.12 * u) for u in np.linspace(0, 1, 7)]
+        add_lock(m, pts, [(0, 0.3, -1.0)] * 7, taper(0.04, root=0.8, point=0.6), taper(0.015), RD if k != 1 else BL)
+    m.v = [tuple(sh + (np.array(p) - sh) * 1.25) for p in m.v]
+    finish(m, a, "item-mesh-parrot", "shoulder", "Parrot Pal",
+           "A bright red, blue and yellow parrot that perches on your right shoulder. Pieces of eight! A real mesh, made by Guts.",
+           80, material="Plastic")
+
+
+def moustache():
+    m, a = Mesh(), Atlas(256)
+    R_HAIR = (0, 0, 256, 256)
+    a.paint(R_HAIR, lock_tex(rgb("#6a4429"), 611, shine=0.35, root=0.9))
+    H = region(R_HAIR, 256)
+    c = np.array((0, 2.255, 0.375))
+    for side in (1, -1):
+        pts, outs = [], []
+        for k in range(14):
+            u = k / 13
+            # out along the lip, then curling up into a loop at the end
+            x = -0.01 + 0.17 * u
+            ang = max(0.0, (u - 0.5) / 0.5) ** 0.8 * 5.0
+            r = 0.034 * (1 - 0.35 * max(0.0, (u - 0.5) / 0.5))
+            px = x + r * math.sin(ang) - (0 if ang == 0 else 0)
+            py = -0.02 * math.sin(u * math.pi) + r * (1 - math.cos(ang))
+            pz = -0.04 * u ** 2
+            pts.append(c + np.array((side * px, py, pz))); outs.append((0, 0.1, 1.0))
+        add_lock(m, pts, outs, lambda u: 0.05 * (1 - 0.8 * u) + 0.006, lambda u: 0.024 * (1 - 0.6 * u) + 0.005, H, under=0.6)
+    finish(m, a, "item-mesh-moustache", "faceacc", "Curly Moustache",
+           "A grand brown handlebar moustache that curls up at both ends. Very distinguished. A real mesh, made by Guts.", 35,
+           material="Plastic")
+
+
+# --- gear, batch two ---------------------------------------------------------------------------
+LIGHT_SCRIPT = """-- Flashlight: click to switch the light on and off.
+local tool = script.Parent
+local light = Instance.new("PointLight")
+light.Brightness = 3
+light.Range = 18
+light.Color = Color3.new(1, 0.95, 0.8)
+light.Enabled = false
+light.Parent = tool.Handle
+
+tool.Activated:Connect(function()
+    light.Enabled = not light.Enabled
+    Sounds.Play("click", tool.Handle.Position, 0.6)
+end)
+
+tool.Unequipped:Connect(function()
+    light.Enabled = false
+end)
+"""
+
+SODA_SCRIPT = """-- Bolt Cola: hold it and you run faster. Click for a fizzy sip.
+local tool = script.Parent
+local humanoid, oldSpeed
+
+tool.Equipped:Connect(function()
+    humanoid = tool.Parent:FindFirstChild("Humanoid")
+    if humanoid then
+        oldSpeed = humanoid.WalkSpeed
+        humanoid.WalkSpeed = oldSpeed * 1.5
+    end
+end)
+
+tool.Unequipped:Connect(function()
+    if humanoid and oldSpeed then humanoid.WalkSpeed = oldSpeed end
+    humanoid = nil
+end)
+
+tool.Activated:Connect(function()
+    Sounds.Play("coin", tool.Handle.Position, 0.4)
+end)
+"""
+
+GUITAR_SCRIPT = """-- Electric Guitar: click to play a chord and send music notes floating up.
+local tool = script.Parent
+local ready = true
+local colors = { Color3.new(1, 0.3, 0.3), Color3.new(0.3, 0.8, 1), Color3.new(1, 0.85, 0.2) }
+
+tool.Activated:Connect(function()
+    if not ready then return end
+    ready = false
+    Sounds.Play("win", tool.Handle.Position, 0.5)
+    local notes = {}
+    for i = 1, 6 do
+        local n = Instance.new("Part")
+        n.Name = "Note"
+        n.Shape = Enum.PartType.Ball
+        n.Size = Vector3.new(0.2, 0.2, 0.2)
+        n.Color = colors[(i % #colors) + 1]
+        n.Material = Enum.Material.Neon
+        n.Anchored = true
+        n.CanCollide = false
+        n.Position = tool.Handle.Position + Vector3.new(0, 0.5, 0)
+        n.Parent = workspace
+        notes[i] = { part = n, way = Vector3.new((math.random() - 0.5) * 0.6, 0.6 + math.random() * 0.4, (math.random() - 0.5) * 0.6) }
+    end
+    for step = 1, 40 do
+        for i, nt in ipairs(notes) do
+            nt.part.Position = nt.part.Position + nt.way * 0.08 + Vector3.new(math.sin(step * 0.4 + i) * 0.03, 0, 0)
+            nt.part.Transparency = step / 40
+        end
+        task.wait(1 / 30)
+    end
+    for _, nt in ipairs(notes) do nt.part:Destroy() end
+    ready = true
+end)
+"""
+
+
+def cutlass():
+    m, a = Mesh(), Atlas()
+    R_BLADE, R_GUARD, R_GRIP = (0, 0, 512, 256), (0, 256, 256, 256), (256, 256, 256, 256)
+
+    def blade(s, t):
+        edge = np.abs(s - 0.5) * 2
+        return mix(rgb("#eef1f4"), rgb("#97a2ae"), edge ** 2) * (0.92 + vnoise(s, t, 30, 621, 2) * 0.05)[..., None]
+    a.paint(R_BLADE, blade)
+    a.paint(R_GUARD, metal(rgb("#d8a834"), 622, brushed=False, shine=0.45))
+    a.paint(R_GRIP, leather(rgb("#3a2414"), 623))
+    tube(m, [(0, -0.28, 0), (0, 0.0, 0), (0, 0.2, 0)], lambda t: 0.05, 10, region(R_GRIP), caps=True)
+    sphere(m, (0, -0.31, 0), 0.06, 10, region(R_GUARD))
+    # a curved basket guard round the knuckles
+    guard = [(0, 0.24, 0.0), (0, 0.2, -0.12), (0, 0.0, -0.17), (0, -0.2, -0.13), (0, -0.28, -0.03)]
+    tube(m, guard, lambda t: 0.035, 8, region(R_GUARD), shape=(1.6, 0.5), caps=True, twist_up=(1, 0, 0))
+    tube(m, [(-0.12, 0.25, 0), (0.12, 0.25, 0)], lambda t: 0.035, 8, region(R_GUARD), caps=True)
+    nu, nv = 8, 16
+
+    def B(i, j):
+        t = j / nv
+        w = 0.09 * (1 - t ** 4) + 0.025 * math.sin(t * math.pi)   # wider near the end, then the point
+        bend = -0.25 * t ** 2                                    # the curve (towards the back)
+        th = TAU * i / nu
+        return (0.022 * (1 - t ** 4) * math.sin(th), 0.28 + 1.6 * t, bend + w * math.cos(th) + w * 0.6)
+    def mid(c):
+        t = min(1.0, max(0.0, (c[1] - 0.28) / 1.6))
+        w = 0.09 * (1 - t ** 4) + 0.025 * math.sin(t * math.pi)
+        return np.array((c[0], 0, c[2] - (-0.25 * t ** 2 + 0.6 * w)))
+    oriented_grid(m, B, nu, nv, region(R_BLADE), mid)
+    finish_gear(m, a, "item-mesh-cutlass", "Pirate Cutlass",
+                "A curved pirate's cutlass with a gold basket guard. Click to swing! A real mesh, made by Guts.",
+                130, "Click to swing!", (0, -0.1, 0),
+                SWORD_SCRIPT.format(name="Pirate Cutlass", damage=22, sound="hit", cooldown=0.45, knock=16), material="Metal")
+
+
+def flashlight():
+    m, a = Mesh(), Atlas()
+    R_BODY, R_HEAD, R_LENS = (0, 0, 512, 256), (0, 256, 256, 256), (256, 256, 256, 256)
+
+    def body(s, t):
+        grip = np.abs(((t * 18) % 1.0) - 0.5) < 0.2
+        col = rgb("#2a2a2e") * (0.95 + vnoise(s, t, 20, 631, 2) * 0.05)[..., None]
+        col[grip & (t > 0.2) & (t < 0.8)] *= 0.7
+        return col
+    a.paint(R_BODY, body)
+    a.paint(R_HEAD, plastic(rgb("#ffc400"), 632, 0.3))
+    a.paint(R_LENS, lambda s, t: mix(rgb("#ffffff"), rgb("#fff0b0"), np.clip(np.hypot(s - 0.5, t - 0.5) * 2, 0, 1)))
+    # pointing forward (-Z) out of the hand
+    k0 = len(m.v)
+    lathe(m, [(0.001, -0.25), (0.05, -0.25), (0.055, -0.2), (0.055, 0.25), (0.08, 0.32), (0.1, 0.42), (0.1, 0.46)], 18,
+          region(R_BODY))
+    lathe(m, [(0.1, 0.46), (0.085, 0.47), (0.001, 0.47)], 18, region(R_LENS))
+    lathe(m, [(0.06, 0.24), (0.082, 0.31), (0.102, 0.41), (0.104, 0.465)], 18, region(R_HEAD))
+    f0 = len(m.f)
+    m.v[k0:] = [(x, z, -y) for x, y, z in m.v[k0:]]
+    finish_gear(m, a, "item-mesh-flashlight", "Flashlight",
+                "A sturdy black and yellow flashlight. Click to switch the light on and off. A real mesh, made by Guts.",
+                45, "Click for light", (0, 0, 0.05), LIGHT_SCRIPT)
+
+
+def bolt_cola():
+    m, a = Mesh(), Atlas()
+    R_CAN, R_TOP = (0, 0, 512, 384), (0, 384, 512, 128)
+
+    def label(s, t):
+        col = np.where((np.abs(t - 0.5) < 0.18)[..., None], rgb("#f5f5f5"), rgb("#d8141d"))
+        col = col * (0.9 + 0.15 * np.sin(s * TAU * 2))[..., None]
+        col = logo_on(lambda s2, t2: col, rgb("#d8141d"), 0.25, 0.5, 0.3, 1.6)(s, t)
+        return logo_on(lambda s2, t2: col, rgb("#d8141d"), 0.75, 0.5, 0.3, 1.6)(s, t)
+    a.paint(R_CAN, label)
+    a.paint(R_TOP, metal(rgb("#c9ced4"), 641, brushed=True, shine=0.4))
+    lathe(m, [(0.001, -0.2), (0.07, -0.2), (0.09, -0.18), (0.09, 0.17), (0.075, 0.2)], 20, region(R_CAN))
+    lathe(m, [(0.075, 0.2), (0.07, 0.195), (0.001, 0.19)], 20, region(R_TOP))
+    tube(m, [(0, 0.2, 0.02), (0, 0.205, -0.03)], lambda t: 0.012, 6, region(R_TOP), shape=(1.5, 0.4), caps=True)
+    m.v = [(x * 1.3, y * 1.3, z * 1.3) for x, y, z in m.v]
+    finish_gear(m, a, "item-mesh-bolt-cola", "Bolt Cola",
+                "An ice cold can of fizzy Bolt Cola. Hold it and you run faster! A real mesh, made by Guts.",
+                50, "Hold it to run faster", (0, 0, 0), SODA_SCRIPT)
+
+
+def cookie():
+    m, a = Mesh(), Atlas()
+    R_TOP = (0, 0, 512, 448)
+    r = np.random.default_rng(651)
+    chips = r.uniform(0.12, 0.88, (14, 2))
+
+    def dough(s, t):
+        col = rgb("#d39a52") * (0.88 + 0.15 * (vnoise(s, t, 20, 652, 3) * 0.5 + 0.5))[..., None]
+        for px, py in chips:
+            col[((s - px) ** 2 + (t - py) ** 2) < 0.0018] = rgb("#3a2114")
+        return col
+    a.paint(R_TOP, dough)
+    a.paint((0, 448, 512, 64), felt(rgb("#b9773a"), 654, 0.15))
+    edge = lumps(653, 0.06, 7)
+    # a fat round cookie, lumpy round the edge, standing up in the hand (its face to the front)
+    flat_shape(m, lambda th: 0.2 * edge(th, 0), 40, (0, 0, 0), 1.0, 0.055, region(R_TOP), region((0, 448, 512, 64)),
+               facing=(0, 0, -1))
+    finish_gear(m, a, "item-mesh-cookie", "Choc Chip Cookie",
+                "A big homemade chocolate chip cookie. Click to munch it and get some health back. A real mesh, made by Guts.",
+                30, "Click to eat", (0, -0.12, 0), FOOD_SCRIPT.format(name="Choc Chip Cookie", heal=8, bites=4))
+
+
+def guitar():
+    m, a = Mesh(), Atlas()
+    R_BODY, R_NECK, R_PARTS = (0, 0, 512, 300), (0, 320, 256, 192), (256, 320, 256, 192)
+
+    def body(s, t):
+        burst = np.clip(np.hypot(s - 0.5, t - 0.55) * 2.2, 0, 1)
+        return mix(rgb("#ff3b2f"), rgb("#5a0d12"), burst ** 2) + 0.12 * np.exp(-((s - t) / 0.05) ** 2)[..., None]
+    a.paint(R_BODY, body)
+    a.paint(R_NECK, wood(rgb("#7a4a26"), 661))
+    a.paint(R_PARTS, metal(rgb("#d9dde2"), 662, brushed=False, shine=0.5))
+    # the body: a rounded double-cutaway shape, flat front and back (faces forward, -Z)
+    a.paint((0, 300, 256, 20), fill(rgb("#3a0a0e")))
+    def outline(th):   # two round bouts (big below, small above) with a waist, and a dip for the neck
+        d = np.array((math.cos(th), math.sin(th)))
+        r = 0.0
+        for (cx, cy), rad in (((0, -0.1), 0.25), ((0, 0.16), 0.18)):
+            c = np.array((cx, cy))
+            b = np.dot(d, c)
+            disc = b * b - (np.dot(c, c) - rad * rad)
+            if disc >= 0: r = max(r, b + math.sqrt(disc))
+        return r - 0.07 * math.exp(-((th % TAU - math.pi / 2) / 0.2) ** 2)
+    flat_shape(m, outline, 72, (0, 0.0, 0), 1.0, 0.09, region(R_BODY), region((0, 300, 256, 20)), facing=(0, 0, -1))
+    # the neck and the head
+    tube(m, [(0, 0.1, -0.02), (0, 0.95, -0.02)], lambda t: 0.035, 8, region(R_NECK), shape=(1.0, 0.5), caps=True, twist_up=(0, 0, 1))
+    tube(m, [(0, 0.95, 0), (0.02, 1.13, -0.01)], lambda t: 0.055 - 0.01 * t, 8, region(R_NECK), shape=(1.0, 0.35), caps=True,
+         twist_up=(0, 0, 1))
+    for k in range(3):   # the tuning pegs
+        sphere(m, (0.075, 1.0 + 0.05 * k, 0), 0.015, 6, region(R_PARTS))
+        sphere(m, (-0.045, 1.0 + 0.05 * k, 0), 0.015, 6, region(R_PARTS))
+    for y in (-0.1, 0.05):   # pickups
+        tube(m, [(-0.08, y, -0.05), (0.08, y, -0.05)], lambda t: 0.018, 6, region(R_PARTS), shape=(1, 0.4), caps=True)
+    m.v = [(x, y, z) for x, y, z in m.v]
+    finish_gear(m, a, "item-mesh-guitar", "Electric Guitar",
+                "A red sunburst electric guitar. Click to play a chord and send music notes floating up. A real mesh, made by Guts.",
+                110, "Click to rock!", (0, 0.45, 0), GUITAR_SCRIPT)
+
+
 MAKERS = [spiky_hair, long_hair, ponytail, afro, swept_hair, space_buns, mohawk, bob_cut,
           bolt_cap, cowboy_hat, fedora, knit_beanie, viking_helmet, wizard_hat, chef_hat, headphones,
           round_glasses, star_shades, bolt_chain, bow_tie, rubber_duck, fox_tail,
-          bolt_blade, lumber_axe, pizza_slice, ice_cream, red_balloon, sparkle_wand, squeaky_hammer]
+          bolt_blade, lumber_axe, pizza_slice, ice_cream, red_balloon, sparkle_wand, squeaky_hammer,
+          # batch two
+          messy_curls, braided_pigtails, long_wavy, man_bun, big_quiff, midnight_fringe, twin_tails, shaggy_surfer,
+          top_hat, tricorn, royal_crown, party_hat, bucket_hat, hard_hat, cat_ears,
+          aviators, backpack, dragon_wings, parrot, moustache,
+          cutlass, flashlight, bolt_cola, cookie, guitar]
 
 
 def main():
