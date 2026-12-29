@@ -1021,6 +1021,8 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     m_lit->setBool("uClothing", false);
     m_lit->setBool("uFace", false);
     m_lit->setFloat("uBlink", 0.0f);
+    m_lit->setVec2("uFaceLook", glm::vec2(0.0f));
+    m_lit->setFloat("uFaceBrows", 0.0f);
     m_lit->setMat4("uView", view);
     m_lit->setMat4("uProj", proj);
     m_lit->setVec3("uViewPos", camera.position());
@@ -1898,6 +1900,19 @@ Mesh* SceneRenderer::terrainMesh(Scene& scene) {
     return m_terrainMesh.get();
 }
 
+namespace {
+// Does this Head's face blink on its own? Not when the game turned blinking off
+// (Workspace.AutoBlink), or its character did (Humanoid.AutoBlink: an AutoBlink attribute).
+bool autoBlinks(const Scene& scene, const SceneNode* head) {
+    if (!scene.world().autoBlink) return false;
+    for (const SceneNode* p = head->parent; p; p = p->parent) {
+        if (const Attribute* a = p->findAttribute("AutoBlink"); a && a->type == Attribute::Bool) return a->b;
+        if (p->kind == NodeKind::Model) break;
+    }
+    return true;
+}
+} // namespace
+
 void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editing) {
     const WaterSystem& waves = scene.water();
     if (!waves.active()) {
@@ -2144,8 +2159,24 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
                 bindTex(5, cloth);
                 m_lit->setInt("uDecal", 5);
                 m_lit->setBool(face ? "uFace" : "uClothing", true);
-                if (face) m_lit->setFloat("uMouthOpen", LipSync::mouth(node->id));   // lip sync (LipSync.h)
-                if (face) m_lit->setFloat("uBlink", Realism::blinkAt(now() - m_startTime, node->id));   // blinking (Realism.h)   // blinking (Realism.h)
+                if (face) {
+                    // Talking (LipSync.h) and blinking (Realism.h) on their own, and the face an
+                    // animation shows (Anim::showFace) on top: the most open mouth and most shut eyes win.
+                    float mouth = LipSync::mouth(node->id);
+                    float blink = autoBlinks(scene, node) ? Realism::blinkAt(now() - m_startTime, node->id) : 0.0f;
+                    glm::vec2 look(0.0f);
+                    float brows = 0.0f;
+                    if (node->animFaceOn) {
+                        blink = std::max(blink, node->animFace[0]);
+                        mouth = std::max(mouth, node->animFace[1]);
+                        look = {node->animFace[2], node->animFace[3]};
+                        brows = node->animFace[4];
+                    }
+                    m_lit->setFloat("uMouthOpen", mouth);
+                    m_lit->setFloat("uBlink", blink);
+                    m_lit->setVec2("uFaceLook", look);
+                    m_lit->setFloat("uFaceBrows", brows);
+                }
             }
             // A T-shirt: a picture on the front of the torso.
             unsigned tee = !node->tshirt.empty() ? Textures::get(node->tshirt) : 0;
