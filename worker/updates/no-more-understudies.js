@@ -1,5 +1,5 @@
 export default {
-  id: 'no-more-understudies', name: 'No More Understudies', version: '0.8.4', time: 1798533600, tag: 'Scripting',
+  id: 'no-more-understudies', name: 'No More Understudies', version: '0.8.4', time: 1798533600, tag: 'Engine',
   summary: 'About 60 Roblox classes that scripts could make but that did nothing now really work.',
   items: [
     'Game UI: UISizeConstraint, UITextSizeConstraint, UIFlexItem, UIPageLayout (swipe or scroll between pages, Next/Previous/JumpTo), UITableLayout, Path2D lines and UIDragDetector dragging',
