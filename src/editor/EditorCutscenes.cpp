@@ -5,7 +5,10 @@
 // (or "Play when the game starts") does the same with the game's camera (ScriptEngine.cpp).
 #include "Editor.h"
 #include "panels/ViewportPanel.h"
+#include "../core/Log.h"
+#include "../core/Paths.h"
 #include "../renderer/MeshLibrary.h"
+#include "../scene/FilmFrames.h"
 #include "../scene/Scene.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -13,10 +16,15 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <imgui.h>
 #include <algorithm>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -103,6 +111,12 @@ bool cameraAt(const std::vector<SceneNode*>& shots, double t, float baseFov, glm
     }
     return false;
 }
+// How long the whole cutscene takes (seconds): every glide and every stay.
+double lengthOf(const std::vector<SceneNode*>& shots) {
+    double total = 0.0;
+    for (size_t i = 0; i < shots.size(); ++i) total += (i ? numAttr(shots[i], "Time", 2.0) : 0.0) + numAttr(shots[i], "Hold", 0.0);
+    return total;
+}
 // Put a shot where the Studio camera is, looking the same way.
 void placeShot(SceneNode* s, const Camera& cam) {
     const glm::vec3 eye = cam.position(), fwd = cam.forward();
@@ -122,7 +136,76 @@ void Editor::stopCutscenePreview() {
     cam.fov = m_cutPreviewFov;
 }
 
+// Render to pictures: a few frames each time round (about 40 ms of work), until all are saved.
+void Editor::stepCutsceneRender() {
+    CutRender& r = m_cutRender;
+    if (!r.active) return;
+    SceneNode* cut = m_scene->findById(r.cutscene);
+    if (!cut || m_playing) {
+        r.active = false;
+        r.note = !cut ? "Stopped: the cutscene was deleted." : "Stopped: Play started.";
+        return;
+    }
+    const std::vector<SceneNode*> shots = shotsOf(cut);
+    const double end = lengthOf(shots);
+    const auto started = std::chrono::steady_clock::now();
+    // The shot markers are hidden in the pictures, like in the game (the camera sits inside them).
+    std::vector<std::pair<SceneNode*, float>> hidden;
+    m_scene->forEach([&](SceneNode* n) {
+        if (isCutscene(n)) for (SceneNode* s : shotsOf(n)) { hidden.push_back({s, s->transparency}); s->transparency = 1.0f; }
+    });
+    struct Unhide {
+        std::vector<std::pair<SceneNode*, float>>& h;
+        ~Unhide() { for (auto& [n, t] : h) n->transparency = t; }
+    } unhide{hidden};
+    while (r.next < r.total) {
+        // (The very last frame is a hair before the end, so it's still on the last shot.)
+        const double t = std::min(FilmFrames::frameTime(r.next, r.fps), std::max(0.0, end - 1e-4));
+        glm::mat4 frame = shotFrame(shots.back());
+        float fov = (float)numAttr(shots.back(), "FieldOfView", r.fov);
+        cameraAt(shots, t, r.fov, frame, fov);
+        Camera cam = m_viewport->camera();
+        cam.clearScripted();
+        cam.useCFrame = true;
+        cam.noInput = true;
+        cam.cframe = frame;
+        cam.fov = fov;
+        const std::string png = m_viewport->snapshotPngFrom(cam, r.width, r.height);
+        const std::filesystem::path file = std::filesystem::path(r.folder) / FilmFrames::fileName(r.next);
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out.write(png.data(), (std::streamsize)png.size());
+        out.close();
+        if (png.empty() || !out) {
+            r.active = false;
+            r.note = "Couldn't save " + file.string() + " (is the disk full, or the folder read-only?)";
+            Log::warn("Cutscene render: " + r.note);
+            return;
+        }
+        ++r.next;
+        if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(40)) return;
+    }
+    // All saved.
+    r.active = false;
+    r.note = "Saved " + std::to_string(r.total) + " pictures in " + r.folder;
+    Log::info("Cutscene render: " + r.note);
+    if (r.video && m_ffmpeg == 1) {
+        r.videoPath = (std::filesystem::path(r.folder) / (FilmFrames::safeName(cut->name) + ".mp4")).string();
+        const std::string cmd = FilmFrames::videoCommand(r.folder, r.fps, r.videoPath);
+        if (cmd.empty()) {
+            r.note += ". (No video: the folder's name has characters a command can't take.)";
+        } else {
+            auto state = std::make_shared<std::atomic<int>>(0);
+            r.videoState = state;
+            std::thread([cmd, state] { state->store(std::system(cmd.c_str()) == 0 ? 1 : 2); }).detach();
+        }
+    }
+}
+
 void Editor::renderCutscenes() {
+    // Tests: GB_TEST_RENDER_CUTSCENE=1 opens this and presses Render once (the first cutscene).
+    static bool testRender = std::getenv("GB_TEST_RENDER_CUTSCENE") != nullptr;
+    if (testRender) m_showCutscenes = true;
+    stepCutsceneRender();
     SceneNode* cut = m_cutsceneId ? m_scene->findById(m_cutsceneId) : nullptr;
     if (cut && !isCutscene(cut)) cut = nullptr;
     // The preview runs even while the window is tucked away, until it ends or play starts.
@@ -213,8 +296,7 @@ void Editor::renderCutscenes() {
     }
     ImGui::EndDisabled();
 
-    double total = 0.0;
-    for (size_t i = 0; i < shots.size(); ++i) total += (i ? numAttr(shots[i], "Time", 2.0) : 0.0) + numAttr(shots[i], "Hold", 0.0);
+    const double total = lengthOf(shots);
     ImGui::TextDisabled("%d shots, %.1f seconds long", (int)shots.size(), total);
 
     if (ImGui::BeginTable("shots", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
@@ -265,5 +347,77 @@ void Editor::renderCutscenes() {
     }
     ImGui::Spacing();
     ImGui::TextDisabled("Shots are only markers: they turn invisible when the game runs.");
+
+    // ---- Render to pictures: the camera move as a picture sequence (and a video) -------------
+    ImGui::Separator();
+    ImGui::TextUnformatted("Render to pictures");
+    ImGui::TextWrapped("Films the cutscene from Studio's camera, one picture per frame, for videos and trailers. "
+                       "Edit it in any video editor, or let Studio make an .mp4.");
+    static const int fpsList[] = {24, 30, 60};
+    static const char* fpsNames[] = {"24 fps (film)", "30 fps", "60 fps"};
+    static const int sizeW[] = {1280, 1920, 3840}, sizeH[] = {720, 1080, 2160};
+    static const char* sizeNames[] = {"720p (1280x720)", "1080p (1920x1080)", "4K (3840x2160)"};
+    CutRender& r = m_cutRender;
+    ImGui::BeginDisabled(r.active);
+    ImGui::SetNextItemWidth(150);
+    ImGui::Combo("##fps", &m_cutFpsPick, fpsNames, 3);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(170);
+    ImGui::Combo("##size", &m_cutSizePick, sizeNames, 3);
+    if (m_ffmpeg < 0) {   // (looked for once, the first time this shows)
+#ifdef _WIN32
+        m_ffmpeg = std::system("ffmpeg -version >NUL 2>&1") == 0 ? 1 : 0;
+#else
+        m_ffmpeg = std::system("ffmpeg -version >/dev/null 2>&1") == 0 ? 1 : 0;
+#endif
+    }
+    if (m_ffmpeg == 1) ImGui::Checkbox("Also make an .mp4 video", &m_cutWantVideo);
+    else ImGui::TextDisabled("Install ffmpeg (free) and Studio makes an .mp4 too.");
+    ImGui::EndDisabled();
+    const int fps = fpsList[std::clamp(m_cutFpsPick, 0, 2)];
+    const int frames = FilmFrames::frameCount(total, fps);
+    if (!r.active) {
+        ImGui::BeginDisabled(shots.size() < 2 || m_playing);
+        const bool testGo = testRender && shots.size() >= 2 && !m_playing;
+        if (ImGui::Button("Render") || testGo) {
+            testRender = false;
+            stopCutscenePreview();
+            char stamp[32];
+            const std::time_t now = std::time(nullptr);
+            std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H-%M-%S", std::localtime(&now));
+            const std::filesystem::path folder = Paths::gamesFolder() / "Renders" / (FilmFrames::safeName(cut->name) + " " + stamp);
+            std::error_code ec;
+            std::filesystem::create_directories(folder, ec);
+            r = CutRender{};
+            if (ec) {
+                r.note = "Couldn't make the folder " + folder.string();
+            } else {
+                r.active = true;
+                r.cutscene = cut->id;
+                r.fps = fps;
+                r.total = frames;
+                r.width = sizeW[std::clamp(m_cutSizePick, 0, 2)];
+                r.height = sizeH[std::clamp(m_cutSizePick, 0, 2)];
+                r.fov = cam.fov;
+                r.video = m_cutWantVideo;
+                r.folder = folder.string();
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::TextDisabled("%d pictures", frames);
+    } else {
+        ImGui::ProgressBar(r.total ? (float)r.next / (float)r.total : 0.0f, ImVec2(-90, 0));
+        ImGui::SameLine();
+        if (ImGui::Button("Stop")) { r.active = false; r.note = "Stopped after " + std::to_string(r.next) + " pictures, in " + r.folder; }
+    }
+    if (!r.note.empty()) ImGui::TextWrapped("%s", r.note.c_str());
+    if (r.videoState) {
+        const int v = r.videoState->load();
+        if (v == 0) ImGui::TextDisabled("Making the video...");
+        else if (v == 1) ImGui::TextWrapped("Video: %s", r.videoPath.c_str());
+        else ImGui::TextWrapped("ffmpeg couldn't make the video; the pictures are still there.");
+    }
+    if (!r.folder.empty() && !r.active && ImGui::SmallButton("Copy folder path")) ImGui::SetClipboardText(r.folder.c_str());
     ImGui::End();
 }

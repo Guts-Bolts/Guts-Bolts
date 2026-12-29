@@ -2,6 +2,7 @@
 #include "../scene/PlaySnapshot.h"
 #include "AiTools.h"
 #include <functional>
+#include <atomic>
 #include <memory>
 #include <set>
 #include <string>
@@ -582,6 +583,22 @@ private:
     uint64_t m_cutsceneId = 0;
     double   m_cutPreviewStart = 0.0;
     float    m_cutPreviewFov = 60.0f;
+    // Render to pictures: the cutscene, one PNG per frame, into a folder in Renders (and an
+    // .mp4 when ffmpeg is on this computer). A few frames each time round, so Studio stays usable.
+    struct CutRender {
+        bool        active = false;
+        uint64_t    cutscene = 0;
+        int         next = 0, total = 0, fps = 30, width = 1920, height = 1080;
+        float       fov = 60.0f;
+        bool        video = true;
+        std::string folder, videoPath, note;
+        std::shared_ptr<std::atomic<int>> videoState;   // 0 making it, 1 done, 2 failed (ffmpeg runs on its own thread)
+    };
+    CutRender m_cutRender;
+    int      m_cutFpsPick = 1, m_cutSizePick = 1;   // 24 / 30 / 60 fps; 720p / 1080p / 4K
+    bool     m_cutWantVideo = true;
+    int      m_ffmpeg = -1;                          // is ffmpeg on this computer? (-1 = not looked yet)
+    void     stepCutsceneRender();
     // New from Template (EditorTemplates.cpp)
     bool m_showTemplates = false;
     int  m_templateKind = 0;
