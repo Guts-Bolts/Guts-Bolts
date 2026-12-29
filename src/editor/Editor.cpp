@@ -16,6 +16,8 @@
 #include "../online/Protocol.h"
 #include "Plugins.h"
 #include "../scene/Physics.h"
+#include "../scene/Placement.h"
+#include "../scene/Animation.h"
 #include "../scripting/ScriptEngine.h"
 #include "Theme.h"
 #include "Icons.h"
@@ -2463,8 +2465,64 @@ SceneNode* Editor::addPrimitive(const char* label, PrimitiveType type) {
     std::string name = std::string(label) + " " + std::to_string(m_objCounter);
     auto* node = m_scene->addNode(name, type, MeshLibrary::get(type));
     node->transform.position = spawnPoint() + glm::vec3(0, type == PrimitiveType::Plane ? 0.01f : 0.5f, 0);
+    placeOnSurface(node);
     m_scene->select(node);
     return node;
+}
+
+// A new part lands on whatever is in the middle of the view: sitting on it, turned to
+// match it (a wall, a ramp, the side of a box). Nothing there, or too far: where it was.
+void Editor::placeOnSurface(SceneNode* node) {
+    if (!node || node->parent != m_scene->root()) return;
+    const glm::vec3 from = m_viewport->cameraPosition();
+    const glm::vec3 dir = glm::normalize(m_viewport->cameraPivot() - from);
+    if (!std::isfinite(dir.x)) return;
+    float dist = 0.0f;
+    SceneNode* hit = Physics::raycastIf(*m_scene, from, dir, &dist, [node](const SceneNode* n) { return n != node && !n->locked; });
+    if (!hit || dist > 400.0f) return;
+    const glm::vec3 point = from + dir * dist;
+    const glm::vec3 n = hit == m_scene->terrainNode() ? glm::vec3(0, 1, 0) : Placement::sideAt(Physics::worldOBB(hit), point);
+    const glm::quat turn = Placement::topTo(n);
+    node->transform.rotation = Anim::quatToEuler(turn);
+    node->transform.position = Placement::restOn(point, n, node->transform.scale, turn);
+}
+
+// Drop (End, like other editors): each picked thing falls straight down until it sits on
+// whatever is below it.
+void Editor::dropSelected() {
+    int dropped = 0;
+    for (SceneNode* root : m_scene->selectionRoots()) {
+        if (!canEdit(root)) continue;
+        AABB box{};
+        bool any = false;
+        std::vector<SceneNode*> stack{root};
+        while (!stack.empty()) {
+            SceneNode* k = stack.back(); stack.pop_back();
+            if (k->isPart()) {
+                AABB b = Physics::worldBounds(k);
+                if (!any) box = b; else { box.min = glm::min(box.min, b.min); box.max = glm::max(box.max, b.max); }
+                any = true;
+            }
+            for (auto& c : k->children) stack.push_back(c.get());
+        }
+        if (!any) continue;
+        glm::vec3 spots[5];
+        Placement::bottomSpots(box, spots);
+        const float lift = 0.05f;
+        float fall = -1.0f;
+        for (const glm::vec3& s : spots) {
+            float d = 0.0f;
+            if (Physics::raycastIf(*m_scene, s + glm::vec3(0, lift, 0), glm::vec3(0, -1, 0), &d,
+                                   [root](const SceneNode* n) { return !root->isAncestorOf(n) && n != root; }))
+                if (fall < 0.0f || d - lift < fall) fall = std::max(0.0f, d - lift);
+        }
+        if (fall <= 1e-3f) continue;
+        glm::vec3 d(0.0f, -fall, 0.0f);
+        if (root->parent) d = glm::vec3(glm::inverse(root->parentFrame()) * glm::vec4(d, 0.0f));
+        root->transform.position += d;
+        ++dropped;
+    }
+    if (!dropped && !m_scene->selectionRoots().empty()) Log::info("Drop: nothing below to land on (or it's already sitting on something).");
 }
 
 void Editor::spawnPrimitive(PrimitiveType type) {
@@ -3070,6 +3128,7 @@ void Editor::handleShortcuts() {
     if (handleBlenderKeys()) return;   // G, R, H, X, M, / ... (EditorBlender.cpp)
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) m_outliner->beginRename(m_scene->selected());
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) deleteSelected();
+    if (ImGui::IsKeyPressed(ImGuiKey_End, false)) dropSelected();
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { m_scene->deselect(); m_state.connectTool = -1; }
 }
 
@@ -4118,6 +4177,7 @@ void Editor::renderMenuBar() {
         if (ImGui::MenuItem("Copy",      "Ctrl+C", false, editable)) copySelected();
         if (ImGui::MenuItem("Paste",     "Ctrl+V", false, !m_clipboard.empty())) paste();
         if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editable)) duplicateSelected();
+        if (ImGui::MenuItem("Drop onto Surface Below", "End", false, editable)) dropSelected();
         if (ImGui::MenuItem("Delete",    "Del",    false, sel && !m_scene->isProtected(sel))) deleteSelected();
         if (ImGui::MenuItem("Rename",    "F2",     false, editable)) m_outliner->beginRename(sel);
         ImGui::Separator();
