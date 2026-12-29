@@ -164,7 +164,7 @@ uniform float uAlpha;
 uniform bool  uSelected;
 uniform vec3  uViewPos;
 uniform float uTime;
-uniform int   uShading;       // Studio's view style: 0 the real look, 1 Solid, 2 Flat colours (SceneRenderer::Shading)
+uniform int   uShading;       // Studio's view style: 0 the real look, 1 Solid, 2 Flat colours, 4 Clay, 5 Normals (SceneRenderer::Shading)
 uniform float uXrayFade;      // X-ray: how much see-through to add (0 = none)
 
 uniform vec3  uSunDir;        // surface -> sun
@@ -1115,6 +1115,15 @@ void main() {
         color = albedo * (0.12 + 0.75 * head * head + 0.3 * top) * 1.3;
     } else if (uShading == 2) {
         color = albedo * 1.1;
+    } else if (uShading == 4) {   // Clay: one matte grey under a soft studio light, so only the shape shows
+        float head = max(dot(N, V), 0.0);
+        float top  = N.y * 0.5 + 0.5;
+        float rim  = pow(1.0 - head, 4.0);
+        color = vec3(0.72, 0.71, 0.69) * (0.18 + 0.62 * head + 0.32 * top) + vec3(0.10) * rim;
+        alpha = max(alpha, 0.999);
+    } else if (uShading == 5) {   // Normals: the way each surface faces, as a colour (X red, Y green, Z blue)
+        color = N * 0.5 + 0.5;
+        alpha = max(alpha, 0.999);
     }
     alpha *= 1.0 - uXrayFade;
 
