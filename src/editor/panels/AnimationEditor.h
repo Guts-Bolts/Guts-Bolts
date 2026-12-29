@@ -85,7 +85,7 @@ private:
     // The "..." menu's windows.
     bool        m_openSaveAs = false, m_openPublish = false, m_openImport = false, m_openWords = false;
     std::string m_words, m_wordsNote;   // "Make from words..." (AnimFromText.h)
-    std::string m_saveAsName, m_pubName, m_pubDesc, m_importId, m_message;
+    std::string m_saveAsName, m_pubName, m_pubDesc, m_pubId, m_importId, m_message;   // m_pubId: "gb:1234" once published
     bool        m_pubPublic = false, m_busy = false, m_doneRequested = false;
     double      m_messageAt = -100.0;
     std::string m_importQuery, m_importLoaded;

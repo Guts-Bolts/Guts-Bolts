@@ -4,6 +4,7 @@
 #include "core/Log.h"
 #include "game/GameSession.h"
 #include "renderer/Mesh.h"
+#include "scene/FilmFrames.h"
 #include "scene/Scene.h"
 
 #include <imgui.h>
@@ -34,6 +35,19 @@ bool has(const std::vector<Log::Entry>& lines, const std::string& text) {
 } // namespace
 
 int main() {
+    // Render to pictures (Cutscene Maker): which frames, their names, the video command.
+    check(FilmFrames::frameCount(2.0, 30) == 61, "2 seconds at 30 fps is 61 pictures (the start and the end both)");
+    check(FilmFrames::frameCount(0.0, 24) == 1 && FilmFrames::frameCount(1.0, 0) == 0, "no length is one picture; 0 fps is none");
+    check(FilmFrames::frameTime(30, 30) == 1.0, "picture 31 at 30 fps is 1 second in");
+    check(FilmFrames::fileName(0) == "frame_00001.png" && FilmFrames::fileName(119) == "frame_00120.png", "pictures are numbered from 1");
+    check(FilmFrames::safeName("Intro/../\"x\"") == "Intro_____x_", "a cutscene's name can't leave the Renders folder");
+    check(FilmFrames::safeName("  ") == "Cutscene", "an empty name gets one");
+    const std::string cmd = FilmFrames::videoCommand("/home/me/Renders/Intro", 30, "/home/me/Renders/Intro/Intro.mp4");
+    check(cmd.find("-framerate 30") != std::string::npos && cmd.find("frame_%05d.png") != std::string::npos &&
+          cmd.find("libx264") != std::string::npos, "the video command joins the pictures at the right speed");
+    check(FilmFrames::videoCommand("/tmp/a\"; rm -rf ~; \"", 30, "/tmp/v.mp4").empty() &&
+          FilmFrames::videoCommand("/tmp/$(boom)", 30, "/tmp/v.mp4").empty(), "a folder name can't sneak a command in");
+
     Mesh::headless = true;
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();

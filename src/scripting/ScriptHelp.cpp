@@ -208,7 +208,7 @@ const std::vector<Entry>& all() {
         {"UnbindAction", "ContextActionService:UnbindAction(name)", "Stops a BindAction", false},
         {"GetPlayerFromCharacter", "Players:GetPlayerFromCharacter(model) -> Player?", "Whose character this is (nil if nobody's)", false},
         {"GetPlayers", "Players:GetPlayers() -> {Player}", "Everyone in the game", false},
-        {"LoadAnimation", "animator:LoadAnimation(animation) -> AnimationTrack", "Get a track you can :Play()", false},
+        {"LoadAnimation", "animator:LoadAnimation(animation) -> AnimationTrack", "Get a track you can :Play() (its AnimationId, like \"gb:1234\", plays a published animation)", false},
         {"ApplyDescription", "humanoid:ApplyDescription(description)", "Dress the character in an outfit (a HumanoidDescription)", false},
         {"GetAppliedDescription", "humanoid:GetAppliedDescription() -> HumanoidDescription", "The outfit the character has on now", false},
         {"SetAccessories", "description:SetAccessories({ { AssetId = 123, AccessoryType = Enum.AccessoryType.Hat } })", "Picks every accessory of an outfit at once (one of each kind)", false},

@@ -691,16 +691,11 @@ std::string AnimationEditor::fileText(const std::string& name) {
 }
 
 void AnimationEditor::importText(const std::string& text, const std::string& fallbackName) {
-    nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
-    std::string clipText, name = fallbackName;
-    if (j.is_object() && j.value("format", std::string()) == "gbanim" && j.contains("clip")) {
-        clipText = j["clip"].dump();
-        name = j.value("name", fallbackName);
-    } else if (j.is_object() && j.contains("keys")) {
-        clipText = text;   // just the keyframes (an Animation object's text)
-    }
-    if (clipText.empty()) { m_message = "That isn't a Guts&Bolts animation."; m_messageAt = ImGui::GetTime(); return; }
-    createAnimation(name, Anim::dump(Anim::parse(clipText)));
+    Anim::Clip clip;
+    std::string name;
+    if (!Anim::parseFile(text, clip, &name)) { m_message = "That isn't a Guts&Bolts animation."; m_messageAt = ImGui::GetTime(); return; }
+    if (name.empty()) name = fallbackName;
+    createAnimation(name, Anim::dump(clip));
     m_message = "Imported \"" + name + "\".";
     m_messageAt = ImGui::GetTime();
 }
@@ -777,7 +772,7 @@ void AnimationEditor::drawFileMenu(Anim::Clip& c) {
         save(c);
     }
     if (ImGui::BeginMenu("Export")) {
-        if (ImGui::MenuItem("Publish to Guts&Bolts...")) { m_openPublish = true; m_pubName = a->name; m_pubDesc.clear(); }
+        if (ImGui::MenuItem("Publish to Guts&Bolts...")) { m_openPublish = true; m_pubName = a->name; m_pubDesc.clear(); m_pubId.clear(); }
         if (ImGui::MenuItem("To a File (.gbanim)")) {
             std::error_code ec;
             const std::filesystem::path dir = Paths::appFolder() / "animations";
@@ -880,14 +875,15 @@ void AnimationEditor::drawDialogs() {
         if (!Online::online()) {
             ImGui::TextWrapped("Log in to Guts&Bolts first (File > Log In) to publish animations.");
         } else {
-            ImGui::TextWrapped("Put this animation on Guts&Bolts. Public animations show in the Library so other creators "
-                               "can use them in their games; private ones are only for you.");
+            ImGui::TextWrapped("Put this animation on Guts&Bolts and get its ID, for scripts: set an Animation's "
+                               "AnimationId to it and LoadAnimation plays it. Public animations show in the Library so "
+                               "other creators can use them too; private ones are hidden, but still play in your games.");
             ImGui::Spacing();
             ImGui::SetNextItemWidth(-90);
             ImGui::InputText("Name", &m_pubName);
             ImGui::InputTextMultiline("Description", &m_pubDesc, ImVec2(-90, 50));
             if (ImGui::RadioButton("Public: anyone can find and use it", m_pubPublic)) m_pubPublic = true;
-            if (ImGui::RadioButton("Private: only you", !m_pubPublic)) m_pubPublic = false;
+            if (ImGui::RadioButton("Private: hidden from the Library", !m_pubPublic)) m_pubPublic = false;
             ImGui::Spacing();
             ImGui::BeginDisabled(m_busy || m_pubName.empty());
             if (ImGui::Button("Publish", ImVec2(120, 28))) {
@@ -903,11 +899,24 @@ void AnimationEditor::drawDialogs() {
                     if (!res.value("ok", false)) { m_message = res.value("error", std::string("Couldn't publish it.")); return; }
                     const nlohmann::json& as = res.contains("asset") ? res["asset"] : nlohmann::json::object();
                     const long long num = as.value("num", 0LL);
-                    m_message = "Published! Its ID is " + (num ? std::to_string(num) : as.value("id", std::string("?"))) + ".";
+                    m_pubId = "gb:" + (num ? std::to_string(num) : as.value("id", std::string()));
+                    m_message = "Published! Its ID is " + m_pubId + ".";
                 });
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
+            // The ID, ready to paste into a script (or an Animation's AnimationId in Properties).
+            if (m_pubId.size() > 3) {
+                if (ImGui::Button("Copy ID", ImVec2(100, 28))) {
+                    ImGui::SetClipboardText(m_pubId.c_str());
+                    m_message = "Copied " + m_pubId + ". In a script: animation.AnimationId = \"" + m_pubId + "\"";
+                    m_messageAt = ImGui::GetTime();
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("local anim = Instance.new(\"Animation\")\nanim.AnimationId = \"%s\"\n"
+                                      "humanoid:LoadAnimation(anim):Play()", m_pubId.c_str());
+                ImGui::SameLine();
+            }
         }
         if (ImGui::Button("Close", ImVec2(100, 28))) ImGui::CloseCurrentPopup();
         if (!m_message.empty() && ImGui::GetTime() - m_messageAt < 30.0) ImGui::TextWrapped("%s", m_message.c_str());

@@ -367,10 +367,15 @@ void Editor::render(float dt) {
     handleShortcuts();
     checkModeling();
     // (A script paused at a Lua Debugger breakpoint pauses the whole game, like F6.)
-    if (m_playing && (!m_state.simPaused || m_state.simStep) && !m_session->scripts().debugPaused()) {
+    // (A path-traced film frame still getting cleaner: the game waits for it.)
+    const bool filmWaits = m_cutRender.active && m_cutRender.simulate && m_cutRender.frameBusy;
+    if (m_playing && (!m_state.simPaused || m_state.simStep) && !m_session->scripts().debugPaused() && !filmWaits) {
         // F6 pauses the world; F7 moves it on by one frame.
         const auto simulationStart = std::chrono::steady_clock::now();
-        m_session->update(m_state.simStep ? 1.0f / 60.0f : dt, m_viewport->cameraYaw(), true, m_viewport->swimLook());
+        // (Filming a cutscene with the game running: exactly one frame of the film per update.)
+        const bool filming = m_cutRender.active && m_cutRender.simulate;
+        m_session->update(filming ? 1.0f / (float)m_cutRender.fps : m_state.simStep ? 1.0f / 60.0f : dt,
+                          m_viewport->cameraYaw(), true, m_viewport->swimLook());
         m_perfSimulationMs = std::chrono::duration<float, std::milli>(
             std::chrono::steady_clock::now() - simulationStart).count();
         m_state.simStep = false;

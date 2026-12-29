@@ -149,7 +149,7 @@ void refreshRobloxMeshProperty(lua_State* L, SceneNode* instance, const std::str
         const std::string url = stringAttr(instance, property.c_str());
         const std::string id = RobloxMesh::assetId(url);
         if (!url.empty() && id.empty()) return; // don't clear a working texture for an unsupported built-in URI
-        const std::string file = id.empty() ? std::string{} : RobloxMesh::fetch(id, ".png");
+        const std::string file = id.empty() ? std::string{} : RobloxMesh::fetchPicture(id);
         part->texture = file;
         if (!meshPart) {
             part->color = !file.empty() ? vectorAttr(instance, "VertexColor", glm::vec3(1.0f))
@@ -1622,7 +1622,10 @@ bool surfaceNewIndex(lua_State* L, SceneNode* n, const char* k) {
     if (std::string* pic = variantPicture(n->variant, k)) {
         *pic = lua_type(L, 3) == LUA_TNUMBER ? "gb:" + std::to_string((long long)lua_tointeger(L, 3))
              : lua_isnil(L, 3) ? std::string() : std::string(luaL_checkstring(L, 3));
-        if (pic->rfind("rbxassetid://", 0) == 0) *pic = "gb:" + pic->substr(13);
+        // A Roblox picture link is a Roblox asset, not a Guts&Bolts Library ID: fetch the picture
+        // (like TextureId does), else keep the link (it shows nothing, but no wrong picture either).
+        if (pic->rfind("rbxassetid://", 0) == 0)
+            if (const std::string file = RobloxMesh::fetchPicture(RobloxMesh::assetId(*pic)); !file.empty()) *pic = file;
         clampVariant(n->variant);
         return true;
     }
@@ -2859,7 +2862,11 @@ int inst_index(lua_State* L) {
         if (is(k, "Looped"))      { lua_pushboolean(L, c.loop); return 1; }
         if (is(k, "Priority"))    { lua_pushstring(L, Anim::kPriorityNames[(int)c.priority]); return 1; }
         if (is(k, "Length"))      { lua_pushnumber(L, c.length()); return 1; }
-        if (is(k, "AnimationId")) { lua_pushstring(L, ""); return 1; }
+        if (is(k, "AnimationId")) {   // a published animation ("gb:1234"); "" = its own keyframes
+            const Attribute* id = n->findAttribute("AnimationId");
+            lua_pushstring(L, id && id->type == Attribute::String ? id->s.c_str() : "");
+            return 1;
+        }
     }
     if (n->isDecal()) {
         if (is(k, "Texture"))      { lua_pushstring(L, n->texture.c_str()); return 1; }
@@ -3122,6 +3129,20 @@ int inst_set(lua_State* L) {
     bool part = n->kind == NodeKind::Part;
     Scene* scene = E(L)->scene();
 
+    if (n->isAnimation() && is(k, "AnimationId")) {
+        // "gb:1234" or 1234 (what Studio's Publish gives): LoadAnimation then plays that
+        // published animation instead of this object's own keyframes. "" = its own again.
+        std::string id = lua_type(L, 3) == LUA_TNUMBER ? std::to_string((long long)lua_tonumber(L, 3))
+                                                         : std::string(luaL_checkstring(L, 3));
+        id = Online::assetRef(id);
+        auto& attrs = n->attributes;
+        attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const Attribute& a) { return a.name == "AnimationId"; }), attrs.end());
+        if (!id.empty()) {
+            Attribute a; a.name = "AnimationId"; a.type = Attribute::String; a.s = id;
+            attrs.push_back(a);
+        }
+        return 0;
+    }
     if (n->isAnimation() && (is(k, "Looped") || is(k, "Priority"))) {
         Anim::Clip c = Anim::parse(n->source);
         if (is(k, "Looped")) c.loop = lua_toboolean(L, 3);
@@ -3997,6 +4018,16 @@ int loadOnto(lua_State* L, uint64_t rig, int idx) {
                                              className(L, a), a->name.c_str());
     SceneNode* r = E(L)->scene()->findById(rig);
     if (!r) return luaL_error(L, "LoadAnimation: this character or model isn't in the game");
+    // AnimationId set: the published animation (fetched once per game), not its own keyframes.
+    if (const Attribute* idAttr = a->findAttribute("AnimationId"); idAttr && idAttr->type == Attribute::String && !idAttr->s.empty()) {
+        const std::string published = Anim::publishedId(idAttr->s);
+        if (!published.empty()) {
+            pushTrack(L, E(L)->publishedAnimationTrack(published, rig, a->id, a->name));
+            return 1;
+        }
+        Log::warn("LoadAnimation: AnimationId \"" + idAttr->s + "\" isn't a Guts&Bolts animation ID (like gb:1234), so " +
+                  a->name + " plays its own keyframes");
+    }
     pushTrack(L, animator(L).load(rig, *a));
     return 1;
 }
