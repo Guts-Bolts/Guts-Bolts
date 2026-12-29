@@ -4,6 +4,7 @@
 #include "Serializer.h"
 #include "Skin.h"
 #include "EditMesh.h"
+#include "MeshModifiers.h"
 #include "RobloxFile.h"
 #include "Scene.h"
 #include "SceneNode.h"
@@ -968,6 +969,22 @@ json toJson(const SceneNode& n) {
                 for (auto [x, y] : n.editMesh->seams) { sm.push_back(x); sm.push_back(y); }
                 j["mesh"]["seams"] = std::move(sm);
             }
+            // Modifiers (MeshModifiers.h): the stack and the mesh as built ("mesh" is the result).
+            // Saved mid-edit in Modeling mode, the mesh being edited is the mesh as built.
+            if (MeshModifiers::has(n)) {
+                std::shared_ptr<EditMesh> base = n.modBase;
+                if (n.modShowingBase) {
+                    base = std::make_shared<EditMesh>(*n.editMesh);
+                    for (auto& p : base->verts) p = n.modCenter + p * n.transform.scale;
+                }
+                json v = json::array(), f = json::array();
+                for (const auto& p : base->verts) { v.push_back(p.x); v.push_back(p.y); v.push_back(p.z); }
+                for (const auto& face : base->faces) f.push_back(face);
+                j["modifiers"] = {{"stack", json::parse(n.modifiers, nullptr, false)}, {"v", v}, {"f", f},
+                                  {"smooth", base->smooth}, {"center", vec(n.modCenter)},
+                                  {"size", vec(n.modShowingBase ? n.transform.scale : n.modSize)},
+                                  {"editing", n.modShowingBase}};
+            }
         }
         j["color"]        = vec(n.color);
         j["transparency"] = n.transparency;
@@ -1247,6 +1264,35 @@ std::unique_ptr<SceneNode> fromJson(const json& j, bool freshIds) {
             }
             if (m->faces.empty()) m = MeshEdit::fromPrimitive(PrimitiveType::Cube);
             MeshEdit::attach(*n, m);
+            // Modifiers: the stack and the mesh as built. "mesh" above is already the result,
+            // unless it was saved mid-edit in Modeling mode: then it's worked out again here.
+            if (auto mt = j.find("modifiers"); mt != j.end() && mt->is_object() && (*mt)["stack"].is_array()) {
+                auto base = std::make_shared<EditMesh>();
+                const json& v = (*mt)["v"];
+                if (v.is_array())
+                    for (size_t i = 0; i + 2 < v.size(); i += 3)
+                        base->verts.push_back({v[i].get<float>(), v[i + 1].get<float>(), v[i + 2].get<float>()});
+                if ((*mt)["f"].is_array())
+                    for (const json& face : (*mt)["f"]) {
+                        if (!face.is_array() || face.size() < 3) continue;
+                        std::vector<uint32_t> fv;
+                        for (const json& x : face) {
+                            const uint32_t k = x.is_number_unsigned() ? x.get<uint32_t>() : UINT32_MAX;
+                            if (k >= base->verts.size()) { fv.clear(); break; }
+                            fv.push_back(k);
+                        }
+                        if (fv.size() >= 3) base->faces.push_back(std::move(fv));
+                    }
+                base->smooth = get<bool>(*mt, "smooth", false);
+                const std::string stack = MeshModifiers::dump(MeshModifiers::parse((*mt)["stack"].dump()));
+                if (!base->faces.empty() && stack != "[]") {
+                    n->modBase = base;
+                    n->modifiers = stack;
+                    n->modCenter = vec(*mt, "center", glm::vec3(0.0f));
+                    n->modSize = vec(*mt, "size", n->transform.scale);
+                    if (get<bool>(*mt, "editing", false)) MeshModifiers::showResult(*n);
+                }
+            }
         }
         n->color         = vec(j, "color", n->color);
         n->transparency  = get<float>(j, "transparency", 0.0f);
@@ -1768,6 +1814,8 @@ void applyNodeShallow(SceneNode& dst, const std::string& text) {
     dst.transform = src->transform; dst.primitiveType = src->primitiveType;
     dst.mesh = src->mesh;           dst.color = src->color;
     dst.editMesh = src->editMesh;
+    dst.modifiers = src->modifiers; dst.modBase = src->modBase;
+    dst.modCenter = src->modCenter; dst.modSize = src->modSize; dst.modShowingBase = false;
     dst.visible = src->visible;     dst.internal = src->internal;
     dst.transparency = src->transparency; dst.material = src->material;
     dst.anchored = src->anchored;   dst.canCollide = src->canCollide; dst.canTouch = src->canTouch; dst.canQuery = src->canQuery; dst.castShadow = src->castShadow;

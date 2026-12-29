@@ -47,6 +47,7 @@ void addNode(Sum& s, const SceneNode& n) {
         s.add(m); s.add((uint64_t)m->verts.size()); s.add((uint64_t)m->faces.size());
         if (!m->verts.empty()) { s.add(m->verts.front()); s.add(m->verts.back()); }
     }
+    if (!n.modifiers.empty()) { s.add(n.modifiers); s.add(n.modBase.get()); }   // a mesh's modifier stack
     if (!n.source.empty()) s.add(n.source);            // scripts (and animations' keyframes)
     if (!n.texture.empty()) s.add(n.texture);
     if (!n.materialVariant.empty()) s.add(n.materialVariant);

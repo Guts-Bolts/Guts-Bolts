@@ -662,6 +662,7 @@ add_library(gb_engine STATIC
     src/scene/RobloxMesh.cpp
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
+    src/scene/MeshModifiers.cpp
     src/scene/Skin.cpp
     src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
@@ -2225,6 +2226,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
     target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
     add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Modifiers on mesh parts (Mirror, Array, Subdivision Surface, Solidify, Weld).
+    add_executable(MeshModifiersTests tests/MeshModifiersTests.cpp)
+    target_link_libraries(MeshModifiersTests PRIVATE gb_engine)
+    add_test(NAME MeshModifiersTests COMMAND MeshModifiersTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Equipped catalog emotes show and play as themselves, not "Emote" placeholders.
     add_executable(EquippedEmotesTests tests/EquippedEmotesTests.cpp)
     target_link_libraries(EquippedEmotesTests PRIVATE gb_engine)

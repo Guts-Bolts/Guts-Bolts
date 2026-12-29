@@ -729,6 +729,14 @@ public:
     PrimitiveType         primitiveType = PrimitiveType::None;
     std::shared_ptr<Mesh> mesh;
     std::shared_ptr<EditMesh> editMesh;    // primitiveType == Mesh: the shape's points and faces
+    // Modifiers (MeshModifiers.h): the stack as JSON text ("" = none) over modBase, the mesh as
+    // built (in studs); editMesh then holds the stack's result. modCenter is where the part's
+    // middle is in modBase's space and modSize the part's size when the result was made (a resize
+    // since stretches modBase to match). modShowingBase: Modeling mode is editing modBase.
+    std::string               modifiers;
+    std::shared_ptr<EditMesh> modBase;
+    glm::vec3                 modCenter{0.0f}, modSize{0.0f};
+    bool                      modShowingBase = false;
     // An Attachment that's a Bone (Roblox's Bone): a joint of an armature inside a
     // MeshPart. Turning it bends the mesh around it (see Skin.h). Unlike other
     // children of a part, its position is in studs from the part's middle, and
