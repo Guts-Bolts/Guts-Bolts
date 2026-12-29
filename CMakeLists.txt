@@ -2229,6 +2229,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
     target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
     add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Pictures in Roblox imports: decals, GUI images and sky faces download and show.
+    add_executable(RobloxPictureImportTests tests/RobloxPictureImportTests.cpp)
+    target_link_libraries(RobloxPictureImportTests PRIVATE gb_engine)
+    add_test(NAME RobloxPictureImportTests COMMAND RobloxPictureImportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Equipped catalog emotes show and play as themselves, not "Emote" placeholders.
     add_executable(EquippedEmotesTests tests/EquippedEmotesTests.cpp)
     target_link_libraries(EquippedEmotesTests PRIVATE gb_engine)
