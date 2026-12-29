@@ -591,12 +591,15 @@ private:
         int         next = 0, total = 0, fps = 30, width = 1920, height = 1080;
         float       fov = 60.0f;
         bool        video = true;
+        // Run the game while filming (physics, scripts, animations): Simulate mode, moved on by
+        // exactly one frame (1 / fps seconds) per picture, so a heavy scene still comes out smooth.
+        bool        simulate = false, startedPlay = false;
         std::string folder, videoPath, note;
         std::shared_ptr<std::atomic<int>> videoState;   // 0 making it, 1 done, 2 failed (ffmpeg runs on its own thread)
     };
     CutRender m_cutRender;
     int      m_cutFpsPick = 1, m_cutSizePick = 1;   // 24 / 30 / 60 fps; 720p / 1080p / 4K
-    bool     m_cutWantVideo = true;
+    bool     m_cutWantVideo = true, m_cutWantSim = false;
     int      m_ffmpeg = -1;                          // is ffmpeg on this computer? (-1 = not looked yet)
     void     stepCutsceneRender();
     // New from Template (EditorTemplates.cpp)

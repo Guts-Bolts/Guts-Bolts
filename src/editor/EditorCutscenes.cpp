@@ -141,9 +141,11 @@ void Editor::stepCutsceneRender() {
     CutRender& r = m_cutRender;
     if (!r.active) return;
     SceneNode* cut = m_scene->findById(r.cutscene);
-    if (!cut || m_playing) {
+    // (Filming with the game running: the game must still be running, in Simulate.)
+    if (!cut || (m_playing != r.simulate)) {
         r.active = false;
-        r.note = !cut ? "Stopped: the cutscene was deleted." : "Stopped: Play started.";
+        r.note = !cut ? "Stopped: the cutscene was deleted." : r.simulate ? "Stopped: the game was stopped." : "Stopped: Play started.";
+        if (r.startedPlay && m_playing) togglePlay();
         return;
     }
     const std::vector<SceneNode*> shots = shotsOf(cut);
@@ -182,14 +184,20 @@ void Editor::stepCutsceneRender() {
             return;
         }
         ++r.next;
-        if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(40)) return;
+        // With the game running, one picture per game step (the game moves on next frame).
+        if (r.simulate || std::chrono::steady_clock::now() - started > std::chrono::milliseconds(40)) {
+            if (r.next < r.total) return;
+            break;
+        }
     }
     // All saved.
     r.active = false;
+    const std::string cutName = cut->name;
+    if (r.startedPlay && m_playing) togglePlay();   // (back to editing, everything as it was; `cut` may be a new copy now)
     r.note = "Saved " + std::to_string(r.total) + " pictures in " + r.folder;
     Log::info("Cutscene render: " + r.note);
     if (r.video && m_ffmpeg == 1) {
-        r.videoPath = (std::filesystem::path(r.folder) / (FilmFrames::safeName(cut->name) + ".mp4")).string();
+        r.videoPath = (std::filesystem::path(r.folder) / (FilmFrames::safeName(cutName) + ".mp4")).string();
         const std::string cmd = FilmFrames::videoCommand(r.folder, r.fps, r.videoPath);
         if (cmd.empty()) {
             r.note += ". (No video: the folder's name has characters a command can't take.)";
@@ -202,9 +210,13 @@ void Editor::stepCutsceneRender() {
 }
 
 void Editor::renderCutscenes() {
-    // Tests: GB_TEST_RENDER_CUTSCENE=1 opens this and presses Render once (the first cutscene).
+    // Tests: GB_TEST_RENDER_CUTSCENE=1 opens this and presses Render once (the first cutscene);
+    // =sim does it with "Run the game while filming" ticked.
     static bool testRender = std::getenv("GB_TEST_RENDER_CUTSCENE") != nullptr;
-    if (testRender) m_showCutscenes = true;
+    if (testRender) {
+        m_showCutscenes = true;
+        if (std::string(std::getenv("GB_TEST_RENDER_CUTSCENE")) == "sim") m_cutWantSim = true;
+    }
     stepCutsceneRender();
     SceneNode* cut = m_cutsceneId ? m_scene->findById(m_cutsceneId) : nullptr;
     if (cut && !isCutscene(cut)) cut = nullptr;
@@ -371,6 +383,11 @@ void Editor::renderCutscenes() {
         m_ffmpeg = std::system("ffmpeg -version >/dev/null 2>&1") == 0 ? 1 : 0;
 #endif
     }
+    ImGui::Checkbox("Run the game while filming", &m_cutWantSim);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Physics, scripts and animations play while it films, moved on by exactly one\n"
+                          "frame per picture: slow scenes still come out smooth. Everything goes back\n"
+                          "to how it was when it's done, like pressing Stop.");
     if (m_ffmpeg == 1) ImGui::Checkbox("Also make an .mp4 video", &m_cutWantVideo);
     else ImGui::TextDisabled("Install ffmpeg (free) and Studio makes an .mp4 too.");
     ImGui::EndDisabled();
@@ -401,6 +418,14 @@ void Editor::renderCutscenes() {
                 r.fov = cam.fov;
                 r.video = m_cutWantVideo;
                 r.folder = folder.string();
+                r.simulate = m_cutWantSim;
+                if (r.simulate) {   // Simulate: the game runs with no character
+                    const uint64_t keep = cut->id;
+                    startPlay(2);
+                    r.startedPlay = m_playing;
+                    if (!m_playing) { r.active = false; r.note = "Couldn't start the game to film it."; }
+                    r.cutscene = keep;
+                }
             }
         }
         ImGui::EndDisabled();
@@ -409,7 +434,11 @@ void Editor::renderCutscenes() {
     } else {
         ImGui::ProgressBar(r.total ? (float)r.next / (float)r.total : 0.0f, ImVec2(-90, 0));
         ImGui::SameLine();
-        if (ImGui::Button("Stop")) { r.active = false; r.note = "Stopped after " + std::to_string(r.next) + " pictures, in " + r.folder; }
+        if (ImGui::Button("Stop")) {
+            r.active = false;
+            r.note = "Stopped after " + std::to_string(r.next) + " pictures, in " + r.folder;
+            if (r.startedPlay && m_playing) togglePlay();
+        }
     }
     if (!r.note.empty()) ImGui::TextWrapped("%s", r.note.c_str());
     if (r.videoState) {
