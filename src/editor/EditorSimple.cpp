@@ -9,6 +9,7 @@
 // find any tool, window or object in the game, then Enter.
 #include "Editor.h"
 #include "Premades.h"
+#include "../scene/MeshSculpt.h"
 #include "MultiTest.h"
 #include "Plugins.h"
 #include "panels/ViewportPanel.h"
@@ -157,6 +158,14 @@ void Editor::renderSearch() {
     add("Intersect (keep the overlap)", "Solid Modeling", "Ctrl+Shift+I", editable, [this] { unionSelected(1); });
     add("Separate a union", "Solid Modeling", "Ctrl+Shift+U", editable && !sel->unionSource.empty(), [this] { separateSelected(); });
     add("Edit Mesh (Modeling mode)", "Mode", "Tab", editable && sel->isPart(), [this] { setMode(StudioMode::Modeling); });
+    {
+        const bool modeling = m_state.mode == StudioMode::Modeling;
+        static const char* const kNames[Sculpt::kBrushCount] = {"Sculpt: Draw brush", "Sculpt: Smooth brush", "Sculpt: Inflate brush",
+                                                                 "Sculpt: Pinch brush", "Sculpt: Flatten brush", "Sculpt: Grab brush"};
+        for (int i = 0; i < Sculpt::kBrushCount; ++i)
+            add(kNames[i], "Mesh", "", modeling, [this, i] { m_state.modeling.sculptBrush = i; });
+        add("Sculpt: Add Detail", "Mesh", "", modeling, [this] { sculptAddDetail(); });
+    }
     // Switches
     add(m_state.snapEnabled ? "Snap to grid: turn off" : "Snap to grid: turn on", "Snapping", "", true,
         [this] { m_state.snapEnabled = !m_state.snapEnabled; });

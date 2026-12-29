@@ -202,6 +202,7 @@ private:
     void       exitModeling();
     void       checkModeling();
     void       meshOp(MeshOp op);
+    void       sculptAddDetail();   // SCULPT: cut every face into four (more corners to shape)
     void       handleModelingKeys();
     // Modeling mode's menus (EditorMeshMenus.cpp): right-click, X delete, M merge,
     // Shift+A add, Ctrl+V / E / F vertex / edge / face, F3 search, Alt+N normals.

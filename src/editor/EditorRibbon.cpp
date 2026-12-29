@@ -15,6 +15,7 @@
 
 #include <imgui.h>
 #include <imgui_internal.h>
+#include "../scene/MeshSculpt.h"
 #include <algorithm>
 #include <cstdio>
 
@@ -705,6 +706,27 @@ void Editor::renderToolbar() {
             if (smallButton("Merge", Icons::Id::Merge, false, true, "Squash the picked corners into one (M for more)")) meshOp(MeshOp::Merge);
             if (smallButton("Fill", Icons::Id::Fill, false, true, "Make a face between the picked corners (F)")) meshOp(MeshOp::Fill);
             if (smallButton("Delete", Icons::Id::Delete, false, true, "Delete what's picked (Del; X for the Delete menu)")) meshOp(MeshOp::Delete);
+        }
+        if (Group g("Sculpt"); g) {
+            // Like Blender's Sculpt Mode: drag over the mesh to shape it (ViewportSculpt.cpp).
+            static const Icons::Id kIcons[Sculpt::kBrushCount] = {Icons::Id::TerrainRaise, Icons::Id::TerrainSmooth, Icons::Id::Sphere,
+                                                                   Icons::Id::TerrainLower, Icons::Id::TerrainFlatten, Icons::Id::Move};
+            for (int i = 0; i < Sculpt::kBrushCount; i += 2) {
+                Stack st;
+                for (int j = i; j < i + 2 && j < Sculpt::kBrushCount; ++j)
+                    if (smallButton(Sculpt::kBrushNames[j], kIcons[j], ms.sculptBrush == j, true, Sculpt::kBrushTips[j]))
+                        ms.sculptBrush = ms.sculptBrush == j ? -1 : j;
+            }
+            Stack st;
+            if (smallButton("Add Detail", Icons::Id::Subdivide, false, true,
+                            "Cut every face into four, so the brushes have more corners to shape (finer detail)"))
+                sculptAddDetail();
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("##sculptSize", &ms.sculptSize, 0.1f, 20.0f, "Size %.1f", ImGuiSliderFlags_Logarithmic);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("How big the sculpt brush is (studs from the middle to the edge)");
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("##sculptStrength", &ms.sculptStrength, 0.05f, 1.0f, "Strength %.2f");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("How fast the sculpt brush changes the shape");
         }
         if (Group g("Cut"); g) {
             Stack st;
