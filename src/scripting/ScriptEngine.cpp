@@ -28,6 +28,7 @@
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
 #include "../core/Log.h"
+#include "../core/Paths.h"
 #include "../scene/Effects.h"
 #include "../scene/Blast.h"
 #include "../scene/Physics.h"
@@ -4280,6 +4281,7 @@ void ScriptEngine::stop() {
     m_msgAfter = -1;
     m_msgPolling = false;
     m_libraryModules.clear();
+    m_publishedAnims.clear();
     m_current = 0;
     m_detached.clear();
     m_gui = GuiState{};
@@ -4936,6 +4938,59 @@ nlohmann::json ScriptEngine::sortedLocal(const nlohmann::json& all, const std::s
     for (size_t i = offset; i < rows.size() && out.size() < limit; ++i)
         out.push_back({{"key", rows[i].first}, {"value", all[store][rows[i].first]}});
     return out;
+}
+
+int ScriptEngine::publishedAnimationTrack(const std::string& assetId, uint64_t rig, uint64_t animation, const std::string& name) {
+    const std::string label = "AnimationId gb:" + assetId;
+    auto it = m_publishedAnims.find(assetId);
+    const bool fresh = it == m_publishedAnims.end();   // (a first try that fails says so itself)
+    if (fresh) {
+        m_publishedAnims[assetId] = PublishedAnim{};
+        std::weak_ptr<bool> alive = m_alive;
+        const int gen = m_dataGen;
+        // (Runs at once when it's already on this computer, else when the download ends.)
+        auto got = [this, alive, gen, assetId, label](bool ok, const std::filesystem::path& file, const nlohmann::json& info) {
+            if (alive.expired() || gen != m_dataGen) return;
+            PublishedAnim& p = m_publishedAnims[assetId];
+            Anim::Clip clip;
+            if (ok) {
+                std::ifstream in(file, std::ios::binary);
+                std::stringstream ss; ss << in.rdbuf();
+                if (!Anim::parseFile(ss.str(), clip)) { ok = false; p.error = label + " isn't an animation"; }
+            } else {
+                p.error = label + ": " + info.value("error", std::string("the download failed"));
+            }
+            p.state = ok ? 1 : 2;
+            if (!ok) {
+                Log::warn(p.error + " (the animation won't play)");
+            } else {
+                p.clipText = Anim::dump(clip);
+                // Tracks loaded while it was on its way get their keyframes now.
+                for (int id : p.waiting)
+                    if (Anim::Animator::Track* t = m_scene->animator().track(id)) {
+                        t->clip = clip;
+                        t->looped = clip.loop;
+                        t->priority = clip.priority;
+                    }
+            }
+            p.waiting.clear();
+        };
+        if (!Paths::downloaded(assetId).empty()) {
+            Online::download(assetId, got);
+        } else if (!Online::online()) {
+            got(false, {}, nlohmann::json{{"error", "not connected to Guts&Bolts, so the animation can't be fetched"}});
+        } else {
+            Online::download(assetId, got);
+        }
+        it = m_publishedAnims.find(assetId);
+    }
+    PublishedAnim& p = it->second;
+    Anim::Animator& animator = m_scene->animator();
+    const int track = animator.loadClip(rig, name, p.state == 1 ? Anim::parse(p.clipText) : Anim::Clip{});
+    if (Anim::Animator::Track* t = animator.track(track)) t->animation = animation;
+    if (p.state == 0) p.waiting.push_back(track);
+    else if (p.state == 2 && !fresh) Log::warn(p.error + " (the animation won't play)");
+    return track;
 }
 
 int ScriptEngine::libraryModule(const std::string& assetId, uint64_t& module, std::string& error) {

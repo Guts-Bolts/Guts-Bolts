@@ -4104,6 +4104,7 @@
 "Private server price"
 "Private servers"
 "Private servers are free for you."
+"Private: hidden from the Library"
 "Private: only you"
 "Private: only you can see it in the Library (your own games can still use it)."
 "Private: only your friends, and people you give the code to, can join."

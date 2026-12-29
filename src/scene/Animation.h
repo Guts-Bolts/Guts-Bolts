@@ -60,6 +60,12 @@ Clip        parse(const std::string& text);
 std::string dump(const Clip& clip);
 // Make an empty Animation object's text.
 std::string emptyClipText();
+// A .gbanim file (what Studio's Animation Editor exports and publishes): its keyframes and
+// name. An Animation object's own text (just the keyframes) is read too. False = not an animation.
+bool parseFile(const std::string& text, Clip& out, std::string* name = nullptr);
+// An Animation's AnimationId: a published Guts&Bolts animation, written "gb:1234" or just
+// 1234. Gives the asset ID ("1234"), or "" when it isn't one (empty, a link to somewhere else).
+std::string publishedId(const std::string& animationId);
 
 float ease(Easing e, EaseDir d, float t);   // 0..1 -> 0..1
 
