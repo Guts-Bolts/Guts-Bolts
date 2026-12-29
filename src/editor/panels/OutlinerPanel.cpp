@@ -352,7 +352,7 @@ void OutlinerPanel::insertMenu(SceneNode* parent) {
         {"Scripts", {"Script", "LocalScript", "ModuleScript", "RemoteEvent", "RemoteFunction"}},
         {"Characters & Tools", {"Tool", "Rig", "Animation", "Team", "ProximityPrompt", "ClickDetector", "DragDetector"}},
         {"Containers", {"Model", "Folder"}},
-        {"Effects & Lights", {"PointLight", "SpotLight", "Sound", "ForceField", "Decal", "Highlight", "Trail", "Beam"}},
+        {"Effects & Lights", {"PointLight", "SpotLight", "SurfaceLight", "Sound", "ForceField", "Decal", "Highlight", "Trail", "Beam"}},
         {"Sound", {"SoundGroup", "ReverbSoundEffect", "EchoSoundEffect", "EqualizerSoundEffect", "DistortionSoundEffect",
                    "PitchShiftSoundEffect", "ChorusSoundEffect", "CompressorSoundEffect", "FlangeSoundEffect", "TremoloSoundEffect"}},
         {"Sky & Screen Effects", {"Sky", "ColorCorrectionEffect", "SunRaysEffect", "DepthOfFieldEffect", "BloomEffect", "BlurEffect"}},
@@ -602,7 +602,7 @@ std::string className(const SceneNode& n) {
         case NodeKind::Trail:      return "Trail";
         case NodeKind::Beam:       return "Beam";
         case NodeKind::Particles:  return n.particleClass();
-        case NodeKind::Light:      return n.lightType == LightType::Spot ? "SpotLight" : "PointLight";
+        case NodeKind::Light:      return lightClassName(n.lightType);
         case NodeKind::Sound:      return "Sound";
         case NodeKind::SoundGroup: return "SoundGroup";
         case NodeKind::SoundEffect: return SoundFx::kClassNames[(int)n.soundFx.type];

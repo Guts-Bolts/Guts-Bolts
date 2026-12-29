@@ -512,7 +512,10 @@ struct JointProps {
     float currentPosition = 0.0f, currentAngle = 0.0f, currentDistance = 0.0f;
 };
 
-enum class LightType { Point, Spot };
+enum class LightType { Point, Spot, Surface };   // Surface: one side of its part glows (LightShape.h)
+inline const char* lightClassName(LightType t) {
+    return t == LightType::Spot ? "SpotLight" : t == LightType::Surface ? "SurfaceLight" : "PointLight";
+}
 
 // Things that push a part around (kind == Mover). The classic BodyMovers go straight
 // inside a part; the newer constraint ones use Attachment0 (an Attachment in the part).
@@ -804,7 +807,8 @@ public:
     LightType   lightType  = LightType::Point;
     float       brightness = 2.0f;
     float       range      = 14.0f;
-    float       spotAngle  = 60.0f;       // cone width in degrees (spot lights)
+    float       spotAngle  = 60.0f;       // cone width in degrees (spot lights); how wide a surface light spreads
+                                          // (a surface light glows from its part's side `face`, under Decal)
     bool        lightShadows = false;     // Shadows: things block its light (a few nearest lamps at once)
 
     // Sound (kind == Sound)

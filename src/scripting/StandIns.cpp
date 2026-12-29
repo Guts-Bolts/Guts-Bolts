@@ -64,7 +64,6 @@ std::vector<Class> build() {
 
         // --- other things we have under another name ---
         {"UnreliableRemoteEvent", Base::Remote, true, false, {"BaseRemoteEvent"}, {}},
-        {"SurfaceLight", Base::SpotLight, true, false, {"Light"}, {S("Face", "Front")}},
         {"Texture", Base::Decal, true, false, {"Decal", "FaceInstance"},
          {N("StudsPerTileU", 2), N("StudsPerTileV", 2), N("OffsetStudsU", 0), N("OffsetStudsV", 0)}},
         {"CanvasGroup", Base::Frame, true, false, {"GuiObject", "GuiBase2d", "GuiBase"},

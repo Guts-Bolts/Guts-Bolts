@@ -43,7 +43,7 @@ const char* PropertiesPanel::className(const SceneNode* node) const {
            : node->kind == NodeKind::Trail    ? "Trail"
            : node->kind == NodeKind::Beam     ? "Beam"
            : node->kind == NodeKind::Particles ? node->particleClass()
-           : node->kind == NodeKind::Light    ? (node->lightType == LightType::Spot ? "SpotLight" : "PointLight")
+           : node->kind == NodeKind::Light    ? lightClassName(node->lightType)
            : node->kind == NodeKind::Sound    ? "Sound"
            : node->kind == NodeKind::SoundGroup ? "SoundGroup"
            : node->kind == NodeKind::SoundEffect ? SoundFx::kClassNames[(int)node->soundFx.type]
@@ -1363,8 +1363,13 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
     if (node->isLight()) {
         PG::Checkbox("Enabled", &node->enabled);
         int t = (int)node->lightType;
-        const char* types[] = {"Point", "Spot"};
-        if (PG::Combo("Type", &t, types, 2)) node->lightType = (LightType)t;
+        const char* types[] = {"Point", "Spot", "Surface"};
+        if (PG::Combo("Type", &t, types, 3)) {
+            node->lightType = (LightType)t;
+            if (node->lightType != LightType::Surface) node->spotAngle = std::min(node->spotAngle, 179.0f);
+            node->name = node->name == "PointLight" || node->name == "SpotLight" || node->name == "SurfaceLight"
+                       ? lightClassName(node->lightType) : node->name;
+        }
         PG::ColorEdit3("Color", &node->color.x);
         PG::SliderFloat("Brightness", &node->brightness, 0.0f, 20.0f);
         StudioLearnHighlight::mark("properties.Brightness");
@@ -1378,6 +1383,15 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
             PG::SliderFloat("Angle", &node->spotAngle, 5.0f, 170.0f, "%.0f\xc2\xb0");
             PG::DragFloat3("Rotation", &node->transform.rotation.x, 0.5f);
             PG::TextDisabled("Spot lights point down; rotate to aim.");
+        }
+        if (node->lightType == LightType::Surface) {
+            int face = (int)node->face;
+            if (PG::Combo("Face", &face, kFaceNames, 6)) node->face = (Face)face;
+            PG::SliderFloat("Angle", &node->spotAngle, 0.0f, 180.0f, "%.0f\xc2\xb0");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("How wide the light spreads out of the side: 180 lights everything in front of it");
+            PG::TextDisabled(node->parent && node->parent->isPart()
+                             ? "The whole side of the part you pick in Face glows, out of that side."
+                             : "Put it inside a part: then the side you pick in Face glows.");
         }
         PG::DragFloat3("Offset", &node->transform.position.x, 0.05f);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Position relative to the part it's inside");
