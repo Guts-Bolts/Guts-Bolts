@@ -13,6 +13,8 @@
 #include "../game/CoreTheme.h"
 
 #include <nlohmann/json.hpp>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
@@ -1715,6 +1717,55 @@ void applySettings(Scene& scene, const json& j) {
 std::string saveScene(Scene& scene, bool pretty) {
     json j = settingsJson(scene);
     j["workspace"] = toJson(*scene.root());
+    return pretty ? j.dump(2) : j.dump();
+}
+
+// Positions, sizes, colours and mesh points are floats; JSON keeps them as doubles, and a
+// float as a double has a long tail (0.1f is 0.10000000149011612). The shortest spelling
+// that reads back as the same float is put in its place: loading turns it into exactly the
+// float that was saved. Numbers that aren't exactly a float (real doubles) are left alone.
+void shortenNumbers(json& j) {
+    if (j.is_object() || j.is_array()) {
+        for (auto& v : j) shortenNumbers(v);
+        return;
+    }
+    if (!j.is_number_float()) return;
+    const double d = j.get<double>();
+    if (!std::isfinite(d)) return;
+    const float f = (float)d;
+    if ((double)f != d) return;
+    char buf[32];
+    for (int digits = 6; digits <= 9; ++digits) {
+        std::snprintf(buf, sizeof buf, "%.*g", digits, (double)f);
+        if (std::strtof(buf, nullptr) == f) break;
+    }
+    const double s = std::strtod(buf, nullptr);
+    if ((float)s == f && s != d) j = s;
+}
+
+void trimDefaults(json& j) {
+    if (j.is_array()) { for (auto& v : j) trimDefaults(v); return; }
+    if (!j.is_object()) return;
+    if (auto k = j.find("kind"); k != j.end() && k->is_string() && *k == "Part") {
+        // The loader fills these same values in when they're missing (and has since the
+        // first version), so a part that uses them doesn't need to write them.
+        auto drop = [&](const char* key, const json& def) {
+            if (auto it = j.find(key); it != j.end() && *it == def) j.erase(it);
+        };
+        drop("anchored", true);
+        drop("canCollide", true);
+        drop("castShadow", true);
+        drop("transparency", 0.0);
+        drop("material", "Plastic");
+    }
+    for (auto& [key, v] : j.items()) if (v.is_structured()) trimDefaults(v);
+}
+
+std::string saveSceneShort(Scene& scene, bool pretty) {
+    json j = settingsJson(scene);
+    j["workspace"] = toJson(*scene.root());
+    trimDefaults(j["workspace"]);
+    shortenNumbers(j);
     return pretty ? j.dump(2) : j.dump();
 }
 

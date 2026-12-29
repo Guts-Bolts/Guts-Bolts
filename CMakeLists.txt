@@ -1897,6 +1897,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME FrustumTests COMMAND FrustumTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Big game speed check: Studio with a whole imported game (20,000 parts) stays quick.
+    # Publishing: numbers spelt short, read back exactly (more parts fit in a game).
+    add_executable(ShortNumbersTests tests/ShortNumbersTests.cpp)
+    target_link_libraries(ShortNumbersTests PRIVATE gb_engine)
+    add_test(NAME ShortNumbersTests COMMAND ShortNumbersTests "${CMAKE_SOURCE_DIR}/games/Mega Water Slide.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(BigGameSpeedTests tests/BigGameSpeedTests.cpp
         src/editor/panels/OutlinerPanel.cpp src/editor/Icons.cpp src/editor/ChangeWatch.cpp)
     target_include_directories(BigGameSpeedTests PRIVATE src/)
