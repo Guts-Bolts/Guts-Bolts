@@ -698,6 +698,8 @@ add_library(gb_engine STATIC
     src/scripting/Experiments.cpp
     src/scripting/Drawings.cpp
     src/scripting/LuaRealism.cpp
+    src/scripting/StandInsLive.cpp
+    src/scripting/StandInsLiveC.cpp
     src/scripting/LuaDisasters.cpp
     src/scripting/ServerMemory.cpp
     src/scripting/ScriptActions.cpp
@@ -713,6 +715,7 @@ add_library(gb_engine STATIC
     src/game/Hud.cpp
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
+    src/game/Adornments.cpp
     src/game/GuiDesign.cpp
     src/game/CoreTheme.cpp
     src/game/RichText.cpp
@@ -2125,6 +2128,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(IkB15Tests tests/IkB15Tests.cpp)
     target_link_libraries(IkB15Tests PRIVATE gb_engine)
     add_test(NAME IkB15Tests COMMAND IkB15Tests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(StandInsLiveTests tests/StandInsLiveTests.cpp)
+    target_link_libraries(StandInsLiveTests PRIVATE gb_engine)
+    add_test(NAME StandInsLiveTests COMMAND StandInsLiveTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Loading big maps in pieces (StreamingEnabled): which pieces a joined player gets.

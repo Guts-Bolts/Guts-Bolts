@@ -703,6 +703,11 @@ void PlayerApp::sendChat(const std::string& text) {
         }
         return;
     }
+    // A TextChatCommand ("/kick bob"): not shown in the chat, the game's scripts get it.
+    if (!m_server && !m_client && m_session && m_session->scripts().isChatCommand(text)) {
+        m_session->scripts().fireChatted(m_session->scripts().playerName(), TextFilter::filter(text));
+        return;
+    }
     if (Online::isGuest() && Online::online()) { chat().add("", Online::kGuestChatText, true); return; }
     std::string to, msg;
     if (!m_server && !m_client && ChatLog::parseWhisper(text, to, msg)) {   // playing alone
@@ -1880,6 +1885,12 @@ void PlayerApp::drawGame(float dt) {
     }
     // ...and the lines a LocalScript showed: only in our own chat.
     for (auto& line : m_session->scripts().takeLocalChat()) chat().add("", line, true);
+    // TextChannel:SendAsync: our player says it, like typed chat.
+    for (auto& line : m_session->scripts().takeSay()) sendChat(line);
+    // TextChatService.OnIncomingMessage changes what lines show.
+    if (!chat().decorate) chat().decorate = [this](const std::string& from, std::string& text) {
+        if (m_session) m_session->scripts().decorateChat(from, text);
+    };
 
     // TeleportService: players the game's scripts sent to another game. We go ourselves;
     // people who joined us get told to go (their app does the rest).

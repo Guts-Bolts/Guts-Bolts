@@ -792,6 +792,7 @@ int m_GetAttributes(lua_State* L) {
     const StandIns::Class* sc = standIn(n);   // (a stand-in's properties aren't attributes to scripts)
     for (const auto& a : n->attributes) {
         if (sc && (a.name == "RobloxClass" || StandIns::prop(sc, a.name.c_str()))) continue;
+        if (a.name.rfind("__gb", 0) == 0) continue;   // (the engine's own notes: a Path2D's points...)
         pushAttribute(L, a);
         lua_setfield(L, -2, a.name.c_str());
     }
@@ -2859,7 +2860,11 @@ int inst_index(lua_State* L) {
         if (is(k, "Looped"))      { lua_pushboolean(L, c.loop); return 1; }
         if (is(k, "Priority"))    { lua_pushstring(L, Anim::kPriorityNames[(int)c.priority]); return 1; }
         if (is(k, "Length"))      { lua_pushnumber(L, c.length()); return 1; }
-        if (is(k, "AnimationId")) { lua_pushstring(L, ""); return 1; }
+        if (is(k, "AnimationId")) {   // (StandInsLive.cpp keeps what a script set)
+            const Attribute* a = n->findAttribute("__gbAnimationId");
+            lua_pushstring(L, a && a->type == Attribute::String ? a->s.c_str() : "");
+            return 1;
+        }
     }
     if (n->isDecal()) {
         if (is(k, "Texture"))      { lua_pushstring(L, n->texture.c_str()); return 1; }

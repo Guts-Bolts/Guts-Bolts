@@ -390,6 +390,10 @@ void Editor::render(float dt) {
         // DisplaySystemMessage: there's no chat in a Studio test, so it goes in Output.
         for (auto& line : m_session->scripts().takeSystemChat()) Log::info("[System chat] " + line);
         for (auto& line : m_session->scripts().takeLocalChat()) Log::info("[Chat, this player only] " + line);
+        for (auto& line : m_session->scripts().takeSay()) {   // TextChannel:SendAsync: said by our player
+            Log::info("[Chat] " + m_session->scripts().playerName() + ": " + line);
+            m_session->scripts().fireChatted(m_session->scripts().playerName(), line);
+        }
         Player* p = m_scene->player();
         if (m_playing && p && !m_session->runOnly()) m_viewport->followPlayer(*p, dt);   // Run: the camera stays free
     }

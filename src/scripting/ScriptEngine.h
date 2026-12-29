@@ -150,6 +150,13 @@ public:
     std::vector<std::string> takeSystemChat() { std::vector<std::string> out; out.swap(m_systemChat); return out; }
     std::vector<std::string> takeLocalChat() { std::vector<std::string> out; out.swap(m_localChat); return out; }
     bool currentScriptIsLocal() const;
+    // TextChannel:SendAsync: our player says something (the app sends it like typed chat).
+    void queueSay(const std::string& text) { if (m_say.size() < 20 && !text.empty()) m_say.push_back(text.substr(0, 200)); }
+    std::vector<std::string> takeSay() { std::vector<std::string> out; out.swap(m_say); return out; }
+    // A TextChatCommand ("/kick bob"): the app doesn't show the line in the chat, scripts get it.
+    bool isChatCommand(const std::string& text);
+    // TextChatService.OnIncomingMessage: what a chat line from `name` shows (its PrefixText, then its Text).
+    void decorateChat(const std::string& name, std::string& text);
     // RunService:IsStudio() (a Studio play test) and game.JobId (this server's own ID; "" in Studio).
     void setInStudio(bool on) { m_inStudio = on; }
     bool inStudio() const { return m_inStudio; }
@@ -416,6 +423,7 @@ private:
     int     m_httpNext = 1;
     std::map<int, nlohmann::json> m_httpDone;        // web requests: ticket -> reply
     std::vector<std::string> m_systemChat;           // DisplaySystemMessage lines waiting for the app
+    std::vector<std::string> m_say;                  // TextChannel:SendAsync lines waiting for the app
     std::vector<std::string> m_localChat;            // ...the ones only for this computer
     bool        m_inStudio = false;
     std::string m_jobId;
