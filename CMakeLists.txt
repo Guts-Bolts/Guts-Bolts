@@ -1974,6 +1974,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's layout helpers: Spread (even gaps) and the Measure tool.
+    add_executable(ArrangeTests tests/ArrangeTests.cpp)
+    target_link_libraries(ArrangeTests PRIVATE gb_engine)
+    add_test(NAME ArrangeTests COMMAND ArrangeTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Studio's UI Designer: snapping, resize handles, scale vs pixels.
     add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
     target_link_libraries(UiDesignerTests PRIVATE gb_engine)
