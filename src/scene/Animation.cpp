@@ -2,6 +2,7 @@
 #include "Scene.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -95,6 +96,33 @@ std::string dump(const Clip& c) {
 }
 
 std::string emptyClipText() { return dump(Clip()); }
+
+bool parseFile(const std::string& text, Clip& out, std::string* name) {
+    nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) return false;
+    if (j.value("format", std::string()) == "gbanim" && j.contains("clip") && j["clip"].is_object()) {
+        out = parse(j["clip"].dump());
+        if (name) *name = j.value("name", std::string());
+        return true;
+    }
+    if (j.contains("keys") && j["keys"].is_array()) {   // just the keyframes (an Animation object's text)
+        out = parse(text);
+        return true;
+    }
+    return false;
+}
+
+std::string publishedId(const std::string& animationId) {
+    std::string s = animationId;
+    while (!s.empty() && std::isspace((unsigned char)s.front())) s.erase(s.begin());
+    while (!s.empty() && std::isspace((unsigned char)s.back())) s.pop_back();
+    if (s.rfind("gb:", 0) == 0) s = s.substr(3);
+    // Asset IDs are numbers now; older ones are letters, digits and dashes ("animation-1a2b3c").
+    if (s.empty() || s.size() > 40) return {};
+    for (unsigned char c : s)
+        if (!std::isalnum(c) && c != '-' && c != '_') return {};
+    return s;
+}
 
 // ---------------------------------------------------------------------------
 // In-betweens
