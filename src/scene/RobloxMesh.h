@@ -41,4 +41,13 @@ std::string assetId(const std::string& content);
 // have it. Returns the short path (relative to the games folder), or "" if it failed.
 std::string fetch(const std::string& id, const char* ext);
 
+// A picture (a decal, a GUI image, a sky face) by its asset ID: fetch() it as a .png, and
+// if the asset server sent a decal's description instead of the picture (an XML file that
+// points at the real image), fetch the image it points at. Returns the short path of a
+// real picture (PNG, JPEG, GIF, BMP or TGA), or "" if there isn't one.
+std::string fetchPicture(const std::string& id);
+// The other way round, for saving back to a Roblox file: "roblox/123.png" -> "rbxassetid://123".
+// Anything else comes back as it is.
+std::string pictureLink(const std::string& file);
+
 } // namespace RobloxMesh

@@ -29,6 +29,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <sstream>
 #include <unordered_map>
@@ -916,6 +917,22 @@ struct Converter {
     // A Roblox object we don't have (yet): counted by class, so the report says what's missing.
     void skip(const std::string& cls) { ++report.skipped[cls]; }
 
+    // A picture link ("rbxassetid://123"): downloaded into the games folder ("roblox/123.png")
+    // so it shows here. One that can't be fetched keeps its link (saving back to a Roblox file
+    // still has it) and gets a note; each failed ID is tried once per import, not per object.
+    std::set<std::string> pictureFails;
+    std::string picture(const std::string& url, const std::string& who) {
+        const std::string id = RobloxMesh::assetId(url);
+        if (id.empty()) return url;   // empty, a built-in rbxasset:// file, or already ours
+        if (!pictureFails.count(id)) {
+            const std::string file = RobloxMesh::fetchPicture(id);
+            if (!file.empty()) return file;
+            pictureFails.insert(id);
+        }
+        note(who + ": couldn't download its picture (Roblox asset " + id + "), so it's left blank.");
+        return url;
+    }
+
     struct MeshLook {
         std::shared_ptr<EditMesh> shape;   // a downloaded mesh (else the primitive in `prim`)
         std::string texture;               // its picture ("roblox/<id>.png" in the games folder)
@@ -1010,7 +1027,7 @@ struct Converter {
             pos += rot * (offset * kImportScale);
         }
         if (const std::string tid = RobloxMesh::assetId(texUrl); !tid.empty()) {
-            look.texture = RobloxMesh::fetch(tid, ".png");
+            look.texture = RobloxMesh::fetchPicture(tid);
             if (look.texture.empty()) note(name + ": couldn't download its picture (Roblox asset " + tid + ").");
         }
         return look;
@@ -1268,17 +1285,16 @@ struct Converter {
                 g.maxGraphemes = std::max(-1, (int)in.num("MaxVisibleGraphemes", -1));
             }
             if (gt == GuiType::ImageLabel || gt == GuiType::ImageButton) {
-                g.image = in.str("Image");   // rbxassetid:// pictures won't load here, but are kept
+                g.image = picture(in.str("Image"), name);
                 col("ImageColor3", g.imageColor);
                 f("ImageTransparency", g.imageTransparency);
-                g.hoverImage = in.str("HoverImage");
-                g.pressedImage = in.str("PressedImage");
+                g.hoverImage = picture(in.str("HoverImage"), name);
+                g.pressedImage = picture(in.str("PressedImage"), name);
                 if (const Value* v = in.get("ImageRectOffset"); v && v->kind == Value::Vec2) g.rectOffset = glm::max(glm::vec2(v->q.x, v->q.y), glm::vec2(0.0f));
                 if (const Value* v = in.get("ImageRectSize"); v && v->kind == Value::Vec2) g.rectSize = glm::max(glm::vec2(v->q.x, v->q.y), glm::vec2(0.0f));
                 g.scaleType = std::clamp((int)in.num("ScaleType", 0), 0, 4);   // Stretch, Slice, Tile, Fit, Crop (the same order)
                 f("SliceScale", g.sliceScale);
                 u2("TileSize", g.tileSize);
-                if (g.image.find("rbxasset") != std::string::npos) note("Roblox pictures can't be downloaded; pick one for " + name + ".");
             }
             if (gt == GuiType::VideoFrame) {
                 g.video = in.str("Video");   // rbxassetid:// videos won't load here, but are kept
@@ -1388,7 +1404,7 @@ struct Converter {
             ++report.other;
         } else if (c == "Decal" || c == "Texture") {
             node = std::make_unique<SceneNode>(name, NodeKind::Decal);
-            node->texture = in.str("Texture");   // rbxassetid:// links won't load here, but are kept
+            node->texture = picture(in.str("Texture"), name);
             int f = (int)in.num("Face", 5);
             node->face = (Face)(f >= 0 && f < 6 ? f : 5);
             if (const Value* v = in.get("Color3")) node->color = v->v;
@@ -1519,7 +1535,7 @@ struct Converter {
             // Roblox's own built-in pictures can't load here: "" = our own sky / sun / moon.
             auto pic = [&](const char* prop) {
                 std::string v = in.str(prop);
-                return v.rfind("rbxasset://", 0) == 0 ? std::string() : v;
+                return v.rfind("rbxasset://", 0) == 0 ? std::string() : picture(v, name);
             };
             k.bk = pic("SkyboxBk"); k.dn = pic("SkyboxDn"); k.ft = pic("SkyboxFt");
             k.lf = pic("SkyboxLf"); k.rt = pic("SkyboxRt"); k.up = pic("SkyboxUp");
@@ -2302,7 +2318,7 @@ struct XmlWriter {
             const SkyProps& k = n.sky;
             // "" = ours, which on Roblox is its own default sky.
             auto pic = [&](const char* prop, const std::string& v, const char* fallback) {
-                o << "<Content name=\"" << prop << "\"><url>" << esc(v.empty() ? std::string(fallback) : v) << "</url></Content>\n";
+                o << "<Content name=\"" << prop << "\"><url>" << esc(v.empty() ? std::string(fallback) : RobloxMesh::pictureLink(v)) << "</url></Content>\n";
             };
             pic("SkyboxBk", k.bk, "rbxasset://textures/sky/sky512_bk.tex");
             pic("SkyboxDn", k.dn, "rbxasset://textures/sky/sky512_dn.tex");
@@ -2517,12 +2533,12 @@ struct XmlWriter {
                 o << "<int name=\"MaxVisibleGraphemes\">" << g.maxGraphemes << "</int>\n";
             }
             if (g.type == GuiType::ImageLabel || g.type == GuiType::ImageButton) {
-                o << "<Content name=\"Image\"><url>" << esc(g.image) << "</url></Content>\n";
+                o << "<Content name=\"Image\"><url>" << esc(RobloxMesh::pictureLink(g.image)) << "</url></Content>\n";
                 color3("ImageColor3", g.imageColor);
                 flt("ImageTransparency", g.imageTransparency);
                 if (g.type == GuiType::ImageButton) {
-                    o << "<Content name=\"HoverImage\"><url>" << esc(g.hoverImage) << "</url></Content>\n";
-                    o << "<Content name=\"PressedImage\"><url>" << esc(g.pressedImage) << "</url></Content>\n";
+                    o << "<Content name=\"HoverImage\"><url>" << esc(RobloxMesh::pictureLink(g.hoverImage)) << "</url></Content>\n";
+                    o << "<Content name=\"PressedImage\"><url>" << esc(RobloxMesh::pictureLink(g.pressedImage)) << "</url></Content>\n";
                 }
                 vec2("ImageRectOffset", g.rectOffset);
                 vec2("ImageRectSize", g.rectSize);
@@ -2558,7 +2574,7 @@ struct XmlWriter {
             break;
         }
         case NodeKind::Decal:
-            o << "<Content name=\"Texture\"><url>" << n.texture << "</url></Content>\n";
+            o << "<Content name=\"Texture\"><url>" << esc(RobloxMesh::pictureLink(n.texture)) << "</url></Content>\n";
             o << "<token name=\"Face\">" << (int)n.face << "</token>\n";
             flt("Transparency", n.transparency);
             break;

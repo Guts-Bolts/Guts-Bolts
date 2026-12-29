@@ -149,7 +149,7 @@ void refreshRobloxMeshProperty(lua_State* L, SceneNode* instance, const std::str
         const std::string url = stringAttr(instance, property.c_str());
         const std::string id = RobloxMesh::assetId(url);
         if (!url.empty() && id.empty()) return; // don't clear a working texture for an unsupported built-in URI
-        const std::string file = id.empty() ? std::string{} : RobloxMesh::fetch(id, ".png");
+        const std::string file = id.empty() ? std::string{} : RobloxMesh::fetchPicture(id);
         part->texture = file;
         if (!meshPart) {
             part->color = !file.empty() ? vectorAttr(instance, "VertexColor", glm::vec3(1.0f))
@@ -1622,7 +1622,10 @@ bool surfaceNewIndex(lua_State* L, SceneNode* n, const char* k) {
     if (std::string* pic = variantPicture(n->variant, k)) {
         *pic = lua_type(L, 3) == LUA_TNUMBER ? "gb:" + std::to_string((long long)lua_tointeger(L, 3))
              : lua_isnil(L, 3) ? std::string() : std::string(luaL_checkstring(L, 3));
-        if (pic->rfind("rbxassetid://", 0) == 0) *pic = "gb:" + pic->substr(13);
+        // A Roblox picture link is a Roblox asset, not a Guts&Bolts Library ID: fetch the picture
+        // (like TextureId does), else keep the link (it shows nothing, but no wrong picture either).
+        if (pic->rfind("rbxassetid://", 0) == 0)
+            if (const std::string file = RobloxMesh::fetchPicture(RobloxMesh::assetId(*pic)); !file.empty()) *pic = file;
         clampVariant(n->variant);
         return true;
     }

@@ -44,7 +44,9 @@ when something is fixed, mark it done with its pull request and move on.
    `Animation` objects and unknown classes are dropped without a note; the report only goes to
    Output and is capped at 30 notes. (`README.md`'s import notes are corrected in PR #528.)
    Also `LuaInstance.cpp` ~1622 turns `rbxassetid://N` into a Library id (wrong asset).
-   **Status: open.**
+   **Status: pictures fixed in the Picture Perfect pull request** (`RobloxMesh::fetchPicture`, decal assets
+   followed to their image, links written back on export, `tests/RobloxPictureImportTests.cpp`; the wrong
+   Library id is gone). The report part was done in PR #530. Still open: Terrain, Animation objects.
 
 ### Owner decisions
 
