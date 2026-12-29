@@ -59,7 +59,7 @@ void wsReadLine(ImGuiContext*, ImGuiSettingsHandler*, void*, const char* line) {
         v.xray = xray != 0;
         v.ortho = ortho != 0;
         v.number = std::clamp(v.number, 1, 99);
-        v.shading = std::clamp(v.shading, 0, 3);
+        if (v.shading < 0 || v.shading > 5) v.shading = 0;   // (the six view styles; anything else: the real look)
         g_saved.views.push_back(v);
     }
 }
@@ -269,6 +269,8 @@ void Editor::testWorkspace(const std::string& step) {
     else if (step == "solid") activeView()->shading = SceneRenderer::Shading::Solid;
     else if (step == "flat") activeView()->shading = SceneRenderer::Shading::Flat;
     else if (step == "material") activeView()->shading = SceneRenderer::Shading::Material;
+    else if (step == "clay") activeView()->shading = SceneRenderer::Shading::Clay;
+    else if (step == "normals") activeView()->shading = SceneRenderer::Shading::Normals;
     else if (step == "report") {
         std::ostringstream o;
         o << "workspace: " << (1 + m_moreViews.size()) << " views; main shading " << (int)m_viewport->shading

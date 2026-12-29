@@ -34,7 +34,9 @@ public:
     // Studio's view styles (like Blender's viewport shading). Material is the real look;
     // the others are for building: Solid (plain colours, soft studio light, no shadows),
     // Flat (just the colours, no light at all) and Wireframe (only the edges).
-    enum class Shading { Material = 0, Solid = 1, Flat = 2, Wireframe = 3 };
+    // Clay: everything one matte grey, to judge shapes (like Blender's grey Solid / clay
+    // render); Normals: which way each surface faces, as colours (finding flipped faces).
+    enum class Shading { Material = 0, Solid = 1, Flat = 2, Wireframe = 3, Clay = 4, Normals = 5 };
     Shading shading = Shading::Material;
     // X-ray: everything see-through, so you can see (and box-select) what's behind.
     bool xray = false;
