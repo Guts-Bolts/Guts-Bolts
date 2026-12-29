@@ -9,6 +9,7 @@
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
+#include "MeshCatalogData.h"     // assets/catalog/mesh-catalog.gbitems (mesh hairs, hats, accessories and gear)
 #include "BodyBundlesData.h"     // assets/bundles/body-bundles.gbitems (body bundles, also the worker's)
 
 #include <algorithm>
@@ -2288,6 +2289,13 @@ void GbServer::addEventItems(const unsigned char* bytes, size_t size) {
         if (Online::isAccessory(kind) && it.contains("accessory")) {
             data = it["accessory"].dump();
             meta = {{"model", true}};
+        } else if (kind == "gear" && it.contains("gear") && it["gear"].is_object()) {
+            // Gear: one Tool (a mesh Handle and its script), the same file Studio publishes.
+            const json& g = it["gear"];
+            if (g.value("format", std::string()) != "gbmodel" || !g.contains("nodes") || !g["nodes"].is_array() || g["nodes"].size() != 1 ||
+                !g["nodes"][0].is_object() || g["nodes"][0].value("kind", std::string()) != "Tool") continue;
+            data = g.dump();
+            meta = json::object();
         } else if ((kind == "shirt" || kind == "pants") && it.contains("image")) {
             if (!Online::base64Decode(it.value("image", std::string()), data) || data.size() < 24 || data.compare(1, 3, "PNG") != 0) continue;
             auto be32 = [&](size_t at) { return ((unsigned)(unsigned char)data[at] << 24) | ((unsigned)(unsigned char)data[at + 1] << 16) |
@@ -2419,6 +2427,7 @@ void GbServer::addExampleGames() {
     addStarterEmotes();
     addEventItems(kChristmas2026Data, kChristmas2026DataSize);
     addEventItems(kBodyBundlesData, kBodyBundlesDataSize);   // (made by tools/make_body_bundles.py)
+    addEventItems(kMeshCatalogData, kMeshCatalogDataSize);   // (made by tools/make_mesh_catalog.py)
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

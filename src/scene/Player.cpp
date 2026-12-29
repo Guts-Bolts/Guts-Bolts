@@ -1123,7 +1123,7 @@ void Player::clearTools() {
 void Player::updateGrip() {
     SceneNode* r = root();
     SceneNode* tool = equippedTool();
-    SceneNode* arm = part("Right Arm");
+    SceneNode* arm = gripPart(r);
     if (!r || !arm) return;
     SceneNode* weld = arm->findChild("RightGrip");
     if (!tool) {   // nothing in the hand: no RightGrip
@@ -1156,8 +1156,17 @@ void Player::updateGrip() {
     placeInHand(r, tool);
 }
 
+// What holds a tool: the right arm, or on a B15 body (no "Right Arm") the right hand. Its
+// bottom is the hand either way, and it points the way the arm does, so the grip maths is the
+// same. (Before, gear wasn't held at all on B15: it stayed at the character's feet.)
+SceneNode* Player::gripPart(SceneNode* r) {
+    if (!r) return nullptr;
+    if (SceneNode* arm = r->findChild("Right Arm")) return arm;
+    return r->findChild("RightHand");
+}
+
 void Player::placeInHand(SceneNode* r, SceneNode* tool) {
-    SceneNode* arm = r ? r->findChild("Right Arm") : nullptr;
+    SceneNode* arm = gripPart(r);
     SceneNode* handle = tool ? tool->findChild("Handle") : nullptr;
     if (!arm || !handle) { if (tool) tool->transform = Transform{}; return; }
     // Roblox's maths: Handle = RightArm * RightGrip.C0 * Tool.Grip:Inverse(), where C0

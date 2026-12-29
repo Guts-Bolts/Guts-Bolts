@@ -126,6 +126,8 @@ if(GB_SERVER_ONLY)
     gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
     # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+    # Mesh hairs, hats, accessories and gear (tools/make_mesh_catalog.py): both servers sell them.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/catalog/mesh-catalog.gbitems" kMeshCatalogData "${GB_GENERATED}/MeshCatalogData.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -538,6 +540,8 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "$
 gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
 # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+# Mesh hairs, hats, accessories and gear (tools/make_mesh_catalog.py): both servers sell them.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/catalog/mesh-catalog.gbitems" kMeshCatalogData "${GB_GENERATED}/MeshCatalogData.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -1523,6 +1527,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBodyBundlesTests gb_version)
     target_link_libraries(ServerBodyBundlesTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBodyBundlesTests COMMAND ServerBodyBundlesTests)
+    # Mesh catalog items: both servers sell the hairs, hats, accessories and gear (assets/catalog/mesh-catalog.gbitems).
+    add_executable(ServerMeshCatalogTests tests/ServerMeshCatalogTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerMeshCatalogTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerMeshCatalogTests gb_version)
+    target_link_libraries(ServerMeshCatalogTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerMeshCatalogTests COMMAND ServerMeshCatalogTests)
     add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerCosmeticsTests gb_version)

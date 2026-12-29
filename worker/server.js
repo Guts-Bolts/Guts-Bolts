@@ -101,6 +101,7 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 // real meshes with painted textures. src/server reads the same file.
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
 import bodyBundlesText from '../assets/bundles/body-bundles.gbitems';
+import meshCatalogText from '../assets/catalog/mesh-catalog.gbitems';
 // since: the app version a game needs. It stays private (only staff see it) until that version
 // is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
@@ -1140,6 +1141,7 @@ export class GbServerObject extends DurableObject {
     this.addStarterEmotes();
     this.addEventItems(christmas2026Text);
     this.addEventItems(bodyBundlesText);   // (made by tools/make_body_bundles.py)
+    this.addEventItems(meshCatalogText);   // hairs, hats, accessories and gear (tools/make_mesh_catalog.py)
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
@@ -2352,8 +2354,9 @@ export class GbServerObject extends DurableObject {
     }
   }
 
-  // Event items made in code (a .gbitems file, like assets/christmas/christmas-2026.gbitems):
-  // their textures as Decals, the accessories (Exclusive: only from gift boxes) and the gift
+  // Event items made in code (a .gbitems file, like assets/christmas/christmas-2026.gbitems or
+  // assets/catalog/mesh-catalog.gbitems): their textures as Decals, the accessories and gear
+  // (Exclusive ones only from gift boxes) and the gift
   // boxes (on sale until the event day, then they open: see openGiftBoxes). Added once and
   // owned by the staff account (Guts); the model and texture are kept up to date. Price,
   // the off-sale time and Exclusive are only set the first time, so staff can change them
@@ -2387,6 +2390,12 @@ export class GbServerObject extends DurableObject {
         src = JSON.stringify(it.accessory);
         data = new TextEncoder().encode(src);
         meta = { model: true };
+      } else if (it.kind === 'gear' && it.gear) {
+        // Gear: one Tool (a mesh Handle and its script), the same file Studio publishes.
+        src = JSON.stringify(it.gear);
+        data = new TextEncoder().encode(src);
+        if (gearProblem(data)) continue;
+        meta = {};
       } else if ((it.kind === 'shirt' || it.kind === 'pants') && typeof it.image === 'string') {
         src = it.image;
         data = b64ToBytes(it.image);

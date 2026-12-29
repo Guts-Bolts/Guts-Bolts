@@ -138,6 +138,7 @@ public:
     static SceneNode* heldTool(const SceneNode* rig);
     static void       syncSlotList(Scene& scene, std::vector<uint64_t>& slots, SceneNode* rig);
     static void       placeInHand(SceneNode* rig, SceneNode* tool);   // its Handle in the right hand (the Grip)
+    static SceneNode* gripPart(SceneNode* rig);                      // the right arm (B6) or right hand (B15)
     static SceneNode* layDown(Scene& scene, SceneNode* rig);           // the held tool on the ground in front (or null)
     // Hold the tool from their backpack (0 = put it away); `events` hears (tool, equipped).
     static void       equipOn(Scene& scene, SceneNode* rig, uint64_t toolId,

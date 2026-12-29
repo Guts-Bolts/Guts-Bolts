@@ -4,6 +4,8 @@
 #include "Editor.h"
 #include "Thumbnailer.h"
 #include "../core/Log.h"
+#include "../core/Paths.h"
+#include "../online/Protocol.h"
 #include "../game/Profile.h"
 #include "../scene/Player.h"
 #include "../scene/Scene.h"
@@ -414,7 +416,7 @@ void Editor::avatarMovementTab() {
     ImGui::EndDisabled();
 }
 
-// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report" (screenshot runs).
+// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report|wear6:...|wear15:..." (screenshot runs).
 void Editor::testAvatar(const std::string& step) {
     if (step == "open") m_showAvatarSettings = true;
     else if (step == "b15" || step == "r15") m_scene->world().avatarType = AvatarType::B15;   // (old step names still work)
@@ -494,6 +496,71 @@ void Editor::testAvatar(const std::string& step) {
             ++n;
         }
         Log::info("avatar: " + std::to_string(n) + " body bundles on " + (b15 ? "B15" : "B6"));
+    } else if (step.rfind("wear6:", 0) == 0 || step.rfind("wear15:", 0) == 0) {
+        // wear6:<.gbitems file>:<outfits> (or wear15:...): a row of B6 (or B15) characters,
+        // each wearing one outfit of the file's items: "id+id+id", outfits split by "/". Gear
+        // is held in the right hand with the arm out. (For checking catalog items fit, by eye.)
+        const bool b15 = step.rfind("wear15:", 0) == 0;
+        const size_t a = step.find(':'), b = step.find(':', a + 1);
+        if (b == std::string::npos) return;
+        std::ifstream in(step.substr(a + 1, b - a - 1));
+        std::stringstream ss; ss << in.rdbuf();
+        const nlohmann::json file = nlohmann::json::parse(ss.str(), nullptr, false);
+        if (!file.is_object() || !file.contains("items")) { Log::warn("avatar: can't read the items file"); return; }
+        // The textures and accessories go where downloads go, so their "gb:<id>" finds them.
+        for (const auto& d : file.value("decals", nlohmann::json::array())) {
+            std::string bytes;
+            if (Online::base64Decode(d.value("data", std::string()), bytes))
+                std::ofstream(Paths::downloadsFolder() / (d.value("id", std::string()) + ".jpg"), std::ios::binary) << bytes;
+        }
+        std::map<std::string, nlohmann::json> items;
+        for (const auto& it : file["items"]) items[it.value("id", std::string())] = it;
+        std::vector<std::vector<std::string>> outfits(1);
+        for (char c : step.substr(b + 1)) {
+            if (c == '/') outfits.emplace_back();
+            else if (c == '+') outfits.back().emplace_back();
+            else { if (outfits.back().empty()) outfits.back().emplace_back(); outfits.back().back() += c; }
+        }
+        const int count = (int)outfits.size();
+        for (int n = 0; n < count; ++n) {
+            // (in a row on the ground in front of the spawn pad)
+            const glm::vec3 feet((float)n * 2.2f - (float)(count - 1) * 1.1f, 0.0f, 6.0f);
+            SceneNode* r = b15 ? StarterCharacter::buildB15(*m_scene, "Wearing", feet) : Player::buildRig(*m_scene, "Wearing", feet);
+            const glm::vec3 skin(0.96f, 0.8f, 0.65f);
+            Player::applyColors(r, {skin, {0.85f, 0.1f, 0.12f}, skin, skin, {0.2f, 0.22f, 0.3f}, {0.2f, 0.22f, 0.3f}});
+            Player::Accessories acc;
+            std::vector<SceneNode*> gear;
+            for (const std::string& id : outfits[n]) {
+                auto found = items.find(id);
+                if (found == items.end()) { Log::warn("avatar: no item " + id); continue; }
+                const nlohmann::json& it = found->second;
+                if (it.value("kind", std::string()) == "gear" && it.contains("gear")) {
+                    if (auto tool = Serializer::nodeFromString(it["gear"]["nodes"][0].dump(), true)) gear.push_back(r->addChild(std::move(tool)));
+                } else if (it.contains("accessory")) {
+                    std::ofstream(Paths::downloadsFolder() / (id + ".json"), std::ios::binary) << it["accessory"].dump();
+                    acc[it.value("kind", std::string())] = "gb:" + id;
+                }
+            }
+            Player::applyAccessories(*m_scene, r, acc);
+            if (!gear.empty()) {
+                // The right arm held out in front (how Roblox holds a tool), then the tool in the hand.
+                const glm::mat4 R = glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(1, 0, 0));
+                const char* const b6[] = {"Right Arm"};
+                const char* const b15arm[] = {"RightUpperArm", "RightLowerArm", "RightHand"};
+                SceneNode* top = r->findChild(b15 ? "RightUpperArm" : "Right Arm");
+                if (top) {
+                    const glm::vec3 pivot = glm::vec3(top->transform.matrix() * glm::vec4(0, 0.5f, 0, 1));
+                    for (int k = 0; k < (b15 ? 3 : 1); ++k)
+                        if (SceneNode* q = r->findChild(b15 ? b15arm[k] : b6[k])) {
+                            q->transform.position = pivot + glm::vec3(R * glm::vec4(q->transform.position - pivot, 0.0f));
+                            q->transform.rotation.x -= 90.0f;
+                        }
+                }
+                Player::placeInHand(r, gear[0]);
+                for (size_t k = 1; k < gear.size(); ++k) gear[k]->visible = false;
+            }
+        }
+        Log::info("avatar: " + std::to_string(count) + " outfits on " + (b15 ? "B15" : "B6"));
     } else if (step.rfind("shot:", 0) == 0) {
         // shot:<png file>:<x>:<y>:<z>:<look x>:<look y>:<look z>:<width>:<height>: a picture of
         // the world (no Studio around it) from there.
