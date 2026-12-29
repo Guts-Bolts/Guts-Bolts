@@ -8,6 +8,7 @@
 #include "../core/Log.h"
 #include "../core/Paths.h"
 #include "../renderer/MeshLibrary.h"
+#include "../renderer/PathTracer.h"
 #include "../scene/FilmFrames.h"
 #include "../scene/Scene.h"
 
@@ -15,6 +16,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/euler_angles.hpp>
 #include <imgui.h>
+#include <stb_image_write.h>   // (its code is in renderer/Textures.cpp)
 #include <algorithm>
 #include <chrono>
 #include <climits>
@@ -172,20 +174,41 @@ void Editor::stepCutsceneRender() {
         cam.noInput = true;
         cam.cframe = frame;
         cam.fov = fov;
-        const std::string png = m_viewport->snapshotPngFrom(cam, r.width, r.height);
         const std::filesystem::path file = std::filesystem::path(r.folder) / FilmFrames::fileName(r.next);
-        std::ofstream out(file, std::ios::binary | std::ios::trunc);
-        out.write(png.data(), (std::streamsize)png.size());
-        out.close();
-        if (png.empty() || !out) {
+        bool saved = false;
+        if (r.pathTraced) {
+            // Real light: copy the world as it is now (it moves when the game runs), then let the
+            // picture get cleaner a little each time round until it has enough samples.
+            if (!m_cutTracer) m_cutTracer = std::make_shared<PathTracer>();
+            if (!r.frameBusy) {
+                m_cutTracer->build(*m_scene);
+                cam.resize(r.width, r.height);
+                m_cutTracer->setCamera(cam.view(), cam.projection(), r.width, r.height);
+                m_cutTracer->restart();
+                r.frameBusy = true;
+            }
+            m_cutTracer->work(40.0f);
+            if (m_cutTracer->samples() < r.samples) return;   // (more next time round)
+            r.frameBusy = false;
+            const auto& px = m_cutTracer->image();
+            saved = stbi_write_png(file.string().c_str(), m_cutTracer->width(), m_cutTracer->height(), 4, px.data(),
+                                   m_cutTracer->width() * 4) != 0;
+        } else {
+            const std::string png = m_viewport->snapshotPngFrom(cam, r.width, r.height);
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out.write(png.data(), (std::streamsize)png.size());
+            out.close();
+            saved = !png.empty() && out.good();
+        }
+        if (!saved) {
             r.active = false;
             r.note = "Couldn't save " + file.string() + " (is the disk full, or the folder read-only?)";
             Log::warn("Cutscene render: " + r.note);
             return;
         }
         ++r.next;
-        // With the game running, one picture per game step (the game moves on next frame).
-        if (r.simulate || std::chrono::steady_clock::now() - started > std::chrono::milliseconds(40)) {
+        // With the game running (or real light), one picture per time round.
+        if (r.simulate || r.pathTraced || std::chrono::steady_clock::now() - started > std::chrono::milliseconds(40)) {
             if (r.next < r.total) return;
             break;
         }
@@ -215,7 +238,9 @@ void Editor::renderCutscenes() {
     static bool testRender = std::getenv("GB_TEST_RENDER_CUTSCENE") != nullptr;
     if (testRender) {
         m_showCutscenes = true;
-        if (std::string(std::getenv("GB_TEST_RENDER_CUTSCENE")) == "sim") m_cutWantSim = true;
+        const std::string how = std::getenv("GB_TEST_RENDER_CUTSCENE");
+        if (how.find("sim") != std::string::npos) m_cutWantSim = true;
+        if (how.find("traced") != std::string::npos) { m_cutWantTraced = true; m_cutSamples = 16; m_cutSizePick = 0; }
     }
     stepCutsceneRender();
     SceneNode* cut = m_cutsceneId ? m_scene->findById(m_cutsceneId) : nullptr;
@@ -388,6 +413,16 @@ void Editor::renderCutscenes() {
         ImGui::SetTooltip("Physics, scripts and animations play while it films, moved on by exactly one\n"
                           "frame per picture: slow scenes still come out smooth. Everything goes back\n"
                           "to how it was when it's done, like pressing Stop.");
+    ImGui::Checkbox("Path traced (real light)", &m_cutWantTraced);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Every frame drawn with light that really bounces, like the Path Traced picture:\n"
+                          "soft shadows, glass, glowing Neon. Much slower: a frame can take seconds.");
+    if (m_cutWantTraced) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(140);
+        ImGui::SliderInt("##samples", &m_cutSamples, 16, 1024, "%d samples", ImGuiSliderFlags_Logarithmic);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("More samples: cleaner pictures (less grain), slower");
+    }
     if (m_ffmpeg == 1) ImGui::Checkbox("Also make an .mp4 video", &m_cutWantVideo);
     else ImGui::TextDisabled("Install ffmpeg (free) and Studio makes an .mp4 too.");
     ImGui::EndDisabled();
@@ -419,6 +454,8 @@ void Editor::renderCutscenes() {
                 r.video = m_cutWantVideo;
                 r.folder = folder.string();
                 r.simulate = m_cutWantSim;
+                r.pathTraced = m_cutWantTraced;
+                r.samples = std::clamp(m_cutSamples, 1, 4096);
                 if (r.simulate) {   // Simulate: the game runs with no character
                     const uint64_t keep = cut->id;
                     startPlay(2);
@@ -432,7 +469,10 @@ void Editor::renderCutscenes() {
         ImGui::SameLine();
         ImGui::TextDisabled("%d pictures", frames);
     } else {
-        ImGui::ProgressBar(r.total ? (float)r.next / (float)r.total : 0.0f, ImVec2(-90, 0));
+        float done = r.total ? (float)r.next / (float)r.total : 0.0f;
+        if (r.pathTraced && r.frameBusy && m_cutTracer && r.total)   // (and how far the frame it's on has got)
+            done += std::min(1.0f, (float)m_cutTracer->samples() / (float)r.samples) / (float)r.total;
+        ImGui::ProgressBar(done, ImVec2(-90, 0));
         ImGui::SameLine();
         if (ImGui::Button("Stop")) {
             r.active = false;

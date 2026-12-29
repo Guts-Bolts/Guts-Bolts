@@ -594,12 +594,19 @@ private:
         // Run the game while filming (physics, scripts, animations): Simulate mode, moved on by
         // exactly one frame (1 / fps seconds) per picture, so a heavy scene still comes out smooth.
         bool        simulate = false, startedPlay = false;
+        // Path traced: each frame drawn with real light (PathTracer.h) to `samples` samples, on the
+        // processor: much slower, much nicer. frameBusy: a frame is still getting cleaner (the
+        // game waits for it).
+        bool        pathTraced = false, frameBusy = false;
+        int         samples = 64;
         std::string folder, videoPath, note;
         std::shared_ptr<std::atomic<int>> videoState;   // 0 making it, 1 done, 2 failed (ffmpeg runs on its own thread)
     };
     CutRender m_cutRender;
     int      m_cutFpsPick = 1, m_cutSizePick = 1;   // 24 / 30 / 60 fps; 720p / 1080p / 4K
-    bool     m_cutWantVideo = true, m_cutWantSim = false;
+    bool     m_cutWantVideo = true, m_cutWantSim = false, m_cutWantTraced = false;
+    int      m_cutSamples = 64;
+    std::shared_ptr<class PathTracer> m_cutTracer;   // (the render's own, apart from the Path Traced window's)
     int      m_ffmpeg = -1;                          // is ffmpeg on this computer? (-1 = not looked yet)
     void     stepCutsceneRender();
     // New from Template (EditorTemplates.cpp)
