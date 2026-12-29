@@ -4,6 +4,7 @@
 
 #include "Voice.h"
 #include "Audio.h"
+#include "Captions.h"
 #include "Log.h"
 
 #include <algorithm>
@@ -166,7 +167,7 @@ void setActive(bool on) {
     if (on == g_active) return;
     g_active = on;
     if (on) openMic();
-    else    closeMic();
+    else    { closeMic(); Captions::cancel(); }
 }
 bool active() { return g_active; }
 bool micWorks() { return g_micOpen; }
@@ -207,11 +208,13 @@ void update(float) {
         if (!want) {
             if (g_sending && !g_frames.empty())   // the end of what you said
                 g_out.push_back(pack(g_frames.data(), (int)g_frames.size()));
+            if (g_sending) Captions::endPhrase();  // (and it's written out for the captions)
             g_frames.clear();
             g_sending = false;
             continue;
         }
         g_sending = true;
+        Captions::feed(frame, kFrame);   // voice captions: what goes out is written out too (Captions.h)
         const int len = opus_encode_float(g_enc, frame, kFrame, packet, sizeof(packet));
         if (len <= 0) continue;
         g_frames.emplace_back((const char*)packet, (size_t)len);
@@ -340,6 +343,7 @@ void setVolume(float v) {
 }
 
 void shutdown() {
+    Captions::shutdown();
     closeMic();
     g_active = false;
     g_speakers.clear();

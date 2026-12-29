@@ -26,6 +26,7 @@
 #include "../core/Log.h"
 #include "../core/Audio.h"
 #include "../core/Voice.h"
+#include "../core/Captions.h"
 #include "../core/Settings.h"
 #include "../online/Protocol.h"
 #include "../core/Account.h"
@@ -599,6 +600,22 @@ void ChatLog::addWhisper(const std::string& from, const std::string& to, const s
     if (lines.size() > 100) lines.erase(lines.begin());
 }
 
+bool ChatLog::showVoice(const std::string& from) {
+    return GraphicsSettings::get().voiceCaptions && !Voice::muted(from);
+}
+
+void ChatLog::addVoice(const std::string& from, const std::string& said, bool admin, bool verified) {
+    if (from.empty() || !showVoice(from)) return;
+    const std::string text = TextFilter::filter(said);
+    if (text.empty()) return;
+    Line l{from, text, false, admin, verified};
+    l.voice = true;
+    l.lang = "en";   // (the speech model writes English; other languages get it translated like chat)
+    l.id = m_nextId++;
+    lines.push_back(l);
+    if (lines.size() > 100) lines.erase(lines.begin());
+}
+
 bool ChatLog::parseWhisper(const std::string& text, std::string& to, std::string& message) {
     std::string lower = text;
     for (char& ch : lower) ch = (char)std::tolower((unsigned char)ch);
@@ -791,6 +808,8 @@ struct NetServer::Client {
     bool        voiceOn = false;      // they turned voice chat on (they hear others and may talk)
     double      voiceBudget = 40.0;   // voice packets they may still send (about 17 a second while talking)
     double      voiceAt = 0.0;
+    double      captionBudget = 4.0;  // voice captions they may still send (one every 2 seconds, refilling)
+    double      captionAt = 0.0;
     DragDetectors::Drag drag;                    // what they're dragging (a DragDetector's thing)
     double      dragBudget = 40.0;               // drag messages they may still send (refills over time)
     double      dragAt = 0.0;
@@ -1149,6 +1168,32 @@ void NetServer::passVoice(const std::string& name, uint64_t rootId, const std::s
     }
 }
 
+// Voice captions (core/Captions.h): the words go to everyone near enough to have heard
+// them, voice chat on or off (people who can't hear it are who they're for), through the
+// chat filter. Each listener hides the ones from people they muted.
+void NetServer::passCaption(const std::string& name, uint64_t rootId, const std::string& said, bool admin,
+                            bool verified, const Client* from) {
+    const std::string text = TextFilter::filter(cleanText(said, 200));
+    if (text.empty()) return;
+    bool found = false;
+    const glm::vec3 at = headOf(*m_scene, rootId, found);
+    const std::string msg =
+        json{{"t", "chat"}, {"from", name}, {"text", text}, {"voice", true}, {"adm", admin}, {"ver", verified}}.dump();
+    for (auto& c : m_clients) {
+        if (!c->joined) continue;
+        bool theirs = false;
+        const glm::vec3 them = headOf(*m_scene, c->rootId, theirs);
+        if (c.get() != from && found && theirs && glm::length(them - at) > kVoiceRange) continue;
+        c->conn->send(msg);   // (the talker gets theirs too: they see what was written out)
+    }
+    if (m_dedicated) return;   // (a game server machine has nobody reading)
+    Player* me = m_scene->player();
+    bool mine = false;
+    const glm::vec3 here = me ? headOf(*m_scene, me->rootId(), mine) : glm::vec3(0.0f);
+    if (from && found && mine && glm::length(here - at) > kVoiceRange) return;
+    m_chat.addVoice(name, text, admin, verified);
+}
+
 void NetServer::updateVoice(double) {
     const bool allowed = voiceAllowed();
     if (m_voiceSent != (int)allowed) {   // the game turned voice on or off (a script, or just starting)
@@ -1161,6 +1206,12 @@ void NetServer::updateVoice(double) {
         Player* me = m_scene->player();
         if (!allowed || m_dedicated || !iUseVoice() || !me || !me->root()) continue;
         passVoice(Online::playerName(), me->rootId(), Online::base64Encode(packet), nullptr);
+    }
+    std::string said;
+    while (Captions::takeText(said)) {   // what we (the host) said, written out
+        Player* me = m_scene->player();
+        if (!allowed || m_dedicated || !iUseVoice() || !me || !me->root()) continue;
+        passCaption(Online::playerName(), me->rootId(), said, Account::iAmStaff(), Badges::iHave(Badges::Id::Verified), nullptr);
     }
 }
 
@@ -1519,6 +1570,13 @@ void NetServer::handle(Client& c, const std::string& text) {
         if (d.empty() || d.size() > kVoiceMaxBytes) return;
         c.voiceBudget -= 1.0;
         passVoice(c.name, c.rootId, d, &c);
+    } else if (t == "vcap") {   // voice captions: what they just said on voice chat, written out on their device
+        const double now = clockNow();
+        c.captionBudget = std::min(4.0, c.captionBudget + (now - c.captionAt) * 0.5);
+        c.captionAt = now;
+        if (!c.voiceOn || c.guest || !voiceAllowed() || c.captionBudget < 1.0) return;
+        c.captionBudget -= 1.0;
+        passCaption(c.name, c.rootId, m.value("text", std::string()), c.admin, c.verified, &c);
     } else if (t == "chat") {
         std::string msg = TextFilter::filter(cleanText(m.value("text", std::string()), 200));
         if (msg.empty()) return;
@@ -2048,6 +2106,9 @@ void NetClient::update(float dt) {
         std::string packet;
         while (Voice::takePacket(packet))
             if (voice) m_conn->send(json{{"t", "voice"}, {"d", Online::base64Encode(packet)}}.dump());
+        std::string said;   // voice captions: what we said, written out (the host checks and passes it on)
+        while (Captions::takeText(said))
+            if (voice) m_conn->send(json{{"t", "vcap"}, {"text", said}}.dump());
         m_tick += dt;
         if (m_tick >= kTickRate) {
             m_tick = std::min(m_tick - kTickRate, kTickRate);
@@ -2285,7 +2346,9 @@ void NetClient::handle(const std::string& text) {
         return;
     }
     if (t == "chat") {
-        if (m.value("wh", false))
+        if (m.value("voice", false))   // voice captions
+            m_chat.addVoice(m.value("from", std::string()), m.value("text", std::string()), m.value("adm", false), m.value("ver", false));
+        else if (m.value("wh", false))
             m_chat.addWhisper(m.value("from", std::string()), m.value("to", std::string()), m.value("text", std::string()),
                               m.value("adm", false), m.value("ver", false), m.value("lang", std::string()));
         else

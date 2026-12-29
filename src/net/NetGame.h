@@ -24,6 +24,7 @@ struct ChatLog {
         std::string from, text;
         bool system = false; bool admin = false; bool verified = false;
         bool whisper = false; std::string to;   // a private message (/w name message): only the two see it
+        bool voice = false;      // voice captions: what they said on voice chat, written out (core/Captions.h)
         // Translation: the language it was said in ("" = not known), and once it's been put
         // into yours, what was really said (text is then the translation).
         std::string lang, original;
@@ -40,6 +41,11 @@ struct ChatLog {
     // Private messages get no speech bubble (everyone would see it).
     void addWhisper(const std::string& from, const std::string& to, const std::string& text, bool admin = false,
                     bool verified = false, const std::string& lang = "");
+    // Voice captions: what someone said on voice chat, written out ("a voice message"). No
+    // speech bubble (their speaker icon already shows). Not added when you muted them, or
+    // turned Voice Captions off in Settings.
+    void addVoice(const std::string& from, const std::string& text, bool admin = false, bool verified = false);
+    static bool showVoice(const std::string& from);   // (that check)
     void update(float dt);
     // The language to send with what you say ("" when it can't be told), and a sender's one checked.
     static std::string myLanguage();
@@ -140,6 +146,8 @@ private:
     void sendDevLog();
     void updateVoice(double now);
     void passVoice(const std::string& name, uint64_t rootId, const std::string& data, const Client* from);
+    void passCaption(const std::string& name, uint64_t rootId, const std::string& text, bool admin, bool verified,
+                     const Client* from);
     int         m_voiceSent = -1;   // voiceAllowed() as last told to everyone
     std::string m_owner;
     bool        m_dedicated = false;

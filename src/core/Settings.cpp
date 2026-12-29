@@ -231,7 +231,7 @@ void GraphicsSettings::load() {
     rd("touchControls", touchControls); rd("touchSize", touchSize);
     rd("shiftLockSwitch", shiftLockSwitch); rd("mouseSensitivity", mouseSensitivity); rd("invertCamera", invertCamera);
     rd("volume", volume); rd("fullscreen", fullscreen);
-    rd("voiceChat", voiceChat); rd("voiceOpenMic", voiceOpenMic); rd("voiceVolume", voiceVolume);
+    rd("voiceChat", voiceChat); rd("voiceOpenMic", voiceOpenMic); rd("voiceCaptions", voiceCaptions); rd("voiceVolume", voiceVolume);
     rd("translateChat", translateChat);
     rd("dynamicRes", dynamicRes); rd("studioBlenderKeys", studioBlenderKeys); rd("studioSimpleLayout", studioSimpleLayout);
     if (j.contains("keys")) KeyBinds::fromJson(j["keys"], keys);
@@ -450,7 +450,7 @@ void GraphicsSettings::save() const {
         {"touchControls", touchControls}, {"touchSize", touchSize},
         {"shiftLockSwitch", shiftLockSwitch}, {"mouseSensitivity", mouseSensitivity}, {"invertCamera", invertCamera},
         {"volume", volume}, {"fullscreen", fullscreen},
-        {"voiceChat", voiceChat}, {"voiceOpenMic", voiceOpenMic}, {"voiceVolume", voiceVolume}, {"translateChat", translateChat},
+        {"voiceChat", voiceChat}, {"voiceOpenMic", voiceOpenMic}, {"voiceCaptions", voiceCaptions}, {"voiceVolume", voiceVolume}, {"translateChat", translateChat},
         {"colorBlind", colorBlind}, {"textSize", textSize}, {"captions", captions}, {"clipRecorder", clipRecorder},
         {"waterQuality", waterQuality}, {"graphicsApi", graphicsApi}, {"renderDistance", renderDistance},
         {"dynamicRes", dynamicRes}, {"studioBlenderKeys", studioBlenderKeys}, {"studioSimpleLayout", studioSimpleLayout}, {"breakMinutes", breakMinutes},

@@ -26,6 +26,7 @@
 #include "../game/ClickDetectors.h"
 #include "../game/Hud.h"
 #include "../game/VoiceTag.h"
+#include "SpeechToText.h"
 #include "../game/CoreTheme.h"
 #include "../game/Profile.h"
 #include "../game/SettingsWindow.h"
@@ -126,6 +127,7 @@ PlayerApp::PlayerApp(PlayerOptions opts) : m_opts(std::move(opts)) {
             }
         }
     }
+    SpeechToText::install();   // voice captions: what you say on voice chat, written out on this device
     m_scene    = std::make_unique<Scene>();
     m_session  = std::make_unique<GameSession>(m_scene.get());
     if (studioTest() && !m_opts.studioInputTrace.empty())
@@ -2476,6 +2478,7 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
     size_t first = log.lines.size() > 40 ? log.lines.size() - 40 : 0;
     for (size_t i = first; i < log.lines.size(); ++i) {
         const auto& l = log.lines[i];
+        if (l.voice && !ChatLog::showVoice(l.from)) continue;   // (Voice Captions off, or you muted them since)
         if (l.system) {
             ImGui::PushTextWrapPos(0);
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1), "%s", l.text.c_str());
@@ -2498,6 +2501,10 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
             }
             ImGui::TextColored(l.admin ? ImVec4(1.0f, 0.85f, 0.4f, 1) : nameCol, "%s", l.from.c_str());
             if (l.verified || l.admin) { ImGui::SameLine(0, 3); Badges::check(ImGui::GetTextLineHeight() * 0.9f); }
+            if (l.voice) {   // voice captions: said out loud, written out (core/Captions.h)
+                ImGui::SameLine(0, 4);
+                ImGui::TextColored(ImVec4(0.47f, 0.92f, 0.55f, 1), "(voice message)");
+            }
             ImGui::SameLine(0, 0);
             ImGui::TextColored(l.admin ? ImVec4(1.0f, 0.85f, 0.4f, 1) : nameCol, ":");
             ImGui::SameLine();
@@ -2958,6 +2965,12 @@ void PlayerApp::drawPauseMenu() {
         }
         onOff("Show FPS", gs.showFps);
         ImGui::SeparatorText("Voice chat");
+        // Voice captions: what people say, written out in the chat (works with voice chat off too).
+        onOff("Voice Captions", gs.voiceCaptions);
+        ImGui::SetCursorPosX(labelW);
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextDisabled("Shows what people near you say on voice chat as words in the chat, marked as a voice message.");
+        ImGui::PopTextWrapPos();
         if (Online::online() && Online::isGuest()) {
             ImGui::TextDisabled("Sign up to use voice chat.");
         } else {

@@ -1846,10 +1846,24 @@ until you turn it on: **Esc > Settings > Voice chat**. Then **hold V** to talk
 Turn on **Open Mic** to send whenever you make a sound instead.
 
 Voices come out of the speaker's character, so people close by are loud and
-people across the map fade away (nothing is sent past 100 studs). A little
-speaker shows over the head of whoever is talking, and next to their name on
-the player list. Click a name on the player list and press **Mute Voice** to
-stop hearing someone (just for you; they aren't told).
+people across the map fade away (nothing is sent past 100 studs). A speaker
+floats over the head of whoever is talking and glows green, bigger and brighter
+the louder they are, so you can tell who's speaking. **Click or tap it to mute
+them** (just for you; they aren't told): it turns grey with a red line and still
+shows while they talk, so a second click unmutes them. The same speaker sits
+next to every name on the player list and at the end of each row in the menu's
+**Players** tab, and clicking it there mutes or unmutes them too (with a
+controller: Start, Players, pick the speaker, A).
+
+**Voice captions**: what people near you say on voice chat is written out in
+the chat, marked **(voice message)**, for anyone who can't hear it well or has
+voice chat off. It's on by default; turn it off in **Esc > Settings > Voice
+chat > Voice Captions**. Captions go through the chat filter like typed chat,
+and you never see captions from someone you muted. The words are made on the
+talker's own device by a small speech model built into the Player (Whisper
+tiny, English, with whisper.cpp): no sound is sent to any outside service.
+Phones and computers make them; the web Player and old 32-bit Android phones
+only show other people's, and a device too slow to keep up stops making them.
 
 Guests can't use voice chat, the same as the text chat. A game's creator can
 turn it off for their game in **Game Settings > Players > Voice Chat**, and
@@ -1858,7 +1872,8 @@ scripts can too: `workspace.VoiceChatEnabled = false`.
 How it works: the microphone is squeezed with Opus (about 24 kbps) and sent to
 the game's host in small packets, 60 ms of sound each. The host checks the game
 allows voice and that the speaker has an account, and passes it on to everyone
-nearby who has voice chat on. It travels through the same connection as
+nearby who has voice chat on. Captions go the same way as text (`vcap`), a
+phrase at a time, and the host sends them to everyone nearby. It travels through the same connection as
 everything else, so online games still never share anyone's IP address.
 
 ### The play camera
