@@ -234,6 +234,7 @@ void Editor::renderSearch() {
     window("Material Editor", &m_showMaterialEditor);
     window("AI Activity", &m_showAiActivity);
     window("Script History", &m_showScriptHistory);
+    window("Undo History", &m_showUndoHistory);
     window("Level Generator", &m_showLevelGen);
     window("Cutscene Maker", &m_showCutscenes);
     window("Physics Replay", &m_showReplay);

@@ -1,4 +1,5 @@
 #pragma once
+#include "../scene/UndoNote.h"
 #include "../scene/PlaySnapshot.h"
 #include "AiTools.h"
 #include <functional>
@@ -696,6 +697,14 @@ private:
     void        sendPlatformJob(const std::string& job, const std::string& op, const nlohmann::json& req);
     void        renderPlatformApprovals();
     std::vector<std::string> m_undo, m_redo;
+    std::vector<UndoNote>    m_undoNotes, m_redoNotes;   // what each step changed (Undo History), kept with m_undo / m_redo
+    size_t                   m_committedCount = 0;       // how many things m_committed holds (for the notes)
+    bool                     m_showUndoHistory = false;
+    void        pushUndo(std::string snapshot, const std::string& label);   // a new undo step (clears Redo)
+    void        clearUndo();                               // forget every undo / redo step
+    size_t      countThings() const;
+    std::string undoNoteNow() const;                       // a note for the change since m_committed
+    void        renderUndoHistory();                       // EditorUndoHistory.cpp
     std::string              m_committed;      // last known scene state
     LinkedModels::Tracker    m_links;          // linked models: what each copy held at the last edit
     void linkSelected();                       // Make Linked Model (or link several copies together)

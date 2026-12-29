@@ -86,6 +86,7 @@ Editor::Editor(GLFWwindow* window, Scene* scene)
     m_showAiActivity = std::getenv("GB_TEST_AIACTIVITY") != nullptr;   // (tests: start with it showing)
     m_session->scripts().setHistory(true);   // (Script History records this one's scripts)
     m_showScriptHistory = std::getenv("GB_TEST_SCRIPTHISTORY") != nullptr;   // (tests: start with it showing)
+    m_showUndoHistory = std::getenv("GB_TEST_UNDOHISTORY") != nullptr;       // (tests: start with it showing)
     m_showReplay = std::getenv("GB_TEST_REPLAY") != nullptr;   // (tests: start with it showing)
     m_showCompare = std::getenv("GB_TEST_COMPARE") != nullptr;   // (tests: start with it showing)
     m_showLiveProfiler = std::getenv("GB_TEST_PROFILER") != nullptr;   // (tests: start with it showing)
@@ -358,8 +359,7 @@ void Editor::render(float dt) {
     m_team->update(!m_playing);
     if (m_team->consumeRemoteEdit()) {
         m_committed = Serializer::saveScene(*m_scene);
-        m_undo.clear();          // undo can't safely rewind other people's work
-        m_redo.clear();
+        clearUndo();             // undo can't safely rewind other people's work
         m_dirty = true;
         m_links.remember(*m_scene);   // (their side already updated the linked copies)
     }
@@ -490,6 +490,7 @@ void Editor::render(float dt) {
     renderAiActivity();
     renderPlatformApprovals();   // manage_game changes waiting for Allow (EditorPlatform.cpp)
     renderScriptHistory();
+    renderUndoHistory();
     renderLevelGenerator();
     renderTemplates();
     renderCutscenes();
@@ -2361,8 +2362,7 @@ void Editor::togglePlay() {
 // ---------------------------------------------------------------------------
 
 void Editor::resetHistory() {
-    m_undo.clear();
-    m_redo.clear();
+    clearUndo();
     m_committed = Serializer::saveScene(*m_scene);
     m_dirty = false;
     m_links.remember(*m_scene);
@@ -2381,10 +2381,10 @@ void Editor::trackChanges() {
         now = Serializer::saveScene(*m_scene);
         Log::info("Updated " + std::to_string(copies) + (copies == 1 ? " linked copy" : " linked copies") + " of " + linked);
     }
-    m_undo.push_back(std::move(m_committed));
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-    m_redo.clear();
+    const std::string note = undoNoteNow();
+    pushUndo(std::move(m_committed), note);
     m_committed = std::move(now);
+    m_committedCount = countThings();
     m_dirty = true;
     m_team->localChanged();
 }
@@ -2430,9 +2430,12 @@ void Editor::undo() {
     trackChanges();   // the latest change first becomes a step of its own (big games check less often)
     if (m_undo.empty()) return;
     m_redo.push_back(m_committed);
+    m_redoNotes.push_back(m_undoNotes.empty() ? UndoNote{"Change", 0.0} : m_undoNotes.back());
+    if (!m_undoNotes.empty()) m_undoNotes.pop_back();
     std::string s = std::move(m_undo.back());
     m_undo.pop_back();
     restore(s);
+    m_committedCount = countThings();
 }
 
 void Editor::redo() {
@@ -2440,9 +2443,44 @@ void Editor::redo() {
     trackChanges();   // (a change since the undo clears Redo, as it always has)
     if (m_redo.empty()) return;
     m_undo.push_back(m_committed);
+    m_undoNotes.push_back(m_redoNotes.empty() ? UndoNote{"Change", 0.0} : m_redoNotes.back());
+    if (!m_redoNotes.empty()) m_redoNotes.pop_back();
     std::string s = std::move(m_redo.back());
     m_redo.pop_back();
     restore(s);
+    m_committedCount = countThings();
+}
+
+void Editor::pushUndo(std::string snapshot, const std::string& label) {
+    m_undo.push_back(std::move(snapshot));
+    m_undoNotes.push_back({label, ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0});
+    while (m_undoNotes.size() > m_undo.size()) m_undoNotes.erase(m_undoNotes.begin());
+    if (m_undo.size() > 100) { m_undo.erase(m_undo.begin()); if (!m_undoNotes.empty()) m_undoNotes.erase(m_undoNotes.begin()); }
+    m_redo.clear();
+    m_redoNotes.clear();
+}
+
+void Editor::clearUndo() {
+    m_undo.clear();
+    m_redo.clear();
+    m_undoNotes.clear();
+    m_redoNotes.clear();
+    m_committedCount = countThings();
+}
+
+size_t Editor::countThings() const {
+    size_t n = 0;
+    m_scene->forEach([&](SceneNode*) { ++n; });
+    return n;
+}
+
+std::string Editor::undoNoteNow() const {
+    std::vector<std::string> picked;
+    for (SceneNode* n : m_scene->selection()) {
+        if (picked.size() >= 3) { picked.push_back(n->name); continue; }   // (only the count matters past 3)
+        picked.push_back(n->name);
+    }
+    return UndoNotes::describe(m_committedCount, countThings(), picked);
 }
 
 // ---------------------------------------------------------------------------
@@ -4114,6 +4152,8 @@ void Editor::renderMenuBar() {
         bool editable = canEdit(sel);
         if (ImGui::MenuItem("Undo", "Ctrl+Z", false, !m_undo.empty() && !m_playing)) undo();
         if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !m_redo.empty() && !m_playing)) redo();
+        ImGui::MenuItem("Undo History", nullptr, &m_showUndoHistory);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Every undo step in a list: click one to go back to it");
         ImGui::Separator();
         if (ImGui::MenuItem("Copy",      "Ctrl+C", false, editable)) copySelected();
         if (ImGui::MenuItem("Paste",     "Ctrl+V", false, !m_clipboard.empty())) paste();

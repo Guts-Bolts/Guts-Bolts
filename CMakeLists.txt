@@ -1085,6 +1085,7 @@ set(EDITOR_SOURCES
     src/editor/EditorBlocks.cpp
     src/editor/VisualScript.cpp
     src/editor/EditorScriptHistory.cpp
+    src/editor/EditorUndoHistory.cpp
     src/editor/EditorPhysicsReplay.cpp
     src/editor/PhysicsReplay.cpp
     src/editor/EditorCompare.cpp
@@ -1974,6 +1975,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's Undo History: each step's note, and the steps back to any of them.
+    add_executable(UndoNoteTests tests/UndoNoteTests.cpp)
+    target_link_libraries(UndoNoteTests PRIVATE gb_engine)
+    add_test(NAME UndoNoteTests COMMAND UndoNoteTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Studio's UI Designer: snapping, resize handles, scale vs pixels.
     add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
     target_link_libraries(UiDesignerTests PRIVATE gb_engine)
