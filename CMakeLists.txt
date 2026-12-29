@@ -2047,6 +2047,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(SplashPoolTests PRIVATE gb_engine)
     add_test(NAME SplashPoolTests COMMAND SplashPoolTests "${CMAKE_SOURCE_DIR}/games/Mega Water Slide.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Play in big games: lookups and lists that don't walk every part for every check.
+    add_executable(QuickStepTests tests/QuickStepTests.cpp)
+    target_link_libraries(QuickStepTests PRIVATE gb_engine)
+    add_test(NAME QuickStepTests COMMAND QuickStepTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CharacterTests tests/CharacterTests.cpp)
     target_link_libraries(CharacterTests PRIVATE gb_engine)
     add_test(NAME CharacterTests COMMAND CharacterTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"

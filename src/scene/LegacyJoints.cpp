@@ -57,7 +57,7 @@ bool carried(Scene& scene, const SceneNode* part) {
 
 void holdCarriedWelds(Scene& scene) {
     std::vector<SceneNode*> welds;
-    scene.forEach([&](SceneNode* n) {
+    scene.forEachOfKind(NodeKind::Constraint, [&](SceneNode* n) {
         if (n->isConstraint() && !n->legacyJoint && n->constraintType == ConstraintType::Weld && n->enabled && !n->broken &&
             n->ref0 && n->ref1) welds.push_back(n);
     });
@@ -96,7 +96,7 @@ glm::mat4 offset(const SceneNode* j) {
 
 void update(Scene& scene, float dt) {
     std::vector<SceneNode*> joints;
-    scene.forEach([&](SceneNode* n) {
+    scene.forEachOfKind(NodeKind::Constraint, [&](SceneNode* n) {
         if (n->isConstraint() && n->legacyJoint && n->enabled && n->ref0 && n->ref1) joints.push_back(n);
     });
     holdCarriedWelds(scene);

@@ -1208,6 +1208,21 @@ bool flagged(const SceneNode* n, const char* what) {
     return a && ((a->type == Attribute::Bool && a->b) || (a->type == Attribute::Number && a->n != 0));
 }
 bool nameHas(const SceneNode* n, const char* word) { return n->name.find(word) != std::string::npos; }
+// Each part that could be inside `area`: from the physics world's list of this frame's parts
+// when it's current, skipping the anchored ones whose box (worked out at the gather, and they
+// haven't moved since) is nowhere near; otherwise every part in the game. With tens of
+// thousands of parts, looking at each one's name and tags for every check, every frame, took
+// a good share of the step. (The list leaves out hidden folders like ServerStorage, which
+// hold templates that aren't in the world: a seat or ladder kept there doesn't count.)
+template <typename F> void eachPartNear(Scene& scene, const Physics* physics, const AABB& area, F&& f) {
+    const AABB near = area.inflated(0.5f);   // (overlaps() leaves out boxes that only touch)
+    if (physics && physics->forEachGathered(scene, [&](const Physics::GatheredPart& g) {
+            if (!g.mayMove && !g.box->overlaps(near)) return;
+            f(g.node);
+        }))
+        return;
+    scene.forEach([&](SceneNode* n) { f(n); });
+}
 bool insideBox(const AABB& b, const glm::vec3& p, float pad = 0.0f) {
     return p.x >= b.min.x - pad && p.x <= b.max.x + pad && p.y >= b.min.y - pad && p.y <= b.max.y + pad &&
            p.z >= b.min.z - pad && p.z <= b.max.z + pad;
@@ -1493,11 +1508,13 @@ bool Player::slickAt(Scene& scene, const glm::vec3& feet) {
     return slick;
 }
 
-bool Player::waterAt(Scene& scene, const glm::vec3& p, float* top, glm::vec3* flow, glm::vec3* color) {
+bool Player::waterAt(Scene& scene, const glm::vec3& p, float* top, glm::vec3* flow, glm::vec3* color, const Physics* physics) {
     WaterSystem& waves = scene.water();
     bool found = false;
     float best = -1e9f;
-    scene.forEach([&](SceneNode* n) {
+    // (Waves can lift the surface over the part's top, so anything under the point counts.)
+    const AABB area{{p.x, -1e30f, p.z}, {p.x, p.y, p.z}};
+    eachPartNear(scene, physics, area, [&](SceneNode* n) {
         if (!isWater(n) || scene.isCharacterPart(n)) return;
         // Water slides and sloping rivers: the real tipped-over box, with its sloping top.
         if (WaterSystem::tilted(n)) {
@@ -1677,7 +1694,10 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     m_climbCooldown = std::max(0.0f, m_climbCooldown - dt);
     const CollisionGroups& groups = m_scene->world().collisionGroups;
     const std::string& myGroup = Physics::characterGroup(r);
-    m_scene->forEach([&](SceneNode* n) {
+    AABB reach{pos + ahead * 0.75f, pos + ahead * 0.75f};   // (the three points checked below)
+    reach.max.y += 2.2f * tallness;
+    if (m_climbCooldown <= 0.0f)
+    eachPartNear(*m_scene, &physics, reach, [&](SceneNode* n) {
         if (truss || !n->isPart() || m_climbCooldown > 0.0f || !isClimbable(n)) return;
         if (m_scene->isCharacterPart(n)) return;   // (after the quick checks: it walks up the tree)
         if (!groups.collides(myGroup, n->collisionGroup)) return;   // (a ladder our collision group passes through)
@@ -1687,7 +1707,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     });
     // Water parts, waves and floods: is our chest in it? (Already swimming: the belly, so
     // coming up fast to the surface doesn't pop us out of the water for a moment.)
-    water = waterAt(*m_scene, pos + glm::vec3(0.0f, (m_swimming ? 0.8f : 1.2f) * tallness, 0.0f), &waterTop, &current);
+    water = waterAt(*m_scene, pos + glm::vec3(0.0f, (m_swimming ? 0.8f : 1.2f) * tallness, 0.0f), &waterTop, &current, nullptr, &physics);
     // Real liquid (FluidSource): a stream carries you along; deep enough, you swim in it.
     bool stream = false;
     glm::vec3 streamVel(0.0f);
@@ -1977,7 +1997,7 @@ void Player::update(float dt, const glm::vec3& moveIn, bool jumpIn, Physics& phy
     if (m_seatCooldown <= 0.0f && !m_swimming && !m_climbing && !jump) {
         const AABB body = Physics::characterBox(res.position, foot.body);
         SceneNode* found = nullptr;
-        m_scene->forEach([&](SceneNode* n) {
+        eachPartNear(*m_scene, &physics, body, [&](SceneNode* n) {
             if (found || !isSeat(n) || seatDisabled(n) || m_scene->isCharacterPart(n)) return;
             AABB b = Physics::worldBounds(n);
             const float pad = 0.08f;

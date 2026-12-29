@@ -1156,6 +1156,13 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
     std::vector<Zone>& zones = S.zones;
     bodies.clear(); index.clear(); constraintNodes.clear(); moverNodes.clear(); zones.clear();
     SprungWheels& sprung = scene.vehicles().sprung();
+    // The gather just before this found no loose part (it walks everything this walk does,
+    // and more, and calls a part loose the same way), and nothing has gone into or out of the
+    // game since: nothing to move, like the "nothing dynamic" stop below, without walking
+    // every part again. (Once only: a second step without a new gather walks as usual.)
+    const bool stillAfterGather = m_gatheredStill && gatheredFor(scene);
+    m_gatheredStill = false;
+    if (stillAfterGather) { sprung.prepare(scene, dt); return; }
     // What could be a body: found first, and only made into bodies if something can move
     // (a map where every part is anchored, like most imported ones, has nothing to step).
     // Each entry carries its parent's world matrix and whether a loose part is above it,
