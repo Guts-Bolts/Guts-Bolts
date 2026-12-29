@@ -70,6 +70,15 @@ public:
     void debugStepOut()  { debugResume(3); }   // back in whatever called this function
     std::vector<std::string> debugCallStack();
     std::vector<std::string> debugLocals();
+    // The variables view (DebugVariables.cpp): one variable, with what's inside it when it's a
+    // table (two levels deep). `level` is the call stack row (0 = where it paused); `outside`
+    // gives the variables the function uses from outside it (Lua calls them upvalues).
+    struct DebugVar {
+        std::string name, type, value;   // value is a short preview, e.g. "5", "\"hi\"", "{3 items}"
+        std::vector<DebugVar> children;  // a table's keys and values
+        int notShown = 0;                // a big table: how many more there are
+    };
+    std::vector<DebugVar> debugVariables(int level = 0, bool outside = false);
 
     // Called once per frame in Play mode.
     void update(float dt);

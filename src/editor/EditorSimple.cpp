@@ -186,10 +186,7 @@ void Editor::renderSearch() {
                        [this, n] { std::string err; if (!startMultiTest(n, err) && !err.empty()) Log::warn(err); }});
     add("Stop multiplayer test", "Test", "", m_multiTest->running(), [this] { stopMultiTest(); });
     // File
-    add("New Game", "File", "Ctrl+N", true, [this] {
-        m_pending = Pending::New;
-        if (unsavedChanges()) m_openDiscard = true; else { newScene(); m_pending = Pending::None; }
-    });
+    add("New Game...", "File", "Ctrl+N", true, [this] { openNewGame(); });
     add("New from Template...", "File", "", true, [this] { m_showTemplates = true; });
     add("Open...", "File", "Ctrl+O", true, [this] {
         m_pending = Pending::Open;
