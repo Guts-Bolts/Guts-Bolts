@@ -36,9 +36,12 @@ void drawNameTags(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const gl
 // colour, with the team's totals; the first stat (a number) puts the best at the top.
 // `style`: the game's colours and title, and whether it's shown at all. `ui`: the game's
 // built-in UI theme and where the list goes (CoreUiStyle.h; nullptr = the default Modern look).
+// `muteToggle`: set to the name of someone whose speaker icon was clicked (voice chat: mute or
+// unmute them); that click doesn't also open their menu.
 std::string drawPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::vector<PlayerEntry>& players,
                            bool& open, ImVec2* clickedAt = nullptr, const ImVec2* tap = nullptr,
-                           const PlayerListStyle* style = nullptr, const CoreUiStyle* ui = nullptr);
+                           const PlayerListStyle* style = nullptr, const CoreUiStyle* ui = nullptr,
+                           std::string* muteToggle = nullptr);
 // The player list's groups: one per team (Neutral last), each player's index in `players`,
 // sorted by their first stat. (Without teams, or `teams` off: one group named "".)
 struct PlayerListGroup { std::string team; std::vector<size_t> rows; float color[3] = {1.0f, 1.0f, 1.0f}; };
@@ -48,9 +51,18 @@ std::vector<PlayerListGroup> groupPlayers(const std::vector<PlayerEntry>& player
 int  drawHotbar(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const ImVec2* tap = nullptr);
 int  drawBackpack(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const ImVec2* tap = nullptr);
 // Voice chat's speaker icon: sound waves when `talking`, a red line through it when `muted`.
-void drawSpeaker(ImDrawList* dl, ImVec2 center, float size, bool talking, bool muted = false);
-// A speaker over the head of everyone talking right now (voice chat).
-void drawVoiceTags(ImDrawList* dl, ImVec2 min, ImVec2 max, const glm::mat4& viewProj);
+// `alpha` (1..0) fades the whole icon.
+void drawSpeaker(ImDrawList* dl, ImVec2 center, float size, bool talking, bool muted = false, float alpha = 1.0f);
+// The speaker icon with its green glow (VoiceTag.h): the glow grows and brightens with how
+// loud they are (`level` 0..1, smoothed per `who`). Greyed with a red line when muted.
+// `hover`: a ring round it, for "click to mute". `disc`: a dark round backing (over heads).
+void drawVoiceBadge(ImDrawList* dl, ImVec2 center, float size, const std::string& who, float level, bool talking,
+                    bool muted, float fade = 1.0f, bool hover = false, bool disc = false);
+// A glowing speaker over the head of everyone talking (voice chat), lingering a moment after
+// they stop. `pointer`: the mouse or a finger (for the "Mute" / "Unmute" label on hover).
+void drawVoiceTags(ImDrawList* dl, ImVec2 min, ImVec2 max, const glm::mat4& viewProj, const ImVec2* pointer = nullptr);
+// Whose speaker icon (over their head) is at `p`, or "" if none. Click it to mute them.
+std::string voiceTagAt(ImVec2 min, ImVec2 max, const glm::mat4& viewProj, ImVec2 p);
 // Captions (Settings > Accessibility): the sounds you just heard, as words above the hotbar,
 // with an arrow when it came from your left or right.
 void drawCaptions(ImDrawList* dl, ImVec2 min, ImVec2 max);

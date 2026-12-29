@@ -37,6 +37,19 @@ void receive(const std::string& speaker, const std::string& bytes, const glm::ve
 bool speaking(const std::string& speaker);
 float level(const std::string& speaker);   // how loud they are right now, 0..1 (lip sync)
 void eachSpeaking(const std::function<void(const std::string& name, const glm::vec3& pos)>& fn);
+// The speaker icons over heads: everyone talking now, and for a moment after they stop
+// (fading, so there's time to click it), and people you muted who are talking (greyed,
+// so you can unmute them from there too).
+struct Tag {
+    std::string name;
+    glm::vec3   pos{0.0f};    // their head, as the last packet said
+    float       level = 0.0f; // how loud right now, 0..1 (0 when muted or stopped)
+    bool        talking = false;
+    bool        muted = false;
+    float       fade = 1.0f;  // 1 while talking, down to 0 as the icon goes
+};
+void eachTag(const std::function<void(const Tag&)>& fn);
+constexpr double kTagLinger = 2.5;   // seconds the icon stays after they stop talking
 void forget(const std::string& speaker);   // they left
 void forgetAll();                          // we left the game
 

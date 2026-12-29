@@ -8,6 +8,7 @@
 #include "../core/Audio.h"
 #include "../core/Brand.h"
 #include "CoreTheme.h"
+#include "VoiceTag.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +16,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Hud {
@@ -440,12 +443,14 @@ void drawHammer(ImDrawList* dl, ImVec2 c, float size) {
 }
 } // namespace
 
-void drawSpeaker(ImDrawList* dl, ImVec2 c, float size, bool talking, bool muted) {
+void drawSpeaker(ImDrawList* dl, ImVec2 c, float size, bool talking, bool muted, float alpha) {
     const float u = size / 14.0f;
+    const float k = std::clamp(alpha, 0.0f, 1.0f);
+    auto A = [&](int a) { return (int)std::lround(a * k); };
     auto P = [&](float x, float y) { return ImVec2(c.x + x * u, c.y + y * u); };
-    const ImU32 body = muted ? IM_COL32(170, 170, 175, 255) : talking ? IM_COL32(120, 235, 140, 255) : IM_COL32(235, 235, 240, 255);
+    const ImU32 body = muted ? IM_COL32(170, 170, 175, A(255)) : talking ? IM_COL32(120, 235, 140, A(255)) : IM_COL32(235, 235, 240, A(255));
     ImVec2 cone[] = {P(-6, -2.2f), P(-3, -2.2f), P(1, -6), P(1, 6), P(-3, 2.2f), P(-6, 2.2f)};
-    dl->AddConvexPolyFilled(cone, 6, IM_COL32(0, 0, 0, 120));   // (a soft shadow first, so it reads on bright skies)
+    dl->AddConvexPolyFilled(cone, 6, IM_COL32(0, 0, 0, A(120)));   // (a soft shadow first, so it reads on bright skies)
     for (ImVec2& v : cone) v.x -= 0.6f * u, v.y -= 0.6f * u;
     dl->AddConvexPolyFilled(cone, 6, body);
     if (talking && !muted) {   // waves that pulse while they talk
@@ -453,10 +458,44 @@ void drawSpeaker(ImDrawList* dl, ImVec2 c, float size, bool talking, bool muted)
         for (int i = 0; i < 2; ++i) {
             const float a = 0.55f + 0.45f * std::sin(t * 9.0f - i * 1.3f);
             dl->PathArcTo(P(1, 0), (3.5f + i * 3.0f) * u, -0.9f, 0.9f, 10);
-            dl->PathStroke(IM_COL32(120, 235, 140, (int)(255 * a)), 0, 1.6f * u);
+            dl->PathStroke(IM_COL32(120, 235, 140, A((int)(255 * a))), 0, 1.6f * u);
         }
     }
-    if (muted) dl->AddLine(P(-7, 6), P(6, -6), IM_COL32(230, 70, 70, 255), 2.0f * u);
+    if (muted) dl->AddLine(P(-7, 6), P(6, -6), IM_COL32(230, 70, 70, A(255)), 2.0f * u);
+}
+
+namespace {
+// Each speaker's glow, smoothed (VoiceTag::glowStep), once a frame.
+struct Glow { float shown = 0.0f; int frame = -1; };
+std::unordered_map<std::string, Glow> g_glow;
+float glowOf(const std::string& who, float level) {
+    Glow& g = g_glow[who];
+    const int frame = ImGui::GetFrameCount();
+    if (g.frame != frame) {
+        g.shown = VoiceTag::glowStep(g.shown, level, g.frame < 0 ? 1.0f : ImGui::GetIO().DeltaTime);
+        g.frame = frame;
+    }
+    if (g_glow.size() > 256)   // (forget the ones not drawn lately)
+        for (auto it = g_glow.begin(); it != g_glow.end();)
+            it = frame - it->second.frame > 600 ? g_glow.erase(it) : std::next(it);
+    return g.shown;
+}
+} // namespace
+
+void drawVoiceBadge(ImDrawList* dl, ImVec2 c, float size, const std::string& who, float level, bool talking,
+                    bool muted, float fade, bool hover, bool disc) {
+    const float r = size * 0.82f;
+    const float glow = glowOf(who, talking && !muted ? level : 0.0f);
+    if (talking && !muted) {   // the green glow: bigger and brighter the louder they talk
+        const float R = VoiceTag::glowRadius(r, glow);
+        const int a = VoiceTag::glowAlpha(glow, fade);
+        for (int i = 3; i >= 1; --i)   // soft edge: three rings, faint outside, strong inside
+            dl->AddCircleFilled(c, r + (R - r) * (float)i / 3.0f, IM_COL32(120, 235, 140, a / (i + 1)), 28);
+        dl->AddCircle(c, r + 1.0f, IM_COL32(120, 235, 140, (int)(a * 0.9f)), 28, 1.5f + 1.5f * glow);
+    }
+    if (disc) dl->AddCircleFilled(c, r, IM_COL32(0, 0, 0, (int)(130 * fade)), 24);
+    if (hover) dl->AddCircle(c, r + 2.0f, IM_COL32(255, 255, 255, (int)(230 * fade)), 24, 2.0f);
+    drawSpeaker(dl, ImVec2(c.x - size * 0.06f, c.y), size, talking, muted, fade);
 }
 
 void drawCaptions(ImDrawList* dl, ImVec2 min, ImVec2 max) {
@@ -481,15 +520,41 @@ void drawCaptions(ImDrawList* dl, ImVec2 min, ImVec2 max) {
     }
 }
 
-void drawVoiceTags(ImDrawList* dl, ImVec2 min, ImVec2 max, const glm::mat4& viewProj) {
-    Voice::eachSpeaking([&](const std::string&, const glm::vec3& head) {
-        glm::vec4 c = viewProj * glm::vec4(head + glm::vec3(0.0f, 2.0f, 0.0f), 1.0f);   // above the name tag
-        if (c.w <= 0.1f) return;
-        glm::vec2 ndc = glm::vec2(c) / c.w;
-        if (std::abs(ndc.x) > 1.1f || std::abs(ndc.y) > 1.1f) return;
-        ImVec2 sp(min.x + (ndc.x * 0.5f + 0.5f) * (max.x - min.x), min.y + (0.5f - ndc.y * 0.5f) * (max.y - min.y));
-        dl->AddCircleFilled(sp, 13.0f, IM_COL32(0, 0, 0, 110), 20);
-        drawSpeaker(dl, ImVec2(sp.x - 1, sp.y), 16.0f, true);
+namespace {
+constexpr float kTagSize = 16.0f;   // the speaker over a head (its glow reaches further)
+// Where a speaker's icon goes on the screen: above their name tag.
+bool tagSpot(const Voice::Tag& t, ImVec2 min, ImVec2 max, const glm::mat4& viewProj, ImVec2& at) {
+    const glm::vec4 c = viewProj * glm::vec4(t.pos + glm::vec3(0.0f, 2.0f, 0.0f), 1.0f);
+    return VoiceTag::toScreen(c.x, c.y, c.w, min.x, min.y, max.x, max.y, at.x, at.y);
+}
+} // namespace
+
+std::string voiceTagAt(ImVec2 min, ImVec2 max, const glm::mat4& viewProj, ImVec2 p) {
+    std::string best;
+    float bestD = FLT_MAX;
+    Voice::eachTag([&](const Voice::Tag& t) {
+        ImVec2 at;
+        if (!tagSpot(t, min, max, viewProj, at) || !VoiceTag::hits(at.x, at.y, kTagSize * 0.82f, p.x, p.y)) return;
+        const float d = (at.x - p.x) * (at.x - p.x) + (at.y - p.y) * (at.y - p.y);
+        if (d < bestD) { bestD = d; best = t.name; }   // (two close together: the nearer one)
+    });
+    return best;
+}
+
+void drawVoiceTags(ImDrawList* dl, ImVec2 min, ImVec2 max, const glm::mat4& viewProj, const ImVec2* pointer) {
+    const std::string under = pointer ? voiceTagAt(min, max, viewProj, *pointer) : std::string();
+    Voice::eachTag([&](const Voice::Tag& t) {
+        ImVec2 sp;
+        if (!tagSpot(t, min, max, viewProj, sp)) return;
+        const bool hover = !under.empty() && t.name == under;
+        drawVoiceBadge(dl, sp, kTagSize, t.name, t.level, t.talking, t.muted, t.fade, hover, true);
+        if (hover) {   // "Mute" / "Unmute" under it
+            const char* text = I18n::tr(t.muted ? "Unmute" : "Mute");
+            const ImVec2 ts = ImGui::CalcTextSize(text);
+            const ImVec2 a(sp.x - ts.x * 0.5f - 6, sp.y + kTagSize + 4);
+            dl->AddRectFilled(a, ImVec2(a.x + ts.x + 12, a.y + ts.y + 6), IM_COL32(20, 22, 28, 220), 4.0f);
+            dl->AddText(ImVec2(a.x + 6, a.y + 3), IM_COL32(255, 255, 255, 255), text);
+        }
     });
 }
 
@@ -716,7 +781,8 @@ std::vector<PlayerListGroup> groupPlayers(const std::vector<PlayerEntry>& player
 namespace {
 // The player list as it looked before themes (the Classic theme), exactly.
 std::string classicPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::vector<PlayerEntry>& players,
-                              bool& open, ImVec2* clickedAt, const ImVec2* tap, const PlayerListStyle& style) {
+                              bool& open, ImVec2* clickedAt, const ImVec2* tap, const PlayerListStyle& style,
+                              std::string* muteToggle) {
     std::string picked;
     // leaderstats columns (like Roblox's leaderboard): every stat name anyone has, in order.
     std::vector<std::string> cols;
@@ -845,8 +911,26 @@ std::string classicPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std:
                 }
                 after += 18;
             }
-            if (p.voice) {   // voice chat: talking now, or muted by us
-                drawSpeaker(dl, ImVec2(after + 10, y + ImGui::GetFontSize() * 0.5f + 1), 13.0f, p.voice == 1, p.voice == 2);
+            if (p.voice || p.voiceOn) {   // voice chat: glows while they talk; click it to mute them
+                const ImVec2 c(after + 10, y + ImGui::GetFontSize() * 0.5f + 1);
+                bool iconHover = false;
+                if (!p.me && muteToggle) {
+                    auto [ih, ic] = inside(ImVec2(c.x - 9, y - 1), ImVec2(c.x + 9, y + rowH - 1));
+                    iconHover = ih;
+                    if (ic) {   // (the icon, not the row: no friend menu)
+                        *muteToggle = p.name;
+                        if (picked == p.name) picked.clear();
+                    }
+                    if (ih) {
+                        const char* tip = I18n::tr(p.voice == 2 ? "Unmute" : "Mute");
+                        ImVec2 ts = ImGui::CalcTextSize(tip);
+                        ImVec2 t0(c.x - ts.x * 0.5f - 6, c.y - ts.y - 18);
+                        dl->AddRectFilled(t0, ImVec2(t0.x + ts.x + 12, t0.y + ts.y + 6), IM_COL32(20, 22, 28, 230), 4.0f);
+                        dl->AddText(ImVec2(t0.x + 6, t0.y + 3), IM_COL32(255, 255, 255, 255), tip);
+                    }
+                }
+                drawVoiceBadge(dl, c, 13.0f, p.name, p.voiceLevel, p.voice == 1, p.voice == 2,
+                               p.voice ? 1.0f : 0.6f, iconHover);
                 after += 18;
             }
             for (size_t c = 0; c < cols.size(); ++c)
@@ -867,7 +951,7 @@ float g_listScroll = 0.0f;
 // row is highlighted in the accent colour. Past `playerListMaxRows` rows it scrolls.
 std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::vector<PlayerEntry>& players,
                              bool& open, ImVec2* clickedAt, const ImVec2* tap, const PlayerListStyle& style,
-                             const CoreUiStyle& ui, const Look& L) {
+                             const CoreUiStyle& ui, const Look& L, std::string* muteToggle) {
     std::string picked;
     std::vector<std::string> cols;
     for (const auto& p : players)
@@ -1036,7 +1120,21 @@ std::string themedPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::
                 tipBox(dl, L, ImVec2(c.x, c.y - icon * 0.5f), "Made this game");
             after += icon * 1.1f;
         }
-        if (p.voice) { drawSpeaker(dl, ImVec2(after + icon * 0.6f, cy), icon * 0.8f, p.voice == 1, p.voice == 2); after += icon * 1.1f; }
+        if (p.voice || p.voiceOn) {   // voice chat: glows while they talk; click it to mute them
+            const ImVec2 c(after + icon * 0.6f, cy);
+            bool iconHover = false;
+            if (!p.me && muteToggle) {
+                auto [ih, ic] = inside(ImVec2(c.x - icon * 0.6f, std::max(ry, rowsTop)), ImVec2(c.x + icon * 0.6f, std::min(ry + rowH, rowsBottom)));
+                iconHover = ih;
+                if (ic) {   // (the icon, not the row: no friend menu)
+                    *muteToggle = p.name;
+                    if (picked == p.name) picked.clear();
+                }
+                if (ih) tipBox(dl, L, ImVec2(c.x, c.y - icon * 0.5f), I18n::tr(p.voice == 2 ? "Unmute" : "Mute"));
+            }
+            drawVoiceBadge(dl, c, icon * 0.8f, p.name, p.voiceLevel, p.voice == 1, p.voice == 2, p.voice ? 1.0f : 0.6f, iconHover);
+            after += icon * 1.1f;
+        }
         for (size_t c = 0; c < cols.size(); ++c)
             for (const auto& [k, v] : p.stats)
                 if (k == cols[c]) rightText(x + nameW + colW * (float)(c + 1), ty, v, col3(L.text), fs);
@@ -1063,7 +1161,7 @@ CoreTheme::Rect healthArea() { return g_healthRect; }
 
 std::string drawPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::vector<PlayerEntry>& players,
                            bool& open, ImVec2* clickedAt, const ImVec2* tap, const PlayerListStyle* styleIn,
-                           const CoreUiStyle* ui) {
+                           const CoreUiStyle* ui, std::string* muteToggle) {
     static const PlayerListStyle kDefault;
     static const CoreUiStyle kDefaultUi;
     const PlayerListStyle& style = styleIn ? *styleIn : kDefault;
@@ -1080,9 +1178,9 @@ std::string drawPlayerList(ImDrawList* dl, ImVec2 min, ImVec2 max, const std::ve
         const bool headings = groups.size() > 1 || (!groups.empty() && !groups[0].team.empty());
         const int lines = (int)players.size() + (headings ? (int)groups.size() : 0);
         if (lines <= CoreTheme::visibleRows(lines, u.playerListMaxRows, 22.0f, (max.y - min.y) * 0.6f))
-            return classicPlayerList(dl, min, max, players, open, clickedAt, tap, style);
+            return classicPlayerList(dl, min, max, players, open, clickedAt, tap, style, muteToggle);
     }
-    return themedPlayerList(dl, min, max, players, open, clickedAt, tap, style, u, L);
+    return themedPlayerList(dl, min, max, players, open, clickedAt, tap, style, u, L, muteToggle);
 }
 
 PreviewBoxes drawBuiltInPreview(ImDrawList* dl, ImVec2 min, ImVec2 max, const CoreUiStyle& ui, const PlayerListStyle& list) {
