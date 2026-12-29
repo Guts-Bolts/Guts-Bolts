@@ -292,228 +292,489 @@ def finish_gear(mesh, atlas, item_id, name, desc, price, tip, grip, script, qual
 
 
 # --- hair ------------------------------------------------------------------------------------
+# Every hair is built like a real stylised hair mesh: a dark cap that hugs the head (it only
+# shows in the gaps, like shadow between the locks) and lots of soft, rounded locks on top,
+# each a flattened tube that tapers to a point and is painted with strands, a shine band and
+# a darker underside.
+LOCK_R, LOCK_H, LOCK_P = 0.42, 0.395, 2.5     # the rounder dome the locks lie on
+
+
+def proj(q, lift=0.0, R=LOCK_R, H=LOCK_H, power=LOCK_P, cy=HEAD_Y):
+    """Push a point out (or in) onto the hair dome along the line from the head's middle;
+    returns (point lifted `lift` off the dome, the dome's outward normal there)."""
+    c = np.array((0.0, cy, 0.0))
+    d = np.array(q, float) - c
+    d /= np.linalg.norm(d) or 1
+    dr, dy = math.hypot(d[0], d[2]), d[1]
+    rho = 1.0 / ((dr / R) ** power + (abs(dy) / H) ** power) ** (1.0 / power)
+    r, y = dr * rho, dy * rho
+    gr = (r / R) ** (power - 1) / R
+    gy = (abs(y) / H) ** (power - 1) / H * math.copysign(1, y)
+    hor = np.array((d[0], 0.0, d[2])) / (dr if dr > 1e-9 else 1)
+    n = hor * gr + np.array((0.0, gy, 0.0))
+    n /= np.linalg.norm(n)
+    return c + d * rho + n * lift, n
+
+
+def at(th, aa, lift=0.0, **kw):
+    """The dome point at angle th round the head (0 = the face, +pi/2 = the character's left)
+    and aa down from the top (0 = the crown, about 1.05 = the front hairline, 1.75 = the ears)."""
+    q = np.array((math.sin(aa) * math.sin(th), HEAD_Y + math.cos(aa), math.sin(aa) * math.cos(th)))
+    return proj(q, lift, **kw)
+
+
+def over(a, b, n, lift, mid=None, **kw):
+    """A path over the dome from point a to point b (through `mid` if given), lifted lift(u)."""
+    a, b = np.array(a, float), np.array(b, float)
+    pts, outs = [], []
+    for k in range(n):
+        u = k / (n - 1)
+        q = (1 - u) ** 2 * a + 2 * u * (1 - u) * np.array(mid, float) + u * u * b if mid is not None else a + (b - a) * u
+        p, o = proj(q, lift(u), **kw)
+        pts.append(p); outs.append(o)
+    return pts, outs
+
+
+def taper(w0, root=0.75, point=1.0, blunt=False):
+    """How wide a lock is along its length: fuller just after the root, then to a point."""
+    def w(u):
+        body = root + (1 - root) * math.sin(min(1.0, u * 2.2) * math.pi / 2)
+        end = (1 - u ** 3) ** 0.5 if blunt else (1 - u) ** (0.6 * point)
+        return w0 * body * end + 0.003
+    return w
+
+
+def add_lock(m, pts, outs, w, t, uv, seg=6, under=0.4):
+    """One lock of hair along pts: a flat, rounded tube, w(u) wide and t(u) thick (u = 0 at the
+    root, 1 at the tip), its flat side facing outs (the way away from the head). The texture's
+    s goes round it (0.5 = the outside, the side you see) and t along it."""
+    pts = [np.array(p, float) for p in pts]
+    n = len(pts)
+    rings, frames = [], []
+    for k in range(n):
+        tg = pts[min(k + 1, n - 1)] - pts[max(k - 1, 0)]
+        tg /= np.linalg.norm(tg) or 1
+        o = np.array(outs[k], float)
+        o = o - tg * np.dot(o, tg)
+        if np.linalg.norm(o) < 1e-6:
+            o = np.cross(tg, (1.0, 0, 0)) if abs(tg[0]) < 0.9 else np.cross(tg, (0, 1.0, 0))
+        o /= np.linalg.norm(o)
+        sd = np.cross(tg, o)
+        u = k / (n - 1)
+        ww, tt = w(u), t(u)
+        ring = []
+        for i in range(seg + 1):
+            a = -math.pi / 2 + TAU * i / seg
+            c, s = math.cos(a), math.sin(a)
+            ring.append(pts[k] + sd * ww * c + o * tt * (s if s > 0 else under * s))
+        rings.append(ring)
+    verts = [tuple(map(float, p)) for r in rings for p in r]
+    idx = lambda k, i: k * (seg + 1) + i
+    faces, uvs = [], []
+    for k in range(n - 1):
+        mid = (pts[k] + pts[k + 1]) / 2
+        for i in range(seg):
+            f = [idx(k, i), idx(k, i + 1), idx(k + 1, i + 1), idx(k + 1, i)]
+            u = [uv(i / seg, k / (n - 1)), uv((i + 1) / seg, k / (n - 1)),
+                 uv((i + 1) / seg, (k + 1) / (n - 1)), uv(i / seg, (k + 1) / (n - 1))]
+            P = [verts[x] for x in f]
+            if np.dot(newell(P), np.mean(P, axis=0) - mid) < 0:
+                f.reverse(); u.reverse()
+            faces.append(f); uvs.append(u)
+    # close both ends (a fan from the middle), so a lock that starts off the head isn't hollow
+    for k, away in ((0, pts[0] - pts[1]), (n - 1, pts[-1] - pts[-2])):
+        if w(k / (n - 1)) < 0.006: continue          # (a sharp tip needs no lid)
+        c0 = len(verts)
+        verts.append(tuple(map(float, pts[k])))
+        for i in range(seg):
+            f = [c0, idx(k, i + 1), idx(k, i)]
+            u = [uv(0.5, k / (n - 1)), uv((i + 1) / seg, k / (n - 1)), uv(i / seg, k / (n - 1))]
+            P = [verts[x] for x in f]
+            if np.dot(newell(P), away) < 0:
+                f.reverse(); u.reverse()
+            faces.append(f); uvs.append(u)
+    m.piece(verts, faces, uvs, orient=False)
+
+
+def hang(start, out, y_end, n, to=None, swing=None):
+    """A path that falls from `start` (on the dome) straight down to height y_end, easing over
+    to `to` = (x, z) (for example out in front of the shoulder, or behind the back)."""
+    s = np.array(start, float)
+    tx, tz = to if to is not None else (s[0], s[2])
+    pts, outs = [], []
+    for k in range(n):
+        u = k / (n - 1)
+        e = min(1.0, u / 0.45) if to is not None else u
+        e = e * e * (3 - 2 * e)
+        p = np.array((s[0] + (tx - s[0]) * e, s[1] + (y_end - s[1]) * u, s[2] + (tz - s[2]) * e))
+        if swing: p = p + np.array(swing(u))
+        o = np.array((p[0], 0.0, p[2]))
+        o = o / (np.linalg.norm(o) or 1) * 0.8 + np.array(out, float) * 0.2 * (1 - u)
+        pts.append(p); outs.append(o)
+    return pts, outs
+
+
+def lock_tex(base, seed, shine=0.32, root=0.72, tips=1.12, waves=0.0, contrast=1.0):
+    """The paint for a lock: fine strands along it, lit on the outside and dark underneath,
+    darker at the root, a soft shine band and slightly lighter tips."""
+    def f(s, t):
+        sw = s + waves * np.sin(t * TAU * 2.5) * 0.04
+        strands = vnoise(sw * 2.0, t * 0.08, 70, seed, 3) * 0.5 + 0.5
+        fine = vnoise(sw * 4.0, t * 0.05, 160, seed + 3, 2) * 0.5 + 0.5
+        side = 0.5 + 0.5 * np.cos((s - 0.5) * TAU)                      # 1 on the outside, 0 underneath
+        k = (0.5 + 0.5 * side ** 0.8) * (0.8 + 0.16 * strands + 0.1 * fine)
+        groove = np.exp(-((np.abs(s - 0.5) - 0.36) / 0.05) ** 2) * 0.18   # the dark crease along each edge
+        k *= 1 - groove * contrast
+        k *= root + (1 - root) * np.clip(t / 0.25, 0, 1)
+        k *= 1 + (tips - 1) * np.clip((t - 0.6) / 0.4, 0, 1)
+        band = np.exp(-((t - shine) / 0.09) ** 2) * side ** 3 * (0.55 + 0.45 * strands)
+        col = base * k[..., None]
+        return col + np.array([1.0, 0.96, 0.9]) * (0.22 + 0.25 * base.mean()) * band[..., None]
+    return f
+
+
+def cap_tex(base, seed):
+    """The cap under the locks: darker, with strands, so the gaps read as shadow and depth."""
+    return hair(base * 0.72, seed, shine=-1, root=0.88)
+
+
+def hair_atlas(col, seed, **kw):
+    a = Atlas()
+    R_LOCK, R_CAP, R_EXTRA = (0, 0, 512, 320), (0, 320, 320, 192), (320, 320, 192, 192)
+    a.paint(R_LOCK, lock_tex(col, seed, **kw))
+    a.paint(R_CAP, cap_tex(col, seed + 1))
+    return a, region(R_LOCK), region(R_CAP), R_EXTRA
+
+
 def spiky_hair():
-    m, a = Mesh(), Atlas()
-    col = rgb("#6a4429")
-    R_CAP, R_SPIKE, R_IN = (0, 0, 512, 256), (0, 256, 384, 256), (384, 256, 128, 256)
-    a.paint(R_CAP, hair(col, 101, shine=0.3))
-    a.paint(R_SPIKE, hair(col, 102, shine=0.45, root=0.9, tips=1.25))
-    a.paint(R_IN, fill(col * 0.45))
-    cap = hair_cap(m, region(R_CAP), region(R_IN), region(R_IN), front=1.0, side=1.5, back=2.05,
-                   bump=lambda th, a: 1 + 0.025 * math.sin(th * 11) * min(1, a * 2))
+    m = Mesh()
+    col = rgb("#7a4e2e")
+    a, L, C, _ = hair_atlas(col, 101, shine=0.3, tips=1.25)
+    hair_cap(m, C, C, C, front=1.0, side=1.5, back=2.05)
     r = np.random.default_rng(7)
-    # big spikes sweeping up and back, smaller ones round the sides, a fringe of short points
-    spikes = [(0, 0.15, 0.55, 0.13), (0.5, 0.25, 0.5, 0.12), (-0.5, 0.25, 0.5, 0.12), (1.0, 0.5, 0.45, 0.11),
-              (-1.0, 0.5, 0.45, 0.11), (2.4, 0.5, 0.45, 0.12), (-2.4, 0.5, 0.45, 0.12), (math.pi, 0.45, 0.5, 0.13),
-              (1.6, 0.85, 0.38, 0.1), (-1.6, 0.85, 0.38, 0.1), (2.0, 1.1, 0.34, 0.09), (-2.0, 1.1, 0.34, 0.09),
-              (2.8, 1.2, 0.4, 0.1), (-2.8, 1.2, 0.4, 0.1), (math.pi, 1.0, 0.42, 0.11)]
-    for th, aa, ln, rad in spikes:
-        rr, y = supershape(aa)
-        base = np.array((rr * math.sin(th), y, rr * math.cos(th))) * np.array((0.92, 1, 0.92)) + np.array((0, -0.02 * (1 - 0.92), 0))
-        out = base - np.array((0, HEAD_Y, 0)); out /= np.linalg.norm(out)
-        d = out + np.array((0, 0.55, 0)) - np.array((0, 0, 0.45)) * (math.cos(th) > -0.3)
+    # a layer of short locks from the crown down to a jagged hairline all round
+    crown, _ = at(math.pi, 0.25, 0.0)
+    for k in range(20):
+        th = math.pi + TAU * (k + 0.5) / 20
+        f = math.cos(th)
+        aa = 1.12 + 0.45 * (1 - max(f, 0)) + 0.35 * max(-f, 0) + r.uniform(-0.05, 0.05)
+        e, _ = at(th, aa, 0.005)
+        pts, outs = over(crown, e, 8, lambda u: 0.01 + 0.035 * math.sin(math.pi * u), mid=(crown + e) / 2 + (0, 0.2, 0))
+        add_lock(m, pts, outs, taper(0.085), taper(0.03, root=0.9), L)
+    # big spikes sweeping up and back from the top
+    spikes = [(0.0, 0.55, 0.5), (0.55, 0.6, 0.46), (-0.55, 0.6, 0.46), (1.1, 0.75, 0.42), (-1.1, 0.75, 0.42),
+              (0.0, 0.15, 0.48), (1.6, 0.95, 0.36), (-1.6, 0.95, 0.36), (2.3, 0.75, 0.4), (-2.3, 0.75, 0.4),
+              (math.pi, 0.6, 0.44), (2.8, 1.15, 0.34), (-2.8, 1.15, 0.34), (2.0, 1.25, 0.3), (-2.0, 1.25, 0.3)]
+    for th, aa, ln in spikes:
+        base, nrm = at(th, aa, -0.02)
+        side = np.array((math.cos(th), 0.0, -math.sin(th)))
+        d = nrm * 0.75 + np.array((0, 0.55, -0.4)) * (1.0 if math.cos(th) > -0.2 else 0.4)
         d /= np.linalg.norm(d)
-        cone(m, base, base + d * ln * r.uniform(0.85, 1.1), rad, region(R_SPIKE), seg=9, n=5,
-             bend=lambda u, d=d: (0, -0.06 * u * u, -0.05 * u * u))
-    for k in range(7):   # the fringe
-        th = (k - 3) * 0.24
-        rr, y = supershape(1.0)
-        base = np.array((rr * math.sin(th), y + 0.03, rr * math.cos(th) * 1.02))
-        cone(m, base, base + np.array((0.03 * (k - 3), -0.17 - 0.03 * (k % 2), 0.07)), 0.06, region(R_SPIKE), seg=8, n=4)
+        ln *= r.uniform(0.9, 1.08)
+        pts = [base + d * ln * u + np.array((0, -0.12, -0.1)) * u * u * ln for u in np.linspace(0, 1, 8)]
+        add_lock(m, pts, [side] * 8, taper(0.095, root=0.95, point=0.8), taper(0.07, root=0.95, point=0.8), L, under=0.8)
+    # the fringe: pointy locks hanging over the forehead
+    for k in range(7):
+        th = (k - 3) * 0.26
+        root, _ = at(th * 0.6, 0.55)
+        e, _ = at(th + 0.06 * (k - 3), 1.2 + 0.07 * (k % 2), 0.02)
+        pts, outs = over(root, e, 8, lambda u: 0.015 + 0.04 * math.sin(math.pi * u * 0.8))
+        add_lock(m, pts, outs, taper(0.075), taper(0.032), L)
     finish(m, a, "item-mesh-spiky-hair", "hair", "Spiky Hero Hair",
-           "Big brown spikes swept up and back, like the hero of a cartoon. A real mesh, made by Guts.", 75)
+           "Big brown spikes swept up and back, like the hero of a cartoon. A real mesh, made by Guts.", 75, material="Plastic")
 
 
 def long_hair():
-    m, a = Mesh(), Atlas()
-    col = rgb("#2e2a33")
-    R_CAP, R_LONG, R_IN = (0, 0, 512, 192), (0, 192, 512, 256), (0, 448, 512, 64)
-    a.paint(R_CAP, hair(col, 111, shine=0.4))
-    a.paint(R_LONG, hair(col, 112, shine=0.2, root=1.0, waves=0.3))
-    a.paint(R_IN, fill(col * 0.5))
-    # parted in the middle: the front edge dips down at the sides of the face
-    hair_cap(m, region(R_CAP), region(R_IN), region(R_IN),
-             reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5,
-             bump=lambda th, a: 1 + 0.03 * (1 - abs(math.cos(th / 2))) * 0)
-    # the long curtain: from just above the ears round the back, straight down past the shoulders
-    seg, rows = 40, 12
-    th0, th1 = math.radians(62), math.radians(298)
-
-    def P(i, j):
-        th = th0 + (th1 - th0) * i / seg
-        t = j / rows
-        y = 2.36 - 0.9 * t
-        r = 0.43 + 0.07 * t ** 1.3 + 0.012 * math.sin(th * 13 + t * 3)
-        zpush = -0.04 * t   # hangs a little back, off the shoulders
-        return (r * math.sin(th), y - 0.04 * abs(math.sin(th * 9)) * t ** 4, r * math.cos(th) * 0.92 + zpush)
-    thick(m, P, seg, rows, 0.06, region(R_LONG), region(R_IN), region(R_IN), lambda p: np.array((0, p[1], -0.02)),
-          rims=("bottom", "left", "right"))
-    # front locks over each shoulder
+    m = Mesh()
+    col = rgb("#5e4338")
+    a, L, C, _ = hair_atlas(col, 111, shine=0.18, root=0.8, tips=1.08, waves=0.2)
+    hair_cap(m, C, C, C, reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5)
+    r = np.random.default_rng(11)
+    # parted in the middle: locks start along the part and flow down each side
     for side in (1, -1):
-        spine = [(side * (0.40 + 0.02 * t), 2.42 - 0.72 * t, 0.12 - 0.02 * t + 0.03 * math.sin(t * 3)) for t in np.linspace(0, 1, 12)]
-        tube(m, spine, lambda t: 0.075 - 0.03 * t ** 2, 12, region(R_LONG), shape=(0.85, 1.1), caps=True, twist_up=(0, 0, 1))
+        K = 12
+        for k in range(K):
+            v = k / (K - 1)
+            # where it starts on the part (front of the head to the crown and down the back a little)
+            pa = 1.0 - 1.5 * v
+            root, _ = at(0.0 if pa >= 0 else math.pi, abs(pa) + 0.02, -0.01)
+            root = root + np.array((side * 0.012, 0, 0))
+            if k < 3:      # the front ones frame the face and fall in front of the shoulders
+                th_e = side * math.radians(64 + 9 * k)
+                to = (side * (0.36 + 0.03 * k), 0.31 - 0.02 * k)
+                y_end = 1.58 + r.uniform(-0.04, 0.04)
+            else:          # the rest fall behind the shoulders, down the back
+                th_e = side * math.radians(100 + 78 * (k - 3) / (K - 4))
+                to = (side * 0.42 * abs(math.sin(th_e)) * 0.85, min(-0.33, 0.43 * math.cos(th_e)))
+                y_end = 1.42 + r.uniform(-0.06, 0.05) + 0.04 * (k % 2)
+            e, ne = at(th_e, 1.72, 0.03)
+            mid = (root + e) / 2 + np.array((side * 0.1, 0.12, 0))
+            p1, o1 = over(root, e, 7, lambda u: 0.012 + 0.03 * u, mid=mid)
+            p2, o2 = hang(e, ne, y_end, 7, to=to, swing=lambda u: (0, 0, 0))
+            pts, outs = p1 + p2[1:], o1 + o2[1:]
+            add_lock(m, pts, outs, taper(0.09, root=0.7, point=0.6), taper(0.03, root=0.9, point=0.6), L)
     finish(m, a, "item-mesh-long-hair", "hair", "Long Straight Hair",
-           "Long, glossy black hair parted in the middle, falling past the shoulders. A real mesh, made by Guts.", 85)
+           "Long, glossy dark hair parted in the middle, falling past the shoulders. A real mesh, made by Guts.", 85, material="Plastic")
+
+
+def ring_around(m, center, axis, radius, thick, uv, seg=16, tseg=6):
+    """A ring (a hair tie) round `axis` at `center`."""
+    ax = np.array(axis, float); ax /= np.linalg.norm(ax)
+    e1 = np.cross(ax, (1.0, 0, 0)) if abs(ax[0]) < 0.9 else np.cross(ax, (0, 1.0, 0))
+    e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
+    c = np.array(center, float)
+    pts = [c + radius * (math.cos(TAU * i / seg) * e1 + math.sin(TAU * i / seg) * e2) for i in range(seg + 1)]
+    outs = [p - c for p in pts]
+    add_lock(m, pts, outs, lambda u: thick * 1.3, lambda u: thick, uv, seg=tseg, under=1.0)
 
 
 def ponytail():
-    m, a = Mesh(), Atlas()
+    m = Mesh()
     col = rgb("#e2b860")
-    R_CAP, R_TAIL, R_BAND, R_IN = (0, 0, 512, 224), (0, 224, 384, 288), (384, 224, 128, 160), (384, 384, 128, 128)
-    a.paint(R_CAP, hair(col, 121, shine=0.35, root=0.85))
-    a.paint(R_TAIL, hair(col, 122, shine=0.25, root=0.95, tips=1.1, waves=0.5))
-    a.paint(R_BAND, plastic(rgb("#d8232a"), 123))
-    a.paint(R_IN, fill(col * 0.5))
-    # pulled back tight: a smooth cap with lines running back from the forehead
-    hair_cap(m, region(R_CAP), region(R_IN), region(R_IN), front=0.95, side=1.45, back=2.0)
-    # the tail: from high on the back of the head, out and swinging down
-    spine = []
-    for k in range(18):
-        t = k / 17
-        spine.append((0.03 * math.sin(t * 4), 2.62 + 0.1 * math.sin(t * math.pi * 0.8) - 1.05 * t ** 1.5, -0.38 - 0.3 * math.sin(t * 1.6)))
-    tube(m, spine, lambda t: 0.065 + 0.1 * math.sin(min(1.0, t * 1.4 + 0.1) * math.pi * 0.9) * (1 - t) ** 0.5 + 0.008, 14,
-         region(R_TAIL), caps=True)
-    # the hair tie where it starts
-    lathe(m, [(0.075, -0.035), (0.085, -0.02), (0.085, 0.02), (0.075, 0.035)], 16, region(R_BAND), center=(0, 0, 0))
-    # (lathed round the up axis: move it onto the tail's start, tipped back)
-    k0 = len(m.v) - 17 * 4
-    p0 = np.array(spine[1]); d = np.array(spine[2]) - np.array(spine[0]); d /= np.linalg.norm(d)
-    up = np.array((0, 1.0, 0)); ax = np.cross(up, d); s = np.linalg.norm(ax); c = float(np.dot(up, d))
-    ax = ax / (s or 1); K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-    Rm = np.eye(3) + K * s + K @ K * (1 - c)
-    m.v[k0:] = [tuple(Rm @ np.array(p) + p0) for p in m.v[k0:]]
+    a, L, C, R_EXTRA = hair_atlas(col, 121, shine=0.3, root=0.85, tips=1.1, waves=0.3)
+    a.paint(R_EXTRA, plastic(rgb("#d8232a"), 123))
+    band = region(R_EXTRA)
+    hair_cap(m, C, C, C, front=0.95, side=1.45, back=2.0)
+    tie, nt = at(math.pi, 0.62, 0.02)
+    # pulled back tight: flat locks from the hairline all running back to the tie
+    for k in range(22):
+        th = TAU * (k + 0.5) / 22 - math.pi
+        f = math.cos(th)
+        aa = 1.02 + 0.5 * (1 - max(f, 0)) + 0.45 * max(-f, 0)
+        if abs(abs(th) - math.pi) < 0.5: aa = min(aa, 1.55)
+        h, _ = at(th, aa, 0.0)
+        mid = (h + tie) / 2 + np.array((0, 0.22, 0))
+        pts, outs = over(h, tie, 9, lambda u: 0.0 + 0.024 * math.sin(math.pi * u) ** 0.7, mid=mid)
+        pts.reverse(); outs.reverse()     # (the root at the tie, the end at the hairline)
+        add_lock(m, pts, outs, lambda u: 0.045 + 0.045 * u ** 0.7, lambda u: 0.018, L)
+    # the tail: a bundle of locks from the tie, out, swinging down and twisting a little
+    spine = lambda u: tie + np.array((0.035 * math.sin(u * 3.5), 0.05 * math.sin(u * math.pi) - 0.9 * u ** 1.5,
+                                      -0.07 - 0.26 * math.sin(u * 1.7)))
+    for j in range(10):
+        ph = TAU * j / 10
+        pts, outs = [], []
+        for k in range(11):
+            u = k / 10
+            c = spine(u)
+            tg = spine(min(1, u + 0.02)) - spine(max(0, u - 0.02)); tg /= np.linalg.norm(tg)
+            e1 = np.cross(tg, (1.0, 0, 0)); e1 /= np.linalg.norm(e1); e2 = np.cross(tg, e1)
+            a2 = ph + 1.2 * u
+            rad = 0.03 + 0.1 * math.sin(min(1.0, u * 2.2) * math.pi * 0.75) * (1 - 0.55 * u) + 0.02 * u ** 3
+            off = math.cos(a2) * e1 + math.sin(a2) * e2
+            pts.append(c + off * rad); outs.append(off)
+        add_lock(m, pts, outs, taper(0.075, root=0.6, point=0.8), taper(0.045, root=0.8, point=0.8), L, under=0.7)
+    d0 = spine(0.04) - spine(0.0)
+    ring_around(m, spine(0.03), d0, 0.05, 0.018, band)
     finish(m, a, "item-mesh-ponytail", "hair", "High Ponytail",
-           "Golden blonde hair pulled back into a bouncy high ponytail with a red hair tie. A real mesh, made by Guts.", 75)
+           "Golden blonde hair pulled back into a bouncy high ponytail with a red hair tie. A real mesh, made by Guts.", 75, material="Plastic")
 
 
 def afro():
     m, a = Mesh(), Atlas()
-    col = rgb("#55351f")
+    col = rgb("#7a4e2e")
     R_PUFF, R_IN = (0, 0, 512, 448), (0, 448, 512, 64)
 
-    def curls(s, t):
+    def curls(s, t):   # lots of tight little coils, lighter on top
         n = vnoise(s, t, 40, 131, 3) * 0.5 + 0.5
-        c = np.sin(s * TAU * 60 + vnoise(s, t, 10, 132) * 6) * np.sin(t * TAU * 40 + vnoise(s, t, 10, 133) * 6)
-        return col * (0.7 + 0.35 * n + 0.12 * c)[..., None]
+        c = np.sin(s * TAU * 70 + vnoise(s, t, 12, 132) * 7) * np.sin(t * TAU * 45 + vnoise(s, t, 12, 133) * 7)
+        light = 1.08 - 0.3 * t
+        return col * (light * (0.68 + 0.3 * n + 0.13 * c))[..., None]
     a.paint(R_PUFF, curls)
-    a.paint(R_IN, fill(col * 0.6))
-    bump = lumps(5, 0.07, 9)
+    a.paint(R_IN, fill(col * 0.55))
+    P = region(R_PUFF)
+    # a soft cloud: a round puff whose outline is made of overlapping round clumps of curls
+    r = np.random.default_rng(13)
+    blobs = []
+    for k in range(64):
+        z = 1 - 2 * (k + 0.5) / 64
+        ph = k * 2.39996 + r.uniform(-0.2, 0.2)
+        q = math.sqrt(1 - z * z)
+        blobs.append((np.array((q * math.sin(ph), z, q * math.cos(ph))), r.uniform(0.7, 1.0)))
+
+    def cloud(d):
+        return 0.075 * max(w * math.exp((float(np.dot(d, c)) - 1) / 0.022) for c, w in blobs)
 
     def reach(th):
         f = math.cos(th)
-        return 1.25 + 0.4 * (1 - max(f, 0)) + 0.35 * max(-f, 0)
-    seg, rings = 44, 16
+        return 1.18 + 0.5 * (1 - max(f, 0)) + 0.42 * max(-f, 0)
+    seg, rings = 56, 20
+    cen = np.array((0.0, 2.42, -0.04))
 
-    def P(i, j):
-        th = math.pi + TAU * i / seg   # (the seam at the back)
+    def Pt(i, j):
+        th = math.pi + TAU * i / seg
         aa = reach(th) * j / rings
-        r, y = supershape(aa, R=0.56, H=0.55, power=2.1, cy=2.48)
-        k = bump(th, j * 0.9) * (1 + 0.03 * math.sin(th * 17 + j))
-        # pulled in close round the face and down at the edge
+        rr, y = supershape(aa, R=0.47, H=0.47, power=2.0, cy=2.44)
+        d = np.array((math.sin(aa) * math.sin(th), math.cos(aa), math.sin(aa) * math.cos(th)))
         edge = j / rings
-        pull = 1 - 0.3 * edge ** 4
-        return (r * k * pull * math.sin(th), y, r * k * pull * math.cos(th) - 0.05)
-    thick(m, P, seg, rings, 0.12, region(R_PUFF), region(R_IN), region(R_IN), lambda p: np.array((0, 2.45, -0.05)), inside=False)
+        k = (1 + cloud(d) / 0.5) * (1 - 0.16 * edge ** 3)
+        return (rr * k * math.sin(th), 2.44 + (y - 2.44) * (1 + cloud(d) / 0.5), rr * k * math.cos(th) - 0.04)
+    thick(m, Pt, seg, rings, 0.1, P, P, P, lambda p: cen, inside=False)
     finish(m, a, "item-mesh-afro", "hair", "Cloud Afro",
-           "A big, round, soft afro with tight little curls all over. A real mesh, made by Guts.", 90)
+           "A big, round, soft afro, puffy like a cloud and full of tight little curls. A real mesh, made by Guts.", 90, material="Plastic")
 
 
 def swept_hair():
-    m, a = Mesh(), Atlas()
-    col = rgb("#b5501f")
-    R_CAP, R_FRINGE, R_IN = (0, 0, 512, 256), (0, 256, 512, 192), (0, 448, 512, 64)
-    a.paint(R_CAP, hair(col, 141, shine=0.4, root=0.8))
-    a.paint(R_FRINGE, hair(col, 142, shine=0.3, root=1.0, tips=1.15))
-    a.paint(R_IN, fill(col * 0.5))
-    # fuller on top, a side part on the left
-    hair_cap(m, region(R_CAP), region(R_IN), region(R_IN), front=0.95, side=1.5, back=2.05,
-             bump=lambda th, aa: 1 + 0.06 * math.exp(-((aa - 0.45) / 0.35) ** 2) + 0.018 * math.sin(th * 14))
-    # the fringe: a thick swoop from the part across the forehead to the right
-    seg, rows = 22, 6
-
-    def P(i, j):
-        u = i / seg                               # across the forehead, left (part) to right
-        th = math.radians(55 - 120 * u)
-        t = j / rows                              # from the root down to the tip
-        aa = 0.35 + 0.85 * t + 0.2 * u * t
-        r, y = supershape(aa, R=0.44 + 0.03 * math.sin(u * math.pi), H=0.4)
-        lift = 0.05 * math.sin(t * math.pi) * (1 - u * 0.5)
-        return (r * math.sin(th), y + lift, r * math.cos(th) + 0.02 * math.sin(t * math.pi))
-    thick(m, P, seg, rows, 0.045, region(R_FRINGE), region(R_IN), region(R_IN), head_axis, rims=("bottom", "left", "right"))
+    m = Mesh()
+    col = rgb("#c0602a")
+    a, L, C, _ = hair_atlas(col, 141, shine=0.3, root=0.78, tips=1.15)
+    hair_cap(m, C, C, C, front=0.78, side=1.42, back=2.05)
+    r = np.random.default_rng(14)
+    # the back and the sides: short layered locks from the crown, with pointed ends at the nape
+    crown, _ = at(math.pi, 0.35, -0.005)
+    for k in range(13):
+        th = math.radians(70 + 220 * k / 12)
+        f = math.cos(th)
+        aa = 1.55 + 0.45 * max(-f, 0) + r.uniform(-0.05, 0.05)
+        e, _ = at(th, aa, 0.004)
+        pts, outs = over(crown, e, 8, lambda u: 0.01 + 0.03 * math.sin(math.pi * u), mid=(crown + e) / 2 + (0, 0.18, 0))
+        add_lock(m, pts, outs, taper(0.095), taper(0.03, root=0.9), L)
+    for k in range(4):
+        root, _ = at(math.radians(42), 0.3, -0.01)
+        e, _ = at(math.pi + math.radians(-50 + 33 * k), 0.95, 0.01)
+        pts, outs = over(root, e, 7, lambda u: 0.01 + 0.035 * math.sin(math.pi * u))
+        add_lock(m, pts, outs, taper(0.1), taper(0.032), L)
+    # the side part on the left; locks sweep from it across the top to the right...
+    for k in range(9):
+        v = k / 8
+        root, _ = at(math.radians(42), 1.0 - 0.85 * v, -0.01)
+        th_e = -math.radians(30 + 75 * v)
+        aa_e = 1.25 + 0.3 * v
+        e, _ = at(th_e, aa_e, 0.015)
+        top, _ = at((math.radians(42) + th_e) / 2, 0.35 + 0.3 * (1 - v), 0.0)
+        pts, outs = over(root, e, 10, lambda u: 0.01 + 0.06 * math.sin(math.pi * u) ** 0.8, mid=top)
+        add_lock(m, pts, outs, taper(0.1, root=0.8), taper(0.036, root=0.9), L)
+    # ...and a few short ones fall from it down the left side
+    for k in range(4):
+        v = k / 3
+        root, _ = at(math.radians(42), 1.0 - 0.8 * v, -0.01)
+        e, _ = at(math.radians(72 + 22 * v), 1.5, 0.01)
+        pts, outs = over(root, e, 7, lambda u: 0.01 + 0.03 * math.sin(math.pi * u))
+        add_lock(m, pts, outs, taper(0.085), taper(0.03), L)
     finish(m, a, "item-mesh-swept-hair", "hair", "Side Swept Fringe",
-           "Copper-ginger hair with a deep side part and a fringe swept across the forehead. A real mesh, made by Guts.", 70)
+           "Copper-ginger hair with a deep side part and a fringe swept across the forehead. A real mesh, made by Guts.", 70, material="Plastic")
 
 
 def space_buns():
-    m, a = Mesh(), Atlas()
+    m = Mesh()
     col = rgb("#f06aa8")
-    R_CAP, R_BUN, R_IN = (0, 0, 512, 256), (0, 256, 384, 256), (384, 256, 128, 256)
-    a.paint(R_CAP, hair(col, 151, shine=0.35, root=0.85))
+    a, L, C, R_EXTRA = hair_atlas(col, 151, shine=0.35, root=0.85)
 
-    def bun(s, t):   # wound round and round: strands going round the bun
-        sw = vnoise(s * 0.2, t * 4, 60, 152, 3) * 0.5 + 0.5
-        return col * (0.78 + 0.25 * sw + 0.15 * np.exp(-((t - 0.35) / 0.12) ** 2))[..., None]
-    a.paint(R_BUN, bun)
-    a.paint(R_IN, fill(col * 0.5))
-    hair_cap(m, region(R_CAP), region(R_IN), region(R_IN), front=1.05, side=1.55, back=2.05)
+    def coil(s, t):   # the wound strands of the bun
+        sw = vnoise(s * 0.3, t * 6, 50, 152, 3) * 0.5 + 0.5
+        return col * (0.62 + 0.25 * sw)[..., None]
+    a.paint(R_EXTRA, coil)
+    hair_cap(m, C, C, C, front=1.05, side=1.55, back=2.05)
     for side in (1, -1):
-        c = np.array((side * 0.27, 2.66, -0.05))
-        sphere(m, tuple(c), 0.17, 20, region(R_BUN), squash=(1, 0.9, 1), bumps=lumps(9 + side, 0.05, 7))
-    # two short wisps in front of the ears
+        bc = np.array((side * 0.25, 2.62, -0.05))
+        # locks from the hairline pulled up into the bun
+        for k in range(11):
+            th = side * math.radians(8 + 172 * k / 10)
+            f = math.cos(th)
+            aa = 1.05 + 0.5 * (1 - max(f, 0)) + 0.45 * max(-f, 0)
+            h, _ = at(th, aa, 0.0)
+            target, _ = proj(bc, 0.0)
+            pts, outs = over(h, target, 9, lambda u: 0.004 + 0.025 * math.sin(math.pi * u) ** 0.7)
+            pts.reverse(); outs.reverse()
+            add_lock(m, pts, outs, taper(0.075, root=0.9, point=0.5), taper(0.022, root=1.0, point=0.5), L)
+        # the bun: a ball wound round with a thick coil of hair
+        top, nb = proj(bc, 0.0)
+        cen = top + nb * 0.08
+        sphere(m, tuple(cen), 0.12, 10, C)
+        ax = nb * 0.7 + np.array((side * 0.3, 0.7, 0)); ax /= np.linalg.norm(ax)
+        e1 = np.cross(ax, (0, 0, 1.0)); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
+        pts, outs = [], []
+        N = 46
+        for k in range(N):
+            u = k / (N - 1)
+            ph = TAU * 3.0 * u
+            lat = -0.5 + (math.pi / 2 - 0.05 + 0.5) * u ** 0.85
+            d = math.cos(lat) * (math.cos(ph) * e1 + math.sin(ph) * e2) + math.sin(lat) * ax
+            pts.append(cen + d * 0.135); outs.append(d)
+        add_lock(m, pts, outs, lambda u: 0.055 * (1 - 0.6 * u ** 2) + 0.004, lambda u: 0.04 * (1 - 0.5 * u ** 2) + 0.004,
+                 region(R_EXTRA), under=0.6)
+    back_top, _ = at(math.pi, 0.45, 0.0)
+    for k in range(5):
+        th = math.pi + math.radians(-28 + 14 * k)
+        h, _ = at(th, 2.0, 0.0)
+        pts, outs = over(h, back_top, 9, lambda u: 0.004 + 0.025 * math.sin(math.pi * u) ** 0.7)
+        pts.reverse(); outs.reverse()
+        add_lock(m, pts, outs, taper(0.08, root=0.9, point=0.5), taper(0.022, root=1.0, point=0.5), L)
+    # two wisps in front of the ears
     for side in (1, -1):
-        spine = [(side * (0.385 + 0.015 * t), 2.42 - 0.14 * t, 0.2 + 0.02 * t) for t in np.linspace(0, 1, 6)]
-        tube(m, spine, lambda t: 0.035 * (1 - t) + 0.006, 8, region(R_CAP), caps=True)
+        root, n0 = at(side * math.radians(70), 1.3, -0.01)
+        pts, outs = hang(root, n0, 2.18, 6, swing=lambda u, s=side: (s * 0.03 * u, 0, 0.02 * u))
+        add_lock(m, pts, outs, taper(0.04), taper(0.02), L)
     finish(m, a, "item-mesh-space-buns", "hair", "Space Buns",
-           "Bubblegum pink hair twisted up into two round buns on top. A real mesh, made by Guts.", 70)
+           "Bubblegum pink hair twisted up into two round buns on top. A real mesh, made by Guts.", 70, material="Plastic")
 
 
 def mohawk():
     m, a = Mesh(), Atlas()
     col = rgb("#d4161f")
-    R_FIN, R_SHAVE, R_IN = (0, 0, 512, 320), (0, 320, 384, 192), (384, 320, 128, 192)
-    a.paint(R_FIN, hair(col, 161, shine=0.5, root=0.6, tips=1.3))
-
-    def stubble(s, t):
-        n = vnoise(s, t, 120, 162, 2) * 0.5 + 0.5
-        return rgb("#3a2621") * (0.55 + 0.4 * n)[..., None]
-    a.paint(R_SHAVE, stubble)
-    a.paint(R_IN, fill(col * 0.4))
-    # a very thin shaved shell, and the tall fin down the middle
-    hair_cap(m, region(R_SHAVE), region(R_IN), region(R_IN), front=0.95, side=1.5, back=2.0, R=0.385, H=0.35, depth=0.01)
-    for k in range(9):
-        aa = -0.0 + 2.0 * k / 8 - 0.95   # from the front of the top over to the back
-        th = 0.0 if aa >= 0 else math.pi
-        aa = abs(aa)
-        rr, y = supershape(aa, R=0.38, H=0.35)
-        base = np.array((0, y, rr * math.cos(th)))
-        out = base - np.array((0, HEAD_Y, 0)); out /= np.linalg.norm(out)
-        ln = 0.42 * math.sin(math.pi * (k + 1) / 10) + 0.12
-        flat = lambda u: (0, 0, 0)
-        spine = [tuple(base + out * ln * u + np.array((0, 0, -0.05 * u * u))) for u in np.linspace(0, 1, 6)]
-        tube(m, spine, lambda u: 0.1 * (1 - u) ** 0.8 + 0.004, 10, region(R_FIN), shape=(0.35, 1.0), caps=True,
-             twist_up=(0, 0, 1) if abs(out[1]) > 0.7 else (0, 1, 0))
+    R_FIN = (0, 0, 512, 512)
+    a.paint(R_FIN, lock_tex(col, 161, shine=0.35, root=0.6, tips=1.3))
+    F = region(R_FIN)
+    r = np.random.default_rng(16)
+    # a short strip down the middle of the head (no helmet: the sides are shaved to the skin)...
+    for k in range(11):
+        v = k / 10
+        aa0 = 0.95 - 2.9 * v
+        for dx in (-0.045, 0.045):
+            p0, _ = at(0.0 if aa0 >= 0 else math.pi, abs(aa0), 0.004, R=0.385, H=0.35, power=3.0)
+            aa1 = aa0 - 0.32
+            p1, _ = at(0.0 if aa1 >= 0 else math.pi, abs(aa1), 0.012, R=0.385, H=0.35, power=3.0)
+            p0, p1 = p0 + (dx, 0, 0), p1 + (dx * 1.1, 0, 0)
+            pts, outs = over(p0, p1, 5, lambda u: 0.012 + 0.014 * math.sin(math.pi * u), R=0.385, H=0.35, power=3.0)
+            add_lock(m, pts, outs, taper(0.06, root=0.9), taper(0.016), F)
+    # ...and the tall fin: rows of flat locks standing up along it, leaning back
+    for layer, (dx, scale) in enumerate(((0.0, 1.0), (0.022, 0.8), (-0.022, 0.8))):
+        K = 14 if layer == 0 else 11
+        for k in range(K):
+            v = k / (K - 1)
+            aa = 0.9 - 2.75 * v - (0.08 if layer else 0)
+            th = 0.0 if aa >= 0 else math.pi
+            base, nrm = at(th, abs(aa), -0.03, R=0.385, H=0.35, power=3.0)
+            base = base + np.array((dx, 0, 0))
+            ln = (0.18 + 0.32 * math.sin(math.pi * min(1, v * 1.25)) ** 0.8) * scale * r.uniform(0.9, 1.1)
+            d = nrm + np.array((0, 0.25, -0.55)); d /= np.linalg.norm(d)
+            pts = [base + d * ln * u + np.array((0, -0.05, -0.08)) * u * u for u in np.linspace(0, 1, 7)]
+            add_lock(m, pts, [(1.0, 0, 0)] * 7, taper(0.11, root=1.0, point=0.9), taper(0.035, root=1.0, point=0.9), F,
+                     under=1.0)
     finish(m, a, "item-mesh-mohawk", "hair", "Red Mohawk",
-           "A tall, spiky, bright red mohawk over freshly shaved sides. A real mesh, made by Guts.", 80)
+           "A tall, spiky, bright red mohawk over freshly shaved sides. A real mesh, made by Guts.", 80, material="Plastic")
 
 
 def bob_cut():
-    m, a = Mesh(), Atlas()
-    col = rgb("#3a3131")
-    R_CAP, R_IN = (0, 0, 512, 448), (0, 448, 512, 64)
-    a.paint(R_CAP, hair(col, 171, shine=0.3, root=0.95))
-    a.paint(R_IN, fill(col * 0.5))
+    m = Mesh()
+    col = rgb("#62463a")
+    a, L, C, _ = hair_atlas(col, 171, shine=0.25, root=0.85, tips=1.05)
 
     def reach(th):
         f = math.cos(th)
-        # straight bangs at the brow, then down to the jaw all the way round
         return 1.06 if f > 0.6 else 1.06 + (2.05 - 1.06) * min(1, (0.6 - f) / 0.75) ** 0.6
-
-    def bump(th, aa):
-        flare = 1 + 0.12 * max(0, aa - 1.2) ** 1.3      # flicks out a little at the bottom
-        return flare * (1 + 0.012 * math.sin(th * 16))
-    hair_cap(m, region(R_CAP), region(R_IN), region(R_IN), reach=reach, bump=bump, R=0.42, H=0.38, seg=48, rings=15, depth=0.05)
+    hair_cap(m, C, C, C, reach=reach, R=0.42, H=0.38, seg=40, rings=12, depth=0.05)
+    r = np.random.default_rng(17)
+    crown, _ = at(math.pi, 0.3, -0.01)
+    # all round: smooth locks from the crown down to the jaw, the ends tucked in under
+    K = 24
+    for k in range(K):
+        th = math.radians(50 + 260 * k / (K - 1))
+        e, ne = at(th, 1.68, 0.03)
+        mid = (crown + e) / 2 + np.array((0, 0.2, 0))
+        p1, o1 = over(crown, e, 8, lambda u: 0.012 + 0.035 * u, mid=mid)
+        tuck = -np.array((math.sin(th), 0, math.cos(th))) * 0.05
+        p2, o2 = hang(e, ne, 2.03 + r.uniform(-0.015, 0.015), 4, swing=lambda u, tk=tuck: tuple(tk * u * u + np.array((0, 0, 0))))
+        pts, outs = p1 + p2[1:], o1 + o2[1:]
+        add_lock(m, pts, outs, taper(0.1, root=0.8, blunt=True), taper(0.035, root=0.9, blunt=True), L)
+    # straight-cut bangs from the crown forward over the forehead
+    for k in range(9):
+        th = math.radians(-52 + 104 * k / 8)
+        e, _ = at(th, 1.08, 0.02)
+        root, _ = at(th * 0.3, 0.25, -0.01)
+        pts, outs = over(root, e, 8, lambda u: 0.012 + 0.045 * math.sin(math.pi * u * 0.75), mid=(root + e) / 2 + (0, 0.12, 0))
+        add_lock(m, pts, outs, taper(0.085, root=0.85, blunt=True), taper(0.03, root=0.9, blunt=True), L)
     finish(m, a, "item-mesh-bob", "hair", "Bob Cut",
-           "A sleek black bob with straight-cut bangs, ending at the jaw. A real mesh, made by Guts.", 70)
+           "A sleek dark bob with straight-cut bangs, ending at the jaw. A real mesh, made by Guts.", 70, material="Plastic")
 
 
 # --- hats ------------------------------------------------------------------------------------
@@ -815,6 +1076,30 @@ def round_glasses():
            "Thin round gold-rimmed glasses. Very clever looking. A real mesh, made by Guts.", 35, material="Metal")
 
 
+def star_shape(r_out, r_in=0.5, round_=0.06, n=400):
+    """A real five-point star with one point straight up, its tips a little rounded: radius(angle)."""
+    corners = []
+    for k in range(10):
+        a = math.pi / 2 + k * math.pi / 5
+        r = r_out if k % 2 == 0 else r_out * r_in
+        corners.append((r * math.cos(a), r * math.sin(a)))
+    raw = []
+    for i in range(n):
+        th = TAU * i / n
+        d = np.array((math.cos(th), math.sin(th)))
+        for k in range(10):   # where the ray from the middle crosses the outline
+            p, q = np.array(corners[k]), np.array(corners[(k + 1) % 10])
+            m = np.array([d, p - q]).T
+            if abs(np.linalg.det(m)) < 1e-12: continue
+            t, u = np.linalg.solve(m, p)
+            if t > 0 and -1e-9 <= u <= 1 + 1e-9:
+                raw.append(t); break
+    raw = np.array(raw)
+    w = max(1, int(n * round_ / 2))   # soften the tips and dips with a small rolling average
+    soft = np.array([np.mean(np.take(raw, range(i - w, i + w + 1), mode="wrap")) for i in range(n)])
+    return lambda th: float(np.interp(th % TAU, np.linspace(0, TAU, n, endpoint=False), soft, period=TAU))
+
+
 def star_shades():
     m, a = Mesh(), Atlas(256)
     R_FRAME, R_LENS = (0, 0, 256, 128), (0, 128, 256, 128)
@@ -823,14 +1108,23 @@ def star_shades():
     def lens(s, t):
         return mix(rgb("#1b1530"), rgb("#7a4fd6"), np.clip(t * 1.2, 0, 1)) + 0.25 * np.exp(-((s - t - 0.1) / 0.08) ** 2)[..., None]
     a.paint(R_LENS, lens)
-    star = lambda th: 0.13 * (0.55 + 0.45 * abs(math.cos(th * 2.5 + math.pi / 2)) ** 2.2) / (0.55 + 0.45)
+    fr, ln = region(R_FRAME, 256), region(R_LENS, 256)
+    frame, glass = star_shape(0.17, 0.52, 0.05), star_shape(0.135, 0.5, 0.06)
+    cx, cy = 0.172, 2.36
+    tip = 0.17 * math.cos(math.radians(18))   # how far the side points reach
     for side in (1, -1):
-        flat_shape(m, lambda th: star(th) * 1.18, 60, (side * 0.17, 2.37, 0.4), 1.0, 0.04, region(R_FRAME, 256), region(R_FRAME, 256))
-        flat_shape(m, star, 60, (side * 0.17, 2.37, 0.425), 1.0, 0.012, region(R_LENS, 256), region(R_FRAME, 256))
-        arm = [(side * 0.31, 2.38, 0.39), (side * 0.385, 2.38, 0.3), (side * 0.385, 2.38, 0.0), (side * 0.38, 2.34, -0.05)]
-        tube(m, arm, lambda t: 0.014, 6, region(R_FRAME, 256), caps=True)
-    box_bridge = [(-0.06, 2.42, 0.41), (0.06, 2.42, 0.41)]
-    tube(m, box_bridge, lambda t: 0.018, 6, region(R_FRAME, 256), caps=True)
+        flat_shape(m, frame, 64, (side * cx, cy, 0.40), 1.0, 0.04, fr, fr)
+        flat_shape(m, glass, 64, (side * cx, cy, 0.423), 1.0, 0.008, ln, fr)
+        # the arm starts inside the outer side point, goes round the side of the head and hooks behind the ear
+        sx, sy = side * (cx + tip - 0.03), cy + 0.17 * math.sin(math.radians(18))
+        arm = [(sx, sy, 0.40), (side * 0.37, sy, 0.36), (side * 0.385, sy, 0.22), (side * 0.385, sy - 0.01, 0.0),
+               (side * 0.375, sy - 0.06, -0.07)]
+        tube(m, arm, lambda t: 0.016, 8, fr, caps=True)
+    # the bridge joins the two inner side points
+    by = cy + 0.17 * math.sin(math.radians(18))
+    bx = cx - tip + 0.03
+    bridge = [(bx * u, by + 0.025 * (1 - u * u), 0.405 + 0.01 * (1 - u * u)) for u in np.linspace(-1, 1, 9)]
+    tube(m, bridge, lambda t: 0.017, 8, fr, caps=True)
     finish(m, a, "item-mesh-star-shades", "faceacc", "Star Shades",
            "Party sunglasses with red star-shaped frames and purple lenses. A real mesh, made by Guts.", 40)
 
