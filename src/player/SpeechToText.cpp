@@ -44,7 +44,7 @@ namespace {
 bool cpuOk() {
 #if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
     __builtin_cpu_init();
-    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("f16c");
+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");   // (every AVX2 processor has F16C too)
 #else
     return true;   // (ARM: phones, Apple silicon)
 #endif

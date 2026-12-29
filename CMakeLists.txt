@@ -884,6 +884,9 @@ if(GB_SPEECH)
     set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
     set(_gb_shared ${BUILD_SHARED_LIBS})
     set(BUILD_SHARED_LIBS OFF)
+    # (whisper.cpp and ggml would otherwise build as .so / .dll files the Player then has to
+    # ship: make their option(BUILD_SHARED_LIBS) keep the OFF above)
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
     FetchContent_Declare(
         whisper
         GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
