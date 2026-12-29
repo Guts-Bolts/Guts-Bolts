@@ -205,6 +205,7 @@ private:
     void buildAxes();
 
     std::unique_ptr<Shader> m_lit, m_grid, m_sky, m_depth;
+    int                     m_litLights = 32;   // lamps the lit shader was built for (LitLights.h)
     std::unique_ptr<Shader> m_gtao, m_gtaoBlur, m_bloomPre, m_bloomDown, m_bloomUp, m_composite, m_fxaa;
     std::unique_ptr<Shader> m_water;   // water parts (see Shaders::waterFrag)
     std::unique_ptr<Shader> m_hlMask, m_hl;   // Highlights (see Shaders::highlightFrag)
@@ -260,6 +261,13 @@ private:
     int                     m_lampTile = 0;           // pixels across one tile
     std::vector<const SceneNode*> m_lampShadowNodes;  // which lamp has which slot this frame
     std::vector<BounceLight::Point> m_bounce;         // bouncy light (redone ~4 times a second)
+    // The nearest wall round each lamp without Shadows (BounceLight::wallPlane), so its
+    // light stays out of the room behind; looked at again about twice a second.
+    struct LampWall { glm::vec3 pos{0.0f}; glm::vec4 plane{0.0f}; double at = 0.0; };
+    std::unordered_map<const SceneNode*, LampWall> m_lampWalls;
+public:
+    bool lightClips = true;   // (off only to compare, in tests: lamps shine through walls)
+private:
     double                  m_bounceAt = 0.0;
     glm::vec3               m_bounceAround{0.0f};
     int                     m_shadowRes = 0;

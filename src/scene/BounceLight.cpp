@@ -47,6 +47,51 @@ bool cast(Scene& scene, const glm::vec3& from, const glm::vec3& dir, float most,
 
 } // namespace
 
+glm::vec4 wallPlane(Scene& scene, const glm::vec3& from, float range, const SceneNode* skip) {
+    // 16 rays round the light (every 22.5 degrees), one straight up and 4 leaning 45
+    // degrees off up. A wall only counts if the rays either side of the one that found
+    // it (45 degrees off) are stopped too, about where that wall would be: otherwise the
+    // wall is short and light goes round it, so cutting along it would be wrong.
+    constexpr int kRound = 16;
+    glm::vec3 dirs[kRound + 5];
+    for (int i = 0; i < kRound; ++i) {
+        const float a = (float)i * 6.2831853f / (float)kRound;
+        dirs[i] = {std::cos(a), 0.0f, std::sin(a)};
+    }
+    dirs[kRound] = {0, 1, 0};
+    for (int i = 0; i < 4; ++i) {
+        const float a = (float)i * 1.5707963f;
+        dirs[kRound + 1 + i] = glm::normalize(glm::vec3(std::cos(a), 1.0f, std::sin(a)));
+    }
+    SceneNode* hits[kRound + 5];
+    float dist[kRound + 5];
+    Physics::raycastManyIf(scene, from, dirs, kRound + 5, hits, dist, [skip](const SceneNode* s) {
+        return s != skip && (!s->isPart() || s->transparency < 0.8f);
+    });
+    const float most = std::max(0.5f, range);
+    auto blocked = [&](int i, float within) { return hits[i] && dist[i] <= within; };
+    float best = 1e30f;
+    glm::vec4 plane(0.0f);
+    auto consider = [&](int i, bool sidesOk) {
+        if (!hits[i] || dist[i] < 0.25f || dist[i] >= most || dist[i] >= best || !sidesOk) return;
+        if (hits[i] == scene.terrainNode()) return;   // (hills: not a thin wall)
+        const glm::vec3 hit = from + dirs[i] * dist[i];
+        glm::vec3 n = faceNormal(*hits[i], hit);
+        if (glm::dot(n, from - hit) <= 0.0f) return;   // (should face the light)
+        best = dist[i];
+        plane = glm::vec4(n, -glm::dot(n, hit));
+    };
+    // (45 degrees off a wall t away, the same wall is t / cos 45 away.)
+    for (int i = 0; i < kRound; ++i) {
+        const float side = dist[i] * 1.4143f + 0.5f;
+        consider(i, blocked((i + 2) % kRound, side) && blocked((i + kRound - 2) % kRound, side));
+    }
+    bool roofed = true;
+    for (int i = 0; i < 4; ++i) roofed = roofed && blocked(kRound + 1 + i, dist[kRound] * 1.4143f + 0.5f);
+    consider(kRound, roofed);
+    return plane;
+}
+
 std::vector<Point> gather(Scene& scene, const Environment& env, const glm::vec3& around,
                           const std::vector<Lamp>& lamps) {
     std::vector<Point> out;
@@ -85,6 +130,9 @@ std::vector<Point> gather(Scene& scene, const Environment& env, const glm::vec3&
     });
     out.erase(std::remove_if(out.begin(), out.end(), [](const Point& p) { return glm::dot(p.color, glm::vec3(1.0f)) < 0.002f; }), out.end());
     if ((int)out.size() > kMost) out.resize((size_t)kMost);
+    // Each one stays on its side of the nearest wall (it has no shadow of its own, so
+    // its glow used to reach through a thin wall into the room behind).
+    for (Point& p : out) p.clip = wallPlane(scene, p.pos, p.range);
     return out;
 }
 

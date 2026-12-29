@@ -1843,6 +1843,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(CleanLightTests tests/CleanLightTests.cpp)
     target_link_libraries(CleanLightTests PRIVATE gb_engine)
     add_test(NAME CleanLightTests COMMAND CleanLightTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Thin Walls (0.8.4): lamps and bounce glow stop at walls; the lit shader fits phones.
+    add_executable(ThinWallTests tests/ThinWallTests.cpp)
+    target_link_libraries(ThinWallTests PRIVATE gb_engine)
+    add_test(NAME ThinWallTests COMMAND ThinWallTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Clear Water (graphics overhaul part 2): water light, shadows, ripples, caustics, glints.
     add_executable(ClearWaterTests tests/ClearWaterTests.cpp)
     target_link_libraries(ClearWaterTests PRIVATE gb_engine)
