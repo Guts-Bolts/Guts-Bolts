@@ -141,6 +141,12 @@ public:
     // constraints (ropes, rods, springs, welds, hinges). Ids of parts that fell
     // out of the world are appended to `fallen`. See RigidBodies.cpp.
     void stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen);
+    // Which code pushes touching parts apart in stepParts: the Rust one, on every core
+    // (rust/src/contact_solver.rs), when it's built in and this is on; otherwise the old
+    // one-core C++ loop. Both move every part exactly the same (PhysicsCoresTests).
+    static bool& useRustContactSolver();
+    static bool rustContactSolverBuiltIn();
+    static int rustContactSolverThreads();
     // Breakable parts (Shatter.h) something hit harder than their BreakSpeed during the
     // last stepParts: the part, where, and how fast. The host breaks them afterwards.
     struct Smash { uint64_t id; glm::vec3 at; float speed; };

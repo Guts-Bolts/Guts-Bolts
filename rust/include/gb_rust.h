@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /* Bumped whenever this header changes (matches BRIDGE_VERSION in rust/src/lib.rs). */
-#define GB_RUST_BRIDGE_VERSION 2u
+#define GB_RUST_BRIDGE_VERSION 3u
 
 /* Result codes. */
 #define GB_RUST_OK        0  /* it worked */
@@ -84,6 +84,44 @@ typedef struct GbMeshFileView {
  * in every time; free *out_file whenever it isn't null. */
 int32_t gb_mesh_file_read(const uint8_t* data, size_t len, GbMeshFile** out_file, GbMeshFileView* out_view);
 void gb_mesh_file_free(GbMeshFile* file);
+
+/* ---- Physics on several cores (rust/src/contact_solver.rs; the C++ side is src/scene/RigidBodies.cpp) ----
+ *
+ * The contact solver: passes over every contact, nudging the two parts' speeds so they stop
+ * pushing into each other. Groups of parts that don't touch are solved on different cores, in
+ * the same order as the old one-core loop, so every number comes out exactly the same.
+ */
+
+/* One part. inv_inertia is a glm::mat3, column by column. in_joint: a joint holds it. */
+typedef struct GbSolverBody {
+    float v[3];
+    float w[3];
+    float inv_mass;
+    float inv_inertia[9];
+    int32_t dynamic;
+    int32_t in_joint;
+} GbSolverBody;
+
+/* One touching point: part a is pushed along n; ra/rb run from each part's middle to it. */
+typedef struct GbSolverContact {
+    int32_t a, b;
+    float ra[3], rb[3], n[3], t1[3], t2[3];
+    float k_n, k_t1, k_t2, bias, mu;
+    float jn, jt1, jt2;   /* how hard it has pushed and rubbed: in (warm start) and out */
+} GbSolverContact;
+
+/* Called after the contacts of each pass, where the joints are done (may change the speeds of
+ * parts marked in_joint, through the same bodies array). Must not throw. */
+typedef void (*GbJointPass)(void* ctx, int32_t pass);
+
+/* GB_RUST_OK; GB_RUST_BAD_INPUT (null pointers, or a contact naming a missing part or one part
+ * twice: nothing changed); GB_RUST_INTERNAL (a bug: speeds may be half solved). Below
+ * threads_from contacts it all runs on the calling thread. */
+int32_t gb_contact_solve(GbSolverBody* bodies, size_t body_count, GbSolverContact* contacts, size_t contact_count,
+                         int32_t passes, size_t threads_from, GbJointPass joint_pass, void* ctx);
+
+/* How many threads (the calling one included) the solver can use here. */
+int32_t gb_contact_solver_threads(void);
 
 #ifdef __cplusplus
 }

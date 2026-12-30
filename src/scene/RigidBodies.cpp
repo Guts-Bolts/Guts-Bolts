@@ -25,9 +25,15 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <unordered_map>
+
+#if GB_HAS_RUST
+#include <gb_rust.h>
+#endif
 
 namespace {
 
@@ -1127,6 +1133,98 @@ StepScratch& stepScratch() {
     thread_local StepScratch s;
     return s;
 }
+// The contacts of one step solved by Rust on every core (rust/src/contact_solver.rs): the
+// same eight passes as the loop in stepParts, in the same order within each group of parts
+// touching each other, so every part ends up exactly where the loop would put it
+// (PhysicsCoresTests). The joints stay here: `jointPass(p)` runs after pass p's contacts,
+// as in the loop. False (nothing changed) when it isn't built in or switched off; the
+// loop then does it.
+template <class JointPass>
+bool solveContactsInRust(std::vector<Body>& bodies, std::vector<Contact>& contacts, const std::vector<Joint>& joints,
+                         JointPass& jointPass) {
+#if GB_HAS_RUST
+    if (!Physics::useRustContactSolver() || contacts.empty()) return false;
+    static thread_local std::vector<GbSolverBody> sb;
+    static thread_local std::vector<GbSolverContact> sc;
+    sb.resize(bodies.size());
+    for (size_t i = 0; i < bodies.size(); ++i) {
+        const Body& b = bodies[i];
+        GbSolverBody& o = sb[i];
+        std::memcpy(o.v, &b.v.x, sizeof o.v);
+        std::memcpy(o.w, &b.w.x, sizeof o.w);
+        o.inv_mass = b.invMass;
+        if (b.dynamic) {
+            const glm::mat3 I = b.invInertia();   // (what applyImpulse works out every time)
+            for (int c = 0; c < 3; ++c)
+                for (int r = 0; r < 3; ++r) o.inv_inertia[c * 3 + r] = I[c][r];
+        } else {
+            std::memset(o.inv_inertia, 0, sizeof o.inv_inertia);
+        }
+        o.dynamic = b.dynamic ? 1 : 0;
+        o.in_joint = 0;
+    }
+    for (const Joint& j : joints) sb[j.a].in_joint = sb[j.b].in_joint = 1;
+    sc.resize(contacts.size());
+    for (size_t i = 0; i < contacts.size(); ++i) {
+        const Contact& c = contacts[i];
+        GbSolverContact& o = sc[i];
+        o.a = c.a;
+        o.b = c.b;
+        std::memcpy(o.ra, &c.ra.x, 12);
+        std::memcpy(o.rb, &c.rb.x, 12);
+        std::memcpy(o.n, &c.n.x, 12);
+        std::memcpy(o.t1, &c.t1.x, 12);
+        std::memcpy(o.t2, &c.t2.x, 12);
+        o.k_n = c.kN; o.k_t1 = c.kT1; o.k_t2 = c.kT2;
+        o.bias = c.bias; o.mu = c.mu;
+        o.jn = c.jn; o.jt1 = c.jt1; o.jt2 = c.jt2;
+    }
+    // Between passes the joints work on the real bodies: their parts' speeds go there and back.
+    auto toBodies = [&](bool onlyJointed) {
+        for (size_t i = 0; i < bodies.size(); ++i) {
+            Body& b = bodies[i];
+            if (!b.dynamic || (onlyJointed && !sb[i].in_joint)) continue;
+            std::memcpy(&b.v.x, sb[i].v, sizeof sb[i].v);
+            std::memcpy(&b.w.x, sb[i].w, sizeof sb[i].w);
+        }
+    };
+    auto pass = [&](int p) {
+        toBodies(true);
+        jointPass(p);
+        for (const Joint& j : joints)
+            for (int i : {j.a, j.b}) {
+                std::memcpy(sb[i].v, &bodies[i].v.x, sizeof sb[i].v);
+                std::memcpy(sb[i].w, &bodies[i].w.x, sizeof sb[i].w);
+            }
+    };
+    using Pass = decltype(pass);
+    const GbJointPass thunk = [](void* ctx, int32_t p) {
+        try { (*static_cast<Pass*>(ctx))(p); } catch (...) {}   // (nothing may be thrown into Rust)
+    };
+    // Below this many contacts, sharing them out costs more than it saves.
+    constexpr size_t kThreadsFrom = 512;
+    const int32_t r = gb_contact_solve(sb.data(), sb.size(), sc.data(), sc.size(), 8, kThreadsFrom,
+                                       joints.empty() ? nullptr : thunk, &pass);
+    if (r == GB_RUST_BAD_INPUT) return false;   // (nothing was touched: the loop does it)
+    if (r != GB_RUST_OK) {
+        // A bug in the Rust side: keep what it got to (a slightly weaker push for one step) and
+        // use the loop from now on.
+        std::fprintf(stderr, "[physics] the Rust contact solver failed (%d); using the C++ one from now on\n", r);
+        Physics::useRustContactSolver() = false;
+    }
+    toBodies(false);
+    for (size_t i = 0; i < contacts.size(); ++i) {
+        contacts[i].jn = sc[i].jn;
+        contacts[i].jt1 = sc[i].jt1;
+        contacts[i].jt2 = sc[i].jt2;
+    }
+    return true;
+#else
+    (void)bodies; (void)contacts; (void)joints; (void)jointPass;
+    return false;
+#endif
+}
+
 bool noCollision(const std::vector<std::pair<int, int>>& sorted, int a, int b) {
     return std::binary_search(sorted.begin(), sorted.end(), std::make_pair(std::min(a, b), std::max(a, b)));
 }
@@ -1699,33 +1797,8 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
         }
 
         // ---- 5. Solve (sequential impulses) ------------------------------------
-        for (int iter = 0; iter < 8; ++iter) {
-            for (auto& c : contacts) {
-                Body &A = bodies[c.a], &B = bodies[c.b];
-                glm::vec3 vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
-                float vn = glm::dot(vrel, c.n);
-                float dj = (c.bias - vn) / c.kN;
-                float old = c.jn;
-                c.jn = std::max(old + dj, 0.0f);
-                dj = c.jn - old;
-                applyImpulse(A, c.ra, c.n * dj);
-                applyImpulse(B, c.rb, -c.n * dj);
-
-                float maxF = c.mu * c.jn;
-                for (int t = 0; t < 2; ++t) {
-                    glm::vec3 tn = t == 0 ? c.t1 : c.t2;
-                    float& acc = t == 0 ? c.jt1 : c.jt2;
-                    float k = t == 0 ? c.kT1 : c.kT2;
-                    vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
-                    float djt = -glm::dot(vrel, tn) / k;
-                    float o2 = acc;
-                    acc = std::clamp(o2 + djt, -maxF, maxF);
-                    djt = acc - o2;
-                    applyImpulse(A, c.ra, tn * djt);
-                    applyImpulse(B, c.rb, -tn * djt);
-                }
-            }
-
+        // One pass over the joints (the same whichever code does the contacts).
+        auto jointPass = [&](int iter) {
             for (auto& j : joints) {
                 Body &A = bodies[j.a], &B = bodies[j.b];
                 // How much this joint pushes B (or A) this pass, whichever way it leaves the loop below.
@@ -1830,7 +1903,39 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
                     }
                 }
             }
-        }
+        };
+        // The contacts: on every core in Rust (rust/src/contact_solver.rs, exactly the same
+        // answer), or here on one.
+        if (!solveContactsInRust(bodies, contacts, joints, jointPass))
+            for (int iter = 0; iter < 8; ++iter) {
+                for (auto& c : contacts) {
+                    Body &A = bodies[c.a], &B = bodies[c.b];
+                    glm::vec3 vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
+                    float vn = glm::dot(vrel, c.n);
+                    float dj = (c.bias - vn) / c.kN;
+                    float old = c.jn;
+                    c.jn = std::max(old + dj, 0.0f);
+                    dj = c.jn - old;
+                    applyImpulse(A, c.ra, c.n * dj);
+                    applyImpulse(B, c.rb, -c.n * dj);
+
+                    float maxF = c.mu * c.jn;
+                    for (int t = 0; t < 2; ++t) {
+                        glm::vec3 tn = t == 0 ? c.t1 : c.t2;
+                        float& acc = t == 0 ? c.jt1 : c.jt2;
+                        float k = t == 0 ? c.kT1 : c.kT2;
+                        vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
+                        float djt = -glm::dot(vrel, tn) / k;
+                        float o2 = acc;
+                        acc = std::clamp(o2 + djt, -maxF, maxF);
+                        djt = acc - o2;
+                        applyImpulse(A, c.ra, tn * djt);
+                        applyImpulse(B, c.rb, -tn * djt);
+                    }
+                }
+
+                jointPass(iter);
+            }
         for (auto& j : joints) {
             j.accMotor = 0.0f;
             for (float& a : j.acc) a = 0.0f;
@@ -2006,4 +2111,23 @@ glm::vec3 Physics::zonePush(const SceneNode* zone, const OBB& box, const glm::ve
     }
     // Wind: Direction is in the zone's own space, so turning the zone turns the wind.
     return glm::normalize(box.axis[0] * dir.x + box.axis[1] * dir.y + box.axis[2] * dir.z) * strength;
+}
+
+bool& Physics::useRustContactSolver() {
+    static bool on = rustContactSolverBuiltIn();   // (on whenever it's built in)
+    return on;
+}
+bool Physics::rustContactSolverBuiltIn() {
+#if GB_HAS_RUST
+    return true;
+#else
+    return false;
+#endif
+}
+int Physics::rustContactSolverThreads() {
+#if GB_HAS_RUST
+    return gb_contact_solver_threads();
+#else
+    return 1;
+#endif
 }
