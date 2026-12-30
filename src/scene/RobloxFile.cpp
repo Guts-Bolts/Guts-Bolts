@@ -1637,10 +1637,11 @@ struct Converter {
             ++report.other;
         } else if (c == "PointLight" || c == "SpotLight" || c == "SurfaceLight") {
             node = std::make_unique<SceneNode>(name, NodeKind::Light);
-            node->lightType = c == "PointLight" ? LightType::Point : LightType::Spot;
+            node->lightType = c == "PointLight" ? LightType::Point : c == "SurfaceLight" ? LightType::Surface : LightType::Spot;
+            if (c == "SurfaceLight") node->face = (Face)std::clamp((int)in.num("Face", 5), 0, 5);
             if (const Value* v = in.get("Color")) node->color = v->v;
             node->brightness = (float)in.num("Brightness", 1.0) * 2.0f;
-            node->range = (float)in.num("Range", 8.0) * kImportScale;
+            node->range = (float)in.num("Range", c == "SurfaceLight" ? 16.0 : 8.0) * kImportScale;
             node->spotAngle = (float)in.num("Angle", 90.0);
             node->enabled = in.flag("Enabled", true);
             ++report.lights;
@@ -2198,7 +2199,7 @@ struct XmlWriter {
             case NodeKind::Trail:      cls = "Trail"; break;
             case NodeKind::Beam:       cls = "Beam"; break;
             case NodeKind::Particles:  cls = n.particleClass(); break;
-            case NodeKind::Light:      cls = n.lightType == LightType::Spot ? "SpotLight" : "PointLight"; break;
+            case NodeKind::Light:      cls = lightClassName(n.lightType); break;
             case NodeKind::Sound:      cls = "Sound"; break;
             case NodeKind::SoundGroup: cls = "SoundGroup"; break;
             case NodeKind::SoundEffect: cls = SoundFx::kClassNames[(int)n.soundFx.type]; break;
@@ -2646,6 +2647,7 @@ struct XmlWriter {
             flt("Brightness", n.brightness / 2.0f);
             flt("Range", n.range * kExportScale);
             flt("Angle", n.spotAngle);
+            if (n.lightType == LightType::Surface) token("Face", (int)n.face);
             boolean("Enabled", n.enabled);
             break;
         case NodeKind::Sound:

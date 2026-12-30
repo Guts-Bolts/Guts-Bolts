@@ -308,7 +308,7 @@ const char* className(lua_State* L, const SceneNode* n) {
         case NodeKind::Sky:        return "Sky";
         case NodeKind::MaterialVariant: return "MaterialVariant";
         case NodeKind::Particles: return n->particleClass();
-        case NodeKind::Light:  return n->lightType == LightType::Spot ? "SpotLight" : "PointLight";
+        case NodeKind::Light:  return lightClassName(n->lightType);
         case NodeKind::ForceField: return "ForceField";
         case NodeKind::Tool:       return "Tool";
         case NodeKind::Value:      return n->valueClass();
@@ -3043,6 +3043,10 @@ int inst_index(lua_State* L) {
         if (is(k, "Range"))      { lua_pushnumber(L, n->range); return 1; }
         if (is(k, "Angle"))      { lua_pushnumber(L, n->spotAngle); return 1; }
         if (is(k, "Shadows"))    { lua_pushboolean(L, n->lightShadows); return 1; }
+        if (is(k, "Face") && n->lightType != LightType::Point) {
+            lua_pushstring(L, n->lightType == LightType::Surface ? kFaceNames[(int)n->face] : "Front");
+            return 1;
+        }
         if (is(k, "Color"))      { LuaApi::pushColor3(L, n->color); return 1; }
     }
     if (n == E(L)->scene()->root()) {
@@ -3668,7 +3672,17 @@ int inst_set(lua_State* L) {
         if (is(k, "Enabled"))    { n->enabled = lua_toboolean(L, 3); return 0; }
         if (is(k, "Brightness")) { n->brightness = std::max(0.0f, (float)luaL_checknumber(L, 3)); return 0; }
         if (is(k, "Range"))      { n->range = std::max(0.1f, (float)luaL_checknumber(L, 3)); return 0; }
-        if (is(k, "Angle"))      { n->spotAngle = glm::clamp((float)luaL_checknumber(L, 3), 1.0f, 179.0f); return 0; }
+        if (is(k, "Angle")) {
+            n->spotAngle = n->lightType == LightType::Surface ? glm::clamp((float)luaL_checknumber(L, 3), 0.0f, 180.0f)
+                                                               : glm::clamp((float)luaL_checknumber(L, 3), 1.0f, 179.0f);
+            return 0;
+        }
+        if (is(k, "Face") && n->lightType == LightType::Surface) {
+            std::string f = lua_isnumber(L, 3) ? "" : luaL_checkstring(L, 3);   // Enum.NormalId.Top -> "Top"
+            if (lua_isnumber(L, 3)) n->face = (Face)std::clamp((int)lua_tointeger(L, 3), 0, 5);
+            for (int i = 0; i < 6; ++i) if (f == kFaceNames[i]) n->face = (Face)i;
+            return 0;
+        }
         if (is(k, "Shadows"))    { n->lightShadows = lua_toboolean(L, 3); return 0; }
         if (is(k, "Color"))      { n->color = LuaApi::checkColor3(L, 3); return 0; }
     }
@@ -3908,10 +3922,15 @@ int inst_new(lua_State* L) {
         n->intValue = cls == "IntValue";
         n->value.type = cls == "StringValue" ? Attribute::String : cls == "BoolValue" ? Attribute::Bool
                       : cls == "Vector3Value" ? Attribute::Vector3 : cls == "Color3Value" ? Attribute::Color3 : Attribute::Number;
-    } else if (cls == "PointLight" || cls == "SpotLight") {
+    } else if (cls == "PointLight" || cls == "SpotLight" || cls == "SurfaceLight") {
         n = std::make_unique<SceneNode>(cls, NodeKind::Light);
-        n->lightType = cls == "SpotLight" ? LightType::Spot : LightType::Point;
+        n->lightType = cls == "SpotLight" ? LightType::Spot : cls == "SurfaceLight" ? LightType::Surface : LightType::Point;
         n->color = {1.0f, 1.0f, 1.0f};
+        if (n->lightType == LightType::Surface) {   // (Roblox's defaults)
+            n->face = Face::Front;
+            n->spotAngle = 90.0f;
+            n->range = 16.0f;
+        }
     } else if (parseShape(cls, shape) || cls == "SpawnLocation" || cls == "WedgePart" || cls == "TrussPart" ||
                cls == "Seat" || cls == "VehicleSeat") {
         if (cls == "SpawnLocation" || cls == "WedgePart" || cls == "TrussPart" || cls == "Seat" || cls == "VehicleSeat") shape = PrimitiveType::Cube;

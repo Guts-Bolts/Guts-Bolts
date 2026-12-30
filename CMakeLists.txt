@@ -126,6 +126,8 @@ if(GB_SERVER_ONLY)
     gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
     # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+    # The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -538,6 +540,8 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "$
 gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
 # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+# The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -662,6 +666,7 @@ add_library(gb_engine STATIC
     src/scene/RobloxMesh.cpp
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
+    src/scene/MeshModifiers.cpp
     src/scene/Skin.cpp
     src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
@@ -1523,6 +1528,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBodyBundlesTests gb_version)
     target_link_libraries(ServerBodyBundlesTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBodyBundlesTests COMMAND ServerBodyBundlesTests)
+    # The wardrobe's hairstyles, hats and accessories: in the C++ server's catalog too, free, wearable.
+    add_executable(ServerWardrobeTests tests/ServerWardrobeTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerWardrobeTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerWardrobeTests gb_version)
+    target_link_libraries(ServerWardrobeTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerWardrobeTests COMMAND ServerWardrobeTests)
     add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerCosmeticsTests gb_version)
@@ -1979,6 +1990,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(FaceAnimationTests PRIVATE gb_engine)
     add_test(NAME FaceAnimationTests COMMAND FaceAnimationTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # SurfaceLight: one side of a part glows (live view, path tracer, saving, Roblox files, scripts).
+    add_executable(SurfaceLightTests tests/SurfaceLightTests.cpp)
+    target_link_libraries(SurfaceLightTests PRIVATE gb_engine)
+    add_test(NAME SurfaceLightTests COMMAND SurfaceLightTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Studio's UI Designer: snapping, resize handles, scale vs pixels.
     add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
     target_link_libraries(UiDesignerTests PRIVATE gb_engine)
@@ -2192,6 +2208,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(BundleB15Tests PRIVATE src/)
     target_link_libraries(BundleB15Tests PRIVATE gb_engine)
     add_test(NAME BundleB15Tests COMMAND BundleB15Tests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Body bundles stand on the floor: legs made in the Bundles window that are shorter or
+    # longer than normal move the whole body down or up so the feet meet the ground.
+    add_executable(BundleFeetTests tests/BundleFeetTests.cpp)
+    target_include_directories(BundleFeetTests PRIVATE src/)
+    target_link_libraries(BundleFeetTests PRIVATE gb_engine)
+    add_test(NAME BundleFeetTests COMMAND BundleFeetTests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(B15RagdollTests tests/B15RagdollTests.cpp)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
@@ -2234,6 +2256,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
     target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
     add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Modifiers on mesh parts (Mirror, Array, Subdivision Surface, Solidify, Weld).
+    add_executable(MeshModifiersTests tests/MeshModifiersTests.cpp)
+    target_link_libraries(MeshModifiersTests PRIVATE gb_engine)
+    add_test(NAME MeshModifiersTests COMMAND MeshModifiersTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Pictures in Roblox imports: decals, GUI images and sky faces download and show.
     add_executable(RobloxPictureImportTests tests/RobloxPictureImportTests.cpp)
     target_link_libraries(RobloxPictureImportTests PRIVATE gb_engine)
