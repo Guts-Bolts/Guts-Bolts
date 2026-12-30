@@ -170,6 +170,8 @@ void Liquid::end() {
     m_probeAsk.clear();
     m_gpuColliderIds.clear();
     m_wetUntil.clear();
+    m_found.clear();
+    m_foundScene = nullptr;
     m_time = 0.0f;
 }
 
@@ -181,15 +183,40 @@ void Liquid::scan(Scene& scene) {
     static thread_local std::vector<SceneNode*> solids;   // (parts the liquid could bump into)
     solids.clear();
     size_t triangles = 0;
-    // One walk, in the same order forEach went (each object, then its children in order):
-    // the kinds of liquid (wherever they are), and the emitters and FluidSource taps that are
-    // shown (no hidden folder above them). Most games have none of these, so this only looks
-    // at each object's kind, name and tags; the parts the liquid bumps into are only listed
-    // below, while there's liquid about.
+    // The kinds of liquid (wherever they are), and the emitters and FluidSource taps that are
+    // shown (no hidden folder above them), in the order forEach goes (each object, then its
+    // children in order). A walk of the whole game only looks at each object's kind, name
+    // and tags, but in a big game that's still most of this; while nothing is added or taken
+    // away it only runs every kRewalk scans, and the scans between check just what it found.
+    // The parts the liquid bumps into are only listed below, while there's liquid about.
     m_fluids.assign(1, Fluid{});
     static thread_local std::vector<SceneNode*> pouring;   // (emitters and taps, in order)
     pouring.clear();
-    {
+    auto addFluid = [&](SceneNode* n) {
+        if ((int)m_fluids.size() >= kMaxFluids) return;
+        Fluid f;
+        f.id = n->id;
+        f.color = n->color;
+        f.viscosity = glm::clamp(n->viscosity, 0.0f, 1.0f);
+        f.tension = glm::clamp(n->surfaceTension, 0.0f, 1.0f);
+        m_fluids.push_back(f);
+    };
+    const bool sameTree = m_foundScene == &scene && m_foundEdits == SceneNode::treeEdits();
+    if (sameTree && --m_rewalkIn > 0) {
+        // Nothing added or taken away since the last walk: only the ones it found can be
+        // liquid, emitters or taps. Whether each is shown is checked again now.
+        for (SceneNode* n : m_found) {
+            if (n->kind == NodeKind::FluidSystem) addFluid(n);
+            if (n->kind != NodeKind::FluidEmitter && !isSource(n)) continue;
+            bool shown = true;
+            for (const SceneNode* p = n; p && shown; p = p->parent) shown = p->visible;
+            if (shown) pouring.push_back(n);
+        }
+    } else {
+        m_found.clear();
+        m_foundScene = &scene;
+        m_foundEdits = SceneNode::treeEdits();
+        m_rewalkIn = kRewalk;
         struct Todo { SceneNode* node; bool shown; };
         static thread_local std::vector<Todo> stack;
         stack.clear();
@@ -199,15 +226,10 @@ void Liquid::scan(Scene& scene) {
             stack.pop_back();
             SceneNode* n = here.node;
             const bool shownHere = here.shown && n->visible;
-            if (n->kind == NodeKind::FluidSystem && (int)m_fluids.size() < kMaxFluids) {
-                Fluid f;
-                f.id = n->id;
-                f.color = n->color;
-                f.viscosity = glm::clamp(n->viscosity, 0.0f, 1.0f);
-                f.tension = glm::clamp(n->surfaceTension, 0.0f, 1.0f);
-                m_fluids.push_back(f);
-            }
-            if (shownHere && (n->kind == NodeKind::FluidEmitter || isSource(n))) pouring.push_back(n);
+            const bool pours = n->kind == NodeKind::FluidEmitter || isSource(n);
+            if (n->kind == NodeKind::FluidSystem) addFluid(n);
+            if (n->kind == NodeKind::FluidSystem || pours) m_found.push_back(n);
+            if (shownHere && pours) pouring.push_back(n);
             for (auto it = n->children.rbegin(); it != n->children.rend(); ++it) stack.push_back({it->get(), shownHere});
         }
     }

@@ -176,6 +176,15 @@ private:
     // shapes aren't worked out until some turns up (a second's grace for drops in flight).
     int m_quietScans = 0;
     static constexpr int kQuietScans = 60;
+    // The kinds of liquid, emitters and taps the last full walk found, hidden or not, in walk
+    // order (scan()). While nothing is added or taken out of the game, scan() uses this list
+    // and walks everything again only every kRewalk scans (a part renamed FluidSource or
+    // tagged later is found then).
+    std::vector<SceneNode*> m_found;
+    uint64_t m_foundEdits = ~0ull;
+    const Scene* m_foundScene = nullptr;
+    int m_rewalkIn = 0;
+    static constexpr int kRewalk = 15;
     std::unordered_map<uint64_t, float> m_wetUntil;
     float m_time = 0.0f;
     void markWet(uint64_t id) { m_wetUntil[id] = m_time + 20.0f; }

@@ -112,6 +112,11 @@ Now:
   the game in between).
 - **Liquid** (`Liquid::scan`): one walk that only looks at each object's kind, name and
   tags; the parts it could bump into are only listed while there's liquid about.
+  (December 30: the walk also keeps what it found, liquids, emitters and taps, hidden or
+  not. While nothing goes into or out of the game, the next scans only check those again,
+  shown or not, and the whole walk runs every `kRewalk` (15) scans, so a part renamed or
+  tagged into a tap later starts within a quarter second. `game: water` on the city went
+  from about 0.8 ms to 0.17 ms a step.)
 
 | One step of Play, 20,000 part city | Before | After |
 | --- | --- | --- |
