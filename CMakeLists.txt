@@ -810,6 +810,14 @@ if(NOT GB_MOBILE)
     target_link_libraries(gb_engine PUBLIC glfw GLEW::GLEW OpenGL::GL)
 endif()
 
+# The Rust parts of the engine (rust/, docs/engine/rust.md): pieces move from C++ to Rust
+# one at a time. Without Rust installed (or with -DGB_RUST=OFF) the engine keeps using
+# its C++ code for them, so every build still works.
+include(cmake/GbRust.cmake)
+if(GB_HAVE_RUST)
+    target_link_libraries(gb_engine PUBLIC gb_rust)
+endif()
+
 # OpenXR: VR headsets (SteamVR, Quest Link / Air Link, Windows Mixed Reality...)
 # in the computer Player. Only the loader is built: it finds the headset's own
 # software when the game starts, so nobody needs a headset to build or play.
@@ -1780,6 +1788,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxMeshFormatTests tests/RobloxMeshFormatTests.cpp)
     target_link_libraries(RobloxMeshFormatTests PRIVATE gb_engine)
     add_test(NAME RobloxMeshFormatTests COMMAND RobloxMeshFormatTests)
+
+    # The C++ <-> Rust bridge (rust/include/gb_rust.h) links and works.
+    if(GB_HAVE_RUST)
+        add_executable(RustBridgeTests tests/RustBridgeTests.cpp)
+        target_link_libraries(RustBridgeTests PRIVATE gb_rust)
+        add_test(NAME RustBridgeTests COMMAND RustBridgeTests)
+    endif()
 
     # The updater: a failed update doesn't loop, and its script really replaces the files.
     add_executable(UpdaterTests tests/UpdaterTests.cpp)
