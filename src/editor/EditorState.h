@@ -36,6 +36,10 @@ struct ModelingState {
     bool              proportional = false;   // O: moving corners drags nearby ones along, fading out
     float             propRadius = 2.0f;      // how far that reaches (studs; mouse wheel while moving)
     int               modalEnded = -1;  // the frame a modal tool finished (its Esc / Enter are used up)
+    // SCULPT brushes (a Sculpt::Brush, or -1 when off): drag over the mesh to shape it.
+    int               sculptBrush = -1;
+    float             sculptSize = 1.5f;       // the brush's radius, in studs
+    float             sculptStrength = 0.5f;   // 0.05 .. 1
 };
 
 // Editor-wide UI state shared across panels.

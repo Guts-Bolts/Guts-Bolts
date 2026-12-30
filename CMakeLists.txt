@@ -666,6 +666,7 @@ add_library(gb_engine STATIC
     src/scene/RobloxMesh.cpp
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
+    src/scene/MeshSculpt.cpp
     src/scene/MeshModifiers.cpp
     src/scene/Skin.cpp
     src/scene/SmoothBody.cpp
@@ -1074,6 +1075,7 @@ set(EDITOR_SOURCES
     src/editor/panels/ViewportHeader.cpp
     src/editor/panels/ViewportBones.cpp
     src/editor/panels/ViewportTerrain.cpp
+    src/editor/panels/ViewportSculpt.cpp
     src/editor/EditorModes.cpp
     src/editor/EditorMeshMenus.cpp
     src/editor/EditorBundles.cpp
@@ -2001,6 +2003,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Sculpting mesh parts: Draw, Smooth, Inflate, Pinch, Flatten and Grab brushes.
+    add_executable(MeshSculptTests tests/MeshSculptTests.cpp)
+    target_link_libraries(MeshSculptTests PRIVATE gb_engine)
+    add_test(NAME MeshSculptTests COMMAND MeshSculptTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Putting parts down in Studio: new parts sit on surfaces, Drop (End) lands things below.
     add_executable(PlacementTests tests/PlacementTests.cpp)
     target_link_libraries(PlacementTests PRIVATE gb_engine)

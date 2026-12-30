@@ -90,6 +90,23 @@ void Editor::checkModeling() {
     }
 }
 
+// SCULPT's Add Detail: every face cut into four, same shape, so the brushes have more
+// corners to move. Stops before the mesh gets too heavy to sculpt smoothly.
+void Editor::sculptAddDetail() {
+    ModelingState& ms = m_state.modeling;
+    SceneNode* n = m_scene->findById(ms.node);
+    if (!n || !n->editMesh) return;
+    if (n->editMesh->verts.size() > 40000) {
+        Log::warn("Add Detail: this mesh already has " + std::to_string(n->editMesh->verts.size()) +
+                  " corners, which is as fine as sculpting stays smooth.");
+        return;
+    }
+    ms.sel.assign(n->editMesh->verts.size(), 0);   // (nothing picked = every face)
+    meshOp(MeshOp::Subdivide);
+    ms.sel.assign(n->editMesh->verts.size(), 0);
+    Log::info("Add Detail: the mesh has " + std::to_string(n->editMesh->verts.size()) + " corners now.");
+}
+
 void Editor::meshOp(MeshOp op) {
     SceneNode* n = m_scene->findById(m_state.modeling.node);
     if (!n || !n->editMesh) return;

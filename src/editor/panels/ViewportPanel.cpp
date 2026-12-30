@@ -169,7 +169,7 @@ void ViewportPanel::followPlayer(Player& p, float dt) {
     PlayCamera::fade(*m_scene, p, m_camera);
 }
 
-bool ViewportPanel::gizmoInUse() const { return ImGuizmo::IsUsingAny() || m_scaleDrag >= 0 || m_sculpting || m_weightPainting || m_modalOn || m_state->modeling.modal != MeshModal::None ||
+bool ViewportPanel::gizmoInUse() const { return ImGuizmo::IsUsingAny() || m_scaleDrag >= 0 || m_sculpting || m_meshSculpting || m_weightPainting || m_modalOn || m_state->modeling.modal != MeshModal::None ||
                                                 m_objOn || m_state->objectModal != ObjectModal::None || m_guiDrag != 0; }   // (dragging game UI: one undo step)
 
 bool ViewportPanel::focusSelected() {
