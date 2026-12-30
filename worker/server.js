@@ -102,6 +102,7 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
 import bodyBundlesText from '../assets/bundles/body-bundles.gbitems';
 import meshCatalogText from '../assets/catalog/mesh-catalog.gbitems';
+import wardrobeText from '../assets/wardrobe/wardrobe-items.gbitems';
 // since: the app version a game needs. It stays private (only staff see it) until that version
 // is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
@@ -160,12 +161,13 @@ const kMaxVersions = 50, kMaxVersionBytes = 100 << 20;
 // creators can use them, or not. They're free and have no weekly limit.
 // Things that are public or private: games, models, animations, audio and decals.
 // Asset privacy: everything you make in Studio or upload (models, animations, audio, decals)
-// starts private; its creator ticks "Public" to share it. Private audio and decals are left out
-// of the Library, search and their asset page for everyone else, but a game that already uses
-// one's ID still loads it (so a creator's private sounds still play in their own game).
+// starts private; its creator ticks "Public" to share it. Private audio, decals and animations
+// are left out of the Library, search and their asset page for everyone else, but a game that
+// already uses one's ID still loads it (so a creator's private sounds and animations still play
+// in their own game: Animation.AnimationId = "gb:<ID>").
 // Things nobody gave an access to (made before this rule) stay public. (src/server has the same.)
 const hasAccess = (k) => k === 'game' || k === 'model' || k === 'animation' || k === 'audio' || k === 'decal';
-const loadsWhenPrivate = (k) => k === 'audio' || k === 'decal';
+const loadsWhenPrivate = (k) => k === 'audio' || k === 'decal' || k === 'animation';
 const weekOf = (t) => Math.floor(t / (7 * 86400));
 const MAX_SIZE = { audio: 6 << 20, game: 24 << 20, plugin: 512 << 10, decal: 4 << 20, shirt: 1 << 20, pants: 1 << 20, model: 4 << 20,
   hat: 1 << 20, hair: 1 << 20, faceacc: 1 << 20, neck: 1 << 20, shoulder: 1 << 20, waist: 1 << 20, face: 1 << 20, tshirt: 1 << 20, gear: 4 << 20, animation: 1 << 20,
@@ -1142,6 +1144,7 @@ export class GbServerObject extends DurableObject {
     this.addEventItems(christmas2026Text);
     this.addEventItems(bodyBundlesText);   // (made by tools/make_body_bundles.py)
     this.addEventItems(meshCatalogText);   // hairs, hats, accessories and gear (tools/make_mesh_catalog.py)
+    this.addEventItems(wardrobeText);   // hairstyles, hats and accessories (tools/make_wardrobe_items.py)
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
@@ -5213,7 +5216,7 @@ export class GbServerObject extends DurableObject {
       if (!a) return fail('That doesn\'t exist (any more).');
       const mine = me.owned.includes(a.id) || a.creator === me.id;
       if (a.price > 0 && !mine && !this.isStaff(me) && (a.kind === 'plugin' || a.kind === 'audio' || a.kind === 'gear')) return fail('Buy it first.');
-      // (Private audio and decals still load by their ID, so games that use them keep working.)
+      // (Private audio, decals and animations still load by their ID, so games that use them keep working.)
       if (!this.canPlay(a, me) && !(loadsWhenPrivate(a.kind) && !a.review)) return fail(this.noPlay(a));
       const data = this.readFile(a.id);
       if (!data) return fail('The server lost that file.');

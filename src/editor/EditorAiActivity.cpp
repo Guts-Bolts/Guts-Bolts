@@ -314,10 +314,9 @@ void Editor::aiKeepChanges() { m_aiBaseline.clear(); }
 bool Editor::aiUndoChanges() {
     if (m_aiBaseline.empty() || m_playing) return false;
     trackChanges();                 // what's there now becomes one undo step (Ctrl+Z brings it back)
-    m_undo.push_back(m_committed);
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-    m_redo.clear();
+    pushUndo(m_committed, "Undid the assistant's changes");
     restore(m_aiBaseline);
+    m_committedCount = countThings();
     m_aiBaseline.clear();
     return true;
 }

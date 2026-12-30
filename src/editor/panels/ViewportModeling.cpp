@@ -223,6 +223,13 @@ void ViewportPanel::modelingView(const glm::mat4& view, const glm::mat4& proj,
     }
     m_weightPainting = false;
 
+    // --- SCULPT brushes: drag over the mesh to shape it ---
+    if (ms.sculptBrush >= 0) {
+        meshSculptView(*node, view, proj, imgMin, imgSize);
+        return;   // (the brush has the mouse)
+    }
+    m_meshSculpting = false;
+
     // --- Gizmo on the picked points ---
     int picked = MeshEdit::countSelected(ms.sel);
     bool gizmoBusy = false;

@@ -4,6 +4,7 @@
 #include "Serializer.h"
 #include "Skin.h"
 #include "EditMesh.h"
+#include "MeshModifiers.h"
 #include "RobloxFile.h"
 #include "Scene.h"
 #include "SceneNode.h"
@@ -13,6 +14,8 @@
 #include "../game/CoreTheme.h"
 
 #include <nlohmann/json.hpp>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
@@ -968,6 +971,22 @@ json toJson(const SceneNode& n) {
                 for (auto [x, y] : n.editMesh->seams) { sm.push_back(x); sm.push_back(y); }
                 j["mesh"]["seams"] = std::move(sm);
             }
+            // Modifiers (MeshModifiers.h): the stack and the mesh as built ("mesh" is the result).
+            // Saved mid-edit in Modeling mode, the mesh being edited is the mesh as built.
+            if (MeshModifiers::has(n)) {
+                std::shared_ptr<EditMesh> base = n.modBase;
+                if (n.modShowingBase) {
+                    base = std::make_shared<EditMesh>(*n.editMesh);
+                    for (auto& p : base->verts) p = n.modCenter + p * n.transform.scale;
+                }
+                json v = json::array(), f = json::array();
+                for (const auto& p : base->verts) { v.push_back(p.x); v.push_back(p.y); v.push_back(p.z); }
+                for (const auto& face : base->faces) f.push_back(face);
+                j["modifiers"] = {{"stack", json::parse(n.modifiers, nullptr, false)}, {"v", v}, {"f", f},
+                                  {"smooth", base->smooth}, {"center", vec(n.modCenter)},
+                                  {"size", vec(n.modShowingBase ? n.transform.scale : n.modSize)},
+                                  {"editing", n.modShowingBase}};
+            }
         }
         j["color"]        = vec(n.color);
         j["transparency"] = n.transparency;
@@ -1069,7 +1088,8 @@ json toJson(const SceneNode& n) {
     if (n.isSoundGroup()) j["volume"] = n.volume;
     if (n.isSoundEffect()) j["soundFx"] = Serializer::soundToJson(n);
     if (n.kind == NodeKind::Light) {
-        j["lightType"]  = n.lightType == LightType::Spot ? "Spot" : "Point";
+        j["lightType"]  = n.lightType == LightType::Spot ? "Spot" : n.lightType == LightType::Surface ? "Surface" : "Point";
+        if (n.lightType == LightType::Surface) j["face"] = kFaceNames[(int)n.face];
         j["color"]      = vec(n.color);
         j["brightness"] = n.brightness;
         j["range"]      = n.range;
@@ -1247,6 +1267,35 @@ std::unique_ptr<SceneNode> fromJson(const json& j, bool freshIds) {
             }
             if (m->faces.empty()) m = MeshEdit::fromPrimitive(PrimitiveType::Cube);
             MeshEdit::attach(*n, m);
+            // Modifiers: the stack and the mesh as built. "mesh" above is already the result,
+            // unless it was saved mid-edit in Modeling mode: then it's worked out again here.
+            if (auto mt = j.find("modifiers"); mt != j.end() && mt->is_object() && (*mt)["stack"].is_array()) {
+                auto base = std::make_shared<EditMesh>();
+                const json& v = (*mt)["v"];
+                if (v.is_array())
+                    for (size_t i = 0; i + 2 < v.size(); i += 3)
+                        base->verts.push_back({v[i].get<float>(), v[i + 1].get<float>(), v[i + 2].get<float>()});
+                if ((*mt)["f"].is_array())
+                    for (const json& face : (*mt)["f"]) {
+                        if (!face.is_array() || face.size() < 3) continue;
+                        std::vector<uint32_t> fv;
+                        for (const json& x : face) {
+                            const uint32_t k = x.is_number_unsigned() ? x.get<uint32_t>() : UINT32_MAX;
+                            if (k >= base->verts.size()) { fv.clear(); break; }
+                            fv.push_back(k);
+                        }
+                        if (fv.size() >= 3) base->faces.push_back(std::move(fv));
+                    }
+                base->smooth = get<bool>(*mt, "smooth", false);
+                const std::string stack = MeshModifiers::dump(MeshModifiers::parse((*mt)["stack"].dump()));
+                if (!base->faces.empty() && stack != "[]") {
+                    n->modBase = base;
+                    n->modifiers = stack;
+                    n->modCenter = vec(*mt, "center", glm::vec3(0.0f));
+                    n->modSize = vec(*mt, "size", n->transform.scale);
+                    if (get<bool>(*mt, "editing", false)) MeshModifiers::showResult(*n);
+                }
+            }
         }
         n->color         = vec(j, "color", n->color);
         n->transparency  = get<float>(j, "transparency", 0.0f);
@@ -1324,7 +1373,10 @@ std::unique_ptr<SceneNode> fromJson(const json& j, bool freshIds) {
         m.rigid = get<bool>(j, "rigid", m.rigid);
     }
     if (n->kind == NodeKind::Light) {
-        n->lightType  = get<std::string>(j, "lightType", "Point") == "Spot" ? LightType::Spot : LightType::Point;
+        const std::string lt = get<std::string>(j, "lightType", "Point");
+        n->lightType  = lt == "Spot" ? LightType::Spot : lt == "Surface" ? LightType::Surface : LightType::Point;
+        std::string lf = get<std::string>(j, "face", std::string("Front"));
+        for (int i = 0; i < 6; ++i) if (lf == kFaceNames[i]) n->face = (Face)i;
         n->color      = vec(j, "color", {1, 1, 1});
         n->brightness = get<float>(j, "brightness", 2.0f);
         n->range      = get<float>(j, "range", 14.0f);
@@ -1425,6 +1477,22 @@ std::unique_ptr<SceneNode> fromJson(const json& j, bool freshIds) {
             else if (v.is_array() && v.size() == 3) a.v = {v[0].get<float>(), v[1].get<float>(), v[2].get<float>()};
             n->attributes.push_back(a);
         }
+    // Games saved before SurfaceLight was real kept it as a stand-in spot light, with its
+    // class and Face as attributes: make it the real thing.
+    if (n->kind == NodeKind::Light)
+        for (auto it = n->attributes.begin(); it != n->attributes.end(); ++it)
+            if (it->name == "RobloxClass" && it->type == Attribute::String && it->s == "SurfaceLight") {
+                n->attributes.erase(it);
+                n->lightType = LightType::Surface;
+                n->face = Face::Front;
+                for (auto f = n->attributes.begin(); f != n->attributes.end(); ++f)
+                    if (f->name == "Face" && f->type == Attribute::String) {
+                        for (int i = 0; i < 6; ++i) if (f->s == kFaceNames[i]) n->face = (Face)i;
+                        n->attributes.erase(f);
+                        break;
+                    }
+                break;
+            }
     // Spawns saved before SpawnLocation had team properties used a TeamColor attribute.
     if (n->kind == NodeKind::Part && !j.contains("spawn") && n->isSpawnLocation())
         if (const Attribute* tc = n->findAttribute("TeamColor"); tc && tc->type == Attribute::Color3) {
@@ -1498,7 +1566,7 @@ json settingsJson(Scene& scene, bool withTerrain = true) {
                   {"fallDamageScale", ws.fallDamageScale}, {"bloodColor", vec(ws.bloodColor)},
                   {"bloodAmount", ws.bloodAmount}, {"bloodStay", ws.bloodStay},
                   {"liquidBlood", ws.liquidBlood}, {"softTissue", ws.softTissue}, {"arteries", ws.arteries},
-                  {"injuries", ws.injuries}, {"stamina", ws.stamina}, {"fireSpread", ws.fireSpread}, {"headLook", ws.headLook},
+                  {"injuries", ws.injuries}, {"stamina", ws.stamina}, {"fireSpread", ws.fireSpread}, {"headLook", ws.headLook}, {"autoBlink", ws.autoBlink},
                   {"acoustics", ws.acoustics}, {"impactSounds", ws.impactSounds},
                   {"globalWind", {ws.globalWind.x, ws.globalWind.y, ws.globalWind.z}}, {"airDensity", ws.airDensity},
                   {"playerCollisions", ws.playerCollisions}, {"voiceChat", ws.voiceChat}, {"maxFluidParticles", ws.maxFluidParticles},
@@ -1601,6 +1669,7 @@ void applySettings(Scene& scene, const json& j) {
         w.injuries          = get<bool>(j["world"], "injuries", w.injuries);
         w.stamina           = get<bool>(j["world"], "stamina", w.stamina);
         w.headLook          = get<bool>(j["world"], "headLook", w.headLook);
+        w.autoBlink         = get<bool>(j["world"], "autoBlink", w.autoBlink);
         w.fireSpread        = get<bool>(j["world"], "fireSpread", w.fireSpread);
         w.acoustics         = get<bool>(j["world"], "acoustics", w.acoustics);
         w.impactSounds      = get<bool>(j["world"], "impactSounds", w.impactSounds);
@@ -1718,6 +1787,55 @@ std::string saveScene(Scene& scene, bool pretty) {
     return pretty ? j.dump(2) : j.dump();
 }
 
+// Positions, sizes, colours and mesh points are floats; JSON keeps them as doubles, and a
+// float as a double has a long tail (0.1f is 0.10000000149011612). The shortest spelling
+// that reads back as the same float is put in its place: loading turns it into exactly the
+// float that was saved. Numbers that aren't exactly a float (real doubles) are left alone.
+void shortenNumbers(json& j) {
+    if (j.is_object() || j.is_array()) {
+        for (auto& v : j) shortenNumbers(v);
+        return;
+    }
+    if (!j.is_number_float()) return;
+    const double d = j.get<double>();
+    if (!std::isfinite(d)) return;
+    const float f = (float)d;
+    if ((double)f != d) return;
+    char buf[32];
+    for (int digits = 6; digits <= 9; ++digits) {
+        std::snprintf(buf, sizeof buf, "%.*g", digits, (double)f);
+        if (std::strtof(buf, nullptr) == f) break;
+    }
+    const double s = std::strtod(buf, nullptr);
+    if ((float)s == f && s != d) j = s;
+}
+
+void trimDefaults(json& j) {
+    if (j.is_array()) { for (auto& v : j) trimDefaults(v); return; }
+    if (!j.is_object()) return;
+    if (auto k = j.find("kind"); k != j.end() && k->is_string() && *k == "Part") {
+        // The loader fills these same values in when they're missing (and has since the
+        // first version), so a part that uses them doesn't need to write them.
+        auto drop = [&](const char* key, const json& def) {
+            if (auto it = j.find(key); it != j.end() && *it == def) j.erase(it);
+        };
+        drop("anchored", true);
+        drop("canCollide", true);
+        drop("castShadow", true);
+        drop("transparency", 0.0);
+        drop("material", "Plastic");
+    }
+    for (auto& [key, v] : j.items()) if (v.is_structured()) trimDefaults(v);
+}
+
+std::string saveSceneShort(Scene& scene, bool pretty) {
+    json j = settingsJson(scene);
+    j["workspace"] = toJson(*scene.root());
+    trimDefaults(j["workspace"]);
+    shortenNumbers(j);
+    return pretty ? j.dump(2) : j.dump();
+}
+
 bool loadScene(Scene& scene, const std::string& text, std::string* error) {
     json j = json::parse(text, nullptr, false);
     if (j.is_discarded() || !j.is_object() || !j.contains("workspace")) {
@@ -1768,6 +1886,8 @@ void applyNodeShallow(SceneNode& dst, const std::string& text) {
     dst.transform = src->transform; dst.primitiveType = src->primitiveType;
     dst.mesh = src->mesh;           dst.color = src->color;
     dst.editMesh = src->editMesh;
+    dst.modifiers = src->modifiers; dst.modBase = src->modBase;
+    dst.modCenter = src->modCenter; dst.modSize = src->modSize; dst.modShowingBase = false;
     dst.visible = src->visible;     dst.internal = src->internal;
     dst.transparency = src->transparency; dst.material = src->material;
     dst.anchored = src->anchored;   dst.canCollide = src->canCollide; dst.canTouch = src->canTouch; dst.canQuery = src->canQuery; dst.castShadow = src->castShadow;
@@ -1785,6 +1905,7 @@ void applyNodeShallow(SceneNode& dst, const std::string& text) {
     dst.variant = src->variant;     dst.materialVariant = src->materialVariant;
     dst.tags = src->tags;           dst.attributes = src->attributes;
     dst.lightType = src->lightType; dst.brightness = src->brightness;
+    if (src->isLight()) dst.face = src->face;
     dst.range = src->range;         dst.spotAngle = src->spotAngle;   dst.lightShadows = src->lightShadows;
     dst.soundId = src->soundId;     dst.volume = src->volume; dst.pitch = src->pitch;
     dst.looped = src->looped;       dst.autoplay = src->autoplay;

@@ -138,6 +138,8 @@ uniform bool      uUseDecal;   // drawing a Decal: its picture colours the surfa
 uniform bool      uFace;       // a head: its face picture (uDecal) is painted onto the front of it
 uniform float     uMouthOpen;  // lip sync: 0 = the face as drawn, 1 = mouth wide open (talking)
 uniform float     uBlink;      // 0 eyes open .. 1 shut (the eyes squash flat to a line)
+uniform vec2      uFaceLook;   // an animated face: where the eyes look (-1..1 left / right, down / up)
+uniform float     uFaceBrows;  // an animated face: the brows lowered (-1) .. raised (1)
 uniform bool      uClothing;   // a shirt / pants picture (uDecal) painted over the part's colour
 uniform bool      uHasTShirt;  // a torso with a T-shirt: its picture flat on the front
 uniform sampler2D uTShirt;
@@ -164,7 +166,7 @@ uniform float uAlpha;
 uniform bool  uSelected;
 uniform vec3  uViewPos;
 uniform float uTime;
-uniform int   uShading;       // Studio's view style: 0 the real look, 1 Solid, 2 Flat colours (SceneRenderer::Shading)
+uniform int   uShading;       // Studio's view style: 0 the real look, 1 Solid, 2 Flat colours, 4 Clay, 5 Normals (SceneRenderer::Shading)
 uniform float uXrayFade;      // X-ray: how much see-through to add (0 = none)
 
 uniform vec3  uSunDir;        // surface -> sun
@@ -254,8 +256,11 @@ uniform float     uAoStrength;
 #define MAX_LIGHTS 32
 uniform int  uLightCount;
 uniform vec4 uLightPosRange[MAX_LIGHTS];   // xyz position, w range
-uniform vec4 uLightColor[MAX_LIGHTS];      // rgb colour * brightness, w: 0 point 1 spot 2 bounce
-uniform vec4 uLightDir[MAX_LIGHTS];        // xyz direction, w cos(half angle)
+uniform vec4 uLightColor[MAX_LIGHTS];      // rgb colour * brightness, w: 0 point 1 spot 2 bounce 3 surface
+uniform vec4 uLightDir[MAX_LIGHTS];        // xyz direction, w cos(half angle) (surface: xyz half its width)
+// A surface light (w 3) is a glowing side of a part: uLightPosRange its middle, uLightDir.xyz
+// and uLightClip.xyz half its width and height (it shines towards cross(width, height)),
+// uLightClip.w its shadow slot (-1 = none).
 // Lamp shadows: a few lamps with Shadows on get six little depth pictures each (one
 // per side, like a cube), packed in one texture: slot s, side f is tile
 // ((s%2)*3 + f%3, (s/2)*2 + f/3) of a 6 x 4 grid.
@@ -423,8 +428,7 @@ float shadowFrom(sampler2D map, sampler2DShadow cmap, mat4 lightSpace, float tex
 
 // How much of lamp i reaches this spot (0 = blocked, 1 = lit). Works out which side
 // of the lamp the spot is on, and reads that side's depth picture (soft 3x3 edges).
-float lampVisibility(int i, vec3 N) {
-    float slot = lampSlot(i);
+float lampVisibilityIn(float slot, int i, vec3 N) {
     if (slot < 0.0) return 1.0;
     vec3  lp  = uLightPosRange[i].xyz;
     float far = max(uLightPosRange[i].w, 0.2);
@@ -463,6 +467,7 @@ float lampVisibility(int i, vec3 N) {
         }
     return lit / 9.0;
 }
+float lampVisibility(int i, vec3 N) { return lampVisibilityIn(lampSlot(i), i, N); }
 
 // How close a spot is to the side of cascade i (0 middle, 1 its edge, 2 outside it).
 float cascadeEdge(int i) {
@@ -606,6 +611,12 @@ void main() {
         // middle line, so the eyes close to a line and the skin shows above and below.
         const float eyeMid = 0.62, eyeHalf = 0.13;
         bool shut = false;
+        // An animated face (Anim::showFace): the brows (the strip above the eyes) slide up or
+        // down, and the eyes slide the way they look. (Sliding a strip of the face picture.)
+        if (abs(uFaceBrows) > 0.01 && fuv.y > eyeMid + eyeHalf && fuv.y < eyeMid + eyeHalf + 0.16)
+            fuv.y -= uFaceBrows * 0.045 * (1.0 - smoothstep(0.08, 0.16, fuv.y - eyeMid - eyeHalf));
+        if (dot(uFaceLook, uFaceLook) > 1e-4 && abs(fuv.y - eyeMid) < eyeHalf)
+            fuv -= vec2(-uFaceLook.x * 0.05, uFaceLook.y * 0.03);
         if (uBlink > 0.01 && abs(fuv.y - eyeMid) < eyeHalf) {
             float s = max(1.0 - uBlink, 0.06);
             fuv.y = eyeMid + (fuv.y - eyeMid) / s;
@@ -1002,6 +1013,28 @@ void main() {
 
         // Point / spot lights.
         for (int i = 0; i < uLightCount; ++i) {
+            if (uLightColor[i].w > 2.5) {
+                // Surface light: the nearest spot on the glowing side lights this one, so a
+                // big panel lights a wide area evenly; only out of the side it's on, spread
+                // as wide as its Angle.
+                vec3  hu = uLightDir[i].xyz, hv = uLightClip[i].xyz;
+                vec3  Nl = normalize(cross(hu, hv));
+                vec3  d  = vWorldPos - uLightPosRange[i].xyz;
+                if (dot(d, Nl) <= 0.0) continue;
+                float su = clamp(dot(d, hu) / max(dot(hu, hu), 1e-6), -1.0, 1.0);
+                float sv = clamp(dot(d, hv) / max(dot(hv, hv), 1e-6), -1.0, 1.0);
+                vec3  toS = uLightPosRange[i].xyz + hu * su + hv * sv - vWorldPos;
+                float ds  = length(toS);
+                float rs  = uLightPosRange[i].w;
+                if (ds > rs) continue;
+                vec3  Ls  = toS / max(ds, 1e-4);
+                float fs  = pow(clamp(1.0 - pow(ds / rs, 4.0), 0.0, 1.0), 2.0) / (ds * ds + 1.0);
+                float c0  = uLightDir[i].w;
+                fs *= smoothstep(c0 - 0.02, mix(c0, 1.0, 0.25), dot(-Ls, Nl));
+                fs *= lampVisibilityIn(uLightClip[i].w, i, N);
+                color += shade(N, V, Ls, albedo, rough, metal, uLightColor[i].rgb * fs * 6.0);
+                continue;
+            }
             vec3  toL  = uLightPosRange[i].xyz - vWorldPos;
             float dist = length(toL);
             float range = uLightPosRange[i].w;
@@ -1115,6 +1148,15 @@ void main() {
         color = albedo * (0.12 + 0.75 * head * head + 0.3 * top) * 1.3;
     } else if (uShading == 2) {
         color = albedo * 1.1;
+    } else if (uShading == 4) {   // Clay: one matte grey under a soft studio light, so only the shape shows
+        float head = max(dot(N, V), 0.0);
+        float top  = N.y * 0.5 + 0.5;
+        float rim  = pow(1.0 - head, 4.0);
+        color = vec3(0.72, 0.71, 0.69) * (0.18 + 0.62 * head + 0.32 * top) + vec3(0.10) * rim;
+        alpha = max(alpha, 0.999);
+    } else if (uShading == 5) {   // Normals: the way each surface faces, as a colour (X red, Y green, Z blue)
+        color = N * 0.5 + 0.5;
+        alpha = max(alpha, 0.999);
     }
     alpha *= 1.0 - uXrayFade;
 

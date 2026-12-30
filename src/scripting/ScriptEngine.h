@@ -157,6 +157,11 @@ public:
     // require(ID): a model from the Library, fetched once per game. 0 = still getting it,
     // 1 = ready (module = its MainModule), 2 = couldn't (error says why).
     int  libraryModule(const std::string& assetId, uint64_t& module, std::string& error);
+    // LoadAnimation of an Animation whose AnimationId is a published animation ("gb:1234"):
+    // its keyframes are fetched once per game. The track comes back at once; until they
+    // arrive it has no keyframes (Length 0), and they're filled in when they do. Problems
+    // (private, not an animation, offline) go to Output. Gives the track's id.
+    int  publishedAnimationTrack(const std::string& assetId, uint64_t rig, uint64_t animation, const std::string& name);
     // TeleportService: players a script sent to another game. The app moves them (only the
     // Player does; elsewhere, like Studio's play test, scripts just get a note in Output).
     struct Teleport { std::string player, place; nlohmann::json data; };
@@ -406,6 +411,8 @@ private:
     std::map<std::string, nlohmann::json> m_joinData;
     struct LibraryModule { int state = 0; uint64_t module = 0; std::string error; };
     std::map<std::string, LibraryModule> m_libraryModules;   // require(ID): asset ID -> what we got
+    struct PublishedAnim { int state = 0; std::string error; std::string clipText; std::vector<int> waiting; };
+    std::map<std::string, PublishedAnim> m_publishedAnims;   // AnimationId: asset ID -> its keyframes (clipText)
     std::map<std::string, DataCached> m_dataCache; // "store\nkey" -> what we last saw or wrote
     // MemoryStoreService (see memStart).
     enum class MemMode { Unknown, Local, Online };

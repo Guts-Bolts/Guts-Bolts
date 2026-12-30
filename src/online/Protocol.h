@@ -67,10 +67,11 @@ bool        isAccessory(const std::string& kind);      // hat, hair, faceacc, ne
 bool        alwaysFree(const std::string& kind);       // decals, audio and animations: free-use assets, never sold
 // Models, animations, audio and decals are public (anyone can find and use them) or private
 // (only their creator). New ones start private: their creator ticks "Public" to share them.
-// Private audio and decals still load by their ID, so games that use them keep working; they're
-// just left out of the Library, search and their page. (worker/server.js has the same.)
+// Private audio, decals and animations still load by their ID, so games that use them keep
+// working (a creator's private animation plays in their game through Animation.AnimationId);
+// they're just left out of the Library, search and their page. (worker/server.js has the same.)
 inline bool hasAccess(const std::string& kind) { return kind == "model" || kind == "animation" || kind == "audio" || kind == "decal"; }
-inline bool loadsWhenPrivate(const std::string& kind) { return kind == "audio" || kind == "decal"; }
+inline bool loadsWhenPrivate(const std::string& kind) { return kind == "audio" || kind == "decal" || kind == "animation"; }
 long long   uploadFee(const std::string& kind);
 size_t      maxSize(const std::string& kind);
 const char* kindTitle(const std::string& kind);        // "Hat", "Audio", ...

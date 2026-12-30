@@ -601,7 +601,7 @@ void GameSession::update(float dt, float cameraYaw, bool acceptInput, float swim
     // Sounds inside moving parts follow them.
     {
         FrameProfile::Scope prof("game: sounds");
-        m_scene->forEach([](SceneNode* n) {
+        m_scene->forEachOfKind(NodeKind::Sound, [](SceneNode* n) {
             if (n->isSound() && n->audioHandle && n->parent && n->parent->isPart())
                 Audio::setPosition(n->audioHandle, glm::vec3(n->parent->worldMatrix()[3]));
         });

@@ -154,6 +154,8 @@ std::vector<ToolboxTile> ToolboxPanel::builtIn(int category) {
             Icons::Id::Light, [this] { if (m_do.addLight) m_do.addLight(LightType::Point); });
         add("light:spot", "Spot Light", "Shines in a cone (downwards - rotate it to aim).\nGoes inside the selected part.",
             Icons::Id::Light, [this] { if (m_do.addLight) m_do.addLight(LightType::Spot); });
+        add("light:surface", "Surface Light", "A whole side of the part glows, like a screen, a lamp panel or a window.\nGoes inside the selected part; pick the side in Face.",
+            Icons::Id::Light, [this] { if (m_do.addLight) m_do.addLight(LightType::Surface); });
         break;
     case 7: {   // Constraints
         struct C { const char* name; int type; const char* tip; };

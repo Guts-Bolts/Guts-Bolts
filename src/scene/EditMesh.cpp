@@ -200,12 +200,19 @@ void fit(SceneNode& node) {
     for (auto& p : m.verts) { lo = glm::min(lo, p); hi = glm::max(hi, p); }
     glm::vec3 c = (lo + hi) * 0.5f, e = hi - lo;
     for (int i = 0; i < 3; ++i) if (e[i] < 1e-4f) e[i] = 1.0f;   // flat on this axis: leave it
-    if (glm::length(c) < 1e-6f && glm::length(e - glm::vec3(1.0f)) < 1e-6f) return;   // already fits
+    if (glm::length(c) < 1e-6f && glm::length(e - glm::vec3(1.0f)) < 1e-6f) {   // already fits
+        if (node.modBase) node.modSize = node.transform.scale;
+        return;
+    }
 
     glm::vec3 newPos = glm::vec3(node.transform.matrix() * glm::vec4(c, 1.0f));
     for (auto& p : m.verts) p = (p - c) / e;
+    // Modifiers: the part's middle moved this far in the mesh-as-built's space (studs), and its
+    // size is the size the result was made at (so it doesn't look like a resize).
+    if (node.modBase) node.modCenter += node.transform.scale * c;
     node.transform.position = newPos;
     node.transform.scale *= e;
+    if (node.modBase) node.modSize = node.transform.scale;
     // Things inside the part (attachments, lights, ...) stay where they were in the world.
     const glm::vec3 shift = node.transform.scale / e * c;   // the middle moved this far (studs, before the resize)
     for (auto& ch : node.children) {

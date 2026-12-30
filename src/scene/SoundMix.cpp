@@ -80,7 +80,7 @@ void apply(Scene& scene, const SceneNode* sound, int handle) {
 
 void update(Scene& scene) {
     std::set<uint64_t> used;
-    scene.forEach([&](SceneNode* n) {
+    scene.forEachOfKind(NodeKind::Sound, [&](SceneNode* n) {
         if (n->isSound() && n->audioHandle) point(scene, n, n->audioHandle, used);
     });
     Audio::keepBuses(used);

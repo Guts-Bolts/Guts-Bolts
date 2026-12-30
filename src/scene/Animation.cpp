@@ -2,6 +2,7 @@
 #include "Scene.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -71,6 +72,12 @@ Clip parse(const std::string& text) {
                     p.dir = pick(*it, "dir", kEaseDirNames, EaseDir::In);
                     k.poses[it.key()] = p;
                 }
+            if (kj.contains("face") && kj["face"].is_object())
+                for (auto it = kj["face"].begin(); it != kj["face"].end(); ++it) {
+                    const int f = faceIndex(it.key());
+                    if (f < 0 || !it->is_number()) continue;
+                    k.face[it.key()] = std::clamp(it->get<float>(), kFaceMin[f], kFaceMax[f]);
+                }
             c.keys.push_back(std::move(k));
         }
     c.sort();
@@ -88,6 +95,7 @@ std::string dump(const Clip& c) {
             poses[name] = pj;
         }
         json kj = {{"t", k.time}, {"poses", poses}};
+        if (!k.face.empty()) kj["face"] = k.face;
         if (!k.name.empty()) kj["name"] = k.name;
         keys.push_back(kj);
     }
@@ -95,6 +103,33 @@ std::string dump(const Clip& c) {
 }
 
 std::string emptyClipText() { return dump(Clip()); }
+
+bool parseFile(const std::string& text, Clip& out, std::string* name) {
+    nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) return false;
+    if (j.value("format", std::string()) == "gbanim" && j.contains("clip") && j["clip"].is_object()) {
+        out = parse(j["clip"].dump());
+        if (name) *name = j.value("name", std::string());
+        return true;
+    }
+    if (j.contains("keys") && j["keys"].is_array()) {   // just the keyframes (an Animation object's text)
+        out = parse(text);
+        return true;
+    }
+    return false;
+}
+
+std::string publishedId(const std::string& animationId) {
+    std::string s = animationId;
+    while (!s.empty() && std::isspace((unsigned char)s.front())) s.erase(s.begin());
+    while (!s.empty() && std::isspace((unsigned char)s.back())) s.pop_back();
+    if (s.rfind("gb:", 0) == 0) s = s.substr(3);
+    // Asset IDs are numbers now; older ones are letters, digits and dashes ("animation-1a2b3c").
+    if (s.empty() || s.size() > 40) return {};
+    for (unsigned char c : s)
+        if (!std::isalnum(c) && c != '-' && c != '_') return {};
+    return s;
+}
 
 // ---------------------------------------------------------------------------
 // In-betweens
@@ -196,6 +231,42 @@ void sample(const Clip& c, float t, std::map<std::string, Sample>& out) {
         }
         out[name] = s;
     }
+}
+
+int faceIndex(const std::string& name) {
+    for (int i = 0; i < kFaceCount; ++i) if (name == kFaceChannels[i]) return i;
+    return -1;
+}
+
+void sampleFace(const Clip& c, float t, FaceSample& out) {
+    out = FaceSample();
+    for (int f = 0; f < kFaceCount; ++f) {
+        const std::string name = kFaceChannels[f];
+        const Keyframe* before = nullptr;
+        const Keyframe* after = nullptr;
+        for (const Keyframe& k : c.keys) {
+            if (!k.face.count(name)) continue;
+            if (k.time <= t) before = &k;
+            else if (!after) after = &k;
+        }
+        if (!before && !after) continue;
+        if (!before) before = after;   // before its first key: hold the first value
+        const float a = before->face.at(name);
+        float v = a;
+        if (after && after != before) {
+            const float span = std::max(1e-4f, after->time - before->time);
+            v = glm::mix(a, after->face.at(name), std::clamp((t - before->time) / span, 0.0f, 1.0f));
+        }
+        out.v[f] = v;
+        out.has[f] = true;
+    }
+}
+
+void showFace(SceneNode* rig, const FaceSample* face) {
+    SceneNode* head = rig ? findPart(rig, "Head") : nullptr;
+    if (!head) return;
+    head->animFaceOn = face && face->any();
+    for (int f = 0; f < kFaceCount; ++f) head->animFace[f] = head->animFaceOn && face->has[f] ? face->v[f] : 0.0f;
 }
 
 // ---------------------------------------------------------------------------
@@ -796,7 +867,7 @@ void Animator::stopRig(uint64_t rigId, bool restoreParts, Scene& scene) {
     if (auto b = m_boneRests.find(rigId); b != m_boneRests.end()) {
         if (restoreParts) if (SceneNode* rig = scene.findById(rigId)) restoreBones(rig, b->second);
         m_boneRests.erase(b);
-    }
+    }    showFace(scene.findById(rigId), nullptr);
 }
 
 void Animator::clear() {
@@ -867,6 +938,7 @@ void Animator::update(float dt, Scene& scene) {
                 }
             restoreBones(rig, rest);
             restoreBones(rig, m_boneRests[it->first]);
+            showFace(rig, nullptr);
         }
         m_boneRests.erase(it->first);
         it = m_rests.erase(it);
@@ -912,6 +984,17 @@ void Animator::update(float dt, Scene& scene) {
         Solver solver(rig, *rest, mixed, &weights);
         solver.apply();
         poseBones(rig, *rest, mixed, &weights, &m_boneRests[rigId]);
+        // The face: each channel mixed the same way (a later track over an earlier one).
+        FaceSample face, oneFace;
+        for (const Track* t : tracks) {
+            sampleFace(t->clip, t->time, oneFace);
+            for (int f = 0; f < kFaceCount; ++f) {
+                if (!oneFace.has[f]) continue;
+                face.v[f] = face.has[f] ? glm::mix(face.v[f], oneFace.v[f], t->weight) : oneFace.v[f] * t->weight;
+                face.has[f] = true;
+            }
+        }
+        showFace(rig, &face);
     }
 }
 

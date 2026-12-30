@@ -23,6 +23,7 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <algorithm>
+#include <map>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -416,7 +417,8 @@ void Editor::avatarMovementTab() {
     ImGui::EndDisabled();
 }
 
-// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report|wear6:...|wear15:..." (screenshot runs).
+// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report|bundles6:...|wear6:...|wear15:...|shot:..."
+// (screenshot runs).
 void Editor::testAvatar(const std::string& step) {
     if (step == "open") m_showAvatarSettings = true;
     else if (step == "b15" || step == "r15") m_scene->world().avatarType = AvatarType::B15;   // (old step names still work)
@@ -508,10 +510,12 @@ void Editor::testAvatar(const std::string& step) {
         const nlohmann::json file = nlohmann::json::parse(ss.str(), nullptr, false);
         if (!file.is_object() || !file.contains("items")) { Log::warn("avatar: can't read the items file"); return; }
         // The textures and accessories go where downloads go, so their "gb:<id>" finds them.
+        std::filesystem::create_directories(Paths::downloadsFolder());
         for (const auto& d : file.value("decals", nlohmann::json::array())) {
             std::string bytes;
-            if (Online::base64Decode(d.value("data", std::string()), bytes))
-                std::ofstream(Paths::downloadsFolder() / (d.value("id", std::string()) + ".jpg"), std::ios::binary) << bytes;
+            if (!Online::base64Decode(d.value("data", std::string()), bytes)) continue;
+            const bool jpg = !bytes.empty() && (unsigned char)bytes[0] == 0xff;
+            std::ofstream(Paths::downloadsFolder() / (d.value("id", std::string()) + (jpg ? ".jpg" : ".png")), std::ios::binary) << bytes;
         }
         std::map<std::string, nlohmann::json> items;
         for (const auto& it : file["items"]) items[it.value("id", std::string())] = it;

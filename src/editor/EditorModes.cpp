@@ -1,6 +1,7 @@
 // Studio's modes (Build / Modeling / Simulate / Play) and the Modeling-mode
 // mesh tools. See EditorState.h for what each mode is.
 #include "Editor.h"
+#include "../scene/MeshModifiers.h"
 #include "panels/ViewportPanel.h"
 #include "../scene/Scene.h"
 #include "../scene/EditMesh.h"
@@ -46,6 +47,7 @@ void Editor::enterModeling() {
         MeshEdit::attach(*n, MeshEdit::fromPrimitive(n->primitiveType));
         Log::info("'" + n->name + "' is now an editable mesh (a MeshPart). Ctrl+Z turns it back.");
     }
+    MeshModifiers::showBase(*n);   // (a part with modifiers: edit the mesh as built)
     int pickMode = m_state.modeling.selectMode;
     bool xray = m_state.modeling.xray;
     m_state.modeling = ModelingState{};
@@ -61,7 +63,10 @@ void Editor::enterModeling() {
 }
 
 void Editor::exitModeling() {
-    if (SceneNode* n = m_scene->findById(m_state.modeling.node)) MeshEdit::fit(*n);
+    if (SceneNode* n = m_scene->findById(m_state.modeling.node)) {
+        MeshEdit::fit(*n);
+        MeshModifiers::showResult(*n);   // (modifiers: show what the stack makes of the edits)
+    }
     m_state.modeling.node = 0;
     m_state.modeling.sel.clear();
     m_state.modeling.hidden.clear();
@@ -76,7 +81,30 @@ void Editor::checkModeling() {
     if (m_state.mode != StudioMode::Modeling) return;
     SceneNode* n = m_scene->findById(m_state.modeling.node);
     if (!n || !n->editMesh) { exitModeling(); return; }
-    if (m_scene->selected() != n) exitModeling();
+    if (m_scene->selected() != n) { exitModeling(); return; }
+    // An undo brought back the part showing its modifiers' result: edit the mesh as built again.
+    if (MeshModifiers::has(*n) && !n->modShowingBase) {
+        MeshModifiers::showBase(*n);
+        m_state.modeling.sel.assign(n->editMesh->verts.size(), 0);
+        m_state.modeling.hidden.assign(n->editMesh->verts.size(), 0);
+    }
+}
+
+// SCULPT's Add Detail: every face cut into four, same shape, so the brushes have more
+// corners to move. Stops before the mesh gets too heavy to sculpt smoothly.
+void Editor::sculptAddDetail() {
+    ModelingState& ms = m_state.modeling;
+    SceneNode* n = m_scene->findById(ms.node);
+    if (!n || !n->editMesh) return;
+    if (n->editMesh->verts.size() > 40000) {
+        Log::warn("Add Detail: this mesh already has " + std::to_string(n->editMesh->verts.size()) +
+                  " corners, which is as fine as sculpting stays smooth.");
+        return;
+    }
+    ms.sel.assign(n->editMesh->verts.size(), 0);   // (nothing picked = every face)
+    meshOp(MeshOp::Subdivide);
+    ms.sel.assign(n->editMesh->verts.size(), 0);
+    Log::info("Add Detail: the mesh has " + std::to_string(n->editMesh->verts.size()) + " corners now.");
 }
 
 void Editor::meshOp(MeshOp op) {

@@ -8,6 +8,9 @@ namespace { uint64_t g_nextId = 1; }
 
 uint64_t SceneNode::newId() { return g_nextId++; }
 void SceneNode::reserveId(uint64_t used) { if (used >= g_nextId) g_nextId = used + 1; }
+namespace { uint64_t g_treeEdits = 0; }
+uint64_t SceneNode::treeEdits() { return g_treeEdits; }
+void SceneNode::noteTreeEdit() { ++g_treeEdits; }
 
 namespace {
 template <typename Key, typename V>
@@ -72,10 +75,12 @@ SceneNode::SceneNode(std::string name, NodeKind kind)
 SceneNode* SceneNode::addChild(std::unique_ptr<SceneNode> child) {
     child->parent = this;
     children.push_back(std::move(child));
+    noteTreeEdit();
     return children.back().get();
 }
 
 void SceneNode::removeChild(SceneNode* child) {
+    noteTreeEdit();
     children.erase(std::remove_if(children.begin(), children.end(),
         [child](const auto& p) { return p.get() == child; }), children.end());
 }
@@ -85,6 +90,7 @@ std::unique_ptr<SceneNode> SceneNode::detachChild(SceneNode* child) {
         if (it->get() == child) {
             std::unique_ptr<SceneNode> out = std::move(*it);
             children.erase(it);
+            noteTreeEdit();
             out->parent = nullptr;
             return out;
         }

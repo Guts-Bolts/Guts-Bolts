@@ -304,6 +304,11 @@ public:
     static bool           setBodyPart(SceneNode& part, const nlohmann::json& j);
     static std::shared_ptr<EditMesh> bodyPartMesh(const nlohmann::json& j, const std::string& rigPart);   // (no GPU copy yet)
     static void           resetBodyPart(SceneNode& part);   // the normal shape, size and spot
+    // How far a body bundle's parts move up (or down, when negative) so the feet stand on the
+    // floor: legs made in Studio's Bundles window keep the normal hip spot, so a shorter leg
+    // used to leave the character floating and a longer one sank it into the ground. 0 when
+    // the bundle doesn't change the legs (or they already reach the floor).
+    static float          bundleFootLift(const nlohmann::json& parts);
     // --- Outfits from scripts (Roblox's HumanoidDescription) --------------------
     // A look is JSON in the same shape as the avatar a joiner sends (NetGame's avatarJson):
     // head/torso/leftArm/rightArm/leftLeg/rightLeg colours, hat/hatColor, shirtImage,
@@ -402,8 +407,10 @@ public:
     // Could the water be carrying someone standing at `feet` faster than they walk? In a
     // pool or a stream, or on a water slide (for the host's anti-cheat, MoveGuard).
     static bool slickAt(Scene& scene, const glm::vec3& feet);
+    // `physics`: when it has gathered this frame's parts (Physics::forEachGathered), only the
+    // parts whose box is near `p` are looked at, instead of every part in the game.
     static bool waterAt(Scene& scene, const glm::vec3& p, float* top = nullptr, glm::vec3* flow = nullptr,
-                        glm::vec3* color = nullptr);
+                        glm::vec3* color = nullptr, const Physics* physics = nullptr);
     static constexpr float kFloatHeight = 1.45f;   // floating: the water comes up to here (the shoulders)
     // Parts you climb (TrussPart, anything called Ladder, or tagged / attributed "Climbable")
     // and swim in (called Water, or tagged / attributed "Water").

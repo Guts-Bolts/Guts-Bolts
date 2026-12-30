@@ -184,6 +184,17 @@ public:
     // Push a sphere out of solid parts. Returns true (and the push normal) on contact.
     // `ignore`: parts inside this model don't count (a body just thrown out of a car).
     bool  resolveSphere(glm::vec3& center, float radius, glm::vec3* normal = nullptr, const SceneNode* ignore = nullptr) const;
+    // This frame's parts, from the last gather(scene), if nothing has gone into or out of the
+    // tree since (null otherwise: walk the scene instead). Each with its world box from then:
+    // anchored parts haven't moved since, loose ones may have (stepParts runs after gather).
+    // `mayMove`: loose, or riding in something loose: `box` may be out of date by now.
+    struct GatheredPart { SceneNode* node; const AABB* box; bool mayMove; bool solid; };
+    bool gatheredFor(const Scene& scene) const;   // is the last gather this scene's, with nothing added or taken away since?
+    template <typename F> bool forEachGathered(const Scene& scene, F&& f) const {
+        if (!gatheredFor(scene)) return false;
+        for (const auto& c : m_colliders) f(GatheredPart{c.node, &c.box, c.dynamic || c.carried, c.solid});
+        return true;
+    }
     // Everything the physics world knows about (for explosions etc.).
     template <typename F> void forEachCollider(F&& f) const {
         for (const auto& c : m_colliders) f(c.node, c.box, c.dynamic);
@@ -210,6 +221,7 @@ private:
         OBB        obb;
         int        group = 0;  // collision group slot
         std::shared_ptr<const Hull> hull;   // a mesh part's real shape (ConvexShapes.h); null = its box (obb)
+        bool       carried = false;   // loose, or inside a loose part: stepParts may move it after the gather
     };
     // Does `box` overlap this collider (its real shape)? `normal` pushes `box` out.
     static bool overlaps(const OBB& box, const Collider& c, glm::vec3& normal, float& depth);
@@ -228,6 +240,11 @@ private:
     std::vector<char>                          m_touchSent;
     IdMap<glm::vec3>                           m_lastCenter, m_centers;   // where each unanchored part was last frame (fast ones)
     uint64_t                               m_staticHash = 0;     // the anchored solid parts, as a number
+    // The last gather: which scene, SceneNode::treeEdits() then, and whether it found no
+    // loose part at all (so a stepParts straight after has nothing to move: see there).
+    const Scene*                           m_gathered = nullptr;
+    uint64_t                               m_gatheredEdits = 0;
+    bool                                   m_gatheredStill = false;
     mutable NavMesh::Settings              m_navSettings;
     mutable NavMesh                        m_nav;
     mutable uint64_t                       m_navHash = ~0ull;    // m_staticHash when it was baked

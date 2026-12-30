@@ -93,7 +93,7 @@ void Editor::renderServerDialog() {
 void Editor::publishGame(const std::string& name, const std::string& description, bool update,
                          std::function<void(const json&)> done) {
     if (!requireStudioLogin("publish this game")) { if (done) done(json{{"ok", false}, {"error", "Sign in is required to publish."}}); return; }
-    std::string data = Serializer::saveScene(*m_scene);
+    std::string data = Serializer::saveSceneShort(*m_scene);   // (short numbers: room for more parts)
     std::string picture = m_viewport->snapshotPng(480, 270);   // for the game's card on the site
     json args = {{"name", name}, {"description", description}, {"data", Online::base64Encode(data)}};
     if (update) args["id"] = m_scene->info().publishedId;
@@ -227,7 +227,9 @@ void Editor::renderPublishDialog() {
             ImGui::TextDisabled("No basic scene-structure issues detected.");
         ImGui::SeparatorText("Performance");
         ImGui::Text("Parts: %d   Unanchored: %d   Lights: %d   Particle emitters: %d", parts, dynamicParts, lights, emitters);
-        if (objects > 1000 || parts > 700 || dynamicParts > 150 || lights > 40 || emitters > 40 || scriptBytes > 250000)
+        // (Big games run well now: tens of thousands of anchored parts are fine. Loose parts,
+        // lights and effects are what cost the most each frame.)
+        if (objects > 40000 || parts > 30000 || dynamicParts > 150 || lights > 40 || emitters > 40 || scriptBytes > 250000)
             ImGui::BulletText("Large scene counts may affect frame time; profile with Performance Doctor in Play/Simulate.");
         else ImGui::TextDisabled("No high-count performance thresholds were crossed. This is only a heuristic.");
         ImGui::SeparatorText("Assets");
@@ -531,6 +533,8 @@ void Editor::renderPublishModelDialog() {
             // Pictures on its parts that only live on this computer go up first (as decals).
             uploadLocalTextures(model, m_modelName, [this, args, picture, gear](json withPics, std::string error) mutable {
             if (!error.empty()) { m_onlineBusy = false; m_modelMsg = error; return; }
+            Serializer::trimDefaults(withPics);
+            Serializer::shortenNumbers(withPics);   // (short numbers: room for more parts)
             args["data"] = Online::base64Encode(withPics.dump());
             Online::request("upload", args, [this, picture, gear](const json& r) {
                 m_onlineBusy = false;

@@ -7,13 +7,24 @@
 // quality. Stored in settings.json next to the program.
 struct GraphicsSettings {
     // (The numbers are saved in settings.json, so new ones go on the end.)
-    enum Quality { Low, Medium, High, Ultra, Custom, Auto, VeryLow, Cinematic };   // (Ultra shows as "Epic")
+    enum Quality { Low, Medium, High, Ultra, Custom, Auto, VeryLow, Cinematic, Level };   // (Ultra shows as "Epic")
     // The Quality menu, in the order it shows: Auto, Very Low, Low, Medium, High, Epic, Cinematic, Custom.
     static constexpr int kQualityChoices = 8;
     static const char* const* qualityNames();      // kQualityChoices names, in menu order
     static int qualityAt(int menuIndex);           // menu position -> Quality
     static int menuIndexOf(int quality);           // Quality -> menu position
     static const char* qualityHelp(int quality);   // one plain sentence about it
+
+    // The graphics level, 1 to 10: the simple way to pick (Settings > Graphics: Automatic, or
+    // Manual with a level). Each level down turns the costliest effects down a step (shadows,
+    // bounced light, water, lights, how far you can see) and never draws fewer pixels, so the
+    // game stays sharp on every level. 10 is Epic, 9 High, 7 Medium, 4 Low, 1 the lightest.
+    // Auto walks the same levels by itself while you play (1 to 9).
+    static constexpr int kGraphicsLevels = 10;
+    int   graphicsLevel = 9;                         // (the level picked in Manual; saved)
+    void  applyGraphicsLevel(int level);             // Manual at this level (quality = Level)
+    int   shownLevel() const;                        // the level in use now (Auto's, Manual's or the preset's nearest)
+    static const char* graphicsLevelHelp(int level); // what this level turns down, in a few words
 
     // Display
     bool  vsync       = true;   // match the monitor's refresh rate (no tearing)
@@ -156,10 +167,11 @@ struct GraphicsSettings {
     // Dynamic resolution: when the graphics chip can't keep up, the game draws fewer pixels
     // for a while (down to half of them, in small steps) and the upscaler fills them in, so
     // it stays smooth instead of stuttering; when there's time to spare it goes sharper
-    // again. On by default (not in Cinematic: pictures should be exact). It only reacts to
-    // the graphics chip's own time, so a game that's slow because of its scripts or physics
-    // doesn't go blurry for nothing.
-    bool  dynamicRes    = true;
+    // again. Off by default: going down in graphics turns effects down instead, so the game
+    // never looks fuzzy (people can still turn it on; never in Cinematic: pictures should be
+    // exact). It only reacts to the graphics chip's own time, so a game that's slow because
+    // of its scripts or physics doesn't go blurry for nothing.
+    bool  dynamicRes    = false;
     float dynScale() const { return dynamicResOn() ? m_dynScale : 1.0f; }
     bool  dynamicResOn() const { return dynamicRes && quality != Cinematic; }
     float drawScale() const { return renderScale * dynScale(); }   // what the renderer really uses
@@ -202,14 +214,17 @@ struct GraphicsSettings {
     // for a while and it tries one step up again. Only while quality is Auto.
     // Call once a frame with how long the frame took; true when it changed something.
     bool autoAdjust(float dt);
-    int  autoLevel() const { return m_autoLevel; }
-    // Low, Very Low, or Auto down at those: skip the extras (depth of field...).
-    bool lowEnd() const { return quality == Low || quality == VeryLow || (quality == Auto && m_autoLevel >= 4); }
-    static constexpr int kAutoLevels = 7;          // 0 = best (High) .. 6 = lowest
-    static const char* autoLevelName(int level);
+    // Low, Very Low, or Auto / Manual down at those (level 4 or under): skip the extras (depth of field...).
+    bool lowEnd() const {
+        return quality == Low || quality == VeryLow || ((quality == Auto || quality == Level) && shownLevel() <= 4);
+    }
+    static constexpr int kAutoTop = 9;              // Auto goes up to High (10, Epic, is Manual's)
+    int  autoLevel() const { return m_autoLevel; }  // the graphics level Auto is on (1..kAutoTop)
+    static const char* autoLevelName(int level);    // "7 (Medium)"...
     float autoFps() const { return m_autoFps; }    // the frame rate it measured last
 private:
     void applyAutoLevel(int level);
+    void applyStep(int level);                      // what graphics level `level` turns into (no quality change)
     float m_dynScale = 1.0f;
     float m_dynClock = 0.0f, m_dynHold = 0.0f, m_dynGpuSum = 0.0f;
     int   m_dynFrames = 0;
@@ -220,8 +235,8 @@ private:
     Scalability::DeviceProfile m_device;
     bool m_softwareGpu = false;   // llvmpipe, SwiftShader...: the processor draws
     bool m_entryGpu = false;      // a Celeron / Pentium Silver's small Intel chip (Medium at most)
-    int   m_autoStart = 0;                          // where Auto starts (from the benchmark)
-    int   m_autoLevel = 0;
+    int   m_autoStart = kAutoTop;                   // the level Auto starts on (from the benchmark)
+    int   m_autoLevel = kAutoTop;
     float m_autoClock = 0.0f, m_autoFps = 0.0f;
     int   m_autoFrames = 0, m_autoGood = 0;
     float m_autoHold = 0.0f;                        // seconds before it may step up again

@@ -16,6 +16,8 @@
 #include "../online/Protocol.h"
 #include "Plugins.h"
 #include "../scene/Physics.h"
+#include "../scene/Placement.h"
+#include "../scene/Animation.h"
 #include "../scripting/ScriptEngine.h"
 #include "Theme.h"
 #include "Icons.h"
@@ -86,6 +88,7 @@ Editor::Editor(GLFWwindow* window, Scene* scene)
     m_showAiActivity = std::getenv("GB_TEST_AIACTIVITY") != nullptr;   // (tests: start with it showing)
     m_session->scripts().setHistory(true);   // (Script History records this one's scripts)
     m_showScriptHistory = std::getenv("GB_TEST_SCRIPTHISTORY") != nullptr;   // (tests: start with it showing)
+    m_showUndoHistory = std::getenv("GB_TEST_UNDOHISTORY") != nullptr;       // (tests: start with it showing)
     m_showReplay = std::getenv("GB_TEST_REPLAY") != nullptr;   // (tests: start with it showing)
     m_showCompare = std::getenv("GB_TEST_COMPARE") != nullptr;   // (tests: start with it showing)
     m_showLiveProfiler = std::getenv("GB_TEST_PROFILER") != nullptr;   // (tests: start with it showing)
@@ -358,8 +361,7 @@ void Editor::render(float dt) {
     m_team->update(!m_playing);
     if (m_team->consumeRemoteEdit()) {
         m_committed = Serializer::saveScene(*m_scene);
-        m_undo.clear();          // undo can't safely rewind other people's work
-        m_redo.clear();
+        clearUndo();             // undo can't safely rewind other people's work
         m_dirty = true;
         m_links.remember(*m_scene);   // (their side already updated the linked copies)
     }
@@ -367,10 +369,15 @@ void Editor::render(float dt) {
     handleShortcuts();
     checkModeling();
     // (A script paused at a Lua Debugger breakpoint pauses the whole game, like F6.)
-    if (m_playing && (!m_state.simPaused || m_state.simStep) && !m_session->scripts().debugPaused()) {
+    // (A path-traced film frame still getting cleaner: the game waits for it.)
+    const bool filmWaits = m_cutRender.active && m_cutRender.simulate && m_cutRender.frameBusy;
+    if (m_playing && (!m_state.simPaused || m_state.simStep) && !m_session->scripts().debugPaused() && !filmWaits) {
         // F6 pauses the world; F7 moves it on by one frame.
         const auto simulationStart = std::chrono::steady_clock::now();
-        m_session->update(m_state.simStep ? 1.0f / 60.0f : dt, m_viewport->cameraYaw(), true, m_viewport->swimLook());
+        // (Filming a cutscene with the game running: exactly one frame of the film per update.)
+        const bool filming = m_cutRender.active && m_cutRender.simulate;
+        m_session->update(filming ? 1.0f / (float)m_cutRender.fps : m_state.simStep ? 1.0f / 60.0f : dt,
+                          m_viewport->cameraYaw(), true, m_viewport->swimLook());
         m_perfSimulationMs = std::chrono::duration<float, std::milli>(
             std::chrono::steady_clock::now() - simulationStart).count();
         m_state.simStep = false;
@@ -485,6 +492,7 @@ void Editor::render(float dt) {
     renderAiActivity();
     renderPlatformApprovals();   // manage_game changes waiting for Allow (EditorPlatform.cpp)
     renderScriptHistory();
+    renderUndoHistory();
     renderLevelGenerator();
     renderTemplates();
     renderCutscenes();
@@ -1910,11 +1918,11 @@ void Editor::renderPerformanceDoctor() {
                    std::to_string(m_perfDoctorDynamicParts) + " unanchored parts were found in the scene.",
                    "Review which parts actually need physics. Static floors, walls and decorations should usually be anchored.");
 
-    if (m_perfDoctorParts >= 10000)
+    if (m_perfDoctorParts >= 60000)
         addFinding(2, "Very large part count",
                    std::to_string(m_perfDoctorParts) + " parts were found in the scene.",
                    "Simplify distant or hidden geometry and reuse meshes where appropriate; verify the change in a repeatable playtest.");
-    else if (m_perfDoctorParts >= 4000)
+    else if (m_perfDoctorParts >= 25000)
         addFinding(1, "Large part count",
                    std::to_string(m_perfDoctorParts) + " parts were found in the scene.",
                    "Inspect repeated small parts and hidden geometry. The best fix depends on visibility, collision and target hardware.");
@@ -2356,8 +2364,7 @@ void Editor::togglePlay() {
 // ---------------------------------------------------------------------------
 
 void Editor::resetHistory() {
-    m_undo.clear();
-    m_redo.clear();
+    clearUndo();
     m_committed = Serializer::saveScene(*m_scene);
     m_dirty = false;
     m_links.remember(*m_scene);
@@ -2376,10 +2383,10 @@ void Editor::trackChanges() {
         now = Serializer::saveScene(*m_scene);
         Log::info("Updated " + std::to_string(copies) + (copies == 1 ? " linked copy" : " linked copies") + " of " + linked);
     }
-    m_undo.push_back(std::move(m_committed));
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-    m_redo.clear();
+    const std::string note = undoNoteNow();
+    pushUndo(std::move(m_committed), note);
     m_committed = std::move(now);
+    m_committedCount = countThings();
     m_dirty = true;
     m_team->localChanged();
 }
@@ -2425,9 +2432,12 @@ void Editor::undo() {
     trackChanges();   // the latest change first becomes a step of its own (big games check less often)
     if (m_undo.empty()) return;
     m_redo.push_back(m_committed);
+    m_redoNotes.push_back(m_undoNotes.empty() ? UndoNote{"Change", 0.0} : m_undoNotes.back());
+    if (!m_undoNotes.empty()) m_undoNotes.pop_back();
     std::string s = std::move(m_undo.back());
     m_undo.pop_back();
     restore(s);
+    m_committedCount = countThings();
 }
 
 void Editor::redo() {
@@ -2435,9 +2445,44 @@ void Editor::redo() {
     trackChanges();   // (a change since the undo clears Redo, as it always has)
     if (m_redo.empty()) return;
     m_undo.push_back(m_committed);
+    m_undoNotes.push_back(m_redoNotes.empty() ? UndoNote{"Change", 0.0} : m_redoNotes.back());
+    if (!m_redoNotes.empty()) m_redoNotes.pop_back();
     std::string s = std::move(m_redo.back());
     m_redo.pop_back();
     restore(s);
+    m_committedCount = countThings();
+}
+
+void Editor::pushUndo(std::string snapshot, const std::string& label) {
+    m_undo.push_back(std::move(snapshot));
+    m_undoNotes.push_back({label, ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0});
+    while (m_undoNotes.size() > m_undo.size()) m_undoNotes.erase(m_undoNotes.begin());
+    if (m_undo.size() > 100) { m_undo.erase(m_undo.begin()); if (!m_undoNotes.empty()) m_undoNotes.erase(m_undoNotes.begin()); }
+    m_redo.clear();
+    m_redoNotes.clear();
+}
+
+void Editor::clearUndo() {
+    m_undo.clear();
+    m_redo.clear();
+    m_undoNotes.clear();
+    m_redoNotes.clear();
+    m_committedCount = countThings();
+}
+
+size_t Editor::countThings() const {
+    size_t n = 0;
+    m_scene->forEach([&](SceneNode*) { ++n; });
+    return n;
+}
+
+std::string Editor::undoNoteNow() const {
+    std::vector<std::string> picked;
+    for (SceneNode* n : m_scene->selection()) {
+        if (picked.size() >= 3) { picked.push_back(n->name); continue; }   // (only the count matters past 3)
+        picked.push_back(n->name);
+    }
+    return UndoNotes::describe(m_committedCount, countThings(), picked);
 }
 
 // ---------------------------------------------------------------------------
@@ -2458,8 +2503,64 @@ SceneNode* Editor::addPrimitive(const char* label, PrimitiveType type) {
     std::string name = std::string(label) + " " + std::to_string(m_objCounter);
     auto* node = m_scene->addNode(name, type, MeshLibrary::get(type));
     node->transform.position = spawnPoint() + glm::vec3(0, type == PrimitiveType::Plane ? 0.01f : 0.5f, 0);
+    placeOnSurface(node);
     m_scene->select(node);
     return node;
+}
+
+// A new part lands on whatever is in the middle of the view: sitting on it, turned to
+// match it (a wall, a ramp, the side of a box). Nothing there, or too far: where it was.
+void Editor::placeOnSurface(SceneNode* node) {
+    if (!node || node->parent != m_scene->root()) return;
+    const glm::vec3 from = m_viewport->cameraPosition();
+    const glm::vec3 dir = glm::normalize(m_viewport->cameraPivot() - from);
+    if (!std::isfinite(dir.x)) return;
+    float dist = 0.0f;
+    SceneNode* hit = Physics::raycastIf(*m_scene, from, dir, &dist, [node](const SceneNode* n) { return n != node && !n->locked; });
+    if (!hit || dist > 400.0f) return;
+    const glm::vec3 point = from + dir * dist;
+    const glm::vec3 n = hit == m_scene->terrainNode() ? glm::vec3(0, 1, 0) : Placement::sideAt(Physics::worldOBB(hit), point);
+    const glm::quat turn = Placement::topTo(n);
+    node->transform.rotation = Anim::quatToEuler(turn);
+    node->transform.position = Placement::restOn(point, n, node->transform.scale, turn);
+}
+
+// Drop (End, like other editors): each picked thing falls straight down until it sits on
+// whatever is below it.
+void Editor::dropSelected() {
+    int dropped = 0;
+    for (SceneNode* root : m_scene->selectionRoots()) {
+        if (!canEdit(root)) continue;
+        AABB box{};
+        bool any = false;
+        std::vector<SceneNode*> stack{root};
+        while (!stack.empty()) {
+            SceneNode* k = stack.back(); stack.pop_back();
+            if (k->isPart()) {
+                AABB b = Physics::worldBounds(k);
+                if (!any) box = b; else { box.min = glm::min(box.min, b.min); box.max = glm::max(box.max, b.max); }
+                any = true;
+            }
+            for (auto& c : k->children) stack.push_back(c.get());
+        }
+        if (!any) continue;
+        glm::vec3 spots[5];
+        Placement::bottomSpots(box, spots);
+        const float lift = 0.05f;
+        float fall = -1.0f;
+        for (const glm::vec3& s : spots) {
+            float d = 0.0f;
+            if (Physics::raycastIf(*m_scene, s + glm::vec3(0, lift, 0), glm::vec3(0, -1, 0), &d,
+                                   [root](const SceneNode* n) { return !root->isAncestorOf(n) && n != root; }))
+                if (fall < 0.0f || d - lift < fall) fall = std::max(0.0f, d - lift);
+        }
+        if (fall <= 1e-3f) continue;
+        glm::vec3 d(0.0f, -fall, 0.0f);
+        if (root->parent) d = glm::vec3(glm::inverse(root->parentFrame()) * glm::vec4(d, 0.0f));
+        root->transform.position += d;
+        ++dropped;
+    }
+    if (!dropped && !m_scene->selectionRoots().empty()) Log::info("Drop: nothing below to land on (or it's already sitting on something).");
 }
 
 void Editor::spawnPrimitive(PrimitiveType type) {
@@ -2716,14 +2817,20 @@ void Editor::testToolStep(const std::string& step) {
 }
 
 void Editor::addLight(LightType type) {
-    auto l = std::make_unique<SceneNode>(type == LightType::Spot ? "SpotLight" : "PointLight", NodeKind::Light);
+    auto l = std::make_unique<SceneNode>(lightClassName(type), NodeKind::Light);
     l->lightType = type;
     l->color     = {1.0f, 0.9f, 0.75f};
+    if (type == LightType::Surface) {   // (Roblox's SurfaceLight: the front side, 90 degrees wide)
+        l->face = Face::Front;
+        l->spotAngle = 90.0f;
+        l->range = 16.0f;
+    }
     SceneNode* parent = m_scene->selected();
     if (!parent || !parent->isPart() || m_scene->isCharacterPart(parent)) {
-        // No part selected: float the light above the ground.
+        // No part selected: float the light above the ground (a surface light shines down).
         parent = m_scene->root();
         l->transform.position = spawnPoint() + glm::vec3(0, 4, 0);
+        if (type == LightType::Surface) l->face = Face::Bottom;
     }
     m_scene->select(m_scene->insert(std::move(l), parent));
 }
@@ -2927,7 +3034,7 @@ void Editor::saveFile(const std::string& path, bool sync) {
     GameInfo& info = m_scene->info();
     if ((info.author.empty() || info.author == "Builder") && Profile::get().name != "Player")
         info.author = Profile::get().name;
-    if (Serializer::writeFile(path, Serializer::saveScene(*m_scene, true))) {
+    if (Serializer::writeFile(path, Serializer::saveSceneShort(*m_scene, true))) {
         m_path  = path;
         m_dirty = false;
         dropAutoSave();   // saved for real: the backup isn't needed
@@ -2943,7 +3050,7 @@ void Editor::saveFile(const std::string& path, bool sync) {
             // Published: send the new version to the server, so the website and everyone playing it get it.
             Log::system("Saved to " + path + ". Updating the published game...");
             nlohmann::json args = {{"id", published}, {"name", info.title}, {"description", info.description},
-                         {"data", Online::base64Encode(Serializer::saveScene(*m_scene))}};
+                         {"data", Online::base64Encode(Serializer::saveSceneShort(*m_scene))}};
             Online::request("update", args, [](const nlohmann::json& r) {
                 if (r.value("ok", false)) Log::system("The published game is up to date on the server.");
                 else Log::warn("Saved, but the server didn't take the update: " + r.value("error", std::string()) +
@@ -3065,6 +3172,7 @@ void Editor::handleShortcuts() {
     if (handleBlenderKeys()) return;   // G, R, H, X, M, / ... (EditorBlender.cpp)
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) m_outliner->beginRename(m_scene->selected());
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) deleteSelected();
+    if (ImGui::IsKeyPressed(ImGuiKey_End, false)) dropSelected();
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { m_scene->deselect(); m_state.connectTool = -1; }
 }
 
@@ -3457,9 +3565,9 @@ void Editor::insertObject(const std::string& what, SceneNode* parent) {
         n->source = "local module = {}\n\nreturn module\n";
         openScript(put(std::move(n)));
     }
-    else if (what == "PointLight" || what == "SpotLight") {
+    else if (what == "PointLight" || what == "SpotLight" || what == "SurfaceLight") {
         m_scene->select(parent);
-        addLight(what == "SpotLight" ? LightType::Spot : LightType::Point);
+        addLight(what == "SpotLight" ? LightType::Spot : what == "SurfaceLight" ? LightType::Surface : LightType::Point);
     }
     else if (what == "Sound") { m_scene->select(parent); addSound(); }
     else if (what == "SoundGroup") {
@@ -3624,7 +3732,7 @@ const std::vector<InsertItem>& insertItems() {
         {"DepthOfFieldEffect", Icons::Id::Lighting}, {"BloomEffect", Icons::Id::Lighting}, {"BlurEffect", Icons::Id::Lighting},
         {"RemoteEvent", Icons::Id::Remote}, {"RemoteFunction", Icons::Id::Remote}, {"ProximityPrompt", Icons::Id::Prompt}, {"ClickDetector", Icons::Id::Click}, {"DragDetector", Icons::Id::Click}, {"Highlight", Icons::Id::Highlight}, {"Trail", Icons::Id::Ribbon}, {"Beam", Icons::Id::Ribbon},
         {"ParticleEmitter", Icons::Id::Particles}, {"Fire", Icons::Id::Particles}, {"Smoke", Icons::Id::Particles}, {"Sparkles", Icons::Id::Particles},
-        {"PointLight", Icons::Id::Light}, {"SpotLight", Icons::Id::Light}, {"Sound", Icons::Id::Sound},
+        {"PointLight", Icons::Id::Light}, {"SpotLight", Icons::Id::Light}, {"SurfaceLight", Icons::Id::Light}, {"Sound", Icons::Id::Sound},
         {"SoundGroup", Icons::Id::Sound}, {"ReverbSoundEffect", Icons::Id::Sound}, {"EchoSoundEffect", Icons::Id::Sound},
         {"EqualizerSoundEffect", Icons::Id::Sound}, {"DistortionSoundEffect", Icons::Id::Sound}, {"PitchShiftSoundEffect", Icons::Id::Sound},
         {"ChorusSoundEffect", Icons::Id::Sound}, {"CompressorSoundEffect", Icons::Id::Sound}, {"FlangeSoundEffect", Icons::Id::Sound},
@@ -4109,10 +4217,13 @@ void Editor::renderMenuBar() {
         bool editable = canEdit(sel);
         if (ImGui::MenuItem("Undo", "Ctrl+Z", false, !m_undo.empty() && !m_playing)) undo();
         if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !m_redo.empty() && !m_playing)) redo();
+        ImGui::MenuItem("Undo History", nullptr, &m_showUndoHistory);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Every undo step in a list: click one to go back to it");
         ImGui::Separator();
         if (ImGui::MenuItem("Copy",      "Ctrl+C", false, editable)) copySelected();
         if (ImGui::MenuItem("Paste",     "Ctrl+V", false, !m_clipboard.empty())) paste();
         if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editable)) duplicateSelected();
+        if (ImGui::MenuItem("Drop onto Surface Below", "End", false, editable)) dropSelected();
         if (ImGui::MenuItem("Delete",    "Del",    false, sel && !m_scene->isProtected(sel))) deleteSelected();
         if (ImGui::MenuItem("Rename",    "F2",     false, editable)) m_outliner->beginRename(sel);
         ImGui::Separator();
@@ -4145,6 +4256,7 @@ void Editor::renderMenuBar() {
         if (ImGui::MenuItem("Model"))  addModel();
         if (ImGui::MenuItem("Point Light")) addLight(LightType::Point);
         if (ImGui::MenuItem("Spot Light"))  addLight(LightType::Spot);
+        if (ImGui::MenuItem("Surface Light")) addLight(LightType::Surface);
         if (ImGui::MenuItem("Sound"))       addSound();
         ImGui::Separator();
         if (ImGui::BeginMenu("Ready-made")) {
