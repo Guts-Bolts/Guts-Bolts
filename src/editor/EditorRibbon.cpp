@@ -8,6 +8,7 @@
 #include "panels/ViewportPanel.h"
 #include "../scene/Scene.h"
 #include "../scene/Physics.h"
+#include "../scene/Arrange.h"
 #include "../scene/EditMesh.h"
 #include "Plugins.h"
 #include "MultiTest.h"
@@ -164,6 +165,39 @@ void Editor::alignSelected(int axis, int where) {
         float cur = where == 0 ? b.min[axis] : where == 2 ? b.max[axis] : (b.min[axis] + b.max[axis]) * 0.5f;
         glm::vec3 d(0.0f);
         d[axis] = target - cur;
+        if (n->parent) d = glm::vec3(glm::inverse(n->parentFrame()) * glm::vec4(d, 0.0f));
+        n->transform.position += d;
+    }
+}
+
+// Spread the selection out evenly along one axis (0 X, 1 Y, 2 Z): the same gap between
+// each thing and the next, the first and last staying where they are (Arrange.h).
+void Editor::spreadSelected(int axis) {
+    auto items = m_scene->selectionRoots();
+    std::vector<SceneNode*> movable;
+    std::vector<AABB> boxes;
+    for (SceneNode* n : items) {
+        AABB b{};
+        bool any = false;
+        std::vector<SceneNode*> stack{n};
+        while (!stack.empty()) {
+            SceneNode* k = stack.back(); stack.pop_back();
+            if (k->isPart()) {
+                AABB kb = Physics::worldBounds(k);
+                if (!any) b = kb; else { b.min = glm::min(b.min, kb.min); b.max = glm::max(b.max, kb.max); }
+                any = true;
+            }
+            for (auto& c : k->children) stack.push_back(c.get());
+        }
+        if (any) { movable.push_back(n); boxes.push_back(b); }
+    }
+    if (boxes.size() < 3) { Log::warn("Spread: select three or more things first."); return; }
+    const std::vector<float> move = Arrange::spreadEvenly(boxes, axis, true);
+    for (size_t i = 0; i < movable.size(); ++i) {
+        SceneNode* n = movable[i];
+        if (!canEdit(n) || move[i] == 0.0f) continue;
+        glm::vec3 d(0.0f);
+        d[axis] = move[i];
         if (n->parent) d = glm::vec3(glm::inverse(n->parentFrame()) * glm::vec4(d, 0.0f));
         n->transform.position += d;
     }
@@ -532,6 +566,18 @@ void Editor::renderToolbar() {
             ImGui::EndDisabled();
             ImGui::EndGroup();
             ImGui::SameLine(0, 4);
+            {
+                Stack st;
+                if (smallButton("Spread", Icons::Id::Transform, false, m_scene->selectionRoots().size() >= 3 && !m_playing,
+                                "Spread out evenly along the axis picked on the left:\n"
+                                "the same gap between each one, the first and last stay put"))
+                    spreadSelected(axis);
+                if (smallButton("Measure", Icons::Id::Transform, m_state.measureTool, !m_playing,
+                                "Click two spots in the view to see how far apart they are, in studs")) {
+                    m_state.measureTool = !m_state.measureTool;
+                    m_state.measurePoints = 0;
+                }
+            }
         }
         break;
     }

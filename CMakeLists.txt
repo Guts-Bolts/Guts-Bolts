@@ -2000,6 +2000,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's layout helpers: Spread (even gaps) and the Measure tool.
+    add_executable(ArrangeTests tests/ArrangeTests.cpp)
+    target_link_libraries(ArrangeTests PRIVATE gb_engine)
+    add_test(NAME ArrangeTests COMMAND ArrangeTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Face animation (eyes, mouth, look, brows keyed in animations) and turning blinking off.
     add_executable(FaceAnimationTests tests/FaceAnimationTests.cpp)
     target_link_libraries(FaceAnimationTests PRIVATE gb_engine)

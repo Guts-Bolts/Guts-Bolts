@@ -120,6 +120,10 @@ void Editor::renderSearch() {
     add("Plane (flat)", "Insert", "", building, [this] { spawnPrimitive(PrimitiveType::Plane); });
     add("MeshPart (a part you shape yourself)", "Insert", "", building, [this] { addMeshPart(); });
     add("Insert Object...", "Insert", "Ctrl+I", building, [this] { m_insertParent = m_scene->selected(); m_openInsert = true; });
+    add("Spread evenly along X", "Model > Align", "", building, [this] { spreadSelected(0); });
+    add("Spread evenly along Y", "Model > Align", "", building, [this] { spreadSelected(1); });
+    add("Spread evenly along Z", "Model > Align", "", building, [this] { spreadSelected(2); });
+    add("Measure (distance between two spots)", "Model > Align", "", building, [this] { m_state.measureTool = true; m_state.measurePoints = 0; });
     add("Import a model, picture or sound...", "Insert", "", building, [this] { importDialog(); });
     add("Script", "Insert", "", building, [this] { addScript(m_scene->selected()); });
     add("LocalScript", "Insert", "", building, [this] { addScript(m_scene->selected(), true); });
