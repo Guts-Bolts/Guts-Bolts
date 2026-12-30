@@ -1797,6 +1797,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         add_executable(RustBridgeTests tests/RustBridgeTests.cpp)
         target_link_libraries(RustBridgeTests PRIVATE gb_rust)
         add_test(NAME RustBridgeTests COMMAND RustBridgeTests)
+        # The Rust .mesh reader gives exactly what the C++ one does (and never crashes on broken files).
+        add_executable(RustMeshReaderTests tests/RustMeshReaderTests.cpp)
+        target_link_libraries(RustMeshReaderTests PRIVATE gb_engine)
+        add_test(NAME RustMeshReaderTests COMMAND RustMeshReaderTests)
     endif()
 
     # The updater: a failed update doesn't loop, and its script really replaces the files.
