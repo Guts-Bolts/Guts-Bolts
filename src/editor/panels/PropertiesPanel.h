@@ -17,6 +17,7 @@ public:
     std::function<void(uint64_t)>   m_openMaterials;   // the Material Editor (on this MaterialVariant; 0 = any)
 
 private:
+    void drawModifiers(SceneNode& node);   // a mesh part's modifier stack (MeshModifiers.h)
     void renderProperties(SceneNode* node);
     void renderGui(SceneNode* node);
     void renderAttributes(SceneNode* node);   // Attributes + Tags

@@ -70,6 +70,12 @@ struct EditorState {
     unsigned long long connectFirst = 0;
     float connectPoint[3] = {0, 0, 0};
 
+    // Measure tool (MODEL tab > Align > Measure): click two spots to see how far apart they
+    // are. measurePoints = how many of A and B are set (a third click starts again).
+    bool  measureTool = false;
+    int   measurePoints = 0;
+    float measureA[3] = {0, 0, 0}, measureB[3] = {0, 0, 0};
+
     // TERRAIN tab: the sculpting brush (a Terrain::Brush, or -1 when off) and its settings.
     int   terrainBrush = -1;
     float terrainSize = 16.0f;       // the brush circle's radius, in studs

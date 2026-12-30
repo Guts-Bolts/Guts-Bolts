@@ -121,7 +121,54 @@ std::string readSource(const std::string& src) {   // "gb:<id>" (downloaded) or 
     ss << f.rdbuf();
     return ss.str();
 }
+// Bundle feet on the floor (Player::bundleFootLift): how far the body is moved now, kept on
+// the character so the next change of body can put it back first.
+constexpr const char* kFootLift = "BundleFootLift";
+float footLiftOf(const SceneNode* r) {
+    for (const Attribute& a : r->attributes) if (a.name == kFootLift && a.type == Attribute::Number) return (float)a.n;
+    return 0.0f;
+}
+void setFootLift(SceneNode* r, float lift) {
+    auto it = std::find_if(r->attributes.begin(), r->attributes.end(), [](const Attribute& a) { return a.name == kFootLift; });
+    if (std::abs(lift) < 1e-4f) { if (it != r->attributes.end()) r->attributes.erase(it); return; }
+    Attribute a;
+    a.name = kFootLift;
+    a.type = Attribute::Number;
+    a.n = lift;
+    if (it != r->attributes.end()) *it = a; else r->attributes.push_back(a);
+}
+// The body's own parts (not what's worn: Player::fitWorn takes those along).
+bool bodyNode(const SceneNode& c) {
+    return c.isPart() && (c.name == "HumanoidRootPart" || BundleB15::isPiece(c.name) ||
+                          std::find(std::begin(Online::kBodyParts), std::end(Online::kBodyParts), c.name) != std::end(Online::kBodyParts));
+}
+// Moves them up by `dy`; `keep(part)` says which to leave where they are.
+void liftBody(SceneNode* r, float dy, std::unordered_map<uint64_t, Transform>* rest, const std::function<bool(const SceneNode&)>& keep = {}) {
+    if (std::abs(dy) < 1e-6f) return;
+    for (auto& c : r->children) {
+        if (!bodyNode(*c) || (keep && keep(*c))) continue;
+        c->transform.position.y += dy;
+        if (rest) if (auto it = rest->find(c->id); it != rest->end()) it->second.position.y += dy;
+    }
+}
 } // namespace
+
+float Player::bundleFootLift(const nlohmann::json& parts) {
+    if (!parts.is_object() || (!parts.contains("Left Leg") && !parts.contains("Right Leg"))) return 0.0f;
+    float lowest = 1e30f;
+    for (const char* leg : {"Left Leg", "Right Leg"}) {
+        if (!parts.contains(leg)) { lowest = std::min(lowest, 0.0f); continue; }   // (the normal leg reaches the floor)
+        const auto& p = parts[leg];
+        if (!p.contains("v") || !p["v"].is_array() || !p.contains("pos") || !p.contains("size")) continue;
+        const auto& v = p["v"];
+        float lo = 1e30f;
+        for (size_t i = 1; i < v.size(); i += 3) if (v[i].is_number()) lo = std::min(lo, v[i].get<float>());
+        if (lo > 1e29f) continue;
+        lowest = std::min(lowest, p["pos"][1].get<float>() + lo * p["size"][1].get<float>());
+    }
+    if (lowest > 1e29f || std::abs(lowest) < 0.005f) return 0.0f;   // (a hair off: leave it)
+    return std::clamp(-lowest, -8.0f, 8.0f);
+}
 
 std::unique_ptr<SceneNode> Player::accessoryFrom(const std::string& text) {
     nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
@@ -285,6 +332,9 @@ void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, cons
     };
     Transform headWas, torsoWas;
     const bool hadHead = placeOf("Head", headWas), hadTorso = placeOf("Torso", torsoWas);
+    // (Back down to where the body's parts would be with no lift: the new body works its own out.)
+    liftBody(r, -footLiftOf(r), rest);
+    setFootLift(r, 0.0f);
     // Checked like the server checks it (a file someone handed us could say anything).
     nlohmann::json j = body.empty() ? nlohmann::json() : nlohmann::json::parse(readSource(body), nullptr, false);
     nlohmann::json parts;
@@ -300,6 +350,12 @@ void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, cons
             if (Online::bundleBody(item["body"], one).empty() && one.contains(name)) parts[name] = one[name];
         }
     }
+    // Feet on the floor: the bundle's parts are moved up or down by as much as its legs miss
+    // the floor (before a B15 character's pieces are cut from them), and the normal parts
+    // it doesn't change go with them (below).
+    const float lift = bundleFootLift(parts);
+    if (lift != 0.0f)
+        for (auto& [name, p] : parts.items()) p["pos"][1] = p["pos"][1].get<float>() + lift;
     // A B15 character: each B6 part of the bundle is cut into its B15 pieces (BundleB15.h).
     if (BundleB15::isB15(r))
         for (const char* name : Online::kBodyParts) {
@@ -321,6 +377,13 @@ void Player::applyBody(Scene& scene, SceneNode* r, const std::string& body, cons
             it->second.position = part->transform.position;
             it->second.scale = part->transform.scale;
         }
+    }
+    if (lift != 0.0f) {
+        liftBody(r, lift, rest, [&](const SceneNode& c) {   // (the bundle's own parts and pieces have it already)
+            const char* from = BundleB15::sourceOf(c.name);
+            return parts.contains(from ? std::string(from) : c.name);
+        });
+        setFootLift(r, lift);
     }
     // Hats and accessories follow the head / torso to its new spot and size (a bigger
     // bundle head used to leave them floating, or sunk into it).

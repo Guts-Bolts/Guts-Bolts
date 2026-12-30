@@ -123,6 +123,7 @@ void AnimationEditor::editRig(SceneNode* node) {
 
 void AnimationEditor::close() {
     if (SceneNode* r = m_rig ? m_scene->findById(m_rig) : nullptr) {
+        Anim::showFace(r, nullptr);   // (the face goes back to its own)
         std::vector<SceneNode*> parts;
         allParts(r, parts);
         for (SceneNode* n : parts) {
@@ -170,6 +171,7 @@ void AnimationEditor::update(float dt, bool gizmoInUse) {
     SceneNode* a = animation();
     if (!a) {
         Anim::restore(r, m_rest);
+        Anim::showFace(r, nullptr);
         m_applied.clear();
         return;
     }
@@ -206,6 +208,9 @@ void AnimationEditor::update(float dt, bool gizmoInUse) {
     Anim::sample(c, m_time, s);
     Anim::restore(r, m_rest);
     Anim::applyPoses(r, m_rest, s);
+    Anim::FaceSample face;
+    Anim::sampleFace(c, m_time, face);
+    Anim::showFace(r, &face);
     // (While dragging, the part stays exactly where the tool puts it.)
     if (gizmoInUse && selInRig) { sel->transform.position = keep.position; sel->transform.rotation = keep.rotation; }
     m_applied.clear();
@@ -378,7 +383,7 @@ void AnimationEditor::drawToolbar(Anim::Clip& c) {
             if (m_selPart.empty()) k->poses.clear();
             else k->poses.erase(m_selPart);
         }
-        c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& k) { return k.poses.empty(); }),
+        c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& k) { return k.empty(); }),
                      c.keys.end());
         save(c);
         m_hasSel = false;
@@ -414,7 +419,8 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
     const float labelW = 150.0f, rulerH = 22.0f, rowH = 20.0f;
     ImVec2 origin = ImGui::GetCursorScreenPos();
     float width = std::max(200.0f, ImGui::GetContentRegionAvail().x - labelW - 10.0f);
-    int rows = (int)parts.size() + 1;   // "Keyframes" (all) + one per part
+    const bool hasFace = Anim::findPart(r, "Head") != nullptr;
+    int rows = (int)parts.size() + 1 + (hasFace ? 1 : 0);   // "Keyframes" (all) + one per part (+ the face)
     float height = rulerH + rows * rowH;
     m_view = std::max(m_view, c.length() + 0.25f);
     const float x0 = origin.x + labelW;
@@ -428,6 +434,7 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
         if (i % 2 == 0) dl->AddRectFilled(ImVec2(origin.x, y), ImVec2(x0 + width, y + rowH), IM_COL32(255, 255, 255, 10));
         ImGui::SetCursorScreenPos(ImVec2(origin.x + 4, y + 2));
         if (i == 0) { ImGui::TextDisabled("All keyframes"); continue; }
+        if (i > (int)parts.size()) { ImGui::TextDisabled("Face"); continue; }
         SceneNode* p = parts[i - 1];
         ImGui::PushID((void*)p);
         if (ImGui::Selectable(p->name.c_str(), p == sel, 0, ImVec2(labelW - 8, rowH - 4))) m_scene->select(p);
@@ -469,6 +476,12 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
             bool picked = m_hasSel && m_selPart == parts[i]->name && std::fabs(m_selTime - k.time) < 1e-3f;
             diamond(dl, at, 5.0f, picked ? kKeySelCol : it->second.easing == Anim::Easing::Constant ? IM_COL32(200, 200, 200, 255) : kKeyCol);
             hits.push_back({k.time, parts[i]->name, at});
+        }
+        if (hasFace && !k.face.empty()) {   // (picking it picks the whole keyframe)
+            ImVec2 at(x, origin.y + rulerH + (parts.size() + 1) * rowH + rowH * 0.5f);
+            bool picked = m_hasSel && m_selPart.empty() && std::fabs(m_selTime - k.time) < 1e-3f;
+            diamond(dl, at, 5.0f, picked ? kKeySelCol : IM_COL32(240, 170, 220, 255));
+            hits.push_back({k.time, "", at});
         }
     }
     // The playhead.
@@ -519,7 +532,7 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
                     from->poses.erase(m_selPart);
                     c.addKey(t).poses[m_selPart] = p;
                     c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(),
-                                                [](const Anim::Keyframe& k) { return k.poses.empty(); }), c.keys.end());
+                                                [](const Anim::Keyframe& k) { return k.empty(); }), c.keys.end());
                 }
                 m_selTime = t;
                 setTime(t);
@@ -533,7 +546,7 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
                 from->poses.erase(m_selPart);
                 c.keyAt(t, 1e-4f)->poses[m_selPart] = p;
                 c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(),
-                                            [](const Anim::Keyframe& k) { return k.poses.empty(); }), c.keys.end());
+                                            [](const Anim::Keyframe& k) { return k.empty(); }), c.keys.end());
                 m_selTime = t;
                 setTime(t);
                 save(c);
@@ -591,7 +604,7 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
         }
         if (ImGui::MenuItem("Delete")) {
             if (m_selPart.empty()) k->poses.clear(); else k->poses.erase(m_selPart);
-            c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.poses.empty(); }),
+            c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.empty(); }),
                          c.keys.end());
             save(c);
             m_hasSel = false;
@@ -604,7 +617,7 @@ void AnimationEditor::drawTimeline(Anim::Clip& c) {
         ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
         if (Anim::Keyframe* k = c.keyAt(m_selTime)) {
             if (m_selPart.empty()) k->poses.clear(); else k->poses.erase(m_selPart);
-            c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.poses.empty(); }),
+            c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.empty(); }),
                          c.keys.end());
             save(c);
         }
@@ -621,6 +634,7 @@ void AnimationEditor::drawPosePanel(Anim::Clip& c) {
         ImGui::TextWrapped("Click a part of the rig (in the 3D view or the list) to pose it.");
         ImGui::Spacing();
         ImGui::TextDisabled("Keys: Delete removes the picked keyframe.\nRight-click a keyframe for easing and names.");
+        drawFacePanel(c);
         return;
     }
     ImGui::Text("%s", sel->name.c_str());
@@ -659,10 +673,47 @@ void AnimationEditor::drawPosePanel(Anim::Clip& c) {
     }
     if (p && ImGui::Button("Remove this key")) {
         k->poses.erase(sel->name);
-        c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.poses.empty(); }),
+        c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.empty(); }),
                      c.keys.end());
         save(c);
     }
+    drawFacePanel(c);
+}
+
+// The face, keyed like a part: eyes, mouth, where the eyes look, brows. Dragging a slider
+// keys that one at the playhead.
+void AnimationEditor::drawFacePanel(Anim::Clip& c) {
+    SceneNode* r = rig();
+    if (!r || !Anim::findPart(r, "Head")) return;
+    ImGui::Spacing();
+    ImGui::Separator();
+    if (!ImGui::CollapsingHeader("Face", ImGuiTreeNodeFlags_DefaultOpen)) return;
+    const float t = snap(m_time);
+    Anim::Keyframe* k = c.keyAt(t);
+    Anim::FaceSample now;
+    Anim::sampleFace(c, m_time, now);
+    bool keyedHere = false;
+    for (int f = 0; f < Anim::kFaceCount; ++f) {
+        const bool keyed = k && k->face.count(Anim::kFaceChannels[f]);
+        keyedHere |= keyed;
+        float v = keyed ? k->face[Anim::kFaceChannels[f]] : now.v[f];
+        ImGui::PushID(f);
+        ImGui::TextUnformatted(Anim::kFaceChannelLabels[f]);
+        if (keyed) { ImGui::SameLine(); ImGui::TextDisabled("(keyed)"); }
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::SliderFloat("##face", &v, Anim::kFaceMin[f], Anim::kFaceMax[f], "%.2f")) {
+            c.addKey(t).face[Anim::kFaceChannels[f]] = v;
+            save(c);
+        }
+        ImGui::PopID();
+    }
+    if (keyedHere && ImGui::Button("Remove face keys here")) {
+        k->face.clear();
+        c.keys.erase(std::remove_if(c.keys.begin(), c.keys.end(), [](const Anim::Keyframe& kk) { return kk.empty(); }),
+                     c.keys.end());
+        save(c);
+    }
+    ImGui::TextDisabled("Needs a face picture on the Head.\nThe face still blinks on its own\nunless the game turns that off.");
 }
 
 // ---------------------------------------------------------------------------
