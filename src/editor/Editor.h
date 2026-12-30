@@ -185,6 +185,8 @@ private:
     void       toggleAnchored();
     void       centerModelPivot();
     void       alignSelected(int axis, int where);
+    void       placeOnSurface(SceneNode* node);  // a new part sits on what's in the middle of the view
+    void       dropSelected();                   // End: picked things fall onto what's below them
     void       spreadSelected(int axis);        // even gaps along one axis (MODEL > Align > Spread)
     void       startPlay(int mode);       // 0 Play, 1 Play Here, 2 Simulate
     // Modeling mode (EditorModes.cpp)
