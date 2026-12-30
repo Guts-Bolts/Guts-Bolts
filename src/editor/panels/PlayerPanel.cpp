@@ -236,6 +236,10 @@ void drawGameRules(WorldSettings& w) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Running, jumping and swimming tire you out: slower, lower jumps\n"
                           "and panting until you get your breath back. Scripts: Humanoid.Stamina.");
+    PG::Checkbox("Faces Blink", &w.autoBlink);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Characters' faces blink on their own. Animations can still close the eyes.\n"
+                          "Scripts: workspace.AutoBlink = false, or one character's Humanoid.AutoBlink = false.");
     PG::Checkbox("Heads Look at People", &w.headLook);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Characters turn their heads (and their hats) to look at someone\n"

@@ -3093,6 +3093,7 @@ int inst_index(lua_State* L) {
         if (is(k, "Stamina"))     { lua_pushboolean(L, w.stamina); return 1; }
         if (is(k, "FireSpread"))  { lua_pushboolean(L, w.fireSpread); return 1; }
         if (is(k, "HeadLook"))    { lua_pushboolean(L, w.headLook); return 1; }
+        if (is(k, "AutoBlink"))   { lua_pushboolean(L, w.autoBlink); return 1; }
         if (is(k, "Acoustics"))   { lua_pushboolean(L, w.acoustics); return 1; }
         if (is(k, "ImpactSounds")) { lua_pushboolean(L, w.impactSounds); return 1; }
         if (is(k, "BloodAmount")) { lua_pushnumber(L, w.bloodAmount); return 1; }
@@ -3719,6 +3720,7 @@ int inst_set(lua_State* L) {
         if (is(k, "Stamina"))     { w.stamina = lua_toboolean(L, 3); return 0; }
         if (is(k, "FireSpread"))  { w.fireSpread = lua_toboolean(L, 3); return 0; }
         if (is(k, "HeadLook"))    { w.headLook = lua_toboolean(L, 3); return 0; }
+        if (is(k, "AutoBlink"))   { w.autoBlink = lua_toboolean(L, 3); return 0; }
         if (is(k, "Acoustics"))   { w.acoustics = lua_toboolean(L, 3); return 0; }
         if (is(k, "ImpactSounds")) { w.impactSounds = lua_toboolean(L, 3); return 0; }
         if (is(k, "MaxFluidParticles")) { w.maxFluidParticles = std::clamp((int)luaL_checkinteger(L, 3), 0, 1 << 20); return 0; }
@@ -4939,6 +4941,12 @@ int hum_index(lua_State* L) {
     }
     if (is(k, "WalkSpeed"))  { lua_pushnumber(L, h.walkSpeed);  return 1; }
     if (is(k, "JumpPower"))  { lua_pushnumber(L, h.jumpPower);  return 1; }
+    if (is(k, "AutoBlink")) {   // (Guts&Bolts: the face blinks on its own; kept on the character as an attribute)
+        const SceneNode* rig = E(L)->resolve(humRoot(L));
+        const Attribute* a = rig ? rig->findAttribute("AutoBlink") : nullptr;
+        lua_pushboolean(L, !(a && a->type == Attribute::Bool && !a->b));
+        return 1;
+    }
     if (is(k, "JumpHeight")) { lua_pushnumber(L, h.jumpHeight); return 1; }
     if (is(k, "HipHeight"))  { lua_pushnumber(L, h.hipHeight);  return 1; }
     if (is(k, "MaxSlopeAngle")) { lua_pushnumber(L, h.maxSlopeAngle); return 1; }
@@ -5074,6 +5082,12 @@ int hum_newindex(lua_State* L) {
     else if (is(k, "MaxHealth")) { h.maxHealth = std::max(1.0f, (float)luaL_checknumber(L, 3));
                                    h.health = std::min(h.health, h.maxHealth); }
     else if (is(k, "WalkSpeed"))  h.walkSpeed = std::max(0.0f, (float)luaL_checknumber(L, 3));
+    else if (is(k, "AutoBlink")) {
+        if (SceneNode* rig = E(L)->scene()->findById(humRoot(L))) {
+            setAttr(rig, "AutoBlink", Attribute::Bool, 0.0);
+            for (Attribute& a : rig->attributes) if (a.name == "AutoBlink") a.b = lua_toboolean(L, 3);
+        }
+    }
     else if (is(k, "JumpPower"))  { h.jumpPower = std::max(0.0f, (float)luaL_checknumber(L, 3)); h.useJumpPower = true; }
     else if (is(k, "JumpHeight")) { h.jumpHeight = std::max(0.0f, (float)luaL_checknumber(L, 3)); h.useJumpPower = false; }
     else if (is(k, "UseJumpPower")) h.useJumpPower = lua_toboolean(L, 3);

@@ -921,6 +921,11 @@ public:
     // (constraint movers); ref0 / ref1 are Attachment0 / Attachment1.
     MoverProps  mover;
 
+    // A character's Head: the face an animation shows right now (Anim::showFace; eyes closed,
+    // mouth open, look x / y, brows). Runtime only, never saved or sent.
+    float       animFace[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    bool        animFaceOn = false;
+
     // Runtime-only physics state (not saved).
     glm::vec3   angularVelocity = {0.0f, 0.0f, 0.0f};
     float       sleepTime = 0.0f;

@@ -138,6 +138,8 @@ uniform bool      uUseDecal;   // drawing a Decal: its picture colours the surfa
 uniform bool      uFace;       // a head: its face picture (uDecal) is painted onto the front of it
 uniform float     uMouthOpen;  // lip sync: 0 = the face as drawn, 1 = mouth wide open (talking)
 uniform float     uBlink;      // 0 eyes open .. 1 shut (the eyes squash flat to a line)
+uniform vec2      uFaceLook;   // an animated face: where the eyes look (-1..1 left / right, down / up)
+uniform float     uFaceBrows;  // an animated face: the brows lowered (-1) .. raised (1)
 uniform bool      uClothing;   // a shirt / pants picture (uDecal) painted over the part's colour
 uniform bool      uHasTShirt;  // a torso with a T-shirt: its picture flat on the front
 uniform sampler2D uTShirt;
@@ -609,6 +611,12 @@ void main() {
         // middle line, so the eyes close to a line and the skin shows above and below.
         const float eyeMid = 0.62, eyeHalf = 0.13;
         bool shut = false;
+        // An animated face (Anim::showFace): the brows (the strip above the eyes) slide up or
+        // down, and the eyes slide the way they look. (Sliding a strip of the face picture.)
+        if (abs(uFaceBrows) > 0.01 && fuv.y > eyeMid + eyeHalf && fuv.y < eyeMid + eyeHalf + 0.16)
+            fuv.y -= uFaceBrows * 0.045 * (1.0 - smoothstep(0.08, 0.16, fuv.y - eyeMid - eyeHalf));
+        if (dot(uFaceLook, uFaceLook) > 1e-4 && abs(fuv.y - eyeMid) < eyeHalf)
+            fuv -= vec2(-uFaceLook.x * 0.05, uFaceLook.y * 0.03);
         if (uBlink > 0.01 && abs(fuv.y - eyeMid) < eyeHalf) {
             float s = max(1.0 - uBlink, 0.06);
             fuv.y = eyeMid + (fuv.y - eyeMid) / s;
