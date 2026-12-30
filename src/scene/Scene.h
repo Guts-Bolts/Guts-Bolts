@@ -158,6 +158,9 @@ struct WorldSettings {
     bool       fireSpread = false;
     // Characters turn their heads (hats and all) to look at someone near them (Realism::Gaze).
     bool       headLook   = true;
+    // Faces blink on their own (Realism::blinkAt). A character's Humanoid.AutoBlink (an
+    // "AutoBlink" attribute on it) switches it off for just that one.
+    bool       autoBlink  = true;
     // Sound that knows the room (Acoustics.h): muffled behind walls, echoes, Doppler.
     bool       acoustics  = true;
     // Things knocking into each other make the sound of what they're made of.
