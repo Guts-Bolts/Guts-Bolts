@@ -649,7 +649,7 @@ def retro_jetpack():
                    region(R_TRIM), region(R_TRIM), facing=(0, 0, 1))
     box(m, (0.0, 1.62, -0.33), (0.5, 0.08, 0.1), lambda side: region(R_TRIM))
     return finish(m, a, "retro-jetpack", "waist", "Retro Jetpack",
-                  "Two shiny silver rocket tanks on your back with red trim and little flames. (Just for looks: no flying!)")
+                  "Two shiny silver fuel tanks on your back with red trim and little flames. (Just for looks: no flying!)")
 
 
 def angel_wings():
