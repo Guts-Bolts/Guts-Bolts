@@ -8,6 +8,8 @@ pub const GB_RUST_OK: i32 = 0;
 pub const GB_RUST_BAD_INPUT: i32 = 1;
 /// Rust hit a bug (a panic) and stopped safely. The caller should use its old C++ code.
 pub const GB_RUST_INTERNAL: i32 = 2;
+/// The input is fine, but uses something this Rust piece leaves to the C++ code.
+pub const GB_RUST_UNSUPPORTED: i32 = 3;
 
 /// Run `f`, turning a panic into [`GB_RUST_INTERNAL`] instead of letting it unwind into C++
 /// (which would end the whole program).
