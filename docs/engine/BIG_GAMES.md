@@ -88,8 +88,43 @@ also prints each part of the step (`game: character`, `game: part physics`,
   its 18 rays that way. The speed test checks rays hit exactly the parts a plain check of
   every part finds, cast alone or together.
 
+## Checks that walked every part (December 29, 2026)
+
+Many checks in a step of Play looked at every part of the game, every frame, to find the
+few that matter (a ladder in front of you, a seat you bumped into, the sounds, the joints).
+Now:
+
+- **Lookups by id** (`Scene::findById`). `SceneNode::treeEdits()` counts every time
+  something goes into or out of a tree (addChild, removeChild, detachChild and the few
+  places that edit `children` directly; a new one must call `SceneNode::noteTreeEdit()`).
+  The id list is only made again when that count changed, and an id that isn't in an
+  up-to-date list isn't anywhere (scripts and touches ask for parts that are gone every
+  frame: each of those walked the whole game before).
+- **Lists by kind** (`Scene::ofKind`, `forEachOfKind`): every sound, joint, GUI object...
+  in the order a walk finds them, kept until the count changes. The sounds, SoundMix,
+  Acoustics, LegacyJoints and VideoFrames use them.
+- **Near the character** (`Physics::forEachGathered`, `Player::eachPartNear`): ladders,
+  seats and water are looked for in the parts the physics gathered this frame, skipping
+  anchored ones whose box is nowhere near. Parts in hidden folders (ServerStorage...) were
+  never in the world: a seat or ladder kept there no longer counts.
+- **Nothing loose** (`stepParts`): a step straight after a gather that found no loose part
+  stops at once instead of walking every part again (unless something went into or out of
+  the game in between).
+- **Liquid** (`Liquid::scan`): one walk that only looks at each object's kind, name and
+  tags; the parts it could bump into are only listed while there's liquid about.
+
+| One step of Play, 20,000 part city | Before | After |
+| --- | --- | --- |
+| The middle step | 30-45 ms | 10-14 ms |
+| The slowest step | 46-81 ms | 31-43 ms |
+| `game: character` | 7.6 ms | 0.7 ms |
+| `game: part physics` | 5.1 ms | 0.03 ms |
+| `game: sounds` + `game: touches` | 2.9 ms | 0.9 ms |
+
+`QuickStepTests` checks that these give the same answers as walking everything.
+
 ## Still to look at
 
-`Physics::gather` still works out a box for every part every frame, even anchored ones
-that never move; a cache of those would take most of what's left of `game: part physics`.
-The character's checks for ladders and seats still look at every part.
+`game: water` (2-3 ms) still scans the game four times a second for water parts, and the
+slowest step is that scan. `Physics::gather` (about a fifth of what's left) works out a box
+for every part every frame.

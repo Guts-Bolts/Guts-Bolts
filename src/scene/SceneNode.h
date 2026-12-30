@@ -1024,4 +1024,10 @@ public:
     // Make sure freshly created nodes never reuse an id loaded from a file.
     static void     reserveId(uint64_t used);
     static uint64_t newId();
+    // A count that goes up whenever a node goes into or out of any tree (addChild,
+    // removeChild, detachChild and the few places that edit `children` directly). Code
+    // that keeps a list of nodes from earlier in the frame checks it: the same number
+    // means nothing was added or taken away since, so the list still holds.
+    static uint64_t treeEdits();
+    static void     noteTreeEdit();
 };

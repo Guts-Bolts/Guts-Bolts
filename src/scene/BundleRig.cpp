@@ -126,7 +126,7 @@ void clear(SceneNode& part) {
         n->children.erase(std::remove_if(n->children.begin(), n->children.end(),
                                          [](const std::unique_ptr<SceneNode>& c) { return isBundleBone(*c); }),
                           n->children.end());
-        had = had || n->children.size() != before;
+        if (n->children.size() != before) { had = true; SceneNode::noteTreeEdit(); }
         for (auto& c : n->children) if (c->isBone()) stack.push_back(c.get());
     }
     if (had) Skin::unbind(part);

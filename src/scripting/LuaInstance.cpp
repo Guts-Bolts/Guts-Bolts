@@ -204,7 +204,7 @@ void refreshRobloxMeshProperty(lua_State* L, SceneNode* instance, const std::str
     // Remove only joints generated from the previous mesh. Preserve Bone instances
     // in the imported model because scripts and animations may refer to those nodes.
     for (auto it = part->children.begin(); it != part->children.end();) {
-        if ((*it)->isBone() && embeddedBone(it->get())) it = part->children.erase(it);
+        if ((*it)->isBone() && embeddedBone(it->get())) { it = part->children.erase(it); SceneNode::noteTreeEdit(); }
         else ++it;
     }
     if (!shape.bones.empty() && part->editMesh && !hasAuthoredBones) {
