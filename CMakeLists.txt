@@ -1801,6 +1801,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         add_executable(RustMeshReaderTests tests/RustMeshReaderTests.cpp)
         target_link_libraries(RustMeshReaderTests PRIVATE gb_engine)
         add_test(NAME RustMeshReaderTests COMMAND RustMeshReaderTests)
+        # Unpacking binary place and model files in Rust gives exactly what the C++ loop does.
+        add_executable(RustPlaceChunksTests tests/RustPlaceChunksTests.cpp)
+        target_link_libraries(RustPlaceChunksTests PRIVATE gb_engine)
+        add_test(NAME RustPlaceChunksTests COMMAND RustPlaceChunksTests)
     endif()
 
     # The updater: a failed update doesn't loop, and its script really replaces the files.
