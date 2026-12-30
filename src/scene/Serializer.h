@@ -27,6 +27,17 @@ struct ParticleProps;
 namespace Serializer {
 
 std::string saveScene(Scene& scene, bool pretty = false);
+// For publishing and files: the same game, with every number that came from a float spelt
+// as short as it can be (83.3 instead of 83.30000305175781). It reads back as exactly the
+// same numbers, in this and every older version, and it's about a third smaller, so the
+// biggest game you can publish has that many more parts. (Slower than saveScene: not for
+// Undo snapshots taken every frame.)
+std::string saveSceneShort(Scene& scene, bool pretty = false);
+// The same for any JSON (a Library model): its float numbers spelt short, nothing else changed.
+void        shortenNumbers(nlohmann::json& j);
+// Leaves out part settings that equal what the loader fills in anyway (anchored, can
+// collide, casts shadow, no transparency, Plastic). Used with shortenNumbers to publish.
+void        trimDefaults(nlohmann::json& j);
 bool        loadScene(Scene& scene, const std::string& text, std::string* error = nullptr);
 
 std::string                nodeToString(const SceneNode& node);

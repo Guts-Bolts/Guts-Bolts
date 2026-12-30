@@ -1918,11 +1918,11 @@ void Editor::renderPerformanceDoctor() {
                    std::to_string(m_perfDoctorDynamicParts) + " unanchored parts were found in the scene.",
                    "Review which parts actually need physics. Static floors, walls and decorations should usually be anchored.");
 
-    if (m_perfDoctorParts >= 10000)
+    if (m_perfDoctorParts >= 60000)
         addFinding(2, "Very large part count",
                    std::to_string(m_perfDoctorParts) + " parts were found in the scene.",
                    "Simplify distant or hidden geometry and reuse meshes where appropriate; verify the change in a repeatable playtest.");
-    else if (m_perfDoctorParts >= 4000)
+    else if (m_perfDoctorParts >= 25000)
         addFinding(1, "Large part count",
                    std::to_string(m_perfDoctorParts) + " parts were found in the scene.",
                    "Inspect repeated small parts and hidden geometry. The best fix depends on visibility, collision and target hardware.");
@@ -3034,7 +3034,7 @@ void Editor::saveFile(const std::string& path, bool sync) {
     GameInfo& info = m_scene->info();
     if ((info.author.empty() || info.author == "Builder") && Profile::get().name != "Player")
         info.author = Profile::get().name;
-    if (Serializer::writeFile(path, Serializer::saveScene(*m_scene, true))) {
+    if (Serializer::writeFile(path, Serializer::saveSceneShort(*m_scene, true))) {
         m_path  = path;
         m_dirty = false;
         dropAutoSave();   // saved for real: the backup isn't needed
@@ -3050,7 +3050,7 @@ void Editor::saveFile(const std::string& path, bool sync) {
             // Published: send the new version to the server, so the website and everyone playing it get it.
             Log::system("Saved to " + path + ". Updating the published game...");
             nlohmann::json args = {{"id", published}, {"name", info.title}, {"description", info.description},
-                         {"data", Online::base64Encode(Serializer::saveScene(*m_scene))}};
+                         {"data", Online::base64Encode(Serializer::saveSceneShort(*m_scene))}};
             Online::request("update", args, [](const nlohmann::json& r) {
                 if (r.value("ok", false)) Log::system("The published game is up to date on the server.");
                 else Log::warn("Saved, but the server didn't take the update: " + r.value("error", std::string()) +
