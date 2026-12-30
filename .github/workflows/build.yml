@@ -83,6 +83,10 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.3.11579264" "cmake;3.31.5" "platforms;android-34" "build-tools;34.0.0"
+      - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - name: Version
         id: ver
         env:
@@ -105,6 +109,7 @@ jobs:
       - name: Build the APK
         working-directory: android
         env:
+          GB_RUST: 'ON'
           GB_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GB_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GB_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -128,9 +133,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-ios-sim aarch64-apple-ios
       - name: Configure iOS simulator
         run: |
-          cmake -S . -B build-ios-sim -G Xcode \
+          cmake -S . -B build-ios-sim -G Xcode -DGB_RUST=ON \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -171,7 +180,7 @@ jobs:
           if-no-files-found: error
       - name: Configure iOS device target (unsigned)
         run: |
-          cmake -S . -B build-ios-device -G Xcode \
+          cmake -S . -B build-ios-device -G Xcode -DGB_RUST=ON \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphoneos \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -200,7 +209,13 @@ jobs:
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
           "$HOME/emsdk/emsdk" install 3.1.74
           "$HOME/emsdk/emsdk" activate 3.1.74
+      - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add wasm32-unknown-emscripten
       - name: Build
+        env:
+          GB_RUST: 'ON'
         run: |
           source "$HOME/emsdk/emsdk_env.sh"
           web/build.sh
@@ -233,7 +248,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libglfw3-dev libglew-dev libglm-dev libx11-dev xvfb libgl1-mesa-dri libglx-mesa0 libegl1-mesa libgbm1 mesa-utils
       - name: Diagnose Xvfb OpenGL context before integration test
         run: xvfb-run -a glxinfo -B
+      - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
+        # GitHub's computers only. The home runners use Rust if it's already there, and
+        # build without it (the old C++ code) if it isn't; nothing gets installed on them.
+        if: (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v'))
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Build
+        env:
+          GB_RUST: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'ON' || 'AUTO' }}
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
           cmake --build build
@@ -298,7 +320,13 @@ jobs:
         run: |
           py -3 -m py_compile install.py
           .\\Install.bat --check
+      - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
+        # GitHub's computers only (see the Linux job): MSYS2's Rust makes MinGW libraries.
+        if: (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v'))
+        run: pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-rust
       - name: Build Studio, Player and both server executables
+        env:
+          GB_RUST: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'ON' || 'AUTO' }}
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
           cmake --build build
@@ -357,6 +385,8 @@ jobs:
           persist-credentials: false
       - name: Install libraries
         run: brew install glfw glew glm ninja
+      - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Cache CMake FetchContent dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:

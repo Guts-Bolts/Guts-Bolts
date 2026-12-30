@@ -14,6 +14,8 @@
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
+#include <algorithm>
+#include <cmath>
 #include <sstream>
 
 using json = nlohmann::json;
@@ -154,6 +156,26 @@ void Editor::renderBundleWindow() {
 
     // Give body parts direct transform controls so small placement changes don't require
     // repeatedly entering and leaving Modeling mode.
+    // Feet on the floor: characters wearing it are moved by as much as the legs miss the floor
+    // (Player::bundleFootLift), so say so here, where it's easy to fix by hand.
+    {
+        float feet = 1e30f;
+        for (const char* leg : {"Left Leg", "Right Leg"}) {
+            const SceneNode* p = mannequin->findChild(leg);
+            if (!p) continue;
+            if (p->editMesh && !p->editMesh->verts.empty())
+                for (const glm::vec3& v : p->editMesh->verts) feet = std::min(feet, p->transform.position.y + v.y * p->transform.scale.y);
+            else feet = std::min(feet, p->transform.position.y - p->transform.scale.y * 0.5f);
+        }
+        if (feet < 1e29f && std::abs(feet) >= 0.005f) {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "The feet are %.2f studs %s the floor. Characters wearing this body move %s by %.2f so they "
+                               "stand on it (move the legs to change where the body sits).",
+                               std::abs(feet), feet > 0 ? "above" : "under", feet > 0 ? "down" : "up", std::abs(feet));
+            ImGui::PopTextWrapPos();
+        }
+    }
+
     SceneNode* bodySelected = m_scene->selected();
     if (bodySelected && bodySelected->parent == mannequin && bodySelected->isPart()) {
         ImGui::SeparatorText(("Position: " + bodySelected->name).c_str());

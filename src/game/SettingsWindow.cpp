@@ -117,17 +117,42 @@ void draw(bool* open) {
     }
 
     ImGui::SeparatorText("Graphics");
-    int qi = GraphicsSettings::menuIndexOf(s.quality);
-    if (ImGui::Combo("Quality", &qi, GraphicsSettings::qualityNames(), GraphicsSettings::kQualityChoices)) {
-        const int q = GraphicsSettings::qualityAt(qi);
-        if (q != GraphicsSettings::Custom) s.applyPreset(q); else s.quality = q;
+    // The simple way: Automatic, or a level from 1 (lightest) to 10 (Epic). Every level draws
+    // every pixel; lower ones turn effects down (GraphicsSettings::applyGraphicsLevel).
+    bool autoOn = s.quality == GraphicsSettings::Auto;
+    if (ImGui::Checkbox("Automatic graphics", &autoOn)) {
+        if (autoOn) s.applyPreset(GraphicsSettings::Auto);
+        else s.applyGraphicsLevel(s.shownLevel());
     }
-    help("Auto turns the graphics down by itself when a game gets laggy, and back up when it can. "
-         "Very Low and Low are for slow computers; High and Epic look best. Cinematic is for screenshots and trailers, not for playing.");
+    help("Watches your frame rate while you play: it goes down a level when the game gets laggy and back up when it can.");
+    ImGui::BeginDisabled(autoOn);
+    int level = s.shownLevel();
+    if (ImGui::SliderInt("Graphics level", &level, 1, GraphicsSettings::kGraphicsLevels)) s.applyGraphicsLevel(level);
+    ImGui::EndDisabled();
+    help("1 is the lightest and 10 is Epic. Lower levels turn the costliest effects down (shadows, bounced light, "
+         "water, lights, how far you can see); the picture stays just as sharp.");
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("%s", GraphicsSettings::qualityHelp(s.quality));
-    if (s.quality == GraphicsSettings::Auto && s.autoFps() > 0.0f)
-        ImGui::TextDisabled("Auto is on %s right now (%.0f FPS).", GraphicsSettings::autoLevelName(s.autoLevel()), s.autoFps());
+    if (autoOn && s.autoFps() > 0.0f)
+        ImGui::TextDisabled("Auto is on level %s right now (%.0f FPS).", GraphicsSettings::autoLevelName(s.autoLevel()), s.autoFps());
+    else
+        ImGui::TextDisabled("Level %d: %s", s.shownLevel(), GraphicsSettings::graphicsLevelHelp(s.shownLevel()));
+    ImGui::PopTextWrapPos();
+    // Presets (and Cinematic, for screenshots), for people who know the names.
+    int qi = GraphicsSettings::menuIndexOf(s.quality);
+    const char* preview = s.quality == GraphicsSettings::Level ? "Graphics level" : GraphicsSettings::qualityNames()[qi];
+    if (ImGui::BeginCombo("Preset", preview)) {
+        for (int i = 0; i < GraphicsSettings::kQualityChoices; ++i) {
+            const int q = GraphicsSettings::qualityAt(i);
+            if (ImGui::Selectable(GraphicsSettings::qualityNames()[i], q == s.quality)) {
+                if (q != GraphicsSettings::Custom) s.applyPreset(q); else s.quality = q;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    help("The same graphics by name: Very Low and Low are for slow computers; High and Epic look best. "
+         "Cinematic is for screenshots and trailers, not for playing.");
+    ImGui::PushTextWrapPos(0);
+    if (s.quality != GraphicsSettings::Level) ImGui::TextDisabled("%s", GraphicsSettings::qualityHelp(s.quality));
     ImGui::PopTextWrapPos();
 
     // The quality groups (Scalability.h): each its own level, like Unreal's scalability
@@ -179,7 +204,7 @@ void draw(bool* open) {
     help("Glow around bright lights and Neon");
     custom |= ImGui::Checkbox("Tone mapping & colour grading", &s.postFx);
     custom |= ImGui::SliderFloat("Render Scale", &s.renderScale, 0.5f, 2.0f, "%.2fx");
-    help("Below 1 = faster but blurrier. Above 1 = super-sampling (very sharp, slow).");
+    help("Below 1 = faster but blurrier (the graphics levels and presets never lower it). Above 1 = super-sampling (very sharp, slow).");
     custom |= ImGui::SliderInt("Max Lights", &s.maxLights, 0, 32);
     {
         char label[48];

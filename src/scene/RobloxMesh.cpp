@@ -668,6 +668,48 @@ std::string fetch(const std::string& id, const char* ext) {
 #endif
 }
 
+namespace {
+std::string readStart(const std::filesystem::path& file, size_t n) {
+    std::ifstream in(file, std::ios::binary);
+    std::string bytes(n, '\0');
+    in.read(bytes.data(), (std::streamsize)n);
+    bytes.resize((size_t)std::max<std::streamsize>(0, in.gcount()));
+    return bytes;
+}
+bool looksLikePicture(const std::string& b) {
+    auto starts = [&](const char* sig, size_t len) { return b.size() >= len && std::memcmp(b.data(), sig, len) == 0; };
+    return starts("\x89PNG", 4) || starts("\xFF\xD8\xFF", 3) || starts("GIF8", 4) || starts("BM", 2) ||
+           (b.size() >= 3 && (b[2] == 2 || b[2] == 10) && b[1] <= 1);   // (TGA: no magic number)
+}
+} // namespace
+
+std::string fetchPicture(const std::string& id) {
+    std::string current = id;
+    for (int hop = 0; hop < 2; ++hop) {   // (a decal points at its image; never follow more than that)
+        const std::string rel = fetch(current, ".png");
+        if (rel.empty()) return {};
+        const std::filesystem::path file = Paths::gamesFolder() / rel;
+        const std::string head = readStart(file, 4096);
+        if (looksLikePicture(head)) return rel;
+        // A decal: <url>http://www.roblox.com/asset/?id=456</url> inside its description.
+        const size_t url = head.find("<url>");
+        if (url == std::string::npos) return {};
+        const size_t end = head.find("</url>", url);
+        const std::string inner = assetId(head.substr(url + 5, end == std::string::npos ? std::string::npos : end - url - 5));
+        if (inner.empty() || inner == current) return {};
+        current = inner;
+    }
+    return {};
+}
+
+std::string pictureLink(const std::string& file) {
+    if (file.rfind("roblox/", 0) != 0) return file;
+    size_t i = 7, j = i;
+    while (j < file.size() && std::isdigit((unsigned char)file[j])) ++j;
+    if (j == i || j >= file.size() || file[j] != '.' || file.find('/', j) != std::string::npos) return file;
+    return "rbxassetid://" + file.substr(i, j - i);
+}
+
 Shape loadAsset(const std::string& content, std::string* err) {
     const std::string id = assetId(content);
     if (id.empty()) { if (err) *err = "not a downloadable Roblox asset ID"; return {}; }

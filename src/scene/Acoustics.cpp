@@ -96,7 +96,7 @@ void Listener::update(Scene& scene, float dt, const glm::vec3& ears) {
     const bool walls = m_occTimer <= 0.0f;
     if (walls) m_occTimer = 0.1f;
     int checked = 0;
-    scene.forEach([&](SceneNode* n) {
+    scene.forEachOfKind(NodeKind::Sound, [&](SceneNode* n) {
         if (!n->isSound() || !n->audioHandle || !n->parent || !n->parent->isPart()) return;
         SceneNode* holder = n->parent;
         Audio::setVelocity(n->audioHandle, holder->anchored ? glm::vec3(0.0f) : holder->velocity);

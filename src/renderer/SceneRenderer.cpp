@@ -10,6 +10,7 @@
 #include "Framebuffer.h"
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
+#include "../scene/LightShape.h"
 #include "../scene/Player.h"
 #include "../scene/Physics.h"
 #include "../scene/Water.h"
@@ -673,7 +674,7 @@ void SceneRenderer::renderLampShadows(Scene& scene, const glm::vec3& camPos, int
     scene.forEach([&](SceneNode* n) {
         if (!n->isLight() || !n->lightShadows || !n->enabled || n->brightness <= 0.0f) return;
         for (SceneNode* p = n; p; p = p->parent) if (!p->shown()) return;
-        const glm::vec3 pos(n->worldMatrix()[3]);
+        const glm::vec3 pos = lightShape(*n).pos;   // (a surface light: just out from the middle of its side)
         if (tooFar(pos, n->range)) return;
         lamps.push_back({n, pos, std::max(0.2f, n->range), glm::length(pos - camPos)});
     });
@@ -1021,6 +1022,8 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     m_lit->setBool("uClothing", false);
     m_lit->setBool("uFace", false);
     m_lit->setFloat("uBlink", 0.0f);
+    m_lit->setVec2("uFaceLook", glm::vec2(0.0f));
+    m_lit->setFloat("uFaceBrows", 0.0f);
     m_lit->setMat4("uView", view);
     m_lit->setMat4("uProj", proj);
     m_lit->setVec3("uViewPos", camera.position());
@@ -1089,20 +1092,29 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     setCascadeUniforms(*m_lit);
 
     // Collect point / spot lights; keep the ones closest to the camera.
-    struct LightItem { glm::vec4 pos, col, dir; float dist; const SceneNode* node; glm::vec4 clip{0.0f}; };
+    // (A surface light: pos is the middle of its glowing side, dir its half width (xyz),
+    // rectV its half height (xyz) and normal the way it shines; LightShape.h.)
+    struct LightItem { glm::vec4 pos, col, dir; float dist; const SceneNode* node; glm::vec4 clip{0.0f};
+                       glm::vec3 rectV{0.0f}, normal{0.0f}; };
     FrameList<LightItem> lights(m_frame, 32);   // (frame memory: nothing asked from the system here)
     glm::vec3 camPos = camera.position();
     scene.forEach([&](SceneNode* n) {
         if (!n->isLight() || !n->enabled || n->brightness <= 0.0f) return;
         for (SceneNode* p = n; p; p = p->parent) if (!p->shown()) return;
-        glm::mat4 m = n->worldMatrix();
-        glm::vec3 pos(m[3]);
+        const LightShape sh = lightShape(*n);
+        const glm::vec3 pos = sh.pos;
         if (tooFar(pos, n->range)) return;   // its light can't reach anything we draw
-        glm::vec3 dir = glm::normalize(glm::vec3(m * glm::vec4(0, -1, 0, 0)));
-        float cosHalf = std::cos(glm::radians(std::clamp(n->spotAngle, 1.0f, 179.0f) * 0.5f));
+        float cosHalf = std::cos(glm::radians(std::clamp(n->spotAngle, 0.0f, lightAngleMax(*n)) * 0.5f));
         glm::vec3 col = glm::pow(n->color, glm::vec3(2.2f)) * n->brightness;
+        if (sh.surface) {
+            LightItem it{glm::vec4(pos, n->range), glm::vec4(col, 3.0f), glm::vec4(sh.halfU, cosHalf), glm::length(pos - camPos), n};
+            it.rectV = sh.halfV;
+            it.normal = sh.dir;
+            lights.push_back(it);
+            return;
+        }
         lights.push_back({glm::vec4(pos, n->range), glm::vec4(col, n->lightType == LightType::Spot ? 1.0f : 0.0f),
-                          glm::vec4(dir, cosHalf), glm::length(pos - camPos), n});
+                          glm::vec4(sh.dir, cosHalf), glm::length(pos - camPos), n});
     });
     std::sort(lights.begin(), lights.end(), [](auto& a, auto& b) { return a.dist < b.dist; });
     const int most = std::min({kMaxLights, gs.maxLights, m_litLights});
@@ -1111,8 +1123,10 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     for (const LightItem& l : lights) {
         if (m_fogLightCount >= 8) break;
         m_fogLightPos[m_fogLightCount] = l.pos;
-        m_fogLightColor[m_fogLightCount] = l.col;
-        m_fogLightDir[m_fogLightCount] = l.dir;
+        // (A surface light glows in the fog like a spot light out of the middle of its side.)
+        const bool surf = l.col.w > 2.5f;
+        m_fogLightColor[m_fogLightCount] = surf ? glm::vec4(glm::vec3(l.col), 1.0f) : l.col;
+        m_fogLightDir[m_fogLightCount] = surf ? glm::vec4(l.normal, l.dir.w) : l.dir;
         ++m_fogLightCount;
     }
     // Bouncy light: soft coloured lights where sun and lamp light land (BounceLight.h),
@@ -1155,6 +1169,9 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
             float slot = -1.0f;
             for (size_t k = 0; k < m_lampShadowNodes.size(); ++k)
                 if (m_lampShadowNodes[k] == lights[i].node) slot = (float)k;
+            // A surface light: its half height, and its shadow slot (-1 = none). It needs no
+            // wall: it only ever shines out of the side it's on.
+            if (lights[i].col.w > 2.5f) { extra[i] = glm::vec4(lights[i].rectV, slot); continue; }
             if (slot >= 0.0f) { extra[i] = glm::vec4(0.0f, 0.0f, 0.0f, slot); continue; }
             glm::vec4 clip = lightClips ? lights[i].clip : glm::vec4(0.0f);
             if (lights[i].node && lightClips) {
@@ -1898,6 +1915,19 @@ Mesh* SceneRenderer::terrainMesh(Scene& scene) {
     return m_terrainMesh.get();
 }
 
+namespace {
+// Does this Head's face blink on its own? Not when the game turned blinking off
+// (Workspace.AutoBlink), or its character did (Humanoid.AutoBlink: an AutoBlink attribute).
+bool autoBlinks(const Scene& scene, const SceneNode* head) {
+    if (!scene.world().autoBlink) return false;
+    for (const SceneNode* p = head->parent; p; p = p->parent) {
+        if (const Attribute* a = p->findAttribute("AutoBlink"); a && a->type == Attribute::Bool) return a->b;
+        if (p->kind == NodeKind::Model) break;
+    }
+    return true;
+}
+} // namespace
+
 void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editing) {
     const WaterSystem& waves = scene.water();
     if (!waves.active()) {
@@ -2144,8 +2174,24 @@ void SceneRenderer::drawGeometry(Scene& scene, const Camera& camera, bool editin
                 bindTex(5, cloth);
                 m_lit->setInt("uDecal", 5);
                 m_lit->setBool(face ? "uFace" : "uClothing", true);
-                if (face) m_lit->setFloat("uMouthOpen", LipSync::mouth(node->id));   // lip sync (LipSync.h)
-                if (face) m_lit->setFloat("uBlink", Realism::blinkAt(now() - m_startTime, node->id));   // blinking (Realism.h)   // blinking (Realism.h)
+                if (face) {
+                    // Talking (LipSync.h) and blinking (Realism.h) on their own, and the face an
+                    // animation shows (Anim::showFace) on top: the most open mouth and most shut eyes win.
+                    float mouth = LipSync::mouth(node->id);
+                    float blink = autoBlinks(scene, node) ? Realism::blinkAt(now() - m_startTime, node->id) : 0.0f;
+                    glm::vec2 look(0.0f);
+                    float brows = 0.0f;
+                    if (node->animFaceOn) {
+                        blink = std::max(blink, node->animFace[0]);
+                        mouth = std::max(mouth, node->animFace[1]);
+                        look = {node->animFace[2], node->animFace[3]};
+                        brows = node->animFace[4];
+                    }
+                    m_lit->setFloat("uMouthOpen", mouth);
+                    m_lit->setFloat("uBlink", blink);
+                    m_lit->setVec2("uFaceLook", look);
+                    m_lit->setFloat("uFaceBrows", brows);
+                }
             }
             // A T-shirt: a picture on the front of the torso.
             unsigned tee = !node->tshirt.empty() ? Textures::get(node->tshirt) : 0;

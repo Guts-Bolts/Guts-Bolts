@@ -185,6 +185,12 @@ private:
     void terrainView(const glm::mat4& view, const glm::mat4& proj, const glm::vec2& imgMin, const glm::vec2& imgSize, float dt);
     bool  m_sculpting = false;     // the mouse is down with a brush (one undo step)
     float m_sculptLevel = 0.0f;    // Flatten: the height where the stroke started
+    // Modeling mode's SCULPT brushes: drag over a mesh part to shape it. ViewportSculpt.cpp.
+    bool  meshSculptView(SceneNode& node, const glm::mat4& view, const glm::mat4& proj,
+                         const glm::vec2& imgMin, const glm::vec2& imgSize);
+    bool  m_meshSculpting = false;          // the mouse is down with a sculpt brush (one undo step)
+    std::vector<float> m_sculptGrabWeights; // Grab: what the stroke took hold of
+    glm::vec3 m_sculptGrabAt{0.0f}, m_sculptGrabFacing{0.0f};
 
     // The view style buttons and the View menu in the top-right corner; true while
     // the mouse is on them. Viewport's Z menu too.

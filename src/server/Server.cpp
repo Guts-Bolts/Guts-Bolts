@@ -10,6 +10,7 @@
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
 #include "BodyBundlesData.h"     // assets/bundles/body-bundles.gbitems (body bundles, also the worker's)
+#include "WardrobeData.h"        // assets/wardrobe/wardrobe-items.gbitems (hairstyles, hats and accessories, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -1850,7 +1851,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         const bool mine = me.owned.count(a.id) || a.creator == me.id;
         if (a.price > 0 && !mine && !isStaff(me) && (a.kind == "plugin" || a.kind == "audio" || a.kind == "gear"))
             return fail("Buy it first.");
-        // (Private audio and decals still load by their ID, so games that use them keep working.)
+        // (Private audio, decals and animations still load by their ID, so games that use them keep working.)
         if (!canSee(a, me) && !(Online::loadsWhenPrivate(a.kind) && reviewOf(a.meta).empty())) {
             const std::string review = reviewOf(a.meta);
             return fail(review == "pending" ? "This is waiting for a staff check." : review == "rejected" ? "This didn't pass the staff check."
@@ -2419,6 +2420,7 @@ void GbServer::addExampleGames() {
     addStarterEmotes();
     addEventItems(kChristmas2026Data, kChristmas2026DataSize);
     addEventItems(kBodyBundlesData, kBodyBundlesDataSize);   // (made by tools/make_body_bundles.py)
+    addEventItems(kWardrobeData, kWardrobeDataSize);         // (made by tools/make_wardrobe_items.py)
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

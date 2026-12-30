@@ -196,6 +196,19 @@ int main(int argc, char** argv) {
     std::string saved;
     const double saveMs = best(3, [&] { saved = Serializer::saveScene(scene); });
     std::printf("      (the saved game is %.1f MB)\n", saved.size() / (1024.0 * 1024.0));
+    {   // What's published (short numbers): smaller, and exactly the same game once loaded.
+        std::string published;
+        const double shortMs = best(1, [&] { published = Serializer::saveSceneShort(scene); });
+        const double mb = published.size() / (1024.0 * 1024.0);
+        std::printf("      (published, with short numbers: %.1f MB, %.0f%% of it; %.0f parts fit in the 24 MB limit)\n",
+                    mb, 100.0 * published.size() / std::max<size_t>(saved.size(), 1), imported * 24.0 / std::max(mb, 1e-6));
+        line("save the game to publish", shortMs, 6000 * scale);
+        Scene back;
+        const bool loaded = Serializer::loadScene(back, published);
+        const bool same = loaded && Serializer::saveScene(back) == saved;
+        std::printf("%s the published game loads back exactly the same\n", same ? "ok   " : "FAIL ");
+        if (!same) ++failures;
+    }
     // (Only when something changed now, so it's reported but has a loose budget.)
     line("full check for changes (undo)", saveMs, 2000 * scale);
 

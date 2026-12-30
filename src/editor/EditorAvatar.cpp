@@ -4,6 +4,8 @@
 #include "Editor.h"
 #include "Thumbnailer.h"
 #include "../core/Log.h"
+#include "../core/Paths.h"
+#include "../online/Protocol.h"
 #include "../game/Profile.h"
 #include "../scene/Player.h"
 #include "../scene/Scene.h"
@@ -21,6 +23,7 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <algorithm>
+#include <map>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -414,7 +417,8 @@ void Editor::avatarMovementTab() {
     ImGui::EndDisabled();
 }
 
-// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report" (screenshot runs).
+// --test-mesh "avatar:open|b15|b6|choice|smoothoff|sizes|make|make15|dog|ball|car|tab-Movement|done|report|bundles6:...|wear6:...|shot:..."
+// (screenshot runs).
 void Editor::testAvatar(const std::string& step) {
     if (step == "open") m_showAvatarSettings = true;
     else if (step == "b15" || step == "r15") m_scene->world().avatarType = AvatarType::B15;   // (old step names still work)
@@ -494,6 +498,47 @@ void Editor::testAvatar(const std::string& step) {
             ++n;
         }
         Log::info("avatar: " + std::to_string(n) + " body bundles on " + (b15 ? "B15" : "B6"));
+    } else if (step.rfind("wear6:", 0) == 0 || step.rfind("wear15:", 0) == 0) {
+        // wear6:<.gbitems file>:<id+id/id+id...> (or wear15:...): a row of characters, each wearing
+        // one group of the file's accessories (one of each kind), for checking how they fit, by eye.
+        const bool b15 = step.rfind("wear15:", 0) == 0;
+        const size_t a = step.find(':'), b = step.find(':', a + 1);
+        if (b == std::string::npos) return;
+        std::ifstream in(step.substr(a + 1, b - a - 1));
+        std::stringstream ss; ss << in.rdbuf();
+        const nlohmann::json file = nlohmann::json::parse(ss.str(), nullptr, false);
+        if (!file.is_object() || !file.contains("items")) { Log::warn("avatar: can't read " + step.substr(a + 1, b - a - 1)); return; }
+        // The textures and the accessory files, where downloaded ones go ("gb:<id>").
+        const auto folder = Paths::downloadsFolder();
+        std::filesystem::create_directories(folder);
+        for (const auto& d : file.value("decals", nlohmann::json::array())) {
+            std::string bytes;
+            Online::base64Decode(d.value("data", std::string()), bytes);
+            const bool jpg = !bytes.empty() && (unsigned char)bytes[0] == 0xff;
+            std::ofstream(folder / (d.value("id", std::string()) + (jpg ? ".jpg" : ".png")), std::ios::binary) << bytes;
+        }
+        std::map<std::string, std::string> kindOf;
+        for (const auto& it : file["items"]) {
+            if (!it.contains("accessory")) continue;
+            std::ofstream(folder / (it.value("id", std::string()) + ".json")) << it["accessory"].dump();
+            kindOf[it.value("id", std::string())] = it.value("kind", std::string());
+        }
+        std::vector<std::vector<std::string>> groups(1);
+        for (char c : step.substr(b + 1)) {
+            if (c == '/') groups.emplace_back();
+            else if (c == '+') groups.back().emplace_back();
+            else { if (groups.back().empty()) groups.back().emplace_back(); groups.back().back() += c; }
+        }
+        int n = 0;
+        for (const auto& g : groups) {
+            const glm::vec3 feet((float)n * 2.2f - (float)(groups.size() - 1) * 1.1f, 0.0f, 0.0f);
+            SceneNode* r = b15 ? StarterCharacter::buildB15(*m_scene, "Wearer", feet) : Player::buildRig(*m_scene, "Wearer", feet);
+            Player::Accessories acc;
+            for (const auto& id : g) if (kindOf.count(id)) acc[kindOf[id]] = "gb:" + id;
+            Player::applyAccessories(*m_scene, r, acc);
+            ++n;
+        }
+        Log::info("avatar: " + std::to_string(n) + " characters wearing accessories on " + (b15 ? "B15" : "B6"));
     } else if (step.rfind("shot:", 0) == 0) {
         // shot:<png file>:<x>:<y>:<z>:<look x>:<look y>:<look z>:<width>:<height>: a picture of
         // the world (no Studio around it) from there.

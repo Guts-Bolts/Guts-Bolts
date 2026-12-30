@@ -73,7 +73,7 @@ const char* classOf(const SceneNode* n, const SceneNode* root) {
         case NodeKind::Trail:     return "Trail";
         case NodeKind::Beam:      return "Beam";
         case NodeKind::Particles: return n->particleClass();
-        case NodeKind::Light:  return n->lightType == LightType::Spot ? "SpotLight" : "PointLight";
+        case NodeKind::Light:  return lightClassName(n->lightType);
         case NodeKind::ForceField: return "ForceField";
         case NodeKind::Tool:       return "Tool";
         case NodeKind::Value:      return n->valueClass();
@@ -2100,10 +2100,9 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
             if (m_playing) return fail("PLAYTEST_RUNNING", "Can't restore during a playtest.", "playtest stop first.");
             if (it == m_aiCheckpoints.end()) return fail("CHECKPOINT_NOT_FOUND", "No checkpoint called \"" + cp + "\".", "checkpoint list");
             trackChanges();                      // what's there now becomes one undo step
-            m_undo.push_back(m_committed);
-            if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-            m_redo.clear();
+            pushUndo(m_committed, "Assistant: went back to checkpoint " + cp);
             restore(it->second);
+            m_committedCount = countThings();
             return done({{"name", cp}, {"restored", true}, {"note", "undo brings back the version from before the restore."}});
         }
         return fail("INVALID_INPUT", "action must be save, restore, list or delete.", "");

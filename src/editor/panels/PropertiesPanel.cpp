@@ -15,6 +15,7 @@
 #include "../../core/Paths.h"
 #include "../../renderer/Textures.h"
 #include "../../scene/EditMesh.h"
+#include "../../scene/MeshModifiers.h"
 #include "../../scene/Serializer.h"
 
 #include <imgui.h>
@@ -43,7 +44,7 @@ const char* PropertiesPanel::className(const SceneNode* node) const {
            : node->kind == NodeKind::Trail    ? "Trail"
            : node->kind == NodeKind::Beam     ? "Beam"
            : node->kind == NodeKind::Particles ? node->particleClass()
-           : node->kind == NodeKind::Light    ? (node->lightType == LightType::Spot ? "SpotLight" : "PointLight")
+           : node->kind == NodeKind::Light    ? lightClassName(node->lightType)
            : node->kind == NodeKind::Sound    ? "Sound"
            : node->kind == NodeKind::SoundGroup ? "SoundGroup"
            : node->kind == NodeKind::SoundEffect ? SoundFx::kClassNames[(int)node->soundFx.type]
@@ -60,6 +61,85 @@ const char* PropertiesPanel::className(const SceneNode* node) const {
            : node->kind == NodeKind::Gui        ? kGuiClassNames[(int)node->gui.type]
            : node->kind == NodeKind::Camera     ? "Camera"
            : node->kind == NodeKind::Model    ? "Model" : "Part";
+}
+
+// A mesh part's modifiers (MeshModifiers.h): a stack that changes the shape it shows without
+// changing the mesh as built. Each change shows the new result at once.
+void PropertiesPanel::drawModifiers(SceneNode& node) {
+    using namespace MeshModifiers;
+    if (!ImGui::TreeNodeEx("Modifiers", ImGuiTreeNodeFlags_DefaultOpen)) return;
+    if (node.editMesh->skinned()) {
+        ImGui::TextDisabled("Modifiers don't work on a mesh with bones yet.");
+        ImGui::TreePop();
+        return;
+    }
+    if (node.modShowingBase) ImGui::TextDisabled("Modeling: you're editing the mesh as built.");
+    std::vector<Modifier> stack = has(node) ? parse(node.modifiers) : std::vector<Modifier>{};
+    bool changed = false;
+    int remove = -1, up = -1;
+    for (size_t i = 0; i < stack.size(); ++i) {
+        Modifier& m = stack[i];
+        ImGui::PushID((int)i);
+        ImGui::Separator();
+        changed |= ImGui::Checkbox("##on", &m.enabled);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show this step (off: skip it)");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(kTypeNames[(int)m.type]);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::SmallButton("^")) up = (int)i;
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Do this step earlier");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("x")) remove = (int)i;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Take this step off");
+        switch (m.type) {
+            case Type::Mirror:
+                changed |= ImGui::Checkbox("X", &m.axis[0]); ImGui::SameLine();
+                changed |= ImGui::Checkbox("Y", &m.axis[1]); ImGui::SameLine();
+                changed |= ImGui::Checkbox("Z", &m.axis[2]);
+                changed |= ImGui::Checkbox("Join the seam", &m.merge);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Corners on the middle line are shared, so the two halves are one piece");
+                break;
+            case Type::Array:
+                changed |= ImGui::SliderInt("Copies", &m.count, 1, 64);
+                changed |= ImGui::DragFloat3("Step (sizes)", &m.relative.x, 0.01f, -100.0f, 100.0f, "%.2f");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("How far each copy moves, in sizes of the mesh (1, 0, 0 = side by side along X)");
+                changed |= ImGui::DragFloat3("Gap (studs)", &m.gap.x, 0.05f, -10000.0f, 10000.0f, "%.2f");
+                break;
+            case Type::Subdivision:
+                changed |= ImGui::SliderInt("Levels", &m.levels, 1, 3);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Each level splits every face into smaller ones, rounder each time");
+                break;
+            case Type::Solidify:
+                changed |= ImGui::DragFloat("Thickness", &m.thickness, 0.01f, -100.0f, 100.0f, "%.2f studs");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Gives a thin surface walls this thick (negative: outward)");
+                break;
+            case Type::Weld:
+                changed |= ImGui::DragFloat("Distance", &m.distance, 0.001f, 0.0f, 100.0f, "%.3f studs");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Corners closer than this become one");
+                break;
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) { stack.erase(stack.begin() + remove); changed = true; }
+    if (up > 0) { std::swap(stack[(size_t)up], stack[(size_t)up - 1]); changed = true; }
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##addmod", "Add modifier...")) {
+        for (int t = 0; t < kTypeCount; ++t)
+            if (ImGui::Selectable(kTypeNames[t]) && stack.size() < 16) { stack.push_back(make((Type)t)); changed = true; }
+        ImGui::EndCombo();
+    }
+    if (changed) {
+        setStack(node, stack);
+        m_scene->markDirty();
+    }
+    if (has(node) && !node.modShowingBase) {
+        if (ImGui::Button("Apply", ImVec2(-1, 0))) { applyAll(node); m_scene->markDirty(); }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Make the result the real mesh (the modifiers go away; Ctrl+Z undoes it)");
+    }
+    ImGui::TreePop();
 }
 
 void PropertiesPanel::render() {
@@ -1431,8 +1511,13 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
     if (node->isLight()) {
         PG::Checkbox("Enabled", &node->enabled);
         int t = (int)node->lightType;
-        const char* types[] = {"Point", "Spot"};
-        if (PG::Combo("Type", &t, types, 2)) node->lightType = (LightType)t;
+        const char* types[] = {"Point", "Spot", "Surface"};
+        if (PG::Combo("Type", &t, types, 3)) {
+            node->lightType = (LightType)t;
+            if (node->lightType != LightType::Surface) node->spotAngle = std::min(node->spotAngle, 179.0f);
+            node->name = node->name == "PointLight" || node->name == "SpotLight" || node->name == "SurfaceLight"
+                       ? lightClassName(node->lightType) : node->name;
+        }
         PG::ColorEdit3("Color", &node->color.x);
         PG::SliderFloat("Brightness", &node->brightness, 0.0f, 20.0f);
         StudioLearnHighlight::mark("properties.Brightness");
@@ -1446,6 +1531,15 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
             PG::SliderFloat("Angle", &node->spotAngle, 5.0f, 170.0f, "%.0f\xc2\xb0");
             PG::DragFloat3("Rotation", &node->transform.rotation.x, 0.5f);
             PG::TextDisabled("Spot lights point down; rotate to aim.");
+        }
+        if (node->lightType == LightType::Surface) {
+            int face = (int)node->face;
+            if (PG::Combo("Face", &face, kFaceNames, 6)) node->face = (Face)face;
+            PG::SliderFloat("Angle", &node->spotAngle, 0.0f, 180.0f, "%.0f\xc2\xb0");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("How wide the light spreads out of the side: 180 lights everything in front of it");
+            PG::TextDisabled(node->parent && node->parent->isPart()
+                             ? "The whole side of the part you pick in Face glows, out of that side."
+                             : "Put it inside a part: then the side you pick in Face glows.");
         }
         PG::DragFloat3("Offset", &node->transform.position.x, 0.05f);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Position relative to the part it's inside");
@@ -1530,7 +1624,15 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
             PG::TextDisabled("Custom mesh: %d corners, %d faces", (int)node->editMesh->verts.size(),
                                 (int)node->editMesh->faces.size());
             bool smooth = node->editMesh->smooth;
-            if (PG::Checkbox("Smooth shading", &smooth)) { MeshEdit::own(*node).smooth = smooth; MeshEdit::refresh(*node); }
+            if (PG::Checkbox("Smooth shading", &smooth)) {
+                MeshEdit::own(*node).smooth = smooth;
+                if (MeshModifiers::has(*node) && !node->modShowingBase) {   // (the mesh as built too, so it stays)
+                    auto base = std::make_shared<EditMesh>(*node->modBase);
+                    base->smooth = smooth;
+                    node->modBase = std::move(base);
+                }
+                MeshEdit::refresh(*node);
+            }
             if (PG::Button("Edit Mesh (Tab)", ImVec2(-1, 0)) && m_editMesh) m_editMesh(node);
             // A picture wrapped onto it by its UV layout (the UV Editor shows where each face sits).
             PG::InputText("Texture", &node->texture);
@@ -1545,6 +1647,7 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
                 }
             }
             if (PG::Button("UV Editor", ImVec2(-1, 0)) && m_openUVEditor) m_openUVEditor();
+            drawModifiers(*node);
         } else {
             const char* shapes[] = { "Cube", "Sphere", "Plane", "Cylinder" };
             int shape = (int)node->primitiveType - 1;

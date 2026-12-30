@@ -197,9 +197,9 @@ cylinders, trusses), MeshParts (the mesh is downloaded), models (with their Prim
 and Teams, CustomPhysicalProperties, scripts (Roblox's **Luau** code is turned into ours, with notes in Output
 for anything it changed), lights, sounds, attachments, constraints and the older joints (Weld, Motor6D and
 friends, with their C0 / C1), ScreenGuis, SurfaceGuis and BillboardGuis, value objects, attributes and tags.
-Wedges and unions come in as blocks. Not yet: terrain, Animation objects, and pictures on decals, textures and
-GUIs (they keep their Roblox link but don't show). Output lists notes about what changed, though not yet
-everything that was skipped.
+Pictures on decals, textures, GUI images and skies are downloaded too (Output notes any that couldn't be),
+and exporting writes their Roblox links again. Wedges and unions come in as blocks. Not yet: terrain and
+Animation objects. Output lists notes about what changed, though not yet everything that was skipped.
 
 **File > Export Roblox** saves your game (or just the selection) as a Roblox
 file that Roblox Studio can open, so you can take your work either way.

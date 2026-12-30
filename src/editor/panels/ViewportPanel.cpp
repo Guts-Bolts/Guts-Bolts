@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 #include "../EditorState.h"
+#include "../../core/Log.h"
+#include "../../scene/Arrange.h"
 #include "../../scene/Scene.h"
 #include "../../scene/SceneNode.h"
 #include "../../scene/Physics.h"
@@ -167,7 +169,7 @@ void ViewportPanel::followPlayer(Player& p, float dt) {
     PlayCamera::fade(*m_scene, p, m_camera);
 }
 
-bool ViewportPanel::gizmoInUse() const { return ImGuizmo::IsUsingAny() || m_scaleDrag >= 0 || m_sculpting || m_weightPainting || m_modalOn || m_state->modeling.modal != MeshModal::None ||
+bool ViewportPanel::gizmoInUse() const { return ImGuizmo::IsUsingAny() || m_scaleDrag >= 0 || m_sculpting || m_meshSculpting || m_weightPainting || m_modalOn || m_state->modeling.modal != MeshModal::None ||
                                                 m_objOn || m_state->objectModal != ObjectModal::None || m_guiDrag != 0; }   // (dragging game UI: one undo step)
 
 bool ViewportPanel::focusSelected() {
@@ -1159,6 +1161,64 @@ void ViewportPanel::render(float dt) {
                 return;
             }
             m_sculpting = false;
+
+            // Measure tool: click a spot, then another; the line between them shows how far
+            // apart they are (and along each axis). A third click starts again.
+            if (m_state->measureTool) {
+                const glm::mat4 vp = proj * view;
+                auto toScreen = [&](const glm::vec3& p, ImVec2& out) {
+                    glm::vec4 c = vp * glm::vec4(p, 1.0f);
+                    if (c.w <= 0.01f) return false;
+                    out = ImVec2(imgMin.x + (c.x / c.w * 0.5f + 0.5f) * imgSize.x, imgMin.y + (0.5f - c.y / c.w * 0.5f) * imgSize.y);
+                    return true;
+                };
+                ImVec2 m = ImGui::GetMousePos();
+                glm::vec3 ro, rd;
+                mouseRay({m.x, m.y}, imgMin, imgSize, view, proj, ro, rd);
+                float dist = 0.0f;
+                SceneNode* under = m_hovered ? Physics::raycast(*m_scene, ro, rd, &dist) : nullptr;
+                const glm::vec3 point = ro + rd * dist;
+                glm::vec3 a(m_state->measureA[0], m_state->measureA[1], m_state->measureA[2]);
+                glm::vec3 b(m_state->measureB[0], m_state->measureB[1], m_state->measureB[2]);
+                if (m_state->measurePoints == 1 && under) b = point;   // (follows the mouse until the second click)
+                const int shown = m_state->measurePoints + (m_state->measurePoints == 1 && under ? 1 : 0);
+                ImVec2 sa, sb;
+                if (shown >= 1 && toScreen(a, sa)) dl->AddCircleFilled(sa, 5.0f, IM_COL32(255, 200, 60, 255));
+                if (shown >= 2 && toScreen(a, sa) && toScreen(b, sb)) {
+                    dl->AddLine(sa, sb, IM_COL32(255, 200, 60, 255), 2.5f);
+                    dl->AddCircleFilled(sb, 5.0f, IM_COL32(255, 200, 60, 255));
+                    const Arrange::Measure mm = Arrange::measure(a, b);
+                    char label[120];
+                    std::snprintf(label, sizeof(label), "%.2f studs   (X %.2f  Y %.2f  Z %.2f)", mm.distance, mm.along.x, mm.along.y, mm.along.z);
+                    const ImVec2 mid((sa.x + sb.x) * 0.5f, (sa.y + sb.y) * 0.5f), ts = ImGui::CalcTextSize(label);
+                    dl->AddRectFilled(ImVec2(mid.x + 8, mid.y - ts.y - 10), ImVec2(mid.x + ts.x + 20, mid.y - 2), IM_COL32(30, 32, 38, 230), 4.0f);
+                    dl->AddText(ImVec2(mid.x + 14, mid.y - ts.y - 6), IM_COL32(255, 255, 255, 255), label);
+                }
+                const char* hint = m_state->measurePoints == 1 ? "Measuring: click the second spot   (Esc to stop)"
+                                 : m_state->measurePoints == 2 ? "Measured. Click a spot to measure again   (Esc to stop)"
+                                                               : "Measuring: click a spot to measure from   (Esc to stop)";
+                ImVec2 ts = ImGui::CalcTextSize(hint);
+                ImVec2 hp(imgMin.x + (imgSize.x - ts.x) * 0.5f, imgMin.y + 14);
+                dl->AddRectFilled(ImVec2(hp.x - 10, hp.y - 6), ImVec2(hp.x + ts.x + 10, hp.y + ts.y + 6), IM_COL32(150, 100, 10, 230), 6);
+                dl->AddText(hp, IM_COL32(255, 255, 255, 255), hint);
+                if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { m_state->measureTool = false; m_state->measurePoints = 0; }
+                if (m_hovered && under && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    if (m_state->measurePoints != 1) {
+                        m_state->measureA[0] = point.x; m_state->measureA[1] = point.y; m_state->measureA[2] = point.z;
+                        m_state->measurePoints = 1;
+                    } else {
+                        m_state->measureB[0] = point.x; m_state->measureB[1] = point.y; m_state->measureB[2] = point.z;
+                        m_state->measurePoints = 2;
+                        const Arrange::Measure mm = Arrange::measure(a, point);
+                        char msg[120];
+                        std::snprintf(msg, sizeof(msg), "Measure: %.2f studs (X %.2f, Y %.2f, Z %.2f)", mm.distance, mm.along.x, mm.along.y, mm.along.z);
+                        Log::info(msg);
+                    }
+                }
+                ImGui::End();
+                ImGui::PopStyleVar();
+                return;
+            }
 
             // Connect tool: click part A, then part B.
             if (m_state->connectTool >= 0) {
