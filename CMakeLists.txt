@@ -2187,6 +2187,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(BundleB15Tests PRIVATE src/)
     target_link_libraries(BundleB15Tests PRIVATE gb_engine)
     add_test(NAME BundleB15Tests COMMAND BundleB15Tests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Body bundles stand on the floor: legs made in the Bundles window that are shorter or
+    # longer than normal move the whole body down or up so the feet meet the ground.
+    add_executable(BundleFeetTests tests/BundleFeetTests.cpp)
+    target_include_directories(BundleFeetTests PRIVATE src/)
+    target_link_libraries(BundleFeetTests PRIVATE gb_engine)
+    add_test(NAME BundleFeetTests COMMAND BundleFeetTests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(B15RagdollTests tests/B15RagdollTests.cpp)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
