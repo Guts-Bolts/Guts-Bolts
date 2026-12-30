@@ -185,6 +185,7 @@ private:
     void       toggleAnchored();
     void       centerModelPivot();
     void       alignSelected(int axis, int where);
+    void       spreadSelected(int axis);        // even gaps along one axis (MODEL > Align > Spread)
     void       startPlay(int mode);       // 0 Play, 1 Play Here, 2 Simulate
     // Modeling mode (EditorModes.cpp)
 public:   // (the menu tables in EditorMeshMenus.cpp name these)

@@ -1,4 +1,5 @@
 #include "PathTracer.h"
+#include "../scene/LightShape.h"
 #include "../scene/EditMesh.h"
 #include "../scene/Environment.h"
 #include "../scene/Scene.h"
@@ -76,7 +77,10 @@ struct PathTracer::World {
         float halfY = 0.5f;          // (boxes) a Plane is thin
     };
     struct Node { glm::vec3 lo, hi; int first = 0, count = 0, left = -1; };
-    struct Lamp { glm::vec3 pos, dir, color; float range, cosCone; bool spot; };
+    // (A surface light: pos the middle of its glowing side, halfU / halfV half its width and
+    // height, dir the way it shines; each sample comes from a random spot on it, so its
+    // shadows are soft like a real lamp panel's.)
+    struct Lamp { glm::vec3 pos, dir, color; float range, cosCone; bool spot; bool surface = false; glm::vec3 halfU{0.0f}, halfV{0.0f}; };
 
     std::vector<Mat>  mats;
     std::vector<Prim> prims;
@@ -354,13 +358,18 @@ struct PathTracer::World {
                     if (c > 0.0f) sum += keep * sunLight * c * through(o, L, 1e30f);
                 }
                 for (const Lamp& l : lamps) {
-                    glm::vec3 L = l.pos - o;
+                    glm::vec3 from = l.pos;
+                    if (l.surface) {
+                        if (glm::dot(o - l.pos, l.dir) <= 0.0f) continue;   // (behind the glowing side)
+                        from += l.halfU * (rng.f() * 2.0f - 1.0f) + l.halfV * (rng.f() * 2.0f - 1.0f);
+                    }
+                    glm::vec3 L = from - o;
                     const float dist = glm::length(L);
                     if (dist >= l.range || dist < 1e-4f) continue;
                     L /= dist;
                     const float c = glm::dot(nf, L);
                     if (c <= 0.0f) continue;
-                    if (l.spot && glm::dot(-L, l.dir) < l.cosCone) continue;
+                    if ((l.spot || l.surface) && glm::dot(-L, l.dir) < l.cosCone) continue;
                     const float fall = (1.0f - dist / l.range) * (1.0f - dist / l.range);
                     sum += keep * l.color * (c * fall) * through(o, L, dist - kEps);
                 }
@@ -413,14 +422,19 @@ void PathTracer::build(Scene& scene) {
         for (auto& c : n->children) stack.push_back(c.get());
         const glm::mat4 M = n->worldMatrix();
         if (n->isLight()) {
+            // (Where it shines from and which way: the same as the live view, LightShape.h.
+            // Spot lights used to aim down their -Z here and down their -Y there.)
+            const LightShape sh = lightShape(*n, M);
             World::Lamp l;
-            l.pos = glm::vec3(M[3]);
-            const glm::vec3 fwd = -glm::vec3(M[2]);
-            l.dir = glm::length(fwd) > 1e-6f ? glm::normalize(fwd) : glm::vec3(0, -1, 0);
+            l.pos = sh.pos;
+            l.dir = sh.dir;
             l.color = toLinear(n->color) * std::max(0.0f, n->brightness);
             l.range = std::max(0.1f, n->range);
             l.spot = n->lightType == LightType::Spot;
-            l.cosCone = std::cos(glm::radians(std::clamp(n->spotAngle, 1.0f, 179.0f) * 0.5f));
+            l.surface = sh.surface;
+            l.halfU = sh.halfU;
+            l.halfV = sh.halfV;
+            l.cosCone = std::cos(glm::radians(std::clamp(n->spotAngle, 0.0f, lightAngleMax(*n)) * 0.5f));
             w->lamps.push_back(l);
             continue;
         }

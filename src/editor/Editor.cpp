@@ -2759,14 +2759,20 @@ void Editor::testToolStep(const std::string& step) {
 }
 
 void Editor::addLight(LightType type) {
-    auto l = std::make_unique<SceneNode>(type == LightType::Spot ? "SpotLight" : "PointLight", NodeKind::Light);
+    auto l = std::make_unique<SceneNode>(lightClassName(type), NodeKind::Light);
     l->lightType = type;
     l->color     = {1.0f, 0.9f, 0.75f};
+    if (type == LightType::Surface) {   // (Roblox's SurfaceLight: the front side, 90 degrees wide)
+        l->face = Face::Front;
+        l->spotAngle = 90.0f;
+        l->range = 16.0f;
+    }
     SceneNode* parent = m_scene->selected();
     if (!parent || !parent->isPart() || m_scene->isCharacterPart(parent)) {
-        // No part selected: float the light above the ground.
+        // No part selected: float the light above the ground (a surface light shines down).
         parent = m_scene->root();
         l->transform.position = spawnPoint() + glm::vec3(0, 4, 0);
+        if (type == LightType::Surface) l->face = Face::Bottom;
     }
     m_scene->select(m_scene->insert(std::move(l), parent));
 }
@@ -3500,9 +3506,9 @@ void Editor::insertObject(const std::string& what, SceneNode* parent) {
         n->source = "local module = {}\n\nreturn module\n";
         openScript(put(std::move(n)));
     }
-    else if (what == "PointLight" || what == "SpotLight") {
+    else if (what == "PointLight" || what == "SpotLight" || what == "SurfaceLight") {
         m_scene->select(parent);
-        addLight(what == "SpotLight" ? LightType::Spot : LightType::Point);
+        addLight(what == "SpotLight" ? LightType::Spot : what == "SurfaceLight" ? LightType::Surface : LightType::Point);
     }
     else if (what == "Sound") { m_scene->select(parent); addSound(); }
     else if (what == "SoundGroup") {
@@ -3667,7 +3673,7 @@ const std::vector<InsertItem>& insertItems() {
         {"DepthOfFieldEffect", Icons::Id::Lighting}, {"BloomEffect", Icons::Id::Lighting}, {"BlurEffect", Icons::Id::Lighting},
         {"RemoteEvent", Icons::Id::Remote}, {"RemoteFunction", Icons::Id::Remote}, {"ProximityPrompt", Icons::Id::Prompt}, {"ClickDetector", Icons::Id::Click}, {"DragDetector", Icons::Id::Click}, {"Highlight", Icons::Id::Highlight}, {"Trail", Icons::Id::Ribbon}, {"Beam", Icons::Id::Ribbon},
         {"ParticleEmitter", Icons::Id::Particles}, {"Fire", Icons::Id::Particles}, {"Smoke", Icons::Id::Particles}, {"Sparkles", Icons::Id::Particles},
-        {"PointLight", Icons::Id::Light}, {"SpotLight", Icons::Id::Light}, {"Sound", Icons::Id::Sound},
+        {"PointLight", Icons::Id::Light}, {"SpotLight", Icons::Id::Light}, {"SurfaceLight", Icons::Id::Light}, {"Sound", Icons::Id::Sound},
         {"SoundGroup", Icons::Id::Sound}, {"ReverbSoundEffect", Icons::Id::Sound}, {"EchoSoundEffect", Icons::Id::Sound},
         {"EqualizerSoundEffect", Icons::Id::Sound}, {"DistortionSoundEffect", Icons::Id::Sound}, {"PitchShiftSoundEffect", Icons::Id::Sound},
         {"ChorusSoundEffect", Icons::Id::Sound}, {"CompressorSoundEffect", Icons::Id::Sound}, {"FlangeSoundEffect", Icons::Id::Sound},
@@ -4190,6 +4196,7 @@ void Editor::renderMenuBar() {
         if (ImGui::MenuItem("Model"))  addModel();
         if (ImGui::MenuItem("Point Light")) addLight(LightType::Point);
         if (ImGui::MenuItem("Spot Light"))  addLight(LightType::Spot);
+        if (ImGui::MenuItem("Surface Light")) addLight(LightType::Surface);
         if (ImGui::MenuItem("Sound"))       addSound();
         ImGui::Separator();
         if (ImGui::BeginMenu("Ready-made")) {

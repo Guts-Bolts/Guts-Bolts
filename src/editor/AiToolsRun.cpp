@@ -73,7 +73,7 @@ const char* classOf(const SceneNode* n, const SceneNode* root) {
         case NodeKind::Trail:     return "Trail";
         case NodeKind::Beam:      return "Beam";
         case NodeKind::Particles: return n->particleClass();
-        case NodeKind::Light:  return n->lightType == LightType::Spot ? "SpotLight" : "PointLight";
+        case NodeKind::Light:  return lightClassName(n->lightType);
         case NodeKind::ForceField: return "ForceField";
         case NodeKind::Tool:       return "Tool";
         case NodeKind::Value:      return n->valueClass();
