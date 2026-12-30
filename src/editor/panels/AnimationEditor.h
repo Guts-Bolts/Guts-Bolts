@@ -45,6 +45,7 @@ private:
     void       drawTimeline(Anim::Clip& c);
     void       drawToolbar(Anim::Clip& c);
     void       drawPosePanel(Anim::Clip& c);
+    void       drawFacePanel(Anim::Clip& c);   // the face channels (Anim::kFaceChannels)
     // The "..." menu (like Roblox's): Load, Save, Save As, Import, Export, Create New, Priority.
     void       drawFileMenu(Anim::Clip& c);
     void       drawDialogs();             // Save As, Publish and Import from the Library

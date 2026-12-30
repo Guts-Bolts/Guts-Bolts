@@ -409,6 +409,7 @@ void Physics::gather(Scene& scene) {
                                    !n->anchored && !here.looseAbove, rot,
                                    rot || isRound(n) ? obbAt(n->primitiveType, m) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0,
                                    std::move(hull)});
+            m_colliders.back().carried = here.looseAbove || !n->anchored;
             const Collider& c = m_colliders.back();
             if (c.solid && !c.dynamic) {   // the navmesh only cares about these
                 auto mix = [&](float f) { uint32_t u; std::memcpy(&u, &f, 4); hash = (hash ^ u) * 1099511628211ull; };
@@ -421,6 +422,9 @@ void Physics::gather(Scene& scene) {
     }
     if (m_terrain) hash = (hash ^ m_terrain->version()) * 1099511628211ull;   // (reshaping the terrain rebakes it too)
     m_staticHash = hash;
+    m_gathered = &scene;
+    m_gatheredEdits = SceneNode::treeEdits();
+    m_gatheredStill = std::none_of(m_colliders.begin(), m_colliders.end(), [](const Collider& c) { return c.dynamic; });
 
     // Characters as solid bodies, so players (and NPCs) bump into each other
     // instead of walking through. Only the character movement uses these.
@@ -434,6 +438,10 @@ void Physics::gather(Scene& scene) {
     if (Player* p = scene.player(); p && !p->isDead()) addBody(p->root());
     for (const RemoteCharacter& rc : scene.remotes())
         if (rc.alive) addBody(scene.findById(rc.rootId));
+}
+
+bool Physics::gatheredFor(const Scene& scene) const {
+    return m_gathered == &scene && m_gatheredEdits == SceneNode::treeEdits();
 }
 
 namespace {

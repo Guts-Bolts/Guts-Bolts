@@ -186,6 +186,9 @@ function pieces(model, av, items) {
   };
   for (const it of items || []) if (isBodyBundle(it)) take(it);
   for (const it of items || []) if (isBodyPartItem(it)) take(it, bodyPartKey(it.meta.bodyPart));
+  // Feet on the floor (Player::bundleFootLift): legs made in the Bundles window that are
+  // shorter or longer than normal move the whole avatar down or up until the feet meet it.
+  const lift = bundleFootLift(slotPiece.get('leftLeg'), slotPiece.get('rightLeg'));
   // A Headless Head bundle (meta.headless): no head, so no face either (Player::setHeadless).
   const headless = (items || []).some((it) => it && it.kind === 'bundle' && it.meta && it.meta.headless);
   // Clothing pictures (Player::applyClothing): the shirt on the torso and arms, the
@@ -233,7 +236,22 @@ function pieces(model, av, items) {
     const onHead = !['neck', 'shoulder', 'waist'].includes(it.kind);
     if (a && a.pieces) out.push(...(onHead ? a.pieces.map((p) => Object.assign({}, p, { onHead })) : a.pieces));
   }
+  out.lift = lift;   // (build() moves every piece by it)
   return out;
+}
+// How far up (or down, when negative) a body bundle's legs move the avatar so its feet stand
+// on the floor, like the game (Player::bundleFootLift): the lowest point of the bundle's
+// legs (a normal leg reaches the floor), or 0 when the bundle has no legs or they're a hair off.
+export function bundleFootLift(leftLeg, rightLeg) {
+  if (!leftLeg && !rightLeg) return 0;
+  let lowest = Infinity;
+  for (const leg of [leftLeg, rightLeg]) {
+    if (!leg || !leg.mesh || !leg.mesh.pos) { lowest = Math.min(lowest, 0); continue; }
+    const p = leg.mesh.pos;
+    for (let i = 1; i < p.length; i += 3) lowest = Math.min(lowest, p[i]);
+  }
+  if (!Number.isFinite(lowest) || Math.abs(lowest) < 0.005) return 0;
+  return Math.max(-8, Math.min(8, -lowest));
 }
 
 // --- accessories made in Studio (hats, hair, face / neck / shoulder / waist things) ---
@@ -392,6 +410,7 @@ const STRIDE = 13;
 // `stretch` (bodyscale.js): the body's sizes. The body's pieces come first and the head's after,
 // so draw() can stretch each by its own amount.
 function build(list, stretch = null) {
+  const lift = Number(list.lift) || 0;   // (feet on the floor: pieces())
   if (stretch) list = [...list.filter((p) => !p.onHead), ...list.filter((p) => p.onHead)];
   let headFrom = -1;
   const data = [];
@@ -410,7 +429,7 @@ function build(list, stretch = null) {
       let lx = src.pos[i] * size[0], ly = src.pos[i + 1] * size[1];
       if (p.roll) [lx, ly] = [lx * rc - ly * rs, lx * rs + ly * rc];
       const x = p.mesh ? src.pos[i] : at[0] + lx;
-      const y = p.mesh ? src.pos[i + 1] : at[1] + ly;
+      const y = (p.mesh ? src.pos[i + 1] : at[1] + ly) + lift;
       const z = p.mesh ? src.pos[i + 2] : at[2] + src.pos[i + 2] * size[2];
       let nx = src.nrm[i], ny = src.nrm[i + 1], nz = src.nrm[i + 2];
       if (!p.mesh) { nx /= size[0]; ny /= size[1]; nz /= size[2]; }
