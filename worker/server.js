@@ -101,6 +101,7 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 // real meshes with painted textures. src/server reads the same file.
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
 import bodyBundlesText from '../assets/bundles/body-bundles.gbitems';
+import wardrobeText from '../assets/wardrobe/wardrobe-items.gbitems';
 // since: the app version a game needs. It stays private (only staff see it) until that version
 // is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
@@ -1141,6 +1142,7 @@ export class GbServerObject extends DurableObject {
     this.addStarterEmotes();
     this.addEventItems(christmas2026Text);
     this.addEventItems(bodyBundlesText);   // (made by tools/make_body_bundles.py)
+    this.addEventItems(wardrobeText);   // hairstyles, hats and accessories (tools/make_wardrobe_items.py)
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
