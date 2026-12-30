@@ -1,0 +1,204 @@
+# The engine's Rust parts (rust/, docs/engine/rust.md).
+#
+# - Checks the Rust code itself: formatting, Clippy's warnings, its own tests, and that it
+#   still builds with the oldest Rust we support (rust-version in rust/Cargo.toml).
+# - Builds the Rust library and the C++ bridge test (tests/rust-link-check) with every
+#   platform's own compilers. The full Build workflow only builds macOS, iOS, Android and
+#   the web on main, so without this a platform that can't link Rust would only show up
+#   after merging.
+name: Rust
+
+on:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'cmake/GbRust.cmake'
+      - 'tests/RustBridgeTests.cpp'
+      - 'tests/rust-link-check/**'
+      - '.github/workflows/rust.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'rust/**'
+      - 'cmake/GbRust.cmake'
+      - 'tests/RustBridgeTests.cpp'
+      - 'tests/rust-link-check/**'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-code:
+    name: Rust code (format, Clippy, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustup toolchain install 1.70 --profile minimal
+      - name: Formatting
+        run: cargo fmt --check
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked
+      - name: Tests in release mode (what the engine ships)
+        run: cargo test --locked --release
+      - name: Still builds with the oldest supported Rust (1.70)
+        run: cargo +1.70 test --locked
+
+  linux:
+    name: Link check (Linux)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build and run the bridge test
+        run: |
+          cmake -S tests/rust-link-check -B build-rust-check -DGB_RUST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-rust-check
+          ctest --test-dir build-rust-check --output-on-failure
+
+  macos:
+    name: Link check (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build and run the bridge test
+        run: |
+          cmake -S tests/rust-link-check -B build-rust-check -DGB_RUST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-rust-check
+          ctest --test-dir build-rust-check --output-on-failure
+
+  ios:
+    name: Link check (iOS ${{ matrix.sdk }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: iphonesimulator
+            target: aarch64-apple-ios-sim
+          - sdk: iphoneos
+            target: aarch64-apple-ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Build the bridge test (the same Xcode settings as the iOS Player)
+        run: |
+          cmake -S tests/rust-link-check -B build-rust-check -G Xcode -DGB_RUST=ON \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }} \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+          cmake --build build-rust-check --config Release -- CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY=""
+
+  android:
+    name: Link check (Android ${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+          - abi: armeabi-v7a
+            target: armv7-linux-androideabi
+          - abi: x86_64
+            target: x86_64-linux-android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the NDK (the version the Android app uses)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.3.11579264"
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Build the bridge test (the same NDK settings as the Android app)
+        run: |
+          cmake -S tests/rust-link-check -B build-rust-check -DGB_RUST=ON -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.3.11579264/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=24 -DANDROID_STL=c++_shared
+          cmake --build build-rust-check
+
+  web:
+    name: Link check (Web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Restore Emscripten SDK
+        id: emsdk-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/emsdk
+          key: emsdk-3.1.74-linux
+      - name: Install Emscripten (cache miss only; the version the web Player uses)
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install 3.1.74
+          "$HOME/emsdk/emsdk" activate 3.1.74
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add wasm32-unknown-emscripten
+      - name: Build and run the bridge test
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          emcmake cmake -S tests/rust-link-check -B build-rust-check -DGB_RUST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-rust-check
+          ctest --test-dir build-rust-check --output-on-failure
+
+  windows:
+    name: Link check (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-rust
+      - name: Build and run the bridge test
+        run: |
+          cmake -S tests/rust-link-check -B build-rust-check -G Ninja -DGB_RUST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-rust-check
+          ctest --test-dir build-rust-check --output-on-failure

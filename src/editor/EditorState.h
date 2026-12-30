@@ -36,6 +36,10 @@ struct ModelingState {
     bool              proportional = false;   // O: moving corners drags nearby ones along, fading out
     float             propRadius = 2.0f;      // how far that reaches (studs; mouse wheel while moving)
     int               modalEnded = -1;  // the frame a modal tool finished (its Esc / Enter are used up)
+    // SCULPT brushes (a Sculpt::Brush, or -1 when off): drag over the mesh to shape it.
+    int               sculptBrush = -1;
+    float             sculptSize = 1.5f;       // the brush's radius, in studs
+    float             sculptStrength = 0.5f;   // 0.05 .. 1
 };
 
 // Editor-wide UI state shared across panels.
@@ -65,6 +69,12 @@ struct EditorState {
     int   connectTool = -1;         // ConstraintType, or -1 when off; 5 = hinge + motor, 6.. = ConstraintType 5..
     unsigned long long connectFirst = 0;
     float connectPoint[3] = {0, 0, 0};
+
+    // Measure tool (MODEL tab > Align > Measure): click two spots to see how far apart they
+    // are. measurePoints = how many of A and B are set (a third click starts again).
+    bool  measureTool = false;
+    int   measurePoints = 0;
+    float measureA[3] = {0, 0, 0}, measureB[3] = {0, 0, 0};
 
     // TERRAIN tab: the sculpting brush (a Terrain::Brush, or -1 when off) and its settings.
     int   terrainBrush = -1;

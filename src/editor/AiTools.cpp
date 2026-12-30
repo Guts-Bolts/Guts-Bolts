@@ -145,7 +145,7 @@ const std::vector<Tool>& tools() {
                  {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}}}, {})},
         {"insert_object", "Create an object", "SCENE", false, false, false, Risk::Low,
          {"Creates a NEW object in the game and returns its object_id. kind is a class or a ready-made thing: Part, Sphere, "
-          "Cylinder, Model, Folder, Script, LocalScript, ModuleScript, PointLight, SpotLight, Sound, SoundGroup, "
+          "Cylinder, Model, Folder, Script, LocalScript, ModuleScript, PointLight, SpotLight, SurfaceLight, Sound, SoundGroup, "
           "ReverbSoundEffect/EchoSoundEffect/EqualizerSoundEffect/... (inside a Sound or SoundGroup), SpawnLocation, "
           "TrussPart, Seat, Water, WaterSource, Attachment, ProximityPrompt, ClickDetector, Highlight, Trail, Beam, ParticleEmitter, Fire, Smoke, "
           "Sparkles, Tool, Decal, Rig, "
@@ -637,7 +637,7 @@ const std::vector<Tool>& tools() {
           "space) and/or exact values for the clock, fog, colours and weather. Changes the Lighting settings, the same ones "
           "set_property \"Lighting\" changes.",
           "\"Make it night\", \"a spooky atmosphere\", \"sunset\", \"add fog\", \"make it rain / snow\", \"brighter\".",
-          "For lamps and glowing things use insert_object PointLight / SpotLight inside parts, or material Neon.",
+          "For lamps and glowing things use insert_object PointLight / SpotLight / SurfaceLight inside parts, or material Neon.",
           "preset (optional, see above); clock_time (0-24); brightness; ambient [r, g, b]; sun_color; fog (true/false); "
           "fog_density (0-1); fog_color; weather (Clear, Rain, Snow, Storm = thunderstorm with lightning, Supercell = a rotating storm that grows tornadoes, Fog = thick ground mist, Blizzard = wind-driven snow white-out, Sandstorm = blowing orange dust); weather_intensity (0-1). Values you give win over the preset's.",
           "{lighting: every Lighting setting now}.", "None.", "Lighting changed (undoable outside a playtest).",

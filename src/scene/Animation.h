@@ -40,10 +40,29 @@ struct Pose {
     EaseDir   dir    = EaseDir::In;
 };
 
+// The face, animated like a part: how shut the eyes are, how open the mouth is, where the
+// eyes look and how high the brows are. Keyed on a keyframe by name, like poses; between
+// keys each one changes evenly. The character's Head face picture shows them.
+inline constexpr int kFaceCount = 5;
+inline const char* const kFaceChannels[kFaceCount] = {"EyesClosed", "MouthOpen", "LookX", "LookY", "Brows"};
+inline const char* const kFaceChannelLabels[kFaceCount] = {"Eyes closed", "Mouth open", "Look left / right", "Look down / up", "Brows down / up"};
+inline constexpr float kFaceMin[kFaceCount] = {0.0f, 0.0f, -1.0f, -1.0f, -1.0f};
+inline constexpr float kFaceMax[kFaceCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+int faceIndex(const std::string& name);   // -1 = not a face channel
+
 struct Keyframe {
-    float                       time = 0.0f;   // seconds
-    std::string                 name;          // optional: fires KeyframeReached
-    std::map<std::string, Pose> poses;         // part name -> pose
+    float                        time = 0.0f;   // seconds
+    std::string                  name;          // optional: fires KeyframeReached
+    std::map<std::string, Pose>  poses;         // part name -> pose
+    std::map<std::string, float> face;          // face channel (kFaceChannels) -> value
+    bool empty() const { return poses.empty() && face.empty(); }
+};
+
+// The face at one moment: each channel's value, and whether the clip keys it at all.
+struct FaceSample {
+    float v[kFaceCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    bool  has[kFaceCount] = {false, false, false, false, false};
+    bool  any() const { for (bool h : has) if (h) return true; return false; }
 };
 
 struct Clip {
@@ -60,6 +79,12 @@ Clip        parse(const std::string& text);
 std::string dump(const Clip& clip);
 // Make an empty Animation object's text.
 std::string emptyClipText();
+// A .gbanim file (what Studio's Animation Editor exports and publishes): its keyframes and
+// name. An Animation object's own text (just the keyframes) is read too. False = not an animation.
+bool parseFile(const std::string& text, Clip& out, std::string* name = nullptr);
+// An Animation's AnimationId: a published Guts&Bolts animation, written "gb:1234" or just
+// 1234. Gives the asset ID ("1234"), or "" when it isn't one (empty, a link to somewhere else).
+std::string publishedId(const std::string& animationId);
 
 float ease(Easing e, EaseDir d, float t);   // 0..1 -> 0..1
 
@@ -70,6 +95,11 @@ struct Sample {
 };
 // Where each part is at time t (only parts the clip poses).
 void sample(const Clip& clip, float t, std::map<std::string, Sample>& out);
+// The face at time t (channels the clip never keys stay has = false).
+void sampleFace(const Clip& clip, float t, FaceSample& out);
+// Show a face on the rig's Head (the face picture follows it). Null / nothing keyed = the
+// face goes back to its own (blinking and talking on their own).
+void showFace(SceneNode* rig, const FaceSample* face);
 
 glm::quat eulerToQuat(const glm::vec3& deg);   // same order as Transform (Z * Y * X)
 glm::vec3 quatToEuler(const glm::quat& q);

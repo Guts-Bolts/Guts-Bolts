@@ -181,17 +181,36 @@ void Liquid::scan(Scene& scene) {
     static thread_local std::vector<SceneNode*> solids;   // (parts the liquid could bump into)
     solids.clear();
     size_t triangles = 0;
-    // The kinds of liquid first (emitters point at them).
+    // One walk, in the same order forEach went (each object, then its children in order):
+    // the kinds of liquid (wherever they are), and the emitters and FluidSource taps that are
+    // shown (no hidden folder above them). Most games have none of these, so this only looks
+    // at each object's kind, name and tags; the parts the liquid bumps into are only listed
+    // below, while there's liquid about.
     m_fluids.assign(1, Fluid{});
-    scene.forEach([&](SceneNode* n) {
-        if (n->kind != NodeKind::FluidSystem || (int)m_fluids.size() >= kMaxFluids) return;
-        Fluid f;
-        f.id = n->id;
-        f.color = n->color;
-        f.viscosity = glm::clamp(n->viscosity, 0.0f, 1.0f);
-        f.tension = glm::clamp(n->surfaceTension, 0.0f, 1.0f);
-        m_fluids.push_back(f);
-    });
+    static thread_local std::vector<SceneNode*> pouring;   // (emitters and taps, in order)
+    pouring.clear();
+    {
+        struct Todo { SceneNode* node; bool shown; };
+        static thread_local std::vector<Todo> stack;
+        stack.clear();
+        if (SceneNode* root = scene.root()) stack.push_back({root, true});
+        while (!stack.empty()) {
+            const Todo here = stack.back();
+            stack.pop_back();
+            SceneNode* n = here.node;
+            const bool shownHere = here.shown && n->visible;
+            if (n->kind == NodeKind::FluidSystem && (int)m_fluids.size() < kMaxFluids) {
+                Fluid f;
+                f.id = n->id;
+                f.color = n->color;
+                f.viscosity = glm::clamp(n->viscosity, 0.0f, 1.0f);
+                f.tension = glm::clamp(n->surfaceTension, 0.0f, 1.0f);
+                m_fluids.push_back(f);
+            }
+            if (shownHere && (n->kind == NodeKind::FluidEmitter || isSource(n))) pouring.push_back(n);
+            for (auto it = n->children.rbegin(); it != n->children.rend(); ++it) stack.push_back({it->get(), shownHere});
+        }
+    }
     // Blood (or oil) that runs like liquid: thick and sticky, its own kind.
     m_bloodFluid = m_oilFluid = -1;
     if (scene.world().liquidBlood && scene.goreEnabled() && (int)m_fluids.size() + 2 <= kMaxFluids) {
@@ -214,10 +233,10 @@ void Liquid::scan(Scene& scene) {
         for (size_t i = 1; i < m_fluids.size(); ++i) if (m_fluids[i].id == id) return (int)i;
         return 0;
     };
-    scene.forEach([&](SceneNode* n) {
+    for (SceneNode* n : pouring) {
         // A FluidEmitter (made in Studio or with Instance.new): a box that pours drops at Velocity.
         if (n->kind == NodeKind::FluidEmitter) {
-            if (!n->enabled || n->fluidRate <= 0.0f || !shown(n)) return;
+            if (!n->enabled || n->fluidRate <= 0.0f) continue;
             const glm::mat4 m = n->worldMatrix();
             Source s;
             s.id = n->id;
@@ -236,10 +255,9 @@ void Liquid::scan(Scene& scene) {
             s.fluid = fluidIndex(n->fluidSystem);
             for (const Source& old : m_sources) if (old.id == s.id) s.carry = old.carry;
             sources.push_back(s);
-            return;
+            continue;
         }
-        if (!n->isPart() || !shown(n)) return;
-        if (isSource(n)) {
+        {   // a FluidSource tap
             const glm::mat4 m = n->worldMatrix();
             Source s;
             s.id = n->id;
@@ -254,17 +272,19 @@ void Liquid::scan(Scene& scene) {
             s.part = true;
             for (const Source& old : m_sources) if (old.id == s.id) s.carry = old.carry;
             sources.push_back(s);
-            return;
         }
-        if (!n->canCollide || Player::isWater(n) || scene.isCharacterPart(n)) return;
-        solids.push_back(n);
-    });
+    }
     // What the liquid bumps into: only needed while there's liquid about (a pouring source,
-    // drops in the air, or some lately). A game with no liquid, like most maps, skips
-    // working out a shape for every part it has, every frame.
+    // drops in the air, or some lately). A game with no liquid, like most maps, doesn't even
+    // list its parts, let alone work out a shape for each of them, every frame.
     const bool liquid = !sources.empty() || count() > 0 || !m_spray.empty();
     m_quietScans = liquid ? 0 : m_quietScans + 1;
-    if (m_quietScans > kQuietScans) solids.clear();
+    if (m_quietScans <= kQuietScans)
+        scene.forEach([&](SceneNode* n) {
+            if (n->kind == NodeKind::FluidEmitter || !n->isPart() || !shown(n) || isSource(n)) return;
+            if (!n->canCollide || Player::isWater(n) || scene.isCharacterPart(n)) return;
+            solids.push_back(n);
+        });
     for (SceneNode* n : solids) {
         const glm::mat4 m = n->worldMatrix();
         // A custom mesh (Modeling mode): its real triangles.

@@ -1,0 +1,24 @@
+# The Rust parts of the Guts & Bolts engine (docs/engine/rust.md).
+# Built by cmake/GbRust.cmake into one static library (libgb_rust.a) that the C++
+# engine links, talking to it through the small C interface in include/gb_rust.h.
+[package]
+name = "gb_rust"
+version = "0.1.0"
+edition = "2021"
+# Kept low on purpose: an older Rust already installed on a build computer still works.
+rust-version = "1.70"
+publish = false
+license = "LicenseRef-GutsAndBolts"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+path = "src/lib.rs"
+
+# No outside crates (yet): nothing to download, nothing to audit, nothing that phones home.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+debug = false
+incremental = false

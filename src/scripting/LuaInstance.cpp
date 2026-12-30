@@ -149,7 +149,7 @@ void refreshRobloxMeshProperty(lua_State* L, SceneNode* instance, const std::str
         const std::string url = stringAttr(instance, property.c_str());
         const std::string id = RobloxMesh::assetId(url);
         if (!url.empty() && id.empty()) return; // don't clear a working texture for an unsupported built-in URI
-        const std::string file = id.empty() ? std::string{} : RobloxMesh::fetch(id, ".png");
+        const std::string file = id.empty() ? std::string{} : RobloxMesh::fetchPicture(id);
         part->texture = file;
         if (!meshPart) {
             part->color = !file.empty() ? vectorAttr(instance, "VertexColor", glm::vec3(1.0f))
@@ -204,7 +204,7 @@ void refreshRobloxMeshProperty(lua_State* L, SceneNode* instance, const std::str
     // Remove only joints generated from the previous mesh. Preserve Bone instances
     // in the imported model because scripts and animations may refer to those nodes.
     for (auto it = part->children.begin(); it != part->children.end();) {
-        if ((*it)->isBone() && embeddedBone(it->get())) it = part->children.erase(it);
+        if ((*it)->isBone() && embeddedBone(it->get())) { it = part->children.erase(it); SceneNode::noteTreeEdit(); }
         else ++it;
     }
     if (!shape.bones.empty() && part->editMesh && !hasAuthoredBones) {
@@ -308,7 +308,7 @@ const char* className(lua_State* L, const SceneNode* n) {
         case NodeKind::Sky:        return "Sky";
         case NodeKind::MaterialVariant: return "MaterialVariant";
         case NodeKind::Particles: return n->particleClass();
-        case NodeKind::Light:  return n->lightType == LightType::Spot ? "SpotLight" : "PointLight";
+        case NodeKind::Light:  return lightClassName(n->lightType);
         case NodeKind::ForceField: return "ForceField";
         case NodeKind::Tool:       return "Tool";
         case NodeKind::Value:      return n->valueClass();
@@ -1622,7 +1622,10 @@ bool surfaceNewIndex(lua_State* L, SceneNode* n, const char* k) {
     if (std::string* pic = variantPicture(n->variant, k)) {
         *pic = lua_type(L, 3) == LUA_TNUMBER ? "gb:" + std::to_string((long long)lua_tointeger(L, 3))
              : lua_isnil(L, 3) ? std::string() : std::string(luaL_checkstring(L, 3));
-        if (pic->rfind("rbxassetid://", 0) == 0) *pic = "gb:" + pic->substr(13);
+        // A Roblox picture link is a Roblox asset, not a Guts&Bolts Library ID: fetch the picture
+        // (like TextureId does), else keep the link (it shows nothing, but no wrong picture either).
+        if (pic->rfind("rbxassetid://", 0) == 0)
+            if (const std::string file = RobloxMesh::fetchPicture(RobloxMesh::assetId(*pic)); !file.empty()) *pic = file;
         clampVariant(n->variant);
         return true;
     }
@@ -2859,7 +2862,11 @@ int inst_index(lua_State* L) {
         if (is(k, "Looped"))      { lua_pushboolean(L, c.loop); return 1; }
         if (is(k, "Priority"))    { lua_pushstring(L, Anim::kPriorityNames[(int)c.priority]); return 1; }
         if (is(k, "Length"))      { lua_pushnumber(L, c.length()); return 1; }
-        if (is(k, "AnimationId")) { lua_pushstring(L, ""); return 1; }
+        if (is(k, "AnimationId")) {   // a published animation ("gb:1234"); "" = its own keyframes
+            const Attribute* id = n->findAttribute("AnimationId");
+            lua_pushstring(L, id && id->type == Attribute::String ? id->s.c_str() : "");
+            return 1;
+        }
     }
     if (n->isDecal()) {
         if (is(k, "Texture"))      { lua_pushstring(L, n->texture.c_str()); return 1; }
@@ -3036,6 +3043,10 @@ int inst_index(lua_State* L) {
         if (is(k, "Range"))      { lua_pushnumber(L, n->range); return 1; }
         if (is(k, "Angle"))      { lua_pushnumber(L, n->spotAngle); return 1; }
         if (is(k, "Shadows"))    { lua_pushboolean(L, n->lightShadows); return 1; }
+        if (is(k, "Face") && n->lightType != LightType::Point) {
+            lua_pushstring(L, n->lightType == LightType::Surface ? kFaceNames[(int)n->face] : "Front");
+            return 1;
+        }
         if (is(k, "Color"))      { LuaApi::pushColor3(L, n->color); return 1; }
     }
     if (n == E(L)->scene()->root()) {
@@ -3082,6 +3093,7 @@ int inst_index(lua_State* L) {
         if (is(k, "Stamina"))     { lua_pushboolean(L, w.stamina); return 1; }
         if (is(k, "FireSpread"))  { lua_pushboolean(L, w.fireSpread); return 1; }
         if (is(k, "HeadLook"))    { lua_pushboolean(L, w.headLook); return 1; }
+        if (is(k, "AutoBlink"))   { lua_pushboolean(L, w.autoBlink); return 1; }
         if (is(k, "Acoustics"))   { lua_pushboolean(L, w.acoustics); return 1; }
         if (is(k, "ImpactSounds")) { lua_pushboolean(L, w.impactSounds); return 1; }
         if (is(k, "BloodAmount")) { lua_pushnumber(L, w.bloodAmount); return 1; }
@@ -3122,6 +3134,20 @@ int inst_set(lua_State* L) {
     bool part = n->kind == NodeKind::Part;
     Scene* scene = E(L)->scene();
 
+    if (n->isAnimation() && is(k, "AnimationId")) {
+        // "gb:1234" or 1234 (what Studio's Publish gives): LoadAnimation then plays that
+        // published animation instead of this object's own keyframes. "" = its own again.
+        std::string id = lua_type(L, 3) == LUA_TNUMBER ? std::to_string((long long)lua_tonumber(L, 3))
+                                                         : std::string(luaL_checkstring(L, 3));
+        id = Online::assetRef(id);
+        auto& attrs = n->attributes;
+        attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const Attribute& a) { return a.name == "AnimationId"; }), attrs.end());
+        if (!id.empty()) {
+            Attribute a; a.name = "AnimationId"; a.type = Attribute::String; a.s = id;
+            attrs.push_back(a);
+        }
+        return 0;
+    }
     if (n->isAnimation() && (is(k, "Looped") || is(k, "Priority"))) {
         Anim::Clip c = Anim::parse(n->source);
         if (is(k, "Looped")) c.loop = lua_toboolean(L, 3);
@@ -3646,7 +3672,17 @@ int inst_set(lua_State* L) {
         if (is(k, "Enabled"))    { n->enabled = lua_toboolean(L, 3); return 0; }
         if (is(k, "Brightness")) { n->brightness = std::max(0.0f, (float)luaL_checknumber(L, 3)); return 0; }
         if (is(k, "Range"))      { n->range = std::max(0.1f, (float)luaL_checknumber(L, 3)); return 0; }
-        if (is(k, "Angle"))      { n->spotAngle = glm::clamp((float)luaL_checknumber(L, 3), 1.0f, 179.0f); return 0; }
+        if (is(k, "Angle")) {
+            n->spotAngle = n->lightType == LightType::Surface ? glm::clamp((float)luaL_checknumber(L, 3), 0.0f, 180.0f)
+                                                               : glm::clamp((float)luaL_checknumber(L, 3), 1.0f, 179.0f);
+            return 0;
+        }
+        if (is(k, "Face") && n->lightType == LightType::Surface) {
+            std::string f = lua_isnumber(L, 3) ? "" : luaL_checkstring(L, 3);   // Enum.NormalId.Top -> "Top"
+            if (lua_isnumber(L, 3)) n->face = (Face)std::clamp((int)lua_tointeger(L, 3), 0, 5);
+            for (int i = 0; i < 6; ++i) if (f == kFaceNames[i]) n->face = (Face)i;
+            return 0;
+        }
         if (is(k, "Shadows"))    { n->lightShadows = lua_toboolean(L, 3); return 0; }
         if (is(k, "Color"))      { n->color = LuaApi::checkColor3(L, 3); return 0; }
     }
@@ -3684,6 +3720,7 @@ int inst_set(lua_State* L) {
         if (is(k, "Stamina"))     { w.stamina = lua_toboolean(L, 3); return 0; }
         if (is(k, "FireSpread"))  { w.fireSpread = lua_toboolean(L, 3); return 0; }
         if (is(k, "HeadLook"))    { w.headLook = lua_toboolean(L, 3); return 0; }
+        if (is(k, "AutoBlink"))   { w.autoBlink = lua_toboolean(L, 3); return 0; }
         if (is(k, "Acoustics"))   { w.acoustics = lua_toboolean(L, 3); return 0; }
         if (is(k, "ImpactSounds")) { w.impactSounds = lua_toboolean(L, 3); return 0; }
         if (is(k, "MaxFluidParticles")) { w.maxFluidParticles = std::clamp((int)luaL_checkinteger(L, 3), 0, 1 << 20); return 0; }
@@ -3885,10 +3922,15 @@ int inst_new(lua_State* L) {
         n->intValue = cls == "IntValue";
         n->value.type = cls == "StringValue" ? Attribute::String : cls == "BoolValue" ? Attribute::Bool
                       : cls == "Vector3Value" ? Attribute::Vector3 : cls == "Color3Value" ? Attribute::Color3 : Attribute::Number;
-    } else if (cls == "PointLight" || cls == "SpotLight") {
+    } else if (cls == "PointLight" || cls == "SpotLight" || cls == "SurfaceLight") {
         n = std::make_unique<SceneNode>(cls, NodeKind::Light);
-        n->lightType = cls == "SpotLight" ? LightType::Spot : LightType::Point;
+        n->lightType = cls == "SpotLight" ? LightType::Spot : cls == "SurfaceLight" ? LightType::Surface : LightType::Point;
         n->color = {1.0f, 1.0f, 1.0f};
+        if (n->lightType == LightType::Surface) {   // (Roblox's defaults)
+            n->face = Face::Front;
+            n->spotAngle = 90.0f;
+            n->range = 16.0f;
+        }
     } else if (parseShape(cls, shape) || cls == "SpawnLocation" || cls == "WedgePart" || cls == "TrussPart" ||
                cls == "Seat" || cls == "VehicleSeat") {
         if (cls == "SpawnLocation" || cls == "WedgePart" || cls == "TrussPart" || cls == "Seat" || cls == "VehicleSeat") shape = PrimitiveType::Cube;
@@ -3997,6 +4039,16 @@ int loadOnto(lua_State* L, uint64_t rig, int idx) {
                                              className(L, a), a->name.c_str());
     SceneNode* r = E(L)->scene()->findById(rig);
     if (!r) return luaL_error(L, "LoadAnimation: this character or model isn't in the game");
+    // AnimationId set: the published animation (fetched once per game), not its own keyframes.
+    if (const Attribute* idAttr = a->findAttribute("AnimationId"); idAttr && idAttr->type == Attribute::String && !idAttr->s.empty()) {
+        const std::string published = Anim::publishedId(idAttr->s);
+        if (!published.empty()) {
+            pushTrack(L, E(L)->publishedAnimationTrack(published, rig, a->id, a->name));
+            return 1;
+        }
+        Log::warn("LoadAnimation: AnimationId \"" + idAttr->s + "\" isn't a Guts&Bolts animation ID (like gb:1234), so " +
+                  a->name + " plays its own keyframes");
+    }
     pushTrack(L, animator(L).load(rig, *a));
     return 1;
 }
@@ -4889,6 +4941,12 @@ int hum_index(lua_State* L) {
     }
     if (is(k, "WalkSpeed"))  { lua_pushnumber(L, h.walkSpeed);  return 1; }
     if (is(k, "JumpPower"))  { lua_pushnumber(L, h.jumpPower);  return 1; }
+    if (is(k, "AutoBlink")) {   // (Guts&Bolts: the face blinks on its own; kept on the character as an attribute)
+        const SceneNode* rig = E(L)->resolve(humRoot(L));
+        const Attribute* a = rig ? rig->findAttribute("AutoBlink") : nullptr;
+        lua_pushboolean(L, !(a && a->type == Attribute::Bool && !a->b));
+        return 1;
+    }
     if (is(k, "JumpHeight")) { lua_pushnumber(L, h.jumpHeight); return 1; }
     if (is(k, "HipHeight"))  { lua_pushnumber(L, h.hipHeight);  return 1; }
     if (is(k, "MaxSlopeAngle")) { lua_pushnumber(L, h.maxSlopeAngle); return 1; }
@@ -5024,6 +5082,12 @@ int hum_newindex(lua_State* L) {
     else if (is(k, "MaxHealth")) { h.maxHealth = std::max(1.0f, (float)luaL_checknumber(L, 3));
                                    h.health = std::min(h.health, h.maxHealth); }
     else if (is(k, "WalkSpeed"))  h.walkSpeed = std::max(0.0f, (float)luaL_checknumber(L, 3));
+    else if (is(k, "AutoBlink")) {
+        if (SceneNode* rig = E(L)->scene()->findById(humRoot(L))) {
+            setAttr(rig, "AutoBlink", Attribute::Bool, 0.0);
+            for (Attribute& a : rig->attributes) if (a.name == "AutoBlink") a.b = lua_toboolean(L, 3);
+        }
+    }
     else if (is(k, "JumpPower"))  { h.jumpPower = std::max(0.0f, (float)luaL_checknumber(L, 3)); h.useJumpPower = true; }
     else if (is(k, "JumpHeight")) { h.jumpHeight = std::max(0.0f, (float)luaL_checknumber(L, 3)); h.useJumpPower = false; }
     else if (is(k, "UseJumpPower")) h.useJumpPower = lua_toboolean(L, 3);

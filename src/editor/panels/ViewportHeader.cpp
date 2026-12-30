@@ -18,6 +18,9 @@ const StyleInfo kStyles[] = {
     {Shading::Solid,     "Solid",     "Plain colours in a soft light, no shadows or sky light: easy to see shapes"},
     {Shading::Flat,      "Flat Colors", "Just the colours, no light at all"},
     {Shading::Material,  "Material",  "The real look: lighting, shadows, materials (what players see)"},
+    // (In the Z menu and the View style menu; the header has buttons for the four above.)
+    {Shading::Clay,      "Clay",      "Everything one matte grey: just the shapes, like a sculpture (good for checking a model)"},
+    {Shading::Normals,   "Normals",   "Which way each surface faces, as colours: find faces that are inside out"},
 };
 
 ImU32 rgb(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
@@ -40,6 +43,15 @@ void styleIcon(ImDrawList* dl, ImVec2 c, float r, Shading s, bool on) {
         dl->PathFillConvex(rgb(235, 120, 60));
         dl->PathArcTo(c, r, -3.14159f * 0.5f, 3.14159f * 0.5f, 16);
         dl->PathFillConvex(rgb(80, 160, 235));
+        break;
+    case Shading::Clay:
+        dl->AddCircleFilled(c, r, rgb(170, 168, 164), 20);
+        dl->AddCircleFilled(ImVec2(c.x - r * 0.3f, c.y - r * 0.3f), r * 0.4f, rgb(225, 223, 219), 16);
+        break;
+    case Shading::Normals:
+        dl->AddCircleFilled(c, r, rgb(128, 128, 255), 20);
+        dl->AddCircleFilled(ImVec2(c.x + r * 0.35f, c.y), r * 0.45f, rgb(230, 128, 160), 12);
+        dl->AddCircleFilled(ImVec2(c.x, c.y - r * 0.35f), r * 0.45f, rgb(128, 230, 160), 12);
         break;
     case Shading::Material:
         dl->AddCircleFilled(c, r, rgb(190, 90, 60), 20);

@@ -45,7 +45,7 @@ int main() {
     check(s.shinyReflections() == 0, "battery saver: no mirror reflections (sky and water stay)");
     check(s.groupLevel(GlobalIllumination) == 0, "battery saver: dark corners instead of bounce light");
     check(s.shadowRes < highShadow && s.shadows, "battery saver: smaller shadow maps, but shadows stay");
-    check(s.renderScale <= 0.75f, "battery saver: 75% of the pixels");
+    check(s.renderScale == 1.0f, "battery saver: still every pixel (the effects go, not the sharpness)");
     check(s.postFx, "battery saver keeps the game's colours and look");
     check(s.quality == GS::High, "the menu still says High");
     check(!s.setBattery(22, false) && s.saverActive(), "22%: stays on (no flickering on and off around 20%)");
@@ -77,10 +77,10 @@ int main() {
     s.setBatterySaver(GS::SaverOn);
     int changes = 0;
     for (int i = 0; i < 30 * 20; ++i) changes += s.autoAdjust(1.0f / 30.0f) ? 1 : 0;
-    check(changes == 0 && s.autoLevel() == 0, "Auto on battery saver: a steady 30 FPS is smooth, nothing steps down");
+    check(changes == 0 && s.autoLevel() == GS::kAutoTop, "Auto on battery saver: a steady 30 FPS is smooth, nothing steps down");
     s.setBatterySaver(GS::SaverOff);
     for (int i = 0; i < 30 * 6; ++i) s.autoAdjust(1.0f / 30.0f);
-    check(s.autoLevel() > 0, "without battery saver, 30 FPS is laggy and Auto steps down");
+    check(s.autoLevel() < GS::kAutoTop, "without battery saver, 30 FPS is laggy and Auto steps down");
     s.setBatterySaver(GS::SaverAuto);
 
     // Desktop quality isn't touched: no battery means the same High as before.
@@ -95,7 +95,7 @@ int main() {
     p.applyPreset(GS::High);
     check(p.groupLevel(GlobalIllumination) == 0, "phones keep the cheap lighting (as before)");
     p.setBatterySaver(GS::SaverOn);
-    check(p.renderScale <= 0.75f && p.frameCap() == 30, "phone on battery saver: 75% pixels and 30 FPS");
+    check(p.renderScale == 1.0f && p.frameCap() == 30, "phone on battery saver: 30 FPS, still every pixel");
     for (int g = 0; g < kGroups; ++g)
         check(p.groupLevel(g) <= GS::saverCap(g), std::string("battery saver caps ") + groupName(g));
 
@@ -127,8 +127,8 @@ int main() {
         PerfHint h;
         play(h, g, 30.0f, 20.0f);
         check(!h.showing(), "Auto with steps left: no hint (it steps down by itself)");
-        while (g.autoLevel() < GS::kAutoLevels - 1 && !h.showing()) play(h, g, 20.0f, 1.0f, true);
-        check(g.autoLevel() == GS::kAutoLevels - 1 && !h.showing(), "no hint all the way down Auto's steps");
+        while (g.autoLevel() > 1 && !h.showing()) play(h, g, 20.0f, 1.0f, true);
+        check(g.autoLevel() == 1 && !h.showing(), "no hint all the way down Auto's steps");
         play(h, g, 20.0f, 10.0f, true);
         check(h.showing() && h.text().find("heavy") != std::string::npos, "Auto at its lowest and still laggy: says what else helps");
     }
