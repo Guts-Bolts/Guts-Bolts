@@ -666,6 +666,7 @@ add_library(gb_engine STATIC
     src/scene/RobloxMesh.cpp
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
+    src/scene/MeshModifiers.cpp
     src/scene/Skin.cpp
     src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
@@ -2003,6 +2004,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # SurfaceLight: one side of a part glows (live view, path tracer, saving, Roblox files, scripts).
+    add_executable(SurfaceLightTests tests/SurfaceLightTests.cpp)
+    target_link_libraries(SurfaceLightTests PRIVATE gb_engine)
+    add_test(NAME SurfaceLightTests COMMAND SurfaceLightTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Studio's UI Designer: snapping, resize handles, scale vs pixels.
     add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
     target_link_libraries(UiDesignerTests PRIVATE gb_engine)
@@ -2075,6 +2081,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(SplashPoolTests tests/SplashPoolTests.cpp)
     target_link_libraries(SplashPoolTests PRIVATE gb_engine)
     add_test(NAME SplashPoolTests COMMAND SplashPoolTests "${CMAKE_SOURCE_DIR}/games/Mega Water Slide.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Play in big games: lookups and lists that don't walk every part for every check.
+    add_executable(QuickStepTests tests/QuickStepTests.cpp)
+    target_link_libraries(QuickStepTests PRIVATE gb_engine)
+    add_test(NAME QuickStepTests COMMAND QuickStepTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CharacterTests tests/CharacterTests.cpp)
     target_link_libraries(CharacterTests PRIVATE gb_engine)
@@ -2264,6 +2275,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
     target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
     add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Modifiers on mesh parts (Mirror, Array, Subdivision Surface, Solidify, Weld).
+    add_executable(MeshModifiersTests tests/MeshModifiersTests.cpp)
+    target_link_libraries(MeshModifiersTests PRIVATE gb_engine)
+    add_test(NAME MeshModifiersTests COMMAND MeshModifiersTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Pictures in Roblox imports: decals, GUI images and sky faces download and show.
     add_executable(RobloxPictureImportTests tests/RobloxPictureImportTests.cpp)
     target_link_libraries(RobloxPictureImportTests PRIVATE gb_engine)

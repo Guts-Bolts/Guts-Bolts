@@ -5220,6 +5220,7 @@
 "Support"
 "Support tickets"
 "Surface"
+"Surface Light"
 "Survived"
 "Suspension"
 "Swap picked and not picked"

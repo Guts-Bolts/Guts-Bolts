@@ -406,8 +406,10 @@ public:
     // Could the water be carrying someone standing at `feet` faster than they walk? In a
     // pool or a stream, or on a water slide (for the host's anti-cheat, MoveGuard).
     static bool slickAt(Scene& scene, const glm::vec3& feet);
+    // `physics`: when it has gathered this frame's parts (Physics::forEachGathered), only the
+    // parts whose box is near `p` are looked at, instead of every part in the game.
     static bool waterAt(Scene& scene, const glm::vec3& p, float* top = nullptr, glm::vec3* flow = nullptr,
-                        glm::vec3* color = nullptr);
+                        glm::vec3* color = nullptr, const Physics* physics = nullptr);
     static constexpr float kFloatHeight = 1.45f;   // floating: the water comes up to here (the shoulders)
     // Parts you climb (TrussPart, anything called Ladder, or tagged / attributed "Climbable")
     // and swim in (called Water, or tagged / attributed "Water").

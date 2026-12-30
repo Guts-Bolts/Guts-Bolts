@@ -1,6 +1,7 @@
 #pragma once
 #include "AvatarRules.h"
 #include "../core/IdMap.h"
+#include "../core/Scratch.h"
 #include "SceneNode.h"
 #include "Environment.h"
 #include "Storms.h"
@@ -294,6 +295,17 @@ public:
 
     SceneNode* findById(uint64_t id);
     void       forEach(std::function<void(SceneNode*)> fn);
+    // forEach, but only the objects of one kind (sounds, joints, GUI...), in the same order.
+    // The lists come from one walk of the game and are kept until something goes into or out
+    // of the tree (SceneNode::treeEdits), so the checks that run every frame for a few sounds
+    // or joints don't each walk tens of thousands of parts. `fn` gets a copy of the list, so
+    // it may add or remove things (they show up next time).
+    template <typename F> void forEachOfKind(NodeKind kind, F&& fn) {
+        Scratch<SceneNode*> list;   // (a kept list: no memory asked for each frame)
+        list->assign(ofKind(kind).begin(), ofKind(kind).end());
+        for (SceneNode* n : *list) fn(n);
+    }
+    const std::vector<SceneNode*>& ofKind(NodeKind kind);
 
     // Nodes the user must not delete / move (Workspace and the character).
     bool isProtected(const SceneNode* node) const;
@@ -359,6 +371,8 @@ public:
     void buildDefault();
     // Replace the whole tree (used when loading a file / undoing).
     void replaceRoot(std::unique_ptr<SceneNode> root);
+    // (Says something changed. findById no longer needs it: it sees for itself when something
+    // went into or out of the game, SceneNode::treeEdits. Kept for the many callers.)
     void markDirty() { m_indexDirty = true; }
 
 private:
@@ -393,4 +407,8 @@ private:
 
     IdMap<SceneNode*>                        m_index;   // (an IdMap: rebuilt often, so it mustn't ask for memory each time)
     bool                                     m_indexDirty = true;
+    uint64_t                                 m_indexEdits = ~0ull;   // SceneNode::treeEdits() when it was built
+    std::vector<std::vector<SceneNode*>>     m_byKind;               // ofKind's lists, by (int)NodeKind
+    uint64_t                                 m_byKindEdits = ~0ull;  // SceneNode::treeEdits() when they were made
+    const SceneNode*                         m_byKindRoot = nullptr; // (and for which tree)
 };

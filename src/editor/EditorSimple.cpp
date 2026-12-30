@@ -126,6 +126,7 @@ void Editor::renderSearch() {
     add("Model (empty group)", "Insert", "", building, [this] { addModel(); });
     add("Point Light", "Insert", "", building, [this] { addLight(LightType::Point); });
     add("Spot Light", "Insert", "", building, [this] { addLight(LightType::Spot); });
+    add("Surface Light", "Insert", "", building, [this] { addLight(LightType::Surface); });
     add("Sound", "Insert", "", building, [this] { addSound(); });
     add("Rig (dummy character)", "Insert", "", building, [this] { insertObject("Rig", nullptr); });
     for (const PremadeInfo& p : premadeList()) {

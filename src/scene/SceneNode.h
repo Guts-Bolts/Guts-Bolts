@@ -512,7 +512,10 @@ struct JointProps {
     float currentPosition = 0.0f, currentAngle = 0.0f, currentDistance = 0.0f;
 };
 
-enum class LightType { Point, Spot };
+enum class LightType { Point, Spot, Surface };   // Surface: one side of its part glows (LightShape.h)
+inline const char* lightClassName(LightType t) {
+    return t == LightType::Spot ? "SpotLight" : t == LightType::Surface ? "SurfaceLight" : "PointLight";
+}
 
 // Things that push a part around (kind == Mover). The classic BodyMovers go straight
 // inside a part; the newer constraint ones use Attachment0 (an Attachment in the part).
@@ -729,6 +732,14 @@ public:
     PrimitiveType         primitiveType = PrimitiveType::None;
     std::shared_ptr<Mesh> mesh;
     std::shared_ptr<EditMesh> editMesh;    // primitiveType == Mesh: the shape's points and faces
+    // Modifiers (MeshModifiers.h): the stack as JSON text ("" = none) over modBase, the mesh as
+    // built (in studs); editMesh then holds the stack's result. modCenter is where the part's
+    // middle is in modBase's space and modSize the part's size when the result was made (a resize
+    // since stretches modBase to match). modShowingBase: Modeling mode is editing modBase.
+    std::string               modifiers;
+    std::shared_ptr<EditMesh> modBase;
+    glm::vec3                 modCenter{0.0f}, modSize{0.0f};
+    bool                      modShowingBase = false;
     // An Attachment that's a Bone (Roblox's Bone): a joint of an armature inside a
     // MeshPart. Turning it bends the mesh around it (see Skin.h). Unlike other
     // children of a part, its position is in studs from the part's middle, and
@@ -804,7 +815,8 @@ public:
     LightType   lightType  = LightType::Point;
     float       brightness = 2.0f;
     float       range      = 14.0f;
-    float       spotAngle  = 60.0f;       // cone width in degrees (spot lights)
+    float       spotAngle  = 60.0f;       // cone width in degrees (spot lights); how wide a surface light spreads
+                                          // (a surface light glows from its part's side `face`, under Decal)
     bool        lightShadows = false;     // Shadows: things block its light (a few nearest lamps at once)
 
     // Sound (kind == Sound)
@@ -1012,4 +1024,10 @@ public:
     // Make sure freshly created nodes never reuse an id loaded from a file.
     static void     reserveId(uint64_t used);
     static uint64_t newId();
+    // A count that goes up whenever a node goes into or out of any tree (addChild,
+    // removeChild, detachChild and the few places that edit `children` directly). Code
+    // that keeps a list of nodes from earlier in the frame checks it: the same number
+    // means nothing was added or taken away since, so the list still holds.
+    static uint64_t treeEdits();
+    static void     noteTreeEdit();
 };
