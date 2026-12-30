@@ -126,6 +126,8 @@ if(GB_SERVER_ONLY)
     gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
     # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+    # The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -538,6 +540,8 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "$
 gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
 # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+# The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -663,6 +667,8 @@ add_library(gb_engine STATIC
     src/scene/RobloxMesh.cpp
     src/scene/EditMesh.cpp
     src/scene/MeshTools.cpp
+    src/scene/MeshSculpt.cpp
+    src/scene/MeshModifiers.cpp
     src/scene/Skin.cpp
     src/scene/SmoothBody.cpp
     src/scene/BundleRig.cpp
@@ -804,6 +810,14 @@ target_link_libraries(gb_engine PUBLIC
 )
 if(NOT GB_MOBILE)
     target_link_libraries(gb_engine PUBLIC glfw GLEW::GLEW OpenGL::GL)
+endif()
+
+# The Rust parts of the engine (rust/, docs/engine/rust.md): pieces move from C++ to Rust
+# one at a time. Without Rust installed (or with -DGB_RUST=OFF) the engine keeps using
+# its C++ code for them, so every build still works.
+include(cmake/GbRust.cmake)
+if(GB_HAVE_RUST)
+    target_link_libraries(gb_engine PUBLIC gb_rust)
 endif()
 
 # OpenXR: VR headsets (SteamVR, Quest Link / Air Link, Windows Mixed Reality...)
@@ -1121,6 +1135,7 @@ set(EDITOR_SOURCES
     src/editor/panels/ViewportHeader.cpp
     src/editor/panels/ViewportBones.cpp
     src/editor/panels/ViewportTerrain.cpp
+    src/editor/panels/ViewportSculpt.cpp
     src/editor/EditorModes.cpp
     src/editor/EditorMeshMenus.cpp
     src/editor/EditorBundles.cpp
@@ -1145,6 +1160,7 @@ set(EDITOR_SOURCES
     src/editor/EditorBlocks.cpp
     src/editor/VisualScript.cpp
     src/editor/EditorScriptHistory.cpp
+    src/editor/EditorUndoHistory.cpp
     src/editor/EditorPhysicsReplay.cpp
     src/editor/PhysicsReplay.cpp
     src/editor/EditorCompare.cpp
@@ -1585,6 +1601,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBodyBundlesTests gb_version)
     target_link_libraries(ServerBodyBundlesTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBodyBundlesTests COMMAND ServerBodyBundlesTests)
+    # The wardrobe's hairstyles, hats and accessories: in the C++ server's catalog too, free, wearable.
+    add_executable(ServerWardrobeTests tests/ServerWardrobeTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerWardrobeTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerWardrobeTests gb_version)
+    target_link_libraries(ServerWardrobeTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerWardrobeTests COMMAND ServerWardrobeTests)
     add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerCosmeticsTests gb_version)
@@ -1832,6 +1854,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(RobloxMeshFormatTests PRIVATE gb_engine)
     add_test(NAME RobloxMeshFormatTests COMMAND RobloxMeshFormatTests)
 
+    # The C++ <-> Rust bridge (rust/include/gb_rust.h) links and works.
+    if(GB_HAVE_RUST)
+        add_executable(RustBridgeTests tests/RustBridgeTests.cpp)
+        target_link_libraries(RustBridgeTests PRIVATE gb_rust)
+        add_test(NAME RustBridgeTests COMMAND RustBridgeTests)
+    endif()
+
     # The updater: a failed update doesn't loop, and its script really replaces the files.
     add_executable(UpdaterTests tests/UpdaterTests.cpp)
     target_link_libraries(UpdaterTests PRIVATE gb_engine)
@@ -2036,6 +2065,32 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Sculpting mesh parts: Draw, Smooth, Inflate, Pinch, Flatten and Grab brushes.
+    add_executable(MeshSculptTests tests/MeshSculptTests.cpp)
+    target_link_libraries(MeshSculptTests PRIVATE gb_engine)
+    add_test(NAME MeshSculptTests COMMAND MeshSculptTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Putting parts down in Studio: new parts sit on surfaces, Drop (End) lands things below.
+    add_executable(PlacementTests tests/PlacementTests.cpp)
+    target_link_libraries(PlacementTests PRIVATE gb_engine)
+    add_test(NAME PlacementTests COMMAND PlacementTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's Undo History: each step's note, and the steps back to any of them.
+    add_executable(UndoNoteTests tests/UndoNoteTests.cpp)
+    target_link_libraries(UndoNoteTests PRIVATE gb_engine)
+    add_test(NAME UndoNoteTests COMMAND UndoNoteTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Studio's layout helpers: Spread (even gaps) and the Measure tool.
+    add_executable(ArrangeTests tests/ArrangeTests.cpp)
+    target_link_libraries(ArrangeTests PRIVATE gb_engine)
+    add_test(NAME ArrangeTests COMMAND ArrangeTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Face animation (eyes, mouth, look, brows keyed in animations) and turning blinking off.
+    add_executable(FaceAnimationTests tests/FaceAnimationTests.cpp)
+    target_link_libraries(FaceAnimationTests PRIVATE gb_engine)
+    add_test(NAME FaceAnimationTests COMMAND FaceAnimationTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # SurfaceLight: one side of a part glows (live view, path tracer, saving, Roblox files, scripts).
+    add_executable(SurfaceLightTests tests/SurfaceLightTests.cpp)
+    target_link_libraries(SurfaceLightTests PRIVATE gb_engine)
+    add_test(NAME SurfaceLightTests COMMAND SurfaceLightTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Studio's UI Designer: snapping, resize handles, scale vs pixels.
     add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
     target_link_libraries(UiDesignerTests PRIVATE gb_engine)
@@ -2116,6 +2171,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(SplashPoolTests tests/SplashPoolTests.cpp)
     target_link_libraries(SplashPoolTests PRIVATE gb_engine)
     add_test(NAME SplashPoolTests COMMAND SplashPoolTests "${CMAKE_SOURCE_DIR}/games/Mega Water Slide.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Play in big games: lookups and lists that don't walk every part for every check.
+    add_executable(QuickStepTests tests/QuickStepTests.cpp)
+    target_link_libraries(QuickStepTests PRIVATE gb_engine)
+    add_test(NAME QuickStepTests COMMAND QuickStepTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(CharacterTests tests/CharacterTests.cpp)
     target_link_libraries(CharacterTests PRIVATE gb_engine)
@@ -2257,6 +2317,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(BundleB15Tests PRIVATE src/)
     target_link_libraries(BundleB15Tests PRIVATE gb_engine)
     add_test(NAME BundleB15Tests COMMAND BundleB15Tests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Body bundles stand on the floor: legs made in the Bundles window that are shorter or
+    # longer than normal move the whole body down or up so the feet meet the ground.
+    add_executable(BundleFeetTests tests/BundleFeetTests.cpp)
+    target_include_directories(BundleFeetTests PRIVATE src/)
+    target_link_libraries(BundleFeetTests PRIVATE gb_engine)
+    add_test(NAME BundleFeetTests COMMAND BundleFeetTests "${CMAKE_SOURCE_DIR}" WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(B15RagdollTests tests/B15RagdollTests.cpp)
     target_include_directories(B15RagdollTests PRIVATE src/)
     target_link_libraries(B15RagdollTests PRIVATE gb_engine)
@@ -2299,6 +2365,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(RobloxImportReportTests tests/RobloxImportReportTests.cpp)
     target_link_libraries(RobloxImportReportTests PRIVATE gb_engine)
     add_test(NAME RobloxImportReportTests COMMAND RobloxImportReportTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Modifiers on mesh parts (Mirror, Array, Subdivision Surface, Solidify, Weld).
+    add_executable(MeshModifiersTests tests/MeshModifiersTests.cpp)
+    target_link_libraries(MeshModifiersTests PRIVATE gb_engine)
+    add_test(NAME MeshModifiersTests COMMAND MeshModifiersTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Pictures in Roblox imports: decals, GUI images and sky faces download and show.
     add_executable(RobloxPictureImportTests tests/RobloxPictureImportTests.cpp)
     target_link_libraries(RobloxPictureImportTests PRIVATE gb_engine)

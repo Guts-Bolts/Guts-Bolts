@@ -1,4 +1,5 @@
 #pragma once
+#include "../scene/UndoNote.h"
 #include "../scene/PlaySnapshot.h"
 #include "AiTools.h"
 #include <functional>
@@ -184,6 +185,9 @@ private:
     void       toggleAnchored();
     void       centerModelPivot();
     void       alignSelected(int axis, int where);
+    void       placeOnSurface(SceneNode* node);  // a new part sits on what's in the middle of the view
+    void       dropSelected();                   // End: picked things fall onto what's below them
+    void       spreadSelected(int axis);        // even gaps along one axis (MODEL > Align > Spread)
     void       startPlay(int mode);       // 0 Play, 1 Play Here, 2 Simulate
     // Modeling mode (EditorModes.cpp)
 public:   // (the menu tables in EditorMeshMenus.cpp name these)
@@ -202,6 +206,7 @@ private:
     void       exitModeling();
     void       checkModeling();
     void       meshOp(MeshOp op);
+    void       sculptAddDetail();   // SCULPT: cut every face into four (more corners to shape)
     void       handleModelingKeys();
     // Modeling mode's menus (EditorMeshMenus.cpp): right-click, X delete, M merge,
     // Shift+A add, Ctrl+V / E / F vertex / edge / face, F3 search, Alt+N normals.
@@ -696,6 +701,14 @@ private:
     void        sendPlatformJob(const std::string& job, const std::string& op, const nlohmann::json& req);
     void        renderPlatformApprovals();
     std::vector<std::string> m_undo, m_redo;
+    std::vector<UndoNote>    m_undoNotes, m_redoNotes;   // what each step changed (Undo History), kept with m_undo / m_redo
+    size_t                   m_committedCount = 0;       // how many things m_committed holds (for the notes)
+    bool                     m_showUndoHistory = false;
+    void        pushUndo(std::string snapshot, const std::string& label);   // a new undo step (clears Redo)
+    void        clearUndo();                               // forget every undo / redo step
+    size_t      countThings() const;
+    std::string undoNoteNow() const;                       // a note for the change since m_committed
+    void        renderUndoHistory();                       // EditorUndoHistory.cpp
     std::string              m_committed;      // last known scene state
     LinkedModels::Tracker    m_links;          // linked models: what each copy held at the last edit
     void linkSelected();                       // Make Linked Model (or link several copies together)

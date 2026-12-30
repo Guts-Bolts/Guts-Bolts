@@ -186,7 +186,7 @@ void restart(Video& v) {
 
 void update(Scene& scene, float dt, const std::function<void(uint64_t, Event)>& fire) {
     std::set<uint64_t> seen;
-    scene.forEach([&](SceneNode* n) {
+    scene.forEachOfKind(NodeKind::Gui, [&](SceneNode* n) {
         if (n->kind != NodeKind::Gui || n->gui.type != GuiType::VideoFrame) return;
         seen.insert(n->id);
         Video* v = get(*n);

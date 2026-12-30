@@ -45,6 +45,7 @@ void Scene::buildDefault() {
     m_selection.clear();
     m_terrain.clear();
     m_cameraNode->children.clear();
+    SceneNode::noteTreeEdit();   // (a whole new tree)
     m_root = std::make_unique<SceneNode>("Workspace", NodeKind::Model);
     markDirty();
 
@@ -185,6 +186,7 @@ void Scene::replaceRoot(std::unique_ptr<SceneNode> root) {
     m_selection.clear();
     m_particles.clear();
     m_cameraNode->children.clear();
+    SceneNode::noteTreeEdit();   // (a whole new tree)
     m_root = std::move(root);
     markDirty();
 }
@@ -204,14 +206,17 @@ void Scene::rebuildIndex() {
         for (auto& c : n->children) todo.push_back(c.get());
     }
     m_indexDirty = false;
+    m_indexEdits = SceneNode::treeEdits();
 }
 
 SceneNode* Scene::findById(uint64_t id) {
     if (id == kTerrainId) return m_terrainNode.get();
-    if (m_indexDirty) rebuildIndex();
-    if (SceneNode* const* n = m_index.find(id)) return *n;
-    // Nodes may have been added since the last rebuild — try once more.
-    rebuildIndex();
+    // The list is made again only when something went into or out of a tree since it was
+    // made (SceneNode::treeEdits), however it got there; markDirty() alone, which is called
+    // after all sorts of changes, doesn't need it. And an id that isn't in an up-to-date list
+    // isn't anywhere: scripts and touches ask for parts that are gone every frame, and walking
+    // 20,000 parts again for each of those added up to a good share of a big game's step.
+    if (m_indexEdits != SceneNode::treeEdits()) rebuildIndex();
     SceneNode* const* n = m_index.find(id);
     return n ? *n : nullptr;
 }
@@ -301,6 +306,29 @@ void Scene::markHumanoidEdited(uint64_t rootId, double now) {
 
 void Scene::forEach(std::function<void(SceneNode*)> fn) {
     walk(m_root.get(), fn);
+}
+
+const std::vector<SceneNode*>& Scene::ofKind(NodeKind kind) {
+    if (m_byKindEdits != SceneNode::treeEdits() || m_byKindRoot != m_root.get()) {
+        for (auto& l : m_byKind) l.clear();
+        // Each object, then its children in order: the order forEach visits them.
+        static thread_local std::vector<SceneNode*> todo;
+        todo.clear();
+        if (m_root) todo.push_back(m_root.get());
+        while (!todo.empty()) {
+            SceneNode* n = todo.back();
+            todo.pop_back();
+            const size_t k = (size_t)n->kind;
+            if (k >= m_byKind.size()) m_byKind.resize(k + 1);
+            m_byKind[k].push_back(n);
+            for (auto it = n->children.rbegin(); it != n->children.rend(); ++it) todo.push_back(it->get());
+        }
+        m_byKindEdits = SceneNode::treeEdits();
+        m_byKindRoot = m_root.get();
+    }
+    static const std::vector<SceneNode*> none;
+    const size_t k = (size_t)kind;
+    return k < m_byKind.size() ? m_byKind[k] : none;
 }
 
 void Scene::walk(SceneNode* node, std::function<void(SceneNode*)>& fn) {
