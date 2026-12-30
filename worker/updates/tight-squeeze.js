@@ -1,5 +1,5 @@
 export default {
-  id: 'tight-squeeze', name: 'Tight Squeeze', version: '0.8.4', time: 1798662900, tag: 'Engine',
+  id: 'tight-squeeze', name: 'Tight Squeeze', version: '0.8.4', time: 1798662901, tag: 'Engine',
   summary: 'Imported place and model files are now unpacked by Rust, so one wrong number in a broken file can no longer use up all your memory.',
   items: [
     'Binary place and model files (.rbxl and .rbxm) are unpacked piece by piece by new Rust code',
