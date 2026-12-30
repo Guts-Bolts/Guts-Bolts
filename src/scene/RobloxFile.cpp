@@ -2943,6 +2943,11 @@ bool importPlace(Scene& scene, const std::string& path, Report& report, std::str
             env.fogEnabled = true;
             env.fogDensity = (float)std::clamp(2.0 / (fogEnd * kImportScale), 0.0005, 0.2);
             if (const Value* c = light->get("FogColor")) env.fogColor = c->v;
+        } else {
+            // No fog in the game it came from (FogEnd far away, the usual): just a light haze
+            // for depth. (It used to keep our own default, thick enough that a big map faded
+            // out a couple of hundred studs away.)
+            env.fogDensity = std::min(env.fogDensity, 0.0015f);
         }
         env.shadows = light->flag("GlobalShadows", true);
         if (const Value* a = light->get("AttributesSerialize"); a && a->kind == Value::Str) {

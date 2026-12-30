@@ -22,7 +22,7 @@ void PerfHint::update(float dt, const GraphicsSettings& gs) {
     char buf[400];
     const bool autoQ = gs.quality == GraphicsSettings::Auto;
     const bool lowest = gs.quality == GraphicsSettings::VeryLow ||
-                        (autoQ && gs.autoLevel() >= GraphicsSettings::kAutoLevels - 1);
+                        ((autoQ || gs.quality == GraphicsSettings::Level) && gs.shownLevel() <= 1);
     if (autoQ && !lowest) return;   // Auto is still stepping down by itself
     if (!lowest) {
         std::snprintf(buf, sizeof buf, I18n::tr("This game is running slowly (%d FPS). Try Graphics Quality: Auto in Settings. It picks the best look your device can keep smooth."), (int)(fps + 0.5f));
