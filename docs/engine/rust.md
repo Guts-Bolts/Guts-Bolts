@@ -101,6 +101,17 @@ Small pull requests, one piece each, so they don't clash with the other work goi
 | 5 | **Other small readers**: `.obj` models, `.gbanim` animations, texture packs | `src/scene/ObjImport.cpp`, ... | Small, quick wins once the pattern is settled. |
 | 6 | **Hot engine loops** (physics, streaming) | `src/scene/Physics.cpp`, ... | Only if measuring shows Rust actually helps. Speed here comes from better algorithms, which C++ gets too. |
 
+## Where each piece stands
+
+- **1. `.mesh` reader: moved** (`rust/src/mesh_file.rs`). `RobloxMesh::parse` uses it, and the
+  C++ reader (`parseWithCpp`) for Draco shapes, hexadecimal numbers and builds without Rust.
+  `tests/RustMeshReaderTests.cpp` checks both give the same shapes, bit for bit, and the
+  same errors, on every version and on 50,000+ broken copies. Speed: the same on versions 2
+  and 4, about 13% faster on version 6 (`RustMeshReaderTests --bench`, a 160,000-point model:
+  most of the time is the shared step that welds corners, which is still C++). Memory: the
+  same at its peak (the welding reads Rust's corners where they are, without a copy).
+  The C++ reader stays until the Rust one has shipped in a release.
+
 **Staying in C++** (no gain worth the risk): the renderer (OpenGL), the Lua scripting, the
 editor's windows (ImGui), and outside libraries we use as they are (Draco, zstd, mbedTLS,
 ufbx, cgltf).

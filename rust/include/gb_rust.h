@@ -18,12 +18,13 @@ extern "C" {
 #endif
 
 /* Bumped whenever this header changes (matches BRIDGE_VERSION in rust/src/lib.rs). */
-#define GB_RUST_BRIDGE_VERSION 1u
+#define GB_RUST_BRIDGE_VERSION 2u
 
 /* Result codes. */
 #define GB_RUST_OK        0  /* it worked */
 #define GB_RUST_BAD_INPUT 1  /* the input wasn't valid (bad file, null pointer, sizes that don't add up) */
 #define GB_RUST_INTERNAL  2  /* Rust hit a bug and stopped safely: use the old C++ code */
+#define GB_RUST_UNSUPPORTED 3 /* the input is fine but needs the C++ code (something this Rust piece leaves to it) */
 
 /* The library's bridge version; compare with GB_RUST_BRIDGE_VERSION. */
 uint32_t gb_rust_bridge_version(void);
@@ -34,6 +35,55 @@ const char* gb_rust_describe(void);
 /* Adds up `len` bytes at `data` into *out_sum (a check that the bridge works).
  * GB_RUST_OK, or GB_RUST_BAD_INPUT for a null pointer. */
 int32_t gb_rust_checksum(const uint8_t* data, size_t len, uint64_t* out_sum);
+
+/* ---- Imported .mesh model files (rust/src/mesh_file.rs; the C++ side is src/scene/RobloxMesh.cpp) ----
+ *
+ * Reads the file's corners, triangles (the most detailed level of detail only), and
+ * skeleton and skin weights, exactly as RobloxMesh::parseWithCpp does before build().
+ * Draco-compressed shapes and hexadecimal numbers come back as GB_RUST_UNSUPPORTED. */
+
+typedef struct GbMeshFile GbMeshFile;   /* owned by Rust: free with gb_mesh_file_free */
+
+typedef struct GbMeshBone {
+    const uint8_t* name;   /* not zero-terminated */
+    size_t name_len;
+    int32_t parent;        /* index of the parent bone, or -1 */
+    float position[3];
+    float rotation[9];     /* row by row, as in the file */
+} GbMeshBone;
+
+/* One corner, laid out like the C++ reader's Corner (src/scene/RobloxMesh.cpp checks). */
+typedef struct GbMeshCorner {
+    float pos[3];
+    float normal[3];
+    float uv[2];        /* rows counted from the top, as in the file */
+    float color[4];     /* 0..1 */
+    float tangent[4];   /* direction, handedness */
+    uint32_t source_index;   /* the file's vertex it came from */
+} GbMeshCorner;
+
+/* Pointers into a GbMeshFile, valid until it's freed. */
+typedef struct GbMeshFileView {
+    size_t corner_count;
+    const GbMeshCorner* corners;
+    size_t index_count;       /* 3 per triangle */
+    const uint32_t* indices;
+    int32_t flip_v;           /* 1 = the picture's rows need flipping */
+    int32_t has_skin;         /* 1 = bones and weights below are filled in */
+    size_t bone_count;
+    const GbMeshBone* bones;
+    const size_t* weight_starts;   /* corner_count + 1: corner i's weights are [weight_starts[i], weight_starts[i+1]) */
+    const uint16_t* weight_bones;
+    const float* weight_values;
+    const uint8_t* message;   /* why it failed (GB_RUST_BAD_INPUT) or a note (GB_RUST_OK); not zero-terminated */
+    size_t message_len;
+} GbMeshFileView;
+
+/* GB_RUST_OK (the shape), GB_RUST_BAD_INPUT (the message says why), GB_RUST_UNSUPPORTED or
+ * GB_RUST_INTERNAL (use the C++ reader). *out_file is set (maybe to null) and *out_view filled
+ * in every time; free *out_file whenever it isn't null. */
+int32_t gb_mesh_file_read(const uint8_t* data, size_t len, GbMeshFile** out_file, GbMeshFileView* out_view);
+void gb_mesh_file_free(GbMeshFile* file);
 
 #ifdef __cplusplus
 }

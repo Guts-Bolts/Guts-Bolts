@@ -29,6 +29,14 @@ struct Shape {
 // Empty mesh (and `error` filled in) if the file can't be read.
 Shape parse(const std::string& bytes, std::string* error = nullptr);
 
+// The two readers behind parse() (docs/engine/rust.md). parse() uses the Rust one when the
+// engine was built with Rust, and the C++ one for what Rust hands back (Draco-compressed
+// shapes, hexadecimal numbers in the old text files) or when Rust isn't built in.
+// tests/RustMeshReaderTests.cpp checks they give exactly the same shapes and errors.
+Shape parseWithCpp(const std::string& bytes, std::string* error = nullptr);
+// *handled = false (and nothing read) when the C++ reader has to do this file.
+Shape parseWithRust(const std::string& bytes, std::string* error, bool* handled);
+
 // Resolve a Roblox mesh asset ID, use the on-disk cache or fetch it, then decode it.
 // This is the common entry point for importers; it never treats a failed download as a valid mesh.
 Shape loadAsset(const std::string& content, std::string* error = nullptr);
