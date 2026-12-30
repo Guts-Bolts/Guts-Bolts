@@ -254,8 +254,11 @@ uniform float     uAoStrength;
 #define MAX_LIGHTS 32
 uniform int  uLightCount;
 uniform vec4 uLightPosRange[MAX_LIGHTS];   // xyz position, w range
-uniform vec4 uLightColor[MAX_LIGHTS];      // rgb colour * brightness, w: 0 point 1 spot 2 bounce
-uniform vec4 uLightDir[MAX_LIGHTS];        // xyz direction, w cos(half angle)
+uniform vec4 uLightColor[MAX_LIGHTS];      // rgb colour * brightness, w: 0 point 1 spot 2 bounce 3 surface
+uniform vec4 uLightDir[MAX_LIGHTS];        // xyz direction, w cos(half angle) (surface: xyz half its width)
+// A surface light (w 3) is a glowing side of a part: uLightPosRange its middle, uLightDir.xyz
+// and uLightClip.xyz half its width and height (it shines towards cross(width, height)),
+// uLightClip.w its shadow slot (-1 = none).
 // Lamp shadows: a few lamps with Shadows on get six little depth pictures each (one
 // per side, like a cube), packed in one texture: slot s, side f is tile
 // ((s%2)*3 + f%3, (s/2)*2 + f/3) of a 6 x 4 grid.
@@ -423,8 +426,7 @@ float shadowFrom(sampler2D map, sampler2DShadow cmap, mat4 lightSpace, float tex
 
 // How much of lamp i reaches this spot (0 = blocked, 1 = lit). Works out which side
 // of the lamp the spot is on, and reads that side's depth picture (soft 3x3 edges).
-float lampVisibility(int i, vec3 N) {
-    float slot = lampSlot(i);
+float lampVisibilityIn(float slot, int i, vec3 N) {
     if (slot < 0.0) return 1.0;
     vec3  lp  = uLightPosRange[i].xyz;
     float far = max(uLightPosRange[i].w, 0.2);
@@ -463,6 +465,7 @@ float lampVisibility(int i, vec3 N) {
         }
     return lit / 9.0;
 }
+float lampVisibility(int i, vec3 N) { return lampVisibilityIn(lampSlot(i), i, N); }
 
 // How close a spot is to the side of cascade i (0 middle, 1 its edge, 2 outside it).
 float cascadeEdge(int i) {
@@ -1002,6 +1005,28 @@ void main() {
 
         // Point / spot lights.
         for (int i = 0; i < uLightCount; ++i) {
+            if (uLightColor[i].w > 2.5) {
+                // Surface light: the nearest spot on the glowing side lights this one, so a
+                // big panel lights a wide area evenly; only out of the side it's on, spread
+                // as wide as its Angle.
+                vec3  hu = uLightDir[i].xyz, hv = uLightClip[i].xyz;
+                vec3  Nl = normalize(cross(hu, hv));
+                vec3  d  = vWorldPos - uLightPosRange[i].xyz;
+                if (dot(d, Nl) <= 0.0) continue;
+                float su = clamp(dot(d, hu) / max(dot(hu, hu), 1e-6), -1.0, 1.0);
+                float sv = clamp(dot(d, hv) / max(dot(hv, hv), 1e-6), -1.0, 1.0);
+                vec3  toS = uLightPosRange[i].xyz + hu * su + hv * sv - vWorldPos;
+                float ds  = length(toS);
+                float rs  = uLightPosRange[i].w;
+                if (ds > rs) continue;
+                vec3  Ls  = toS / max(ds, 1e-4);
+                float fs  = pow(clamp(1.0 - pow(ds / rs, 4.0), 0.0, 1.0), 2.0) / (ds * ds + 1.0);
+                float c0  = uLightDir[i].w;
+                fs *= smoothstep(c0 - 0.02, mix(c0, 1.0, 0.25), dot(-Ls, Nl));
+                fs *= lampVisibilityIn(uLightClip[i].w, i, N);
+                color += shade(N, V, Ls, albedo, rough, metal, uLightColor[i].rgb * fs * 6.0);
+                continue;
+            }
             vec3  toL  = uLightPosRange[i].xyz - vWorldPos;
             float dist = length(toL);
             float range = uLightPosRange[i].w;

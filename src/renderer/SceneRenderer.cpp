@@ -10,6 +10,7 @@
 #include "Framebuffer.h"
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
+#include "../scene/LightShape.h"
 #include "../scene/Player.h"
 #include "../scene/Physics.h"
 #include "../scene/Water.h"
@@ -673,7 +674,7 @@ void SceneRenderer::renderLampShadows(Scene& scene, const glm::vec3& camPos, int
     scene.forEach([&](SceneNode* n) {
         if (!n->isLight() || !n->lightShadows || !n->enabled || n->brightness <= 0.0f) return;
         for (SceneNode* p = n; p; p = p->parent) if (!p->shown()) return;
-        const glm::vec3 pos(n->worldMatrix()[3]);
+        const glm::vec3 pos = lightShape(*n).pos;   // (a surface light: just out from the middle of its side)
         if (tooFar(pos, n->range)) return;
         lamps.push_back({n, pos, std::max(0.2f, n->range), glm::length(pos - camPos)});
     });
@@ -1089,20 +1090,29 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     setCascadeUniforms(*m_lit);
 
     // Collect point / spot lights; keep the ones closest to the camera.
-    struct LightItem { glm::vec4 pos, col, dir; float dist; const SceneNode* node; glm::vec4 clip{0.0f}; };
+    // (A surface light: pos is the middle of its glowing side, dir its half width (xyz),
+    // rectV its half height (xyz) and normal the way it shines; LightShape.h.)
+    struct LightItem { glm::vec4 pos, col, dir; float dist; const SceneNode* node; glm::vec4 clip{0.0f};
+                       glm::vec3 rectV{0.0f}, normal{0.0f}; };
     FrameList<LightItem> lights(m_frame, 32);   // (frame memory: nothing asked from the system here)
     glm::vec3 camPos = camera.position();
     scene.forEach([&](SceneNode* n) {
         if (!n->isLight() || !n->enabled || n->brightness <= 0.0f) return;
         for (SceneNode* p = n; p; p = p->parent) if (!p->shown()) return;
-        glm::mat4 m = n->worldMatrix();
-        glm::vec3 pos(m[3]);
+        const LightShape sh = lightShape(*n);
+        const glm::vec3 pos = sh.pos;
         if (tooFar(pos, n->range)) return;   // its light can't reach anything we draw
-        glm::vec3 dir = glm::normalize(glm::vec3(m * glm::vec4(0, -1, 0, 0)));
-        float cosHalf = std::cos(glm::radians(std::clamp(n->spotAngle, 1.0f, 179.0f) * 0.5f));
+        float cosHalf = std::cos(glm::radians(std::clamp(n->spotAngle, 0.0f, lightAngleMax(*n)) * 0.5f));
         glm::vec3 col = glm::pow(n->color, glm::vec3(2.2f)) * n->brightness;
+        if (sh.surface) {
+            LightItem it{glm::vec4(pos, n->range), glm::vec4(col, 3.0f), glm::vec4(sh.halfU, cosHalf), glm::length(pos - camPos), n};
+            it.rectV = sh.halfV;
+            it.normal = sh.dir;
+            lights.push_back(it);
+            return;
+        }
         lights.push_back({glm::vec4(pos, n->range), glm::vec4(col, n->lightType == LightType::Spot ? 1.0f : 0.0f),
-                          glm::vec4(dir, cosHalf), glm::length(pos - camPos), n});
+                          glm::vec4(sh.dir, cosHalf), glm::length(pos - camPos), n});
     });
     std::sort(lights.begin(), lights.end(), [](auto& a, auto& b) { return a.dist < b.dist; });
     const int most = std::min({kMaxLights, gs.maxLights, m_litLights});
@@ -1111,8 +1121,10 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
     for (const LightItem& l : lights) {
         if (m_fogLightCount >= 8) break;
         m_fogLightPos[m_fogLightCount] = l.pos;
-        m_fogLightColor[m_fogLightCount] = l.col;
-        m_fogLightDir[m_fogLightCount] = l.dir;
+        // (A surface light glows in the fog like a spot light out of the middle of its side.)
+        const bool surf = l.col.w > 2.5f;
+        m_fogLightColor[m_fogLightCount] = surf ? glm::vec4(glm::vec3(l.col), 1.0f) : l.col;
+        m_fogLightDir[m_fogLightCount] = surf ? glm::vec4(l.normal, l.dir.w) : l.dir;
         ++m_fogLightCount;
     }
     // Bouncy light: soft coloured lights where sun and lamp light land (BounceLight.h),
@@ -1155,6 +1167,9 @@ void SceneRenderer::render(Scene& scene, const Camera& camera, Framebuffer& targ
             float slot = -1.0f;
             for (size_t k = 0; k < m_lampShadowNodes.size(); ++k)
                 if (m_lampShadowNodes[k] == lights[i].node) slot = (float)k;
+            // A surface light: its half height, and its shadow slot (-1 = none). It needs no
+            // wall: it only ever shines out of the side it's on.
+            if (lights[i].col.w > 2.5f) { extra[i] = glm::vec4(lights[i].rectV, slot); continue; }
             if (slot >= 0.0f) { extra[i] = glm::vec4(0.0f, 0.0f, 0.0f, slot); continue; }
             glm::vec4 clip = lightClips ? lights[i].clip : glm::vec4(0.0f);
             if (lights[i].node && lightClips) {

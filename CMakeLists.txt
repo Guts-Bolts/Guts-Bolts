@@ -1985,6 +1985,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(PathTracerTests tests/PathTracerTests.cpp)
     target_link_libraries(PathTracerTests PRIVATE gb_engine)
     add_test(NAME PathTracerTests COMMAND PathTracerTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # SurfaceLight: one side of a part glows (live view, path tracer, saving, Roblox files, scripts).
+    add_executable(SurfaceLightTests tests/SurfaceLightTests.cpp)
+    target_link_libraries(SurfaceLightTests PRIVATE gb_engine)
+    add_test(NAME SurfaceLightTests COMMAND SurfaceLightTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Studio's UI Designer: snapping, resize handles, scale vs pixels.
     add_executable(UiDesignerTests tests/UiDesignerTests.cpp)
     target_link_libraries(UiDesignerTests PRIVATE gb_engine)
