@@ -30,7 +30,9 @@ export const kTakedownNote = 200;
 
 // Games to take down the first time a new server version starts (once each, so an undo sticks):
 // { id, reason, note }, for a take-down the site's owner asks for before staff can do it by hand.
-export const START_TAKEDOWNS = [];
+export const START_TAKEDOWNS = [
+  { id: 'game-820d1da08d', reason: 'other', note: '' },   // "I lied, theres no game." (the owner asked, Dec 31 2026)
+];
 
 const okay = (extra) => Object.assign({ ok: true }, extra || {});
 const fail = (error) => ({ ok: false, error });
