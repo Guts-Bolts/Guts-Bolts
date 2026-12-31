@@ -130,6 +130,8 @@ if(GB_SERVER_ONLY)
     gb_embed("${CMAKE_SOURCE_DIR}/assets/catalog/mesh-catalog.gbitems" kMeshCatalogData "${GB_GENERATED}/MeshCatalogData.h")
     # The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
+    # The New Year 2027 hats, accessories and clothes (tools/make_new_year_2027.py), in both servers' catalogs.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/new-year/new-year-2027.gbitems" kNewYear2027Data "${GB_GENERATED}/NewYear2027Data.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -546,6 +548,8 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesD
 gb_embed("${CMAKE_SOURCE_DIR}/assets/catalog/mesh-catalog.gbitems" kMeshCatalogData "${GB_GENERATED}/MeshCatalogData.h")
 # The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
+# The New Year 2027 hats, accessories and clothes (tools/make_new_year_2027.py), in both servers' catalogs.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/new-year/new-year-2027.gbitems" kNewYear2027Data "${GB_GENERATED}/NewYear2027Data.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -1559,6 +1563,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerWardrobeTests gb_version)
     target_link_libraries(ServerWardrobeTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerWardrobeTests COMMAND ServerWardrobeTests)
+    # The New Year 2027 hats, accessories and clothes: in the C++ server's catalog too, free, wearable.
+    add_executable(ServerNewYear2027Tests tests/ServerNewYear2027Tests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerNewYear2027Tests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerNewYear2027Tests gb_version)
+    target_link_libraries(ServerNewYear2027Tests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerNewYear2027Tests COMMAND ServerNewYear2027Tests)
     add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerCosmeticsTests gb_version)

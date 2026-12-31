@@ -12,6 +12,7 @@
 #include "MeshCatalogData.h"     // assets/catalog/mesh-catalog.gbitems (mesh hairs, hats, accessories and gear)
 #include "BodyBundlesData.h"     // assets/bundles/body-bundles.gbitems (body bundles, also the worker's)
 #include "WardrobeData.h"        // assets/wardrobe/wardrobe-items.gbitems (hairstyles, hats and accessories, also the worker's)
+#include "NewYear2027Data.h"      // assets/new-year/new-year-2027.gbitems (New Year 2027 hats, accessories and clothes, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -2504,6 +2505,7 @@ void GbServer::addExampleGames() {
     addEventItems(kBodyBundlesData, kBodyBundlesDataSize);   // (made by tools/make_body_bundles.py)
     addEventItems(kMeshCatalogData, kMeshCatalogDataSize);   // (made by tools/make_mesh_catalog.py)
     addEventItems(kWardrobeData, kWardrobeDataSize);         // (made by tools/make_wardrobe_items.py)
+    addEventItems(kNewYear2027Data, kNewYear2027DataSize);   // (made by tools/make_new_year_2027.py)
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

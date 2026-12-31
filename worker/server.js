@@ -104,6 +104,7 @@ import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
 import bodyBundlesText from '../assets/bundles/body-bundles.gbitems';
 import meshCatalogText from '../assets/catalog/mesh-catalog.gbitems';
 import wardrobeText from '../assets/wardrobe/wardrobe-items.gbitems';
+import newYear2027Text from '../assets/new-year/new-year-2027.gbitems';
 // since: the app version a game needs. It stays private (only staff see it) until that version
 // is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
@@ -1146,6 +1147,7 @@ export class GbServerObject extends DurableObject {
     this.addEventItems(bodyBundlesText);   // (made by tools/make_body_bundles.py)
     this.addEventItems(meshCatalogText);   // hairs, hats, accessories and gear (tools/make_mesh_catalog.py)
     this.addEventItems(wardrobeText);   // hairstyles, hats and accessories (tools/make_wardrobe_items.py)
+    this.addEventItems(newYear2027Text);   // New Year 2027 hats, accessories and clothes (tools/make_new_year_2027.py)
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
