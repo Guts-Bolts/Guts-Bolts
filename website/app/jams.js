@@ -52,16 +52,16 @@ export function jamPages(ctx) {
     }
     const draw = (j) => {
       const entry = (g) => html`<div class="jam-entry ${j.myVote === g.id ? 'voted' : ''}">
-          <a href="#/game/${g.id}">${gamePic(g)}</a>
-          <div><a href="#/game/${g.id}"><b>${g.name}</b></a> <span class="small muted">by ${g.creatorName}</span>
+          <a href="#/game/${g.num || g.id}">${gamePic(g)}</a>
+          <div><a href="#/game/${g.num || g.id}"><b>${g.name}</b></a> <span class="small muted">by ${g.creatorName}</span>
             ${j.stage === 'voting' && signedIn() && g.id !== j.mine ? html`<p>${j.myVote === g.id
               ? html`<b>Your vote</b> <button class="btn small" data-jam="unvote">Take it back</button>`
               : g.played ? html`<button class="btn small green" data-jam="vote" data-game="${g.id}">Vote for this</button>`
-                : html`<a class="btn small" href="#/game/${g.id}">Play it to vote</a>`}</p>` : ''}
+                : html`<a class="btn small" href="#/game/${g.num || g.id}">Play it to vote</a>`}</p>` : ''}
             ${j.canEdit && j.stage !== 'over' ? html`<p><button class="btn small red" data-jam="remove" data-game="${g.id}">Take out</button></p>` : ''}</div></div>`;
       const results = j.results ? html`<div class="box"><h2 class="boxhead">Results</h2>
           ${j.results.ranked.length ? html`<ol class="jam-results">${j.results.ranked.map((g) => html`<li><span class="jam-place">${medal(g.place)}</span>
-            <a href="#/game/${g.id}"><b>${g.name}</b></a> <span class="small muted">by ${g.creatorName} &middot; ${g.votes} ${g.votes === 1 ? 'vote' : 'votes'}</span></li>`)}</ol>`
+            <a href="#/game/${g.num || g.id}"><b>${g.name}</b></a> <span class="small muted">by ${g.creatorName} &middot; ${g.votes} ${g.votes === 1 ? 'vote' : 'votes'}</span></li>`)}</ol>`
             : html`<p class="muted">Nobody entered this jam.</p>`}
           <p class="small muted">${j.results.counted} votes counted.${j.results.notCounted ? ' ' + j.results.notCounted + ' didn\'t count (more than one account on a device, or accounts waiting for a check).' : ''}</p></div>` : '';
       const enter = j.stage === 'making' && signedIn() ? html`<div class="box"><h2 class="boxhead">Your entry</h2>

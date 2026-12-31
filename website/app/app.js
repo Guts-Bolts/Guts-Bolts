@@ -408,7 +408,7 @@ const ratingLine = (a) => voteCount(a)
 
 function gameCard(g) {
   const n = playingNow[g.id] || g.playing || 0, liked = likedPercent(g);
-  return html`<a class="card" href="#/game/${g.id}">
+  return html`<a class="card" href="#/game/${assetNum(g)}">
     ${gamePic(g)}
     <div class="name">${g.featured ? html`<span title="Featured by staff">&#11088;</span> ` : ''}${g.name}</div>
     ${raw(promoLine(g))}
@@ -1022,7 +1022,7 @@ Object.assign(pages, academyPages({ html, show, call, pageCall, signedIn, toast,
 function feedList(feedR) {
   if (!feedR.ok || !feedR.feed.length) return html`<p class="muted small">Nothing yet. What your friends and the people you follow are up to, and what's new in your favourite games, shows up here.</p>`;
   const did = (x) => {
-    const link = x.assetKind === 'game' ? '#/game/' + x.id : x.assetKind === 'model' ? '#/library/' + (x.num || x.id) : '#/item/' + x.id;
+    const link = x.assetKind === 'game' ? '#/game/' + (x.num || x.id) : x.assetKind === 'model' ? '#/library/' + (x.num || x.id) : '#/item/' + x.id;
     const thing = html`<a class="link" href="${link}">${x.name}</a>`;
     if (x.kind === 'playing') return html`🎮 played ${thing}`;
     if (x.kind === 'badge') return html`🏅 earned the ${x.detail || ''} badge in ${thing}`;
@@ -1586,7 +1586,7 @@ pages.library = async (id = '') => {
   const a = r.asset;
   // Catalog items and games have their own pages already.
   if (isCatalogItem(a.kind)) { location.replace('#/item/' + a.id); return; }
-  if (a.kind === 'game') { location.replace('#/game/' + a.id); return; }
+  if (a.kind === 'game') { location.replace('#/game/' + assetNum(a)); return; }
   countView(a.id);
   const useIt = {
     decal: 'In Studio, select a Decal (or a Part) and paste the ID into its Texture. Scripts can use it too: decal.Texture = "' + assetNum(a) + '"',
@@ -1831,6 +1831,9 @@ pages.game = async (id) => {
   const [r, s] = await Promise.all([pageCall('list', { kind: 'game', limit: 100 }), pageCall('servers.list', { game: id })]);
   const g = r.ok && r.assets.find((a) => a.id === id || String(a.num) === id);
   if (!g) { show(html`<h1>Game not found</h1><p class="muted">${r.ok ? 'It may have been deleted, or its creator made it private.' : r.error}</p>`); return; }
+  // Games go by their number, like everything else (#/game/1012). Older links with the text ID
+  // ("#/game/game-820d1da08d") still work: they move to the number, keeping anything after "?".
+  if (g.num && !/^[0-9]+$/.test(g.id) && id !== String(g.num)) { const q = location.hash.split('?')[1]; location.replace('#/game/' + g.num + (q ? '?' + q : '')); return; }
   countView(g.id);
   const [pr, cr, lb, lr] = await Promise.all([pageCall('pass.list', { game: g.id }), pageCall('comments.list', { game: g.id }),
     pageCall('game.leaderboards', { id: g.id }), pageCall('gamelog.list', { id: g.id })]);
@@ -1890,7 +1893,8 @@ pages.game = async (id) => {
         <table class="stats game-stats">
           <tr><td>Playing</td><td>${g.playing || 0}</td><td>Visits</td><td>${g.plays || 0}</td></tr>
           <tr><td>Created</td><td>${new Date(g.created * 1000).toLocaleDateString()}</td><td>Updated</td><td>${ago(g.updated || g.created)}</td></tr>
-          <tr><td>Server size</td><td>${g.maxPlayers || 12}</td><td>Genre</td><td>${(g.genres || []).join(', ') || 'All'}</td></tr></table>
+          <tr><td>Server size</td><td>${g.maxPlayers || 12}</td><td>Genre</td><td>${(g.genres || []).join(', ') || 'All'}</td></tr>
+          <tr><td>Game ID</td><td>${assetNum(g)}</td><td></td><td></td></tr></table>
         <button class="btn green big" data-act="play" data-id="${g.id}" data-name="${g.name}">Play</button>
         ${mine ? html` <a class="btn" href="#/configure/${g.id}">Configure this game</a>
           <button class="btn" data-act="editInStudio" data-id="${g.id}" data-name="${g.name}">Edit in Studio</button>
@@ -2007,7 +2011,7 @@ pages.feedback = async (id) => {
   const tabs = [['open', 'Open', r.counts.open], ['bug', 'Bugs', r.counts.bug], ['idea', 'Ideas', r.counts.idea], ['other', 'Other', r.counts.other],
     ['done', 'Done', r.counts.done], ['all', 'All', r.counts.open + r.counts.done]];
   const icon = { bug: '🐞', idea: '💡', other: '💬' };
-  show(html`<p class="small"><a href="#/game/${r.game.id}">&larr; ${r.game.name}</a></p>
+  show(html`<p class="small"><a href="#/game/${r.game.num || r.game.id}">&larr; ${r.game.name}</a></p>
     <h1>Player feedback</h1>
     <p class="muted small">Bug reports and ideas players sent about <b>${r.game.name}</b>. Only you (and staff) can see them. Mark each one done when you've dealt with it.</p>
     <div class="tabs feedback-tabs">${tabs.map(([k, label, n]) => html`<a class="btn ${r.show === k ? 'blue' : ''}" href="#/feedback/${r.game.id}?show=${k}">${label} (${n})</a>`)}</div>
@@ -2527,7 +2531,7 @@ async function fyxaAssetsPage(head) {
   }[reason] || (reason ? String(reason).replaceAll('_', ' ') : 'Eligible'));
   const card = ({ asset, state, error }) => html`<div class="box fyxa-asset">
     <div class="row" style="align-items:center;justify-content:space-between;gap:12px">
-      <div><b><a href="${asset.kind === 'game' ? '#/game/' + asset.id : isCatalogItem(asset.kind) ? '#/item/' + asset.id : '#/library/' + asset.id}">${asset.name || asset.id}</a></b>
+      <div><b><a href="${asset.kind === 'game' ? '#/game/' + assetNum(asset) : isCatalogItem(asset.kind) ? '#/item/' + asset.id : '#/library/' + asset.id}">${asset.name || asset.id}</a></b>
         <div class="small muted">${KINDS[asset.kind] || asset.kind} · ID ${assetNum(asset)} · ${(asset.access || 'public') === 'public' ? 'Public' : 'Private'}</div></div>
       <span class="small">${state ? 'Rights: ' + state.rightsStatus.replaceAll('_', ' ') : error ? 'Status unavailable' : 'Not configured'}</span>
     </div>
@@ -2657,7 +2661,7 @@ pages.create = async (tab = 'games') => {
       ${a.kind === 'decal' || a.kind === 'audio' ? html`<span class="badge-pill">${a.access === 'private' ? 'Private' : 'Public'}</span>
         <button class="btn small" data-act="modelAccess" data-id="${a.id}" data-access="${a.access === 'private' ? 'public' : 'private'}">Make ${a.access === 'private' ? 'public' : 'private'}</button>
         <button class="btn small" data-act="copyId" data-id="${assetNum(a)}">Copy ID</button>` : ''}
-      ${a.kind === 'game' ? html`<a class="btn small" href="#/game/${a.id}">View</a>
+      ${a.kind === 'game' ? html`<a class="btn small" href="#/game/${assetNum(a)}">View</a>
         <a class="btn small blue" href="#/configure/${a.id}">Configure</a>
         <button class="btn small" data-act="editInStudio" data-id="${a.id}" data-name="${a.name}">Edit in Studio</button>` : ''}
       <button class="btn small red" data-act="deleteAsset" data-id="${a.id}" data-name="${a.name}">Delete</button></div>`;
@@ -3031,7 +3035,7 @@ const INVENTORY_GROUPS = [['all', 'All'], ['limited', 'Limiteds'],
   ['emotes', 'Emotes', [['emote', 'Emotes'], ['animpacks', 'Animation Packs']]],
   ['creations', 'Creations', [['games', 'Games'], ['audio', 'Audio'], ['models', 'Models'], ['decals', 'Decals'], ['plugins', 'Plugins'], ['animations', 'Animations']]]];
 const INVENTORY_TABS = INVENTORY_GROUPS.flatMap((g) => [g, ...(g[2] || [])]);
-const INVENTORY_LINK = { game: (a) => '#/game/' + a.id, audio: (a) => '#/library/' + assetNum(a), decal: (a) => '#/library/' + assetNum(a),
+const INVENTORY_LINK = { game: (a) => '#/game/' + assetNum(a), audio: (a) => '#/library/' + assetNum(a), decal: (a) => '#/library/' + assetNum(a),
   plugin: (a) => '#/library/' + assetNum(a), model: (a) => '#/library/' + assetNum(a), animation: (a) => '#/library/' + assetNum(a) };
 const INVENTORY_ICON = { game: '&#127918;', audio: '&#127925;', decal: '&#128444;', plugin: '&#129513;', model: '&#129521;', animation: '&#127939;' };
 function inventoryCard(a) {   // an item card, plus which numbered copies of a Limited they hold
