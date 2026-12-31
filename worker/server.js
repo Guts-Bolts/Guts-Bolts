@@ -81,6 +81,7 @@ import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote }
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
 import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
 import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow, signupRow } from './active.js';   // weekly active people (Staff > Numbers)
+import { localPathProblem } from './local-paths.js';   // games that point at files on their maker's computer
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
@@ -4806,6 +4807,7 @@ export class GbServerObject extends DurableObject {
         } else delete meta.drawing;
       }
       if (kind === 'game' && !isJson(data)) return fail('That isn\'t a Guts&Bolts game file.');
+      if (kind === 'game') { const problem = localPathProblem(data); if (problem) return fail(problem); }   // (local-paths.js)
       if (kind === 'plugin' && !data.length) return fail('That plugin is empty.');
       // A plugin's version ("1.2"), shown in the Library. (src/server has the same.)
       if (kind === 'plugin') { const v = say(str(args, 'version'), 20); if (v) meta.version = v; else delete meta.version; }
@@ -5080,6 +5082,7 @@ export class GbServerObject extends DurableObject {
       try { data = b64ToBytes(str(args, 'data')); } catch { return fail('The upload got scrambled. Try again.'); }
       if (data.length > maxSize(a.kind)) return fail('That\'s too big.');
       if (a.kind === 'game' && !isJson(data)) return fail('That isn\'t a Guts&Bolts game file.');
+      if (a.kind === 'game') { const problem = localPathProblem(data); if (problem) return fail(problem); }   // (local-paths.js)
       if (a.kind === 'gear') { const problem = gearProblem(data); if (problem) return fail(problem); }
       if (isEmoteItem(a.kind)) { const problem = emoteProblem(a.kind, data); if (problem) return fail(problem); }
       // A 3D accessory made in Studio: a new version of its model (e.g. with its pictures uploaded).

@@ -323,7 +323,8 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
     if (name == "playtest_input" || name == "camera" || name == "screenshot" || name == "run_lua" || name == "save_game")
         return runPlayAiTool(name, args);   // (AiPlayTools.cpp)
     if (name == "search_scripts" || name == "replace_in_scripts" || name == "duplicate_object" || name == "move_object" ||
-        name == "group_objects" || name == "attributes_and_tags" || name == "lighting_effects" || name == "library")
+        name == "group_objects" || name == "attributes_and_tags" || name == "lighting_effects" || name == "library" ||
+        name == "upload_asset")
         return runStudioAiTool(name, args);   // (AiStudioTools.cpp)
     SceneNode* const root = m_scene->root();
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
