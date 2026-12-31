@@ -100,3 +100,24 @@ test('the update log and the roadmap say what was added', () => {
   const road = readFileSync(new URL('../roadmap/wardrobe-items.js', import.meta.url), 'utf8');
   assert.match(road, /status: 'done'/);
 });
+
+// Hair is a round cap plus lots of separate clumps (locks) that taper to points, not one smooth
+// shell over the head (that read as a box). Count each hair's separate pieces of mesh.
+test('the hairstyles (but the buzz cut) are built from lots of separate clumps', () => {
+  const pieces = (mesh) => {
+    const n = mesh.v.length / 3, up = Array.from({ length: n }, (_, i) => i);
+    const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (const f of mesh.f) for (let k = 1; k < f.length; ++k) up[find(f[k])] = find(f[0]);
+    return new Set(Array.from({ length: n }, (_, i) => find(i))).size;
+  };
+  const hairs = file.items.filter((it) => it.kind === 'hair');
+  assert.ok(hairs.length >= 10, 'at least 10 hairstyles: ' + hairs.length);
+  for (const it of hairs) {
+    if (it.id === 'item-wardrobe-buzz-cut') continue;
+    const count = pieces(it.accessory.node.children[0].mesh);
+    assert.ok(count >= 25, it.id + ' has ' + count + ' pieces');
+  }
+  // The same items as before keep their ids (so whoever has one keeps it).
+  for (const id of ['buzz-cut', 'pixie-cut', 'low-ponytail', 'long-locs', 'curtain-bangs', 'back-braid', 'slicked-back'])
+    assert.ok(hairs.some((it) => it.id === 'item-wardrobe-' + id), id + ' is still there');
+});

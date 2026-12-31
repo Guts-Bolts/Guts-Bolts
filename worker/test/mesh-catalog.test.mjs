@@ -30,7 +30,7 @@ test('lots of hairs, hats, accessories and gear, each a real textured mesh', () 
     assert.equal(part.shape, 'Mesh', it.id + ' is a mesh, not blocks');
     const m = part.mesh;
     const corners = m.v.length / 3;
-    assert.ok(corners > 150 && corners < 5000, it.id + ' is a real (not too big) mesh: ' + corners);
+    assert.ok(corners > 150 && corners < 8000, it.id + ' is a real (not too big) mesh: ' + corners);
     assert.ok(m.v.every((x) => Math.abs(x) <= 0.5001), 'points fit the part');
     assert.equal(m.uv.length, m.f.length, 'u,v for every face');
     m.f.forEach((f, i) => assert.equal(m.uv[i].length, f.length * 2));
