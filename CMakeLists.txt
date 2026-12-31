@@ -90,6 +90,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerForum.cpp
     src/server/ServerItems.cpp
     src/online/Protocol.cpp
+    src/online/LocalAssets.cpp
     src/online/MemoryStore.cpp
     src/core/Account.cpp
     src/core/TextFilter.cpp
@@ -747,6 +748,7 @@ add_library(gb_engine STATIC
     src/online/MemoryStore.cpp
     src/online/OnlineClient.cpp
     src/online/AssetCache.cpp
+    src/online/LocalAssets.cpp
     src/game/Catalog.cpp
     src/game/TouchControls.cpp
     src/net/Socket.cpp
@@ -1123,6 +1125,7 @@ set(EDITOR_SOURCES
     src/editor/EditorCompare.cpp
     src/editor/SceneDiff.cpp
     src/editor/EditorOnline.cpp
+    src/editor/EditorLocalFiles.cpp
     src/editor/EditorPlatform.cpp
     src/editor/EditorPhoneTest.cpp
     src/editor/EditorStressTest.cpp
@@ -1776,6 +1779,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(StudioRelayApprovalTests tests/StudioRelayApprovalTests.cpp)
     target_include_directories(StudioRelayApprovalTests PRIVATE src/)
     add_test(NAME StudioRelayApprovalTests COMMAND StudioRelayApprovalTests)
+endif()
+# Files only on a game maker's computer: found, swapped for uploads, refused by the server.
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(LocalAssetsTests tests/LocalAssetsTests.cpp src/online/LocalAssets.cpp)
+    target_include_directories(LocalAssetsTests PRIVATE src/)
+    target_link_libraries(LocalAssetsTests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME LocalAssetsTests COMMAND LocalAssetsTests "${CMAKE_SOURCE_DIR}/games")
 endif()
 
 # MCP HTTP wire-envelope compatibility: stateless 2026-07-28 and legacy sessions.

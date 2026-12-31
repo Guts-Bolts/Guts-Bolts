@@ -9,9 +9,11 @@
 //   lighting_effects    screen effects and the sky in Lighting (bloom, colour correction, sun
 //                       rays, blur, depth of field, Sky, Atmosphere, Clouds) and ready-made looks
 //   library             search the Guts&Bolts Library and add free models, decals and sounds
+//   upload_asset        upload pictures and sounds from this computer (never leave a file path in a game)
 // The tool descriptions are in AiTools.cpp; Editor::runAiTool sends these here.
 #include "Editor.h"
 #include "FyxaLibrary.h"
+#include "../online/LocalAssets.h"
 #include "../online/OnlineClient.h"
 #include "../scene/Scene.h"
 #include "../scene/SceneNode.h"
@@ -210,7 +212,9 @@ AiToolResult Editor::runStudioAiTool(const std::string& name, const json& args) 
     };
     auto byIdExpr = [](const SceneNode* n) { return "__gb_byId(" + std::to_string(n->id) + ")"; };
     const bool changes = name != "search_scripts" && !(name == "attributes_and_tags" && str("action") == "get") &&
-                         !(name == "lighting_effects" && str("action") == "list") && !(name == "library" && str("action") == "search");
+                         !(name == "lighting_effects" && str("action") == "list") && !(name == "library" && str("action") == "search") &&
+                         !(name == "upload_asset" && (str("action") == "check" ||
+                                                      (str("action").empty() && str("path").empty() && str("folder").empty() && !args.contains("paths"))));
     if (changes && m_playing)
         return fail("PLAYTEST_RUNNING", "Stop the playtest first: changes made during a playtest are thrown away.",
                     "playtest stop, then try again.");
@@ -709,6 +713,158 @@ AiToolResult Editor::runStudioAiTool(const std::string& name, const json& args) 
                 finish(okResult(d));
             });
         });
+        return pending;
+    }
+    // ------------------------------------------------------------ upload_asset
+    // Pictures and sounds on this computer, uploaded to Guts&Bolts so every player gets them
+    // (EditorLocalFiles.cpp). An AI agent must never leave "C:/Users/..." paths in a game.
+    if (name == "upload_asset") {
+        const bool given = !str("path").empty() || !str("folder").empty() || args.contains("paths");
+        const std::string action = str("action").empty() ? (given ? "upload" : "check") : str("action");
+        if (action != "check" && action != "game" && action != "upload")
+            return fail("INVALID_INPUT", "action is check, game or upload.", "check lists the files only on this computer; game uploads them all; "
+                        "upload sends the path / paths / folder you give.", {{"valid_choices", json::array({"check", "game", "upload"})}});
+        if (action == "check") {
+            json d = localFilesReport();
+            const size_t up = d["upload"].size(), stop = d["blockers"].size();
+            d["note"] = up + stop == 0 ? "Every picture and sound in this game is uploaded (gb:<id>), built in, or came with Guts&Bolts."
+                      : stop ? "Publishing is blocked until the blockers are fixed: " + localFilesMessage(d)
+                             : "Publish uploads these by itself, or call upload_asset {action: \"game\"} to upload them now.";
+            return done(d);
+        }
+        // Fyxa never reads the person's own files; agents they run on their computer (with its files) do.
+        if (m_aiSource == "Fyxa")
+            return fail("NOT_ALLOWED", "Fyxa doesn't upload files from this computer.",
+                        "Ask the person to upload the picture or sound on the Create page, then use its gb:<id>.");
+        if (!Online::configured() || !Online::online())
+            return fail("NOT_SIGNED_IN", "Studio isn't signed in to Guts&Bolts, so it can't upload files.",
+                        "Ask the person to sign in to Studio (top right), then try again.");
+        if (Online::isGuest()) return fail("NOT_SIGNED_IN", "Guests can't upload files.", "Ask the person to sign up or sign in first.");
+        if (m_onlineBusy) return fail("BUSY", "Another upload or publish is still going.", "Wait a moment, then try again.");
+        auto wait = std::make_shared<LibraryWait>();
+        auto finish = [wait](AiToolResult r) { wait->result = std::move(r); wait->finished = true; };
+        AiToolResult pending;
+        pending.data = {{"success", true}, {"operation", name}, {"status", "uploading"}};
+        pending.text = pending.data.dump(1);
+        pending.wait = [wait](AiToolResult& r, bool final) {
+            if (!wait->finished && !final) return false;
+            if (wait->finished) r = wait->result;
+            else {
+                r.error = true;
+                r.data = {{"success", false}, {"operation", "upload_asset"},
+                          {"error", {{"code", "TIMED_OUT"}, {"message", "The uploads are still going."}, {"recoverable", true},
+                                     {"suggested_action", "Wait, then upload_asset {action: \"check\"} shows what's left."}}}};
+                r.text = r.data.dump(1);
+            }
+            r.wait = nullptr;
+            return true;
+        };
+        auto result = [](bool ok, json d, const std::string& code = "", const std::string& message = "", const std::string& next = "") {
+            AiToolResult r;
+            d["success"] = ok;
+            d["operation"] = "upload_asset";
+            if (!ok) d["error"] = {{"code", code}, {"message", message}, {"recoverable", true}, {"suggested_action", next}};
+            r.error = !ok;
+            r.text = d.dump(1);
+            r.data = std::move(d);
+            return r;
+        };
+        if (action == "game") {
+            m_onlineBusy = true;
+            uploadGameFiles(m_scene->info().title, [this, finish, result](bool ok, const std::string& message, const json& report) {
+                m_onlineBusy = false;
+                json d = {{"uploaded", report.value("uploaded", json::array())}, {"warnings", report.value("warnings", json::array())},
+                          {"blockers", report.value("blockers", json::array())}};
+                if (!ok) { finish(result(false, d, report["blockers"].empty() ? "UPLOAD_FAILED" : "CANT_UPLOAD", message,
+                                         "Fix what it says (or upload those files with upload_asset {path / folder}), then try again.")); return; }
+                d["note"] = d["uploaded"].empty() ? "Nothing to upload: every file is uploaded already or came with Guts&Bolts."
+                                                  : "Uploaded, and the game uses their gb:<id>s now (undo takes it back; the uploads stay).";
+                finish(result(true, d));
+            });
+            return pending;
+        }
+        // upload: the files given.
+        std::vector<std::string> files;
+        std::string folder = str("folder");
+        if (!str("path").empty()) files.push_back(str("path"));
+        if (args.contains("paths")) {
+            if (!args["paths"].is_array()) return fail("INVALID_INPUT", "`paths` must be a list of file paths.", "Like [\"C:/art/a.png\", \"C:/art/b.wav\"].");
+            for (const auto& p : args["paths"]) if (p.is_string() && !p.get<std::string>().empty()) files.push_back(p.get<std::string>());
+        }
+        if (!folder.empty()) {
+            std::string why;
+            std::vector<std::string> inside = localFolderFiles(folder, why);
+            if (inside.empty()) return fail("NOT_FOUND", why, "Give the folder's full path.");
+            files.insert(files.end(), inside.begin(), inside.end());
+        }
+        if (files.empty()) return fail("INVALID_INPUT", "Give `path`, `paths` or `folder`.", "Or action \"game\" to upload every local file the game uses.");
+        if (files.size() > 60)
+            return fail("TOO_MANY", std::to_string(files.size()) + " files is too many at once (60 at most).", "Upload them in parts with `paths`.");
+        for (const std::string& f : files) {
+            if (LocalAssets::uploadKind(f).empty())
+                return fail("CANT_UPLOAD", "\"" + LocalAssets::fileName(f) + "\" can't be uploaded: only .png / .jpg pictures and "
+                            ".mp3 / .wav / .ogg / .flac sounds.", "Save it as one of those first.");
+            if (!localFileExists(f))
+                return fail("NOT_FOUND", "\"" + LocalAssets::fileName(f) + "\" isn't on this computer.", "Give the file's full path.");
+        }
+        const bool replace = args.value("replace_in_game", true) && !m_playing;
+        const std::string title = str("name");
+        struct Up { std::vector<std::string> files; size_t at = 0; json uploaded = json::array(); std::map<std::string, std::string> swaps; };
+        auto st = std::make_shared<Up>();
+        st->files = std::move(files);
+        const std::string game = m_scene->info().title.empty() ? std::string("a game") : "\"" + m_scene->info().title + "\"";
+        m_onlineBusy = true;
+        auto step = std::make_shared<std::function<void()>>();
+        *step = [this, st, step, finish, result, replace, title, game, folder]() {
+            if (st->at >= st->files.size()) {
+                m_onlineBusy = false;
+                int replaced = 0;
+                if (replace) {
+                    for (const auto& [from, to] : st->swaps) m_uploadedFiles[from] = to;
+                    replaced = applyFileSwaps(st->swaps);
+                }
+                json d = {{"uploaded", st->uploaded}, {"replaced_in_game", replaced}};
+                if (!folder.empty()) {
+                    // Scripts that join a folder and a file name ("DIR .. file") can't be swapped one by one:
+                    // here's a table to use instead.
+                    std::string lua = "local ASSETS = {\n";
+                    for (const auto& u : st->uploaded)
+                        lua += "    [\"" + u.value("name", std::string()) + "\"] = \"" + u.value("asset", std::string()) + "\",\n";
+                    lua += "}\n";
+                    d["lua_table"] = lua;
+                }
+                json left = localFilesReport()["blockers"];
+                if (!left.empty()) {
+                    d["still_blocked"] = left;
+                    d["note"] = "Uploaded. The game still uses files only on this computer: " + localFilesMessage({{"blockers", left}}) +
+                                (folder.empty() ? "" : " Where a script joins the folder and a file name, put lua_table in the script and use "
+                                                       "ASSETS[name] instead of the folder path.");
+                } else {
+                    d["note"] = "Uploaded. Use each \"asset\" (gb:<id>) wherever the game needs the file: Sounds.Play(\"gb:12\"), "
+                                "part.Texture = \"gb:12\", SurfaceAppearance.ColorMap = \"gb:12\"... Never a path on this computer.";
+                }
+                finish(result(true, d));
+                return;
+            }
+            const std::string file = st->files[st->at];
+            const std::string nm = LocalAssets::fileName(file);
+            const std::string shown = !title.empty() && st->files.size() == 1 ? title : std::string();
+            uploadOneFile(file, shown, "Used by " + game + ".", [this, st, step, finish, result, file, nm](bool ok, const std::string& r, bool review) {
+                if (!ok) {
+                    m_onlineBusy = false;
+                    json d = {{"uploaded", st->uploaded}, {"not_uploaded", json::array()}};
+                    for (size_t i = st->at; i < st->files.size(); ++i) d["not_uploaded"].push_back(st->files[i]);
+                    finish(result(false, d, "UPLOAD_FAILED", "Couldn't upload \"" + nm + "\": " + r,
+                                  "The ones in `uploaded` worked. Try the rest again later (uploads have an hourly limit)."));
+                    return;
+                }
+                st->uploaded.push_back({{"file", file}, {"name", nm}, {"asset", r}, {"review", review}});
+                st->swaps[file] = r;
+                ++st->at;
+                (*step)();
+            });
+        };
+        (*step)();
         return pending;
     }
     return passOn(fail("UNKNOWN_TOOL", "No such tool here.", "Check the tool list."));
