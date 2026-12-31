@@ -81,6 +81,7 @@ import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote }
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
 import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
 import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow, signupRow } from './active.js';   // weekly active people (Staff > Numbers)
+import { localPathProblem } from './local-paths.js';   // games that point at files on their maker's computer
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
@@ -1007,6 +1008,18 @@ function fnv(text) {
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16);
 }
+// What a saved row holds, in short (two different hashes and the length): flush only writes an
+// asset whose row would change. Cloudflare counts every row written, and the server starting up
+// (which happens many times a day when nobody's on) used to write every built-in item again.
+function rowSig(text) {
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995); b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + text.length;
+}
 
 // --- the server -------------------------------------------------------------------
 export class GbServerObject extends DurableObject {
@@ -1095,7 +1108,9 @@ export class GbServerObject extends DurableObject {
     // What changed and needs writing (set up first: loading can already change things).
     this.dirty = { users: new Set(), assets: new Set(), groups: new Set(), forum: new Set(), ids: false, trades: false, updates: false, reports: false, staffLog: false, tickets: false, connect: false, promos: false, roadmap: false, events: false };
     for (const r of this.sql.exec('SELECT id, data FROM users')) this.users.set(r.id, JSON.parse(r.data));
+    this.assetRows = new Map();   // asset id -> rowSig of its saved row (see flush)
     for (const r of this.sql.exec('SELECT id, data FROM assets')) {
+      this.assetRows.set(r.id, rowSig(r.data));
       const a = JSON.parse(r.data);
       if (alwaysFree(a.kind)) a.price = 0;   // decals and audio are always free now
       this.assets.set(r.id, a);
@@ -1201,8 +1216,15 @@ export class GbServerObject extends DurableObject {
     }
     for (const id of this.dirty.assets) {
       const a = this.assets.get(id);
-      if (a) this.sql.exec('INSERT OR REPLACE INTO assets (id, data) VALUES (?, ?)', id, JSON.stringify(a));
-      else this.sql.exec('DELETE FROM assets WHERE id = ?', id);
+      if (a) {
+        const data = JSON.stringify(a), sig = rowSig(data);
+        if (this.assetRows.get(id) === sig) continue;   // (the same as what's saved: nothing to write)
+        this.sql.exec('INSERT OR REPLACE INTO assets (id, data) VALUES (?, ?)', id, data);
+        this.assetRows.set(id, sig);
+      } else if (this.assetRows.has(id)) {
+        this.sql.exec('DELETE FROM assets WHERE id = ?', id);
+        this.assetRows.delete(id);
+      }
     }
     for (const id of this.dirty.groups) {
       const g = this.groups.get(id);
@@ -2828,8 +2850,10 @@ export class GbServerObject extends DurableObject {
     if (me.deleted) return { bad: fail('This account was deleted.') };
     if (!owner && me.keyRevoked)
       return { bad: fail('This device was logged out because the account\'s password was reset. Log in again with the new password.') };
+    // (when they were last seen is only saved once a minute: online needs 150 seconds, and
+    // writing the account on every request was most of a busy day's writes)
+    if (t - (me.lastSeen || 0) >= 60) this.saveUser(me);
     me.lastSeen = t;
-    this.saveUser(me);
     if (me.banned && me.bannedUntil && t >= me.bannedUntil) {   // a timed ban is over
       me.banned = false;
       delete me.banReason; delete me.banNote; delete me.bannedAt; delete me.bannedUntil;
@@ -4806,6 +4830,7 @@ export class GbServerObject extends DurableObject {
         } else delete meta.drawing;
       }
       if (kind === 'game' && !isJson(data)) return fail('That isn\'t a Guts&Bolts game file.');
+      if (kind === 'game') { const problem = localPathProblem(data); if (problem) return fail(problem); }   // (local-paths.js)
       if (kind === 'plugin' && !data.length) return fail('That plugin is empty.');
       // A plugin's version ("1.2"), shown in the Library. (src/server has the same.)
       if (kind === 'plugin') { const v = say(str(args, 'version'), 20); if (v) meta.version = v; else delete meta.version; }
@@ -5080,6 +5105,7 @@ export class GbServerObject extends DurableObject {
       try { data = b64ToBytes(str(args, 'data')); } catch { return fail('The upload got scrambled. Try again.'); }
       if (data.length > maxSize(a.kind)) return fail('That\'s too big.');
       if (a.kind === 'game' && !isJson(data)) return fail('That isn\'t a Guts&Bolts game file.');
+      if (a.kind === 'game') { const problem = localPathProblem(data); if (problem) return fail(problem); }   // (local-paths.js)
       if (a.kind === 'gear') { const problem = gearProblem(data); if (problem) return fail(problem); }
       if (isEmoteItem(a.kind)) { const problem = emoteProblem(a.kind, data); if (problem) return fail(problem); }
       // A 3D accessory made in Studio: a new version of its model (e.g. with its pictures uploaded).

@@ -1,0 +1,44 @@
+# Files that come with Guts&Bolts, so a game can use them by this path and everyone has them
+# (src/online/LocalAssets.h). Every file in a folder here is listed; worker/test/local-paths.test.mjs
+# checks this list. Remake it: find games -mindepth 2 -type f | sed 's|^games/||' | LC_ALL=C sort
+Ball Bearing Bash/bumper.wav
+Ball Bearing Bash/fall.wav
+Ball Bearing Bash/floor.png
+Ball Bearing Bash/gem.wav
+Ball Bearing Bash/grow.wav
+Ball Bearing Bash/hill.png
+Ball Bearing Bash/icon_amethyst.png
+Ball Bearing Bash/icon_bubblegum.png
+Ball Bearing Bash/icon_galaxy.png
+Ball Bearing Bash/icon_hot.png
+Ball Bearing Bash/icon_lemon.png
+Ball Bearing Bash/icon_mint.png
+Ball Bearing Bash/icon_ocean.png
+Ball Bearing Bash/icon_ruby.png
+Ball Bearing Bash/icon_sunburst.png
+Ball Bearing Bash/icon_zombie.png
+Ball Bearing Bash/jump.wav
+Ball Bearing Bash/land.wav
+Ball Bearing Bash/lobby.png
+Ball Bearing Bash/marble_amethyst.png
+Ball Bearing Bash/marble_bubblegum.png
+Ball Bearing Bash/marble_galaxy.png
+Ball Bearing Bash/marble_hot.png
+Ball Bearing Bash/marble_lemon.png
+Ball Bearing Bash/marble_mint.png
+Ball Bearing Bash/marble_ocean.png
+Ball Bearing Bash/marble_ruby.png
+Ball Bearing Bash/marble_shine.png
+Ball Bearing Bash/marble_sunburst.png
+Ball Bearing Bash/marble_zombie.png
+Ball Bearing Bash/pad.wav
+Ball Bearing Bash/power.wav
+Ball Bearing Bash/power_big.png
+Ball Bearing Bash/power_propeller.png
+Ball Bearing Bash/power_spring.png
+Ball Bearing Bash/power_turbo.png
+Ball Bearing Bash/propeller.wav
+Ball Bearing Bash/ramp.png
+Ball Bearing Bash/roll.wav
+Ball Bearing Bash/turbo.wav
+Ball Bearing Bash/vote.wav
