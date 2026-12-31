@@ -88,7 +88,10 @@ void PlayerApp::giveGear(const std::string& gameKey) {
             text << f.rdbuf();
             json m = json::parse(text.str(), nullptr, false);
             if (!m.is_object() || !m.contains("nodes") || !m["nodes"].is_array() || m["nodes"].empty()) return;
-            if (auto tool = Serializer::nodeFromString(m["nodes"][0].dump(), true)) m_session->addGear(std::move(tool));
+            if (auto tool = Serializer::nodeFromString(m["nodes"][0].dump(), true)) {
+                m_session->addGear(std::move(tool));
+                Online::fetchSounds(*m_scene);   // (its pictures: a mesh gear's texture is a "gb:" decal)
+            }
         });
     }
 }
