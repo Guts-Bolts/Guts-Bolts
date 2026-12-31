@@ -2232,6 +2232,7 @@
 "GUTS&BOLTS GAMES"
 "Game"
 "Game Badges ("
+"Game ID"
 "Game Pass"
 "Game Settings"
 "Game Settings (title, description...)"

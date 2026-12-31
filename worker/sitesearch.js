@@ -90,7 +90,7 @@ export function installSiteSearch(Cls, isCatalogItem) {
         if (!s) continue;
         const c = this.users.get(a.creator);
         found.games.push([s, a.plays || 0, low(a.name), { id: a.id, title: a.name, sub: 'by ' + (c ? c.name : a.builtin ? 'Guts' : '?') + ' · ' + (a.plays || 0) + ' plays',
-          href: '#/game/' + a.id, pic: a.thumb ? '/thumb/' + encodeURIComponent(a.id) + '?v=' + a.thumb : a.icon ? '/icon/' + encodeURIComponent(a.id) : '' }]);
+          href: '#/game/' + (/^[0-9]+$/.test(a.id) || !a.num ? a.id : a.num), pic: a.thumb ? '/thumb/' + encodeURIComponent(a.id) + '?v=' + a.thumb : a.icon ? '/icon/' + encodeURIComponent(a.id) : '' }]);
       } else if (isCatalogItem(a.kind)) {
         if (!this.canPlay(a, me) || !ratingAllowed(a, me)) continue;
         const s = searchScore(a.name, a.description || '', words);

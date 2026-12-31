@@ -39,13 +39,13 @@ export function discoverPages(ctx) {
     ]);
     const g = today.ok ? today.game : null;
     const dayBox = html`<div class="box gotd-box"><div class="gotd">
-        ${g ? html`<a class="gotd-pic" href="#/game/${g.id}">${gamePic(g)}</a>` : ''}
+        ${g ? html`<a class="gotd-pic" href="#/game/${g.num || g.id}">${gamePic(g)}</a>` : ''}
         <div class="gotd-text"><span class="portal-kicker">GAME OF THE DAY${today.ok && today.staffPick ? ' · STAFF PICK' : ''}</span>
-          ${g ? html`<h2><a href="#/game/${g.id}">${g.name}</a></h2>
+          ${g ? html`<h2><a href="#/game/${g.num || g.id}">${g.name}</a></h2>
               <p class="small muted">by ${g.group ? g.group.name : g.creatorName} &middot; ${g.plays || 0} visits${(g.likes || 0) + (g.dislikes || 0)
                 ? html` &middot; &#128077; ${Math.round(100 * g.likes / (g.likes + g.dislikes))}%` : ''}</p>
               ${g.description ? html`<p class="gotd-about">${g.description.slice(0, 180)}${g.description.length > 180 ? '…' : ''}</p>` : ''}
-              <p><a class="btn green" href="#/game/${g.id}">Play it</a> ${surpriseButtons}</p>`
+              <p><a class="btn green" href="#/game/${g.num || g.id}">Play it</a> ${surpriseButtons}</p>`
             : html`<h2>No game today yet</h2><p class="small muted">Once some games are published, one gets picked every day.</p><p>${surpriseButtons}</p>`}
           <p class="small muted">A new one every day at midnight (UTC).</p>
           ${isStaff() ? html`<form class="disc-pick" data-disc-pick><input name="game" placeholder="Game ID (empty = pick by itself)" aria-label="Game ID">
@@ -99,7 +99,7 @@ export function discoverPages(ctx) {
         const r = await call('discover.random', { gem: d.gem === '1' });
         b.disabled = false;
         if (!r.ok) { toast(r.error); return; }
-        go('#/game/' + r.game.id);
+        go('#/game/' + (r.game.num || r.game.id));
       } else if (d.disc === 'newlist') {
         document.querySelectorAll('.modal').forEach((m) => m.remove());
         go(b.getAttribute('href'));
