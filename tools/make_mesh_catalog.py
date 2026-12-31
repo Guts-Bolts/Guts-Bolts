@@ -320,10 +320,10 @@ LOCK_PLUMP = 1.0    # how much thicker than drawn add_lock makes a lock (the hai
 
 
 def hair_style(make):
-    """For the hairs: their locks a little thicker than drawn, so the hair has some body."""
+    """For the hairs: their locks a little thinner than drawn, so the hair sits close to the head."""
     def run():
         global LOCK_PLUMP
-        LOCK_PLUMP = 1.15
+        LOCK_PLUMP = 0.85
         try: return make()
         finally: LOCK_PLUMP = 1.0
     run.__name__ = make.__name__
@@ -334,7 +334,7 @@ def proj(q, lift=0.0, cy=HEAD_Y, **_):
     """Push a point out (or in) onto the hair dome along the line from the head's middle;
     returns (point lifted `lift` off the dome, the dome's outward normal there)."""
     c = np.array((0.0, cy, 0.0))
-    return HC.ray(c, np.array(q, float) - c, lift)
+    return HC.ray(c, np.array(q, float) - c, lift * 0.5 if lift > 0 else lift)   # (half the lift they were drawn with: close to the head)
 
 
 def at(th, aa, lift=0.0, **kw):

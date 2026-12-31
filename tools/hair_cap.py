@@ -22,7 +22,7 @@ HEAD_C = np.array((0.0, 2.325, 0.0))
 def gap(v):
     """How far the cap sits off the head: close at the sides, a little more over the top and
     its rounded edge, so the top is a soft dome and not the head's flat top."""
-    return 0.014 + 0.05 * max(0.0, 1.0 - min(1.0, v) ** 2)
+    return 0.008 + 0.024 * max(0.0, 1.0 - min(1.0, v) ** 2)
 
 
 def _profile(v):

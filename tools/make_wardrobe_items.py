@@ -145,7 +145,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import hair_cap as HC   # noqa: E402  (the scalp every hair is built on: tight to the head)
 
 CAP = None   # (kept so the hair builders read the same; the cap is hair_cap's)
-LIFT = 0.6   # how far locks rise off the cap, compared with what each style asks (less = closer to the head)
+LIFT = 0.3   # how far locks rise off the cap, compared with what each style asks (less = closer to the head)
 
 
 def cap_point(th, v, off=0.0, prof=None):
@@ -305,7 +305,7 @@ class Hair:
                  taper(self.u(0.055, 0.08), 0.15, 0.9, root=0.9), taper(0.009, 0.1, 0.6, root=0.9), under=0.2)
 
     def lock(self, spine, w, h, nu=3, under=0.35):
-        lock(self.m, self.uvs[self.count % 2], spine, w, lambda t: h(t) * 0.75, nu, under)
+        lock(self.m, self.uvs[self.count % 2], spine, w, lambda t: h(t) * 0.55, nu, under)
         self.count += 1
 
     def u(self, a, b):
