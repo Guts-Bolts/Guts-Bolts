@@ -126,9 +126,11 @@ def hair_cap(mesh, uv_out, uv_in, uv_rim, front=1.05, side=1.62, back=2.2, R=0.4
     def P(i, j):
         th = math.pi + TAU * i / seg   # (the seam at the back)
         a = edge(th) * j / rings
-        r, y = supershape(a, R, H)
-        if bump: r *= bump(th, a)
-        return (r * math.sin(th), y, r * math.cos(th))
+        p, _ = proj((math.sin(a) * math.sin(th), HEAD_Y + math.cos(a), math.sin(a) * math.cos(th)))
+        if bump:
+            k = bump(th, a)
+            p = np.array((p[0] * k, p[1], p[2] * k))
+        return tuple(p)
     thick(mesh, P, seg, rings, depth, uv_out, uv_in, uv_rim, head_axis, inside=False)
     return P
 
@@ -296,24 +298,48 @@ def finish_gear(mesh, atlas, item_id, name, desc, price, tip, grip, script, qual
 # shows in the gaps, like shadow between the locks) and lots of soft, rounded locks on top,
 # each a flattened tube that tapers to a point and is painted with strands, a shine band and
 # a darker underside.
-LOCK_R, LOCK_H, LOCK_P = 0.42, 0.395, 2.5     # the rounder dome the locks lie on
 
 
-def proj(q, lift=0.0, R=LOCK_R, H=LOCK_H, power=LOCK_P, cy=HEAD_Y):
+# (The dome is the round cap of tools/make_wardrobe_items.py: straight sides up to SEAM, then a
+#  round dome to TOP. It used to be a squarer shape that followed the head, and the hair looked
+#  boxy.)
+SEAM, TOP, CAP_R = 2.50, 2.79, 0.395
+LOCK_PLUMP = 1.0    # how much thicker than drawn add_lock makes a lock (the hairs set more, below)
+
+
+def hair_style(make):
+    """For the hairs: their locks a bit thicker than drawn, so the hair has more body."""
+    def run():
+        global LOCK_PLUMP
+        LOCK_PLUMP = 1.4
+        try: return make()
+        finally: LOCK_PLUMP = 1.0
+    run.__name__ = make.__name__
+    return run
+
+
+def proj(q, lift=0.0, cy=HEAD_Y, **_):
     """Push a point out (or in) onto the hair dome along the line from the head's middle;
     returns (point lifted `lift` off the dome, the dome's outward normal there)."""
     c = np.array((0.0, cy, 0.0))
     d = np.array(q, float) - c
     d /= np.linalg.norm(d) or 1
     dr, dy = math.hypot(d[0], d[2]), d[1]
-    rho = 1.0 / ((dr / R) ** power + (abs(dy) / H) ** power) ** (1.0 / power)
-    r, y = dr * rho, dy * rho
-    gr = (r / R) ** (power - 1) / R
-    gy = (abs(y) / H) ** (power - 1) / H * math.copysign(1, y)
     hor = np.array((d[0], 0.0, d[2])) / (dr if dr > 1e-9 else 1)
-    n = hor * gr + np.array((0.0, gy, 0.0))
-    n /= np.linalg.norm(n)
-    return c + d * rho + n * lift, n
+    R = CAP_R * (1.0 + 0.07 * max(0.0, -hor[2]))    # a little fuller at the back, like a skull
+    H = TOP - SEAM
+    t = R / dr if dr > 1e-9 else math.inf
+    if cy + t * dy <= SEAM:                          # the straight sides
+        p, n = c + d * t, hor
+    else:                                            # the round dome: (t dr / R)^2 + ((cy + t dy - SEAM) / H)^2 = 1
+        A = (dr / R) ** 2 + (dy / H) ** 2
+        B = 2 * dy * (cy - SEAM) / H ** 2
+        C = ((cy - SEAM) / H) ** 2 - 1
+        t = (-B + math.sqrt(max(0.0, B * B - 4 * A * C))) / (2 * A)
+        p = c + d * t
+        n = hor * (t * dr / R ** 2) + np.array((0.0, (p[1] - SEAM) / H ** 2, 0.0))
+        n /= np.linalg.norm(n)
+    return p + n * lift, n
 
 
 def at(th, aa, lift=0.0, **kw):
@@ -361,7 +387,7 @@ def add_lock(m, pts, outs, w, t, uv, seg=6, under=0.4):
         o /= np.linalg.norm(o)
         sd = np.cross(tg, o)
         u = k / (n - 1)
-        ww, tt = w(u), t(u)
+        ww, tt = w(u), t(u) * LOCK_PLUMP
         ring = []
         for i in range(seg + 1):
             a = -math.pi / 2 + TAU * i / seg
@@ -446,6 +472,7 @@ def hair_atlas(col, seed, **kw):
     return a, region(R_LOCK), region(R_CAP), R_EXTRA
 
 
+@hair_style
 def spiky_hair():
     m = Mesh()
     col = rgb("#7a4e2e")
@@ -484,6 +511,7 @@ def spiky_hair():
            "Big brown spikes swept up and back, like the hero of a cartoon. A real mesh, made by Guts.", 75, material="Plastic")
 
 
+@hair_style
 def long_hair():
     m = Mesh()
     col = rgb("#5e4338")
@@ -528,6 +556,7 @@ def ring_around(m, center, axis, radius, thick, uv, seg=16, tseg=6):
     add_lock(m, pts, outs, lambda u: thick * 1.3, lambda u: thick, uv, seg=tseg, under=1.0)
 
 
+@hair_style
 def ponytail():
     m = Mesh()
     col = rgb("#e2b860")
@@ -569,6 +598,7 @@ def ponytail():
            "Golden blonde hair pulled back into a bouncy high ponytail with a red hair tie. A real mesh, made by Guts.", 75, material="Plastic")
 
 
+@hair_style
 def afro():
     m, a = Mesh(), Atlas()
     col = rgb("#7a4e2e")
@@ -613,6 +643,7 @@ def afro():
            "A big, round, soft afro, puffy like a cloud and full of tight little curls. A real mesh, made by Guts.", 90, material="Plastic")
 
 
+@hair_style
 def swept_hair():
     m = Mesh()
     col = rgb("#c0602a")
@@ -654,6 +685,7 @@ def swept_hair():
            "Copper-ginger hair with a deep side part and a fringe swept across the forehead. A real mesh, made by Guts.", 70, material="Plastic")
 
 
+@hair_style
 def space_buns():
     m = Mesh()
     col = rgb("#f06aa8")
@@ -708,6 +740,7 @@ def space_buns():
            "Bubblegum pink hair twisted up into two round buns on top. A real mesh, made by Guts.", 70, material="Plastic")
 
 
+@hair_style
 def mohawk():
     m, a = Mesh(), Atlas()
     col = rgb("#d4161f")
@@ -744,6 +777,7 @@ def mohawk():
            "A tall, spiky, bright red mohawk over freshly shaved sides. A real mesh, made by Guts.", 80, material="Plastic")
 
 
+@hair_style
 def bob_cut():
     m = Mesh()
     col = rgb("#62463a")
@@ -870,6 +904,7 @@ def coil_tex(col, seed):
     return f
 
 
+@hair_style
 def messy_curls():
     m = Mesh()
     col = rgb("#b98a4e")
@@ -899,6 +934,7 @@ def messy_curls():
            "Dark blonde hair in big messy curls that flick out every which way. A real mesh, made by Guts.", 70, material="Plastic")
 
 
+@hair_style
 def braided_pigtails():
     m = Mesh()
     col = rgb("#b5532f")
@@ -959,6 +995,7 @@ def braided_pigtails():
            material="Plastic")
 
 
+@hair_style
 def long_wavy():
     m = Mesh()
     col = rgb("#9a6a42")
@@ -993,6 +1030,7 @@ def long_wavy():
            material="Plastic")
 
 
+@hair_style
 def man_bun():
     m = Mesh()
     col = rgb("#7a5234")
@@ -1008,6 +1046,7 @@ def man_bun():
            material="Plastic")
 
 
+@hair_style
 def big_quiff():
     m = Mesh()
     col = rgb("#6e4a32")
@@ -1036,6 +1075,7 @@ def big_quiff():
            "Short neat sides and a big glossy quiff swept up high and back. A real mesh, made by Guts.", 75, material="Plastic")
 
 
+@hair_style
 def midnight_fringe():
     m = Mesh()
     col = rgb("#3e4c86")
@@ -1063,6 +1103,7 @@ def midnight_fringe():
            material="Plastic")
 
 
+@hair_style
 def twin_tails():
     m = Mesh()
     col = rgb("#7cc8f0")
@@ -1087,6 +1128,7 @@ def twin_tails():
            "Sky blue hair in two long, bouncy pigtails tied high with pink ties. A real mesh, made by Guts.", 85, material="Plastic")
 
 
+@hair_style
 def shaggy_surfer():
     m = Mesh()
     col = rgb("#e0b86a")
