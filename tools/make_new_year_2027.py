@@ -241,6 +241,88 @@ def top_hat():
                   "A shiny black silk top hat with a sparkly gold band that says 2027, and a little gold star on the side.")
 
 
+def countdown_top_hat():
+    """Script's own top hat model (assets/new-year/countdown-top-hat.obj): its shape as it is, fitted
+    to the head, with new u,v of our own (crown, band, brim, top) and a 2027 texture painted here."""
+    m, a = Mesh(), Atlas()
+    R_WALL, R_BAND, R_BRIM, R_TOP = (0, 0, 512, 224), (0, 224, 512, 96), (0, 320, 256, 192), (256, 320, 256, 192)
+    year = text_mask("2027", aspect=3.2, height=0.72)
+
+    def wall(s, t):   # glossy black, with gold confetti dots and a sheen
+        col = BLACK * (1.5 + 0.6 * np.exp(-((((s * 4) % 1.0) - 0.3) / 0.1) ** 2))[..., None]
+        r = np.random.default_rng(441)
+        for _ in range(70):
+            cs, ct, rad = r.uniform(0, 1), r.uniform(0.05, 0.95), r.uniform(0.006, 0.012)
+            dot = np.hypot((s - cs) * 4, t - ct) < rad * 4
+            col[dot] = [GOLD, SILVER, MAGENTA, CYAN][_ % 4] * 1.0
+        return col
+    a.paint(R_WALL, wall)
+
+    def band(s, t):   # gold glitter, "2027" in midnight blue on the front (s = 0.75) and on the back (0.25)
+        col = glitter(GOLD, 442, 0.05, 0.6)(s, t)
+        for c in (0.75, 0.25):
+            inside = np.abs(s - c) < 0.11
+            txt = np.where(inside, year((s - c + 0.11) / 0.22, t), 0)
+            col = put(col, txt, MIDNIGHT)
+        return col
+    a.paint(R_BAND, band)
+    a.paint(R_BRIM, lambda s, t: put(BLACK * (1.5 + 0 * s[..., None]), (np.hypot(s - 0.5, t - 0.5) > 0.47).astype(float), GOLD))
+    a.paint(R_TOP, lambda s, t: BLACK * (1.5 + 0.4 * np.exp(-(np.hypot(s - 0.4, t - 0.4) / 0.2) ** 2))[..., None])
+
+    v, vn, faces = [], [], []
+    for line in (ROOT / "assets/new-year/countdown-top-hat.obj").read_text().splitlines():
+        p = line.split()
+        if not p: continue
+        if p[0] == "v": v.append([float(x) for x in p[1:4]])
+        elif p[0] == "vn": vn.append([float(x) for x in p[1:4]])
+        elif p[0] == "f": faces.append([[int(x) for x in q.split("/")] for q in p[1:]])
+    v, vn = np.array(v), np.array(vn)
+    # Fit it: centred, the crown snug on the head (the model's crown is about 1.12 wide), the
+    # bottom of the brim a little above the eyebrows, like the other top hat.
+    scale = 0.7
+    lo, hi = v.min(0), v.max(0)
+    mid = (lo + hi) / 2
+    pts = np.column_stack([(v[:, 0] - mid[0]) * scale, (v[:, 1] - lo[1]) * scale + 2.55, (v[:, 2] - mid[2]) * scale])
+    ytop = pts[:, 1].max()
+    brim_r = np.hypot(pts[:, 0], pts[:, 2]).max()
+    ang = lambda p: (math.atan2(p[0], p[2]) / TAU + 0.75) % 1.0   # 0.75 at the front, 0.25 at the back, the seam at the side
+    m.v = [tuple(p) for p in pts]
+    sorted_faces = []
+    for f in faces:
+        ids = [q[0] - 1 for q in f]
+        P = pts[ids]
+        n = np.cross(P[1] - P[0], P[2] - P[0])
+        if np.dot(n, vn[[q[2] - 1 for q in f]].mean(0)) < 0:   # (a few faces are wound the wrong way)
+            ids = ids[::-1]; P = P[::-1]
+        c = P.mean(0)
+        r = np.hypot(P[:, 0], P[:, 2])
+        ny = n[1] / (np.linalg.norm(n) or 1)
+        span = P[:, 1].max() - P[:, 1].min()
+        # (the model leans a little, so go by where each face's corners are, not by exact heights)
+        if P[:, 1].min() > 3.0: kind = "top"
+        elif span > 0.3: kind = "wall"
+        elif r.max() > 0.52 or (abs(ny) > 0.6 and c[1] < 2.7): kind = "brim"
+        else: kind = "band"
+        sorted_faces.append((kind, ids, P))
+    ys = {k: [p[1] for kind, ids, P in sorted_faces if kind == k for p in P] for k in ("wall", "band")}
+    for kind, ids, P in sorted_faces:
+        m.f.append(ids)
+        if kind in ("wall", "band"):
+            us = [ang(p) for p in P]
+            us = [u + round(us[0] - u) for u in us]   # (no jump across the seam at the back)
+            y0, y1 = min(ys[kind]), max(ys[kind])
+            uv = region(R_WALL if kind == "wall" else R_BAND)
+            m.uv.append([uv(min(max(u, 0.0), 1.0), (y1 - p[1]) / (y1 - y0)) for u, p in zip(us, P)])
+        else:
+            uv = region(R_TOP if kind == "top" else R_BRIM)
+            rr = 0.45 if kind == "top" else brim_r
+            m.uv.append([uv(0.5 + p[0] / (2 * rr), 0.5 - p[2] / (2 * rr)) for p in P])
+    print("  countdown top hat faces:", {k: sum(1 for kind, _, _ in sorted_faces if kind == k) for k in ("top", "brim", "wall", "band")},
+          "band", round(min(ys["band"]), 3), "to", round(max(ys["band"]), 3))
+    return finish(m, a, "countdown-top-hat", "hat", "Countdown Top Hat",
+                  "A glossy black top hat sprinkled with gold, silver, pink and blue confetti, with a gold glitter band that says 2027 front and back.")
+
+
 def glitter_crown():
     m, a = Mesh(), Atlas()
     R_GOLD, R_RED, R_BLUE, R_GREEN = (0, 0, 512, 384), (0, 384, 128, 128), (128, 384, 128, 128), (256, 384, 128, 128)
@@ -596,7 +678,7 @@ def glitter_pants():
                     "Black party pants with gold glitter that gets thicker towards your shiny black shoes, and a gold stripe down each side.")
 
 
-BUILDERS = [party_hat, top_hat, glitter_crown, firework_headband,
+BUILDERS = [party_hat, top_hat, countdown_top_hat, glitter_crown, firework_headband,
             star_glasses, party_blower, tinsel_boa, countdown_clock, balloon_bunch,
             sequin_jacket, hoodie_2027, glitter_pants]
 

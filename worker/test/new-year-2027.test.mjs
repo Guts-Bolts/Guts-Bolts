@@ -118,3 +118,19 @@ test('the update log and the roadmap say what was added', () => {
   const road = readFileSync(new URL('../roadmap/new-year-2027-items.js', import.meta.url), 'utf8');
   assert.match(road, /status: 'done'/);
 });
+
+test("the Countdown Top Hat: Script's own top hat model, fitted to the head, with a 2027 band", () => {
+  const it = file.items.find((x) => x.id === 'item-ny27-countdown-top-hat');
+  assert.ok(it, 'it is in the set');
+  assert.equal(it.kind, 'hat');
+  assert.equal(it.price, 0);
+  const part = it.accessory.node.children[0];
+  // The model's 290 corners, kept as they are (only moved and sized).
+  assert.equal(part.mesh.v.length / 3, 290);
+  assert.equal(part.mesh.f.length, 400);
+  // Sized to the head: about as wide as the other top hat, sitting on top of the head.
+  assert.ok(part.size[0] > 1.0 && part.size[0] < 1.3, 'width ' + part.size[0]);
+  assert.ok(part.pos[1] - part.size[1] / 2 > 2.5 && part.pos[1] + part.size[1] / 2 < 3.3, 'on the head');
+  const source = readFileSync(new URL('../../assets/new-year/countdown-top-hat.obj', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /roblox/i, 'our own file, no other company named in it');
+});
