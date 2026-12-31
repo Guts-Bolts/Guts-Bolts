@@ -18,14 +18,16 @@ test('staff can take an item off sale and restore it without deleting it', () =>
 
 test('staff public preview applies player visibility rules', () => {
   const s = makeServer();
-  const hidden = s.addGame(s.staff, 'Zorb Exclusive Hat', { kind: 'hat', exclusive: true });
-  const visible = s.addGame(s.staff, 'Zorb Catalog Hat', { kind: 'hat', price: 10 });
-  const staffItems = s.call(s.staff, 'list', { kind: 'clothing', query: 'zorb' }).assets;   // (by name: the first page fills up with built-in items)
-  const publicItems = s.call(s.staff, 'list', { kind: 'clothing', query: 'zorb', publicView: true }).assets;
+  const hidden = s.addGame(s.staff, 'Staff Exclusive Hat', { kind: 'hat', exclusive: true });
+  const visible = s.addGame(s.staff, 'Public Catalog Hat', { kind: 'hat', price: 10 });
+  // (just these two: the built-in catalog is bigger than one page)
+  const ids = [hidden.id, visible.id];
+  const staffItems = s.call(s.staff, 'list', { kind: 'clothing', ids }).assets;
+  const publicItems = s.call(s.staff, 'list', { kind: 'clothing', publicView: true, ids }).assets;
   assert.ok(staffItems.some((a) => a.id === hidden.id));
   assert.ok(!publicItems.some((a) => a.id === hidden.id));
   assert.ok(publicItems.some((a) => a.id === visible.id));
-  const playerItems = s.call(s.signUp('player'), 'list', { kind: 'clothing', query: 'zorb' }).assets;
+  const playerItems = s.call(s.signUp('player'), 'list', { kind: 'clothing', ids }).assets;
   assert.deepEqual(publicItems.map((a) => a.id).sort(), playerItems.map((a) => a.id).sort());
 });
 
