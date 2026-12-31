@@ -22,6 +22,7 @@
 #include "scene/Serializer.h"
 
 #include <imgui.h>
+#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -175,6 +176,50 @@ int main(int argc, char** argv) {
         phys.gather(scene);
         phys.stepParts(scene, 1.0f / 60.0f, fallen);
         check(wall->transform.position.y < 20.0f && before == 5.0f, "a part unanchored before the gather falls");
+    }
+
+    // --- The gather keeps last frame's boxes for parts that didn't move ---
+    {
+        Scene scene;
+        SceneNode* group = scene.addNode("Group", PrimitiveType::None, nullptr);
+        std::vector<SceneNode*> parts;
+        for (int i = 0; i < 40; ++i)
+            parts.push_back(addPart(scene, "P" + std::to_string(i), {i * 3.0f, 1, 0}, {1, 2, 1}, true, i % 2 ? group : nullptr));
+        Physics kept;   // gathers every frame, like Play
+        auto boxes = [&](const Physics& ph) {
+            std::string out;
+            ph.forEachGathered(scene, [&](const Physics::GatheredPart& g) {
+                char buf[160];
+                std::snprintf(buf, sizeof buf, "%llu %a %a %a %a %a %a;", (unsigned long long)g.node->id, g.box->min.x, g.box->min.y,
+                              g.box->min.z, g.box->max.x, g.box->max.y, g.box->max.z);
+                out += buf;
+            });
+            return out;
+        };
+        bool same = true;
+        auto compare = [&](const char* what) {
+            kept.gather(scene);
+            Physics fresh;
+            fresh.gather(scene);
+            const bool ok = boxes(kept) == boxes(fresh);
+            if (!ok) std::cout << "      (differs after: " << what << ")\n";
+            same = same && ok;
+        };
+        compare("first gather");
+        compare("nothing changed");
+        parts[4]->transform.position.x += 0.25f;                                   compare("a part moved");
+        parts[6]->transform.rotation.y = 30.0f;                                    compare("a part turned");
+        parts[8]->transform.scale = {3, 1, 3};                                     compare("a part resized");
+        parts[10]->primitiveType = PrimitiveType::Sphere;                          compare("a part's shape changed");
+        group->transform.position = {0, 5, 2};                                     compare("the model holding half of them moved");
+        group->transform.rotation = {0, 45, 0};                                    compare("...and turned");
+        parts[12]->visible = false;                                                compare("a part hidden");
+        parts[12]->visible = true;                                                 compare("...and shown again");
+        scene.removeNode(parts[14]); parts[14] = nullptr;                          compare("a part removed");
+        addPart(scene, "New", {1, 1, 1}, {1, 1, 1}, true, group);                  compare("a part added");
+        { Scene other; addPart(other, "Elsewhere", {0, 0, 0}, {1, 1, 1}, true); kept.gather(other); }
+        compare("a gather of another game in between");
+        check(same, "the boxes kept from last frame always match a fresh gather");
     }
 
     // --- The character finds seats near it ---

@@ -128,8 +128,26 @@ Now:
 
 `QuickStepTests` checks that these give the same answers as walking everything.
 
+## Parts that didn't move (December 30, 2026)
+
+`Physics::gather` keeps, for every object it walks, the numbers it worked out last frame
+(`GatherMemo`: the object's own Transform, its parent's world matrix, and what came of
+them: its world matrix, box and turned box). When an object's Transform and its parent's
+world matrix are bit for bit the same as last frame, those are used again instead of
+being worked out. The same inputs give the very same numbers, so nothing changes but the
+time. Anything that moved, turned, was resized, changed shape, or sits in a model that
+moved is worked out again. Bones are always worked out (they can move on their own).
+
+| 20,000 part test city, same machine | Before | After |
+| --- | --- | --- |
+| One step of Play (middle) | 4.3-5.1 ms | 2.6 ms |
+
+`QuickStepTests` checks that the kept boxes always match a fresh gather after moves,
+turns, resizes, shape changes, a model moving, hiding, removing and adding parts, and a
+gather of another game in between.
+
 ## Still to look at
 
 `game: water` (2-3 ms) still scans the game four times a second for water parts, and the
-slowest step is that scan. `Physics::gather` (about a fifth of what's left) works out a box
-for every part every frame.
+slowest step is that scan. `Physics::gather` still visits every object each frame (now
+mostly the cost of reading them from memory).
