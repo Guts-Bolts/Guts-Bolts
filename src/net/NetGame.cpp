@@ -583,7 +583,8 @@ void showSmoothly(Scene& scene, std::unordered_map<uint64_t, PoseBuffer>& poses)
 // this catches a host that doesn't).
 void ChatLog::add(const std::string& from, const std::string& said, bool system, bool admin, bool verified,
                   const std::string& lang) {
-    const std::string text = system ? said : TextFilter::filter(said);
+    std::string text = system ? said : TextFilter::filter(said);
+    if (!system && decorate) decorate(from, text);
     lines.push_back({from, text, system, admin, verified});
     lines.back().lang = system ? "" : cleanLanguage(lang);
     lines.back().id = m_nextId++;

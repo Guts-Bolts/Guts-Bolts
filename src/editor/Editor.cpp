@@ -36,6 +36,7 @@
 #include "TeamCreate.h"
 #include "MultiTest.h"
 #include "../scene/Scene.h"
+#include "../scene/IkControls.h"
 #include "../scene/Player.h"
 #include "../scene/Serializer.h"
 #include "../game/GameSession.h"
@@ -396,6 +397,10 @@ void Editor::render(float dt) {
         // DisplaySystemMessage: there's no chat in a Studio test, so it goes in Output.
         for (auto& line : m_session->scripts().takeSystemChat()) Log::info("[System chat] " + line);
         for (auto& line : m_session->scripts().takeLocalChat()) Log::info("[Chat, this player only] " + line);
+        for (auto& line : m_session->scripts().takeSay()) {   // TextChannel:SendAsync: said by our player
+            Log::info("[Chat] " + m_session->scripts().playerName() + ": " + line);
+            m_session->scripts().fireChatted(m_session->scripts().playerName(), line);
+        }
         Player* p = m_scene->player();
         if (m_playing && p && !m_session->runOnly()) m_viewport->followPlayer(*p, dt);   // Run: the camera stays free
     }
@@ -3507,6 +3512,24 @@ void Editor::insertObject(const std::string& what, SceneNode* parent) {
         d->click.drag = what == "DragDetector";
         put(std::move(d));
     }
+    else if (what == "IKControl") {
+        // A limb that reaches for (or a head that looks at) a Target, on top of the animation
+        // (scene/IkControls.h). It goes in a character: with an arm, leg or head selected, it
+        // goes in that character and that limb is the one that reaches.
+        SceneNode* limb = parent && parent->isPart() ? parent : nullptr;
+        if (limb) parent = limb->parent;
+        if (!parent || parent == m_scene->root() || parent->kind != NodeKind::Model) {
+            Log::warn("Select a character (a Rig) or one of its arms, legs or head first: an IKControl goes inside the character.");
+            return;
+        }
+        auto n = std::make_unique<SceneNode>("IKControl", NodeKind::IKControl);
+        n->visible = false;
+        n->ik.type = IkType::Position;
+        if (limb) n->ik.endEffector = limb->id;
+        IkControls::noteMade();
+        put(std::move(n));
+        Log::info("Added an IKControl: pick its EndEffector (the arm, leg or head) and its Target in Properties.");
+    }
     else if (what == "Highlight") {
         // It colours what it's in (a part or a model).
         if (!parent || parent == m_scene->root() || (!parent->isPart() && parent->kind != NodeKind::Model)) {
@@ -3730,7 +3753,7 @@ const std::vector<InsertItem>& insertItems() {
         {"Sky", Icons::Id::Lighting}, {"ColorCorrectionEffect", Icons::Id::Lighting}, {"SunRaysEffect", Icons::Id::Lighting},
         {"MaterialVariant", Icons::Id::Lighting}, {"SurfaceAppearance", Icons::Id::Lighting},
         {"DepthOfFieldEffect", Icons::Id::Lighting}, {"BloomEffect", Icons::Id::Lighting}, {"BlurEffect", Icons::Id::Lighting},
-        {"RemoteEvent", Icons::Id::Remote}, {"RemoteFunction", Icons::Id::Remote}, {"ProximityPrompt", Icons::Id::Prompt}, {"ClickDetector", Icons::Id::Click}, {"DragDetector", Icons::Id::Click}, {"Highlight", Icons::Id::Highlight}, {"Trail", Icons::Id::Ribbon}, {"Beam", Icons::Id::Ribbon},
+        {"RemoteEvent", Icons::Id::Remote}, {"RemoteFunction", Icons::Id::Remote}, {"ProximityPrompt", Icons::Id::Prompt}, {"ClickDetector", Icons::Id::Click}, {"DragDetector", Icons::Id::Click}, {"Highlight", Icons::Id::Highlight}, {"IKControl", Icons::Id::Attachment}, {"Trail", Icons::Id::Ribbon}, {"Beam", Icons::Id::Ribbon},
         {"ParticleEmitter", Icons::Id::Particles}, {"Fire", Icons::Id::Particles}, {"Smoke", Icons::Id::Particles}, {"Sparkles", Icons::Id::Particles},
         {"PointLight", Icons::Id::Light}, {"SpotLight", Icons::Id::Light}, {"SurfaceLight", Icons::Id::Light}, {"Sound", Icons::Id::Sound},
         {"SoundGroup", Icons::Id::Sound}, {"ReverbSoundEffect", Icons::Id::Sound}, {"EchoSoundEffect", Icons::Id::Sound},

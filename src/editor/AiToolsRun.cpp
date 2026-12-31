@@ -227,6 +227,10 @@ const char* const kLuaProperties[] = {
     "VelocityConstraintMode", "Location", "AnimationId", "Priority", "Occupant", "Disabled", "PrimaryPart", "BreakForce", "Broken",
     "MaterialVariant", "SurfaceAppearance", "BaseMaterial", "ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap", "OrmMap", "StudsPerTile",
     "Roughness", "Metalness", "Glow", "BoneType", "Target", "ChainLength", "Influence",
+    // Screen effects and the Sky in Lighting (lighting_effects)
+    "Intensity", "Threshold", "Contrast", "Saturation", "TintColor", "Spread", "FarIntensity", "FocusDistance",
+    "InFocusRadius", "NearIntensity", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp",
+    "SkyboxOrientation", "CelestialBodiesShown", "StarCount", "SunAngularSize", "MoonAngularSize", "SunTextureId", "MoonTextureId",
 };
 
 // The names as a Lua table, for __gb_aiProps.
@@ -318,6 +322,9 @@ AiToolResult Editor::runAiTool(const std::string& name, const json& args) {
         return runGameAiTool(name, args);   // (AiGameTools.cpp)
     if (name == "playtest_input" || name == "camera" || name == "screenshot" || name == "run_lua" || name == "save_game")
         return runPlayAiTool(name, args);   // (AiPlayTools.cpp)
+    if (name == "search_scripts" || name == "replace_in_scripts" || name == "duplicate_object" || name == "move_object" ||
+        name == "group_objects" || name == "attributes_and_tags" || name == "lighting_effects" || name == "library")
+        return runStudioAiTool(name, args);   // (AiStudioTools.cpp)
     SceneNode* const root = m_scene->root();
     auto str = [&](const char* k) { return args.contains(k) && args[k].is_string() ? args[k].get<std::string>() : std::string(); };
     auto label = [&](const SceneNode* n) { return n->name + " (" + classOf(n, root) + ") " + idOf(n); };

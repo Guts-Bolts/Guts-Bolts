@@ -164,6 +164,14 @@ void Plugins::reload() {
         lua_pushcfunction(L, l_selSet);
         lua_setfield(L, -2, "Set");
         lua_setglobal(L, "Selection");
+        // game:GetService("Selection") is the same (Roblox plugins are written that way); it
+        // used to be the do-nothing stand-in, so Selection:Get() there gave an error.
+        lua_getglobal(L, "__gb_moreServices");
+        if (lua_istable(L, -1)) {
+            lua_getglobal(L, "Selection");
+            lua_setfield(L, -2, "Selection");
+        }
+        lua_pop(L, 1);
 
         if (!p->engine->runChunk(src.str(), p->name, p->error))
             Log::error("Plugin " + p->name + ": " + p->error);

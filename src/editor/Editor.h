@@ -258,6 +258,9 @@ private:
     // Studio's AI playtesting (AiPlayTools.cpp): playtest_input, camera, save_game, screenshot
     // (with the game's UI, or from any angle) and run_lua (server or client side, waits for prints).
     AiToolResult   runPlayAiTool(const std::string& name, const nlohmann::json& args);
+    // Studio jobs AI apps asked for (AiStudioTools.cpp): search_scripts, replace_in_scripts, duplicate_object,
+    // move_object, group_objects, attributes_and_tags, lighting_effects and library.
+    AiToolResult   runStudioAiTool(const std::string& name, const nlohmann::json& args);
     // Put a Model on the Accessory Mannequin as a `kind` ("hat", "hair"...), remember where
     // it sits (like Save position) and open the Accessories window on it. {} + `error` if it can't.
     nlohmann::json aiPlaceAccessory(SceneNode* model, const std::string& kind, glm::vec3 offset, std::string& error);

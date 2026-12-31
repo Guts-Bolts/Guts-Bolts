@@ -3,6 +3,7 @@
 #include "Luau.h"
 #include "ScriptEngine.h"
 #include "ScriptHelp.h"
+#include "StandIns.h"
 #include "../scene/Scene.h"
 
 #include <algorithm>
@@ -107,6 +108,10 @@ bool isService(Known& k, const std::string& name) {
 bool isClass(Known& k, const std::string& name) {
     auto it = k.classOk.find(name);
     if (it != k.classOk.end()) return it->second;
+    // (Roblox stand-in classes can always be made. Asking Lua made one of each, which printed
+    // "Shirt can be made ... doesn't do anything" lines in the Output as soon as you added a
+    // Script, and then a game that really made one never got that warning.)
+    if (StandIns::find(name)) return k.classOk[name] = true;
     return k.classOk[name] = askLua(k, "__gb_check_class", name);
 }
 

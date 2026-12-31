@@ -10,7 +10,9 @@
 //   ik.Parent = character.Humanoid
 //
 // On the normal (B6) character each arm and leg turns at its shoulder or hip, and the
-// head at its neck. Types:
+// head at its neck. On a B15 body an arm or leg bends at every joint on the way from the
+// EndEffector up to the ChainRoot (shoulder, elbow, wrist), and the elbow / knee points
+// towards the Pole if there is one. Types:
 //   Position / Transform  the end of the limb (or the EndEffector attachment) swings
 //                         towards the Target
 //   LookAt                the EndEffector's front (-Z) points at the Target

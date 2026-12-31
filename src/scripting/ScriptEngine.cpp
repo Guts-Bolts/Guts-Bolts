@@ -7,6 +7,7 @@
 #include "Experiments.h"
 #include "Drawings.h"
 #include "LuaRealism.h"
+#include "StandInsLive.h"
 #include "LuauLibs.h"
 #include "RobloxMembers.h"
 #include "AvatarScript.h"
@@ -2031,12 +2032,12 @@ local services = { Workspace = workspace, PathfindingService = PathfindingServic
 -- The container services are folders at the top of the game (Studio shows them in the Explorer).
 local storageNames = { ReplicatedStorage = true, ServerStorage = true, ReplicatedFirst = true, ServerScriptService = true,
                        StarterPack = true, StarterPlayer = true, SoundService = true, Chat = true, TextChatService = true,
-                       MaterialService = true }
+                       MaterialService = true, LocalizationService = true }
 local storage = __gb_storage
 -- Services Guts and Bolts doesn't do much with yet: they exist (so scripts written for
 -- Roblox start), their harmless calls do nothing, and anything else says so clearly.
 local quiet = { ContentProvider = { PreloadAsync = true }, LogService = {}, ScriptContext = {}, TestService = {},
-    Stats = {}, GuiService = {}, HapticService = {}, LocalizationService = {},
+    Stats = {}, GuiService = {}, HapticService = {},
     PolicyService = {}, SocialService = {}, GroupService = {},
     VoiceChatService = {},
     InsertService = {},
@@ -4012,6 +4013,7 @@ void ScriptEngine::start(bool runScripts) {
     AvatarScript::install(L, m_runMode != RunMode::Client);   // outfits by user id, characters from a description, StarterPlayer's settings
     LuaDisasters::install(L, m_runMode != RunMode::Client);   // game:GetService("Disasters"): lightning, tornadoes, tsunamis, earthquakes
     ServerMemory::install(L, m_runMode != RunMode::Client);   // game.ServerLowMemoryWarning, Stats' memory numbers
+    StandInsLive::install(L);     // Roblox stand-ins at work: accessories, Dialogs, KeyframeSequences, sensors, input actions...
     // For Studio's AI tools: an object by its id number (they refer to objects that way).
     lua_register(L, "__gb_byId", [](lua_State* L) -> int {
         uint64_t id = (uint64_t)luaL_checkinteger(L, 1);
@@ -5190,6 +5192,29 @@ void ScriptEngine::fireChatted(const std::string& playerName, const std::string&
         Log::warn(std::string("PlayerChatted: ") + (lua_tostring(m_L, -1) ? lua_tostring(m_L, -1) : "error"));
         lua_pop(m_L, 1);
     }
+}
+
+bool ScriptEngine::isChatCommand(const std::string& text) {
+    if (!m_L || text.empty() || text[0] != '/') return false;
+    lua_getglobal(m_L, "__gb_isChatCommand");
+    if (!lua_isfunction(m_L, -1)) { lua_pop(m_L, 1); return false; }
+    lua_pushstring(m_L, text.c_str());
+    if (lua_pcall(m_L, 1, 1, 0) != LUA_OK) { lua_pop(m_L, 1); return false; }
+    const bool yes = lua_toboolean(m_L, -1);
+    lua_pop(m_L, 1);
+    return yes;
+}
+
+void ScriptEngine::decorateChat(const std::string& name, std::string& text) {
+    if (!m_L || name.empty()) return;
+    lua_getglobal(m_L, "__gb_decorateChat");
+    if (!lua_isfunction(m_L, -1)) { lua_pop(m_L, 1); return; }
+    lua_pushstring(m_L, name.c_str());
+    lua_pushstring(m_L, text.c_str());
+    if (lua_pcall(m_L, 2, 2, 0) != LUA_OK) { lua_pop(m_L, 1); return; }
+    if (lua_isstring(m_L, -1)) text = lua_tostring(m_L, -1);
+    if (lua_isstring(m_L, -2) && lua_tostring(m_L, -2)[0]) text = std::string(lua_tostring(m_L, -2)) + " " + text;   // (PrefixText)
+    lua_pop(m_L, 2);
 }
 
 bool ScriptEngine::currentScriptIsLocal() const {
