@@ -277,12 +277,14 @@ def countdown_top_hat():
         elif p[0] == "vn": vn.append([float(x) for x in p[1:4]])
         elif p[0] == "f": faces.append([[int(x) for x in q.split("/")] for q in p[1:]])
     v, vn = np.array(v), np.array(vn)
-    # Fit it: centred, the crown snug on the head (the model's crown is about 1.12 wide), the
-    # bottom of the brim a little above the eyebrows, like the other top hat.
-    scale = 0.7
+    # Fit it: centred, the crown snug round the head (the head is a cylinder 0.72 across; the
+    # model's crown is an oval about 1.1 wide and 1.3 deep, so it's narrowed more front to back to
+    # come out round), sitting down over the top of the head with the brim just above the eyebrows.
+    SX, SY, SZ, BASE = 0.645, 0.62, 0.55, 2.47
     lo, hi = v.min(0), v.max(0)
     mid = (lo + hi) / 2
-    pts = np.column_stack([(v[:, 0] - mid[0]) * scale, (v[:, 1] - lo[1]) * scale + 2.55, (v[:, 2] - mid[2]) * scale])
+    orig = np.column_stack([v[:, 0] - mid[0], v[:, 1] - lo[1], v[:, 2] - mid[2]])   # (the model's own units, for sorting)
+    pts = np.column_stack([orig[:, 0] * SX, orig[:, 1] * SY + BASE, orig[:, 2] * SZ])
     ytop = pts[:, 1].max()
     brim_r = np.hypot(pts[:, 0], pts[:, 2]).max()
     ang = lambda p: (math.atan2(p[0], p[2]) / TAU + 0.75) % 1.0   # 0.75 at the front, 0.25 at the back, the seam at the side
@@ -290,18 +292,19 @@ def countdown_top_hat():
     sorted_faces = []
     for f in faces:
         ids = [q[0] - 1 for q in f]
-        P = pts[ids]
-        n = np.cross(P[1] - P[0], P[2] - P[0])
+        O = orig[ids]
+        n = np.cross(O[1] - O[0], O[2] - O[0])
         if np.dot(n, vn[[q[2] - 1 for q in f]].mean(0)) < 0:   # (a few faces are wound the wrong way)
-            ids = ids[::-1]; P = P[::-1]
-        c = P.mean(0)
-        r = np.hypot(P[:, 0], P[:, 2])
+            ids = ids[::-1]; O = O[::-1]
+        P = pts[ids]
+        r = np.hypot(O[:, 0], O[:, 2])
         ny = n[1] / (np.linalg.norm(n) or 1)
-        span = P[:, 1].max() - P[:, 1].min()
-        # (the model leans a little, so go by where each face's corners are, not by exact heights)
-        if P[:, 1].min() > 3.0: kind = "top"
-        elif span > 0.3: kind = "wall"
-        elif r.max() > 0.52 or (abs(ny) > 0.6 and c[1] < 2.7): kind = "brim"
+        span = O[:, 1].max() - O[:, 1].min()
+        # Sorted in the model's own units (it leans a little, so by where each face's corners are):
+        # the top above 0.64, the crown's wall the tall faces, the brim out past 0.74 or flat and low.
+        if O[:, 1].min() > 0.64: kind = "top"
+        elif span > 0.43: kind = "wall"
+        elif r.max() > 0.74 or (abs(ny) > 0.6 and O[:, 1].mean() < 0.21): kind = "brim"
         else: kind = "band"
         sorted_faces.append((kind, ids, P))
     ys = {k: [p[1] for kind, ids, P in sorted_faces if kind == k for p in P] for k in ("wall", "band")}
