@@ -1063,6 +1063,7 @@ set(EDITOR_SOURCES
     src/editor/AiMeshTools.cpp
     src/editor/AiGameTools.cpp
     src/editor/AiPlayTools.cpp
+    src/editor/AiStudioTools.cpp
     src/core/CredentialStore.cpp
     src/editor/StudioMcp.cpp
     src/editor/StudioRelay.cpp

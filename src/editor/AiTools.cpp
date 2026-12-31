@@ -1150,6 +1150,132 @@ const std::vector<Tool>& tools() {
           "The game is back to how it was one step earlier.", "set_property -> (wrong) -> undo -> try again.",
           "\"Undo that.\""},
          schema({{"steps", {{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}}}, {})},
+
+        // ---------------------------------------- STUDIO JOBS (AiStudioTools.cpp)
+        {"search_scripts", "Find text in every script", "SCRIPTING", true, false, true, Risk::None,
+         {"Searches the code of every Script, LocalScript and ModuleScript in the game at once (like Studio's Find in All "
+          "Scripts) and lists each line that has the text, with the script's object_id and the line number.",
+          "\"Where do I set WalkSpeed?\", \"which script gives coins?\", \"find every use of RemoteEvent\", before renaming "
+          "something that scripts use, to find the script behind a bug.",
+          "To read one whole script use read_script. To find objects (not code) use find_objects.",
+          "text (required, plain text, not a pattern); match_case (default false); whole_word (default false: \"Coin\" also "
+          "finds \"Coins\"); under (optional object: only scripts inside it); limit (1-200, default 50).",
+          "{matches: [{object_id, script, path, line, text}], total_matches, scripts_with_matches, scripts_searched, truncated?}.",
+          "None.", "Nothing changes.", "search_scripts -> read_script -> edit_script (or replace_in_scripts).",
+          "\"Which script makes the lava kill you?\" -> search_scripts {text: \"Health = 0\"}."},
+         schema({{"text", {{"type", "string"}}}, {"match_case", {{"type", "boolean"}}}, {"whole_word", {{"type", "boolean"}}},
+                 {"under", kObject}, {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 200}}}}, {"text"})},
+        {"replace_in_scripts", "Find and replace in every script", "SCRIPTING", false, false, false, Risk::Medium,
+         {"Replaces text in every script at once (Find and Replace in All Scripts). First call it without apply to see "
+          "what would change (a preview: nothing changes), then again with apply: true. Each changed script is checked for "
+          "syntax errors like edit_script does. Undo takes it all back.",
+          "\"Rename the Coins stat to Gems in all scripts\", \"change every wait( to task.wait(\", \"use 32 instead of 16 everywhere\".",
+          "For one change in one script use edit_script (old/new). Don't use it on short text that appears in many unrelated "
+          "places (like \"a\"): turn whole_word on.",
+          "find (required), replace (required, \"\" deletes); match_case (default false); whole_word (default false); "
+          "under (optional object: only scripts inside it); apply (default false = preview only).",
+          "{applied, total_replacements, scripts: [{object_id, path, replacements, examples: [{before, after}], warnings?}], problems?}.",
+          "Not during a playtest.", "With apply: the scripts' code is changed (undoable).",
+          "search_scripts -> replace_in_scripts (preview) -> replace_in_scripts {apply: true} -> playtest.",
+          "\"Rename Coins to Gems everywhere\" -> replace_in_scripts {find: \"Coins\", replace: \"Gems\", match_case: true, whole_word: true} "
+          "-> check the preview -> same call with apply: true."},
+         schema({{"find", {{"type", "string"}}}, {"replace", {{"type", "string"}}}, {"match_case", {{"type", "boolean"}}},
+                 {"whole_word", {{"type", "boolean"}}}, {"under", kObject}, {"apply", {{"type", "boolean"}}}}, {"find", "replace"})},
+        {"duplicate_object", "Copy an object (Ctrl+D), or make a row of copies", "SCENE", false, false, false, Risk::Low,
+         {"Copies an object with everything inside it (a part, a whole Model with its scripts, a UI frame...) like Ctrl+D. "
+          "With offset, makes a row: copy 1 is offset away from the original, copy 2 twice as far, and so on.",
+          "\"Make 10 more of these\", \"copy the house\", \"a row of lamp posts\", \"duplicate the enemy\", \"fence posts every 6 studs\".",
+          "To make something new use insert_object or build. To copy between games use export_model.",
+          "object (required); count (1-100, default 1); offset ([x, y, z] studs between copies; without it the copies sit "
+          "on top of the original); parent (optional: where the copies go, default the same parent); name (optional new name).",
+          "{original, copies: [{object_id, name, path}], count}.", "Not during a playtest.", "New objects (undoable).",
+          "find_objects -> duplicate_object -> move_object / screenshot.",
+          "\"Put 5 more trees in a row\" -> duplicate_object {object: \"#12\", count: 5, offset: [12, 0, 0]}."},
+         schema({{"object", kObject}, {"count", {{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}},
+                 {"offset", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"parent", kParent}, {"name", {{"type", "string"}}}}, {"object"})},
+        {"move_object", "Move, turn or re-parent an object or a whole model", "SCENE", false, false, true, Risk::Low,
+         {"Moves and turns a part or a whole Model as one piece (by its pivot, like Model:PivotTo), and/or puts an object "
+          "in another parent (like dragging it in the Explorer). Works for models, which set_property Position can't move.",
+          "\"Move the house up 10 studs\", \"put the castle at 0, 0, 0\", \"turn it to face the other way\", \"rotate the "
+          "car 90 degrees\", \"put this script in ServerScriptService\", \"move the sword into StarterPack\", \"put these in the Map folder\".",
+          "For one property of one part, set_property is fine. To move many objects to one parent, group_objects.",
+          "object (required); any of: position [x, y, z] (where it goes), move_by [x, y, z] (studs from where it is), "
+          "rotation [x, y, z] (degrees, the turn it ends up with), rotate_by [x, y, z] (degrees more), parent (an object or a service).",
+          "{object, parent?, Position, Orientation, WorldPivot}.", "Not during a playtest.", "The object moved (undoable).",
+          "find_objects -> move_object -> screenshot.",
+          "\"Lift the bridge 5 studs and turn it\" -> move_object {object: \"Workspace.Bridge\", move_by: [0, 5, 0], rotate_by: [0, 90, 0]}."},
+         schema({{"object", kObject}, {"position", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                 {"move_by", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"rotation", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                 {"rotate_by", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"parent", kParent}}, {"object"})},
+        {"group_objects", "Group objects into a Model or Folder (Ctrl+G), or ungroup", "SCENE", false, false, false, Risk::Low,
+         {"Puts objects into a new Model (they then move together, like Ctrl+G) or Folder (just to tidy the Explorer), "
+          "or ungroups one: its children go to its parent and the empty group is removed.",
+          "\"Group these into a House\", \"put all the coins in a folder\", \"make the car one model\", \"ungroup that\".",
+          "To put one object in an existing group, move_object {parent}.",
+          "action (group (default) or ungroup); group: objects (list of object_ids or paths), as (Model (default) or Folder), "
+          "name, parent (optional, default the first object's parent); ungroup: object.",
+          "{group: {object_id, name, path}, objects: [...]} or {ungrouped, objects}.", "Not during a playtest.",
+          "Objects moved into the group (undoable).", "find_objects -> group_objects -> move_object / duplicate_object.",
+          "\"Make the walls and roof one model called House\" -> group_objects {objects: [\"#3\", \"#4\", \"#5\"], name: \"House\"}."},
+         schema({{"action", {{"type", "string"}, {"enum", {"group", "ungroup"}}}}, {"objects", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                 {"object", kObject}, {"as", {{"type", "string"}, {"enum", {"Model", "Folder"}}}}, {"name", {{"type", "string"}}},
+                 {"parent", kParent}}, {})},
+        {"attributes_and_tags", "Read and change an object's attributes and tags", "OBJECTS", false, false, true, Risk::Low,
+         {"Attributes are your own named values on an object (Damage = 10, Team = \"Red\"), read by scripts with "
+          "obj:GetAttribute(\"Damage\"). Tags are labels (\"Lava\", \"Coin\") that scripts find with "
+          "CollectionService:GetTagged(\"Lava\"), so one script can work for every tagged part. This reads and changes both.",
+          "\"Give this sword a Damage of 25\", \"tag every kill brick Lava\", \"what attributes does this have?\", \"mark it as a checkpoint\".",
+          "For built-in properties (Color, Size, Anchored) use set_property.",
+          "object (required); action: get (default), set (name, value: number, true/false, text or [x, y, z]; type: "
+          "\"Color3\" makes [r, g, b] a colour), remove (name), add_tag (name), remove_tag (name).",
+          "{object, attributes: {name: value}, tags: [...], note?}.", "Changes: not during a playtest.",
+          "The attribute or tag is saved with the game (undoable).",
+          "find_objects -> attributes_and_tags -> create_script (that reads them).",
+          "\"Tag the red parts Lava\" -> find_objects -> attributes_and_tags {object, action: \"add_tag\", name: \"Lava\"} for each."},
+         schema({{"object", kObject}, {"action", {{"type", "string"}, {"enum", {"get", "set", "remove", "add_tag", "remove_tag"}}}},
+                 {"name", {{"type", "string"}}}, {"value", json::object()}, {"type", {{"type", "string"}, {"enum", {"Color3", "Vector3"}}}}}, {"object"})},
+        {"lighting_effects", "Screen effects and the sky (bloom, colour, sun rays, blur, Sky)", "GAME", false, false, true, Risk::Low,
+         {"Adds and changes the objects that go in Lighting, like Roblox: screen effects (BloomEffect = glow around bright "
+          "things, ColorCorrectionEffect = brightness/contrast/saturation/tint, SunRaysEffect, BlurEffect, DepthOfFieldEffect = "
+          "blur far or near things), Sky (skybox pictures, sun and moon), Atmosphere (haze and fog colour) and Clouds. Or "
+          "sets a ready-made look in one go: cinematic, dreamy, black_and_white, warm, cold, none (takes the screen effects out).",
+          "\"Make it look cinematic\", \"add bloom\", \"make the game black and white\", \"warmer colours\", \"more saturated\", "
+          "\"add sun rays\", \"blur the background\", \"change the skybox\", \"add clouds\", \"post-processing\".",
+          "For the time of day, fog, weather and the sun's colour use set_atmosphere. For a lamp use insert_object PointLight.",
+          "action: list (default: what's in Lighting), add (effect + properties), set (effect + properties), remove (effect), "
+          "look (look: cinematic, dreamy, black_and_white, warm, cold or none). effect: BloomEffect, BlurEffect, "
+          "ColorCorrectionEffect, SunRaysEffect, DepthOfFieldEffect, Sky, Atmosphere, Clouds. properties: {name: value} with the "
+          "names scripts use (Bloom: Intensity, Size, Threshold; ColorCorrection: Brightness, Contrast, Saturation, TintColor; "
+          "SunRays: Intensity, Spread; Blur: Size; DepthOfField: FarIntensity, FocusDistance, InFocusRadius, NearIntensity; "
+          "Atmosphere: Density, Color, Glare, Haze; Clouds: Cover, Density, Color).",
+          "{effect: {object_id, name, path}, properties, settings?} or {effects: [...]}.", "Changes: not during a playtest.",
+          "Lighting has the effect (undoable). Players see it in the game.", "lighting_effects -> screenshot.",
+          "\"Make my game look cinematic\" -> lighting_effects {action: \"look\", look: \"cinematic\"} -> screenshot."},
+         schema({{"action", {{"type", "string"}, {"enum", {"list", "add", "set", "remove", "look"}}}},
+                 {"effect", {{"type", "string"}, {"enum", {"BloomEffect", "BlurEffect", "ColorCorrectionEffect", "SunRaysEffect",
+                                                         "DepthOfFieldEffect", "Sky", "Atmosphere", "Clouds"}}}},
+                 {"properties", {{"type", "object"}}},
+                 {"look", {{"type", "string"}, {"enum", {"cinematic", "dreamy", "black_and_white", "warm", "cold", "none"}}}}}, {})},
+        {"library", "Search the Library and add free models, decals and sounds", "ASSETS", false, false, false, Risk::Medium,
+         {"The Guts&Bolts Library (Studio's Toolbox): models, decals and sounds other creators shared. search lists them "
+          "(id, name, creator, price in Bolts, liked %); insert adds one to the game: a model into the Workspace (or parent), "
+          "a decal onto a part, a sound into a part or the Workspace. Only free items and the person's own can be added: AI "
+          "tools never buy anything. Needs Studio signed in.",
+          "\"Find a free car model\", \"add a tree from the Library\", \"I need a jump sound\", \"put a brick texture on this wall\", "
+          "\"search the toolbox for a sword\".",
+          "To make something yourself use build / insert_object / edit_mesh. Ready-made gear (Classic Sword, Rocket Launcher...) "
+          "is in insert_object already.",
+          "action: search (query, kind: model (default), decal or audio, limit 1-20) or insert (id from search; parent: "
+          "the part a decal or sound goes on, or where a model goes).",
+          "search: {results: [{id, name, kind, creator, price_bolts, free, yours?, liked_percent?}]}; insert: {inserted, objects: "
+          "[{object_id, name}], object_id}.",
+          "Studio signed in. insert: not during a playtest; the item is free or the person's own.",
+          "insert: new objects in the game (undoable; in AI Activity). Nothing is ever bought.",
+          "library search -> library insert -> get_game_tree (look inside) -> move_object -> playtest.",
+          "\"Add a free car\" -> library {action: \"search\", query: \"car\"} -> library {action: \"insert\", id} -> move_object."},
+         schema({{"action", {{"type", "string"}, {"enum", {"search", "insert"}}}}, {"query", {{"type", "string"}}},
+                 {"kind", {{"type", "string"}, {"enum", {"model", "decal", "audio"}}}}, {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 20}}},
+                 {"id", {{"type", "string"}}}, {"parent", kParent}}, {})},
     };
     return all;
 }
@@ -1198,6 +1324,14 @@ json workflowOf(const std::string& name) {
         {"validate_scene", {{}, {"diagnose_object", "playtest"}}},
         {"screenshot", {{"set_property", "insert_object", "playtest"}, {}}},
         {"undo", {{}, {"get_object"}}},
+        {"search_scripts", {{"get_game_tree"}, {"read_script", "edit_script", "replace_in_scripts"}}},
+        {"replace_in_scripts", {{"search_scripts"}, {"replace_in_scripts", "playtest"}}},
+        {"duplicate_object", {{"find_objects"}, {"move_object", "screenshot"}}},
+        {"move_object", {{"find_objects"}, {"screenshot"}}},
+        {"group_objects", {{"find_objects"}, {"move_object", "duplicate_object"}}},
+        {"attributes_and_tags", {{"find_objects"}, {"create_script"}}},
+        {"lighting_effects", {{"set_atmosphere"}, {"screenshot"}}},
+        {"library", {{}, {"get_game_tree", "move_object", "playtest"}}},
         {"redo", {{"undo"}, {}}},
         {"create_physical_object", {{"get_game_tree"}, {"playtest", "get_object"}}},
         {"spawn_explosion", {{"playtest"}, {"get_object", "get_runtime_state", "screenshot"}}},
@@ -1402,7 +1536,7 @@ SCENE (place, game)
 One game = the Workspace plus services, saved as one file. Folders and Models group things. Services (like Roblox's): ReplicatedFirst, ReplicatedStorage (shared templates, RemoteEvents), ServerScriptService (game scripts), ServerStorage (server-only templates), StarterGui (screen UI), StarterPack (tools everyone spawns with), StarterPlayer (StarterPlayerScripts: LocalScripts for every player; StarterCharacterScripts: the character itself, so scripts there run in every character), Teams (Team objects), SoundService, Chat, TextChatService. Lighting holds the sky/sun/fog settings and Players the people in the running game. Paths start with a service: StarterPack.Sword, Workspace.Castle.Door.
 
 ASSET
-Pictures, sounds and meshes a game uses: files in the game's folder, built-in sounds, or uploaded items ("gb:<id>"). The Library (everyone's shared models, decals and audio) is not reachable through these tools.
+Pictures, sounds and meshes a game uses: files in the game's folder, built-in sounds, or uploaded items ("gb:<id>"). The Library (everyone's shared models, decals and audio): the library tool searches it and adds free ones (or the person's own); it never buys.
 
 PREFAB
 Linked models (like Roblox packages): a Model with a String attribute LinkId is linked to every other Model with the same LinkId. When what's inside exactly one copy changes, Studio copies it into all the others after the edit (each keeps its own position, rotation and name). To make one, give a Model the attribute (run_lua: model:SetAttribute("LinkId", "anything")), then copy it (model:Clone()); removing the attribute unlinks a copy. insert_object's ready-made things ("Kill Brick", "Exploding Barrel", "Zombie"...) are independent copies; to change many unlinked copies, find_objects them and change each (run_lua with a loop is quickest).
@@ -1558,14 +1692,18 @@ json capabilities() {
             {"modeling", "edit_mesh: shape a part's own mesh (extrude, inset, scale...); texture_mesh: paint a picture for it; make_accessory: make it a hat on the mannequin (the person uploads it)"},
             {"navigation", true},                     // bake_navmesh, find_path, walk_character_to; PathfindingService in scripts
             {"explosions", true},                     // spawn_explosion (playtest); Explosion objects in scripts
-            {"rendering", "partial: part colour, material, transparency, lights, decals, particles (ParticleEmitter, Fire, Smoke, Sparkles); no shader or post-processing tools"},
+            {"rendering", "part colour, material, transparency, lights, decals, particles (ParticleEmitter, Fire, Smoke, Sparkles), screen effects and Sky (lighting_effects); no custom shaders"},
             {"audio", "Sound objects and Sounds.Play; SoundGroups (volume) and sound effects (reverb, echo, equalizer, distortion, pitch shift, chorus, compressor, flange, tremolo)"},
             {"cross_server_messaging", "MessagingService (PublishAsync / SubscribeAsync) between a game's running servers"},
             {"memory_stores", "MemoryStoreService sorted maps, hash maps and queues shared by a game's running servers"},
             {"ui", "screen UI like Roblox: ScreenGui, Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame, layouts, UICorner/UIStroke/UIGradient, RichText; StarterGui (everyone) or player.PlayerGui (one player); BillboardGui / SurfaceGui on parts"},
             {"game_making", "build (many parts in one call), terrain (hills, paths, water, ground heights), create_ui (whole UI trees), add_game_system (tested leaderboard, teams, rounds, collectibles, checkpoints and shop systems), set_atmosphere (time of day, fog, weather)"},
             {"terrain", "height-map terrain (Grass, Dirt, Sand, Rock, Snow, Mud): the terrain tool, or workspace.Terrain in scripts; no caves or overhangs"},
-            {"assets", false},                        // the Library isn't reachable from these tools
+            {"assets", "library: search the Guts&Bolts Library and insert free (or your own) models, decals and sounds; never buys"},
+            {"post_processing", "lighting_effects: BloomEffect, ColorCorrectionEffect, SunRaysEffect, BlurEffect, DepthOfFieldEffect, Sky, Atmosphere, Clouds in Lighting, and ready-made looks"},
+            {"script_search", "search_scripts (find text in every script) and replace_in_scripts (find and replace, preview first)"},
+            {"arranging", "duplicate_object (copies, rows of copies), move_object (move/turn models by pivot, change parent), group_objects (Model/Folder, ungroup)"},
+            {"attributes_and_tags", true},
             {"prefabs", "linked models: Models sharing a LinkId attribute change together in Studio"},
             {"undo", true}, {"redo", true},
             {"transactions", "checkpoints: save, experiment, restore (Studio session only)"},
@@ -1582,8 +1720,8 @@ json capabilities() {
             {"output_runs", "get_output / get_errors mark each line with its playtest run; run \"latest\" reads only the newest"},
         }},
         {"not_supported", json::array({"editing Library assets", "inserting a Camera object into the Workspace (scripts use workspace.CurrentCamera instead)",
-                                       "shaders", "moving or inspecting the players inside a multiplayer test", "signing in from the tools",
-                                       "objects inside Lighting (it holds settings)"})},
+                                       "custom shaders", "moving or inspecting the players inside a multiplayer test", "signing in from the tools",
+                                       "buying Library items (the person buys them in the Toolbox)"})},
         {"notes", "If a capability is false or missing, the tools can't do it: say so instead of pretending."},
     };
 }
