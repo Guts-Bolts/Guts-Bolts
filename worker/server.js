@@ -1008,6 +1008,18 @@ function fnv(text) {
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16);
 }
+// What a saved row holds, in short (two different hashes and the length): flush only writes an
+// asset whose row would change. Cloudflare counts every row written, and the server starting up
+// (which happens many times a day when nobody's on) used to write every built-in item again.
+function rowSig(text) {
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995); b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + text.length;
+}
 
 // --- the server -------------------------------------------------------------------
 export class GbServerObject extends DurableObject {
@@ -1096,7 +1108,9 @@ export class GbServerObject extends DurableObject {
     // What changed and needs writing (set up first: loading can already change things).
     this.dirty = { users: new Set(), assets: new Set(), groups: new Set(), forum: new Set(), ids: false, trades: false, updates: false, reports: false, staffLog: false, tickets: false, connect: false, promos: false, roadmap: false, events: false };
     for (const r of this.sql.exec('SELECT id, data FROM users')) this.users.set(r.id, JSON.parse(r.data));
+    this.assetRows = new Map();   // asset id -> rowSig of its saved row (see flush)
     for (const r of this.sql.exec('SELECT id, data FROM assets')) {
+      this.assetRows.set(r.id, rowSig(r.data));
       const a = JSON.parse(r.data);
       if (alwaysFree(a.kind)) a.price = 0;   // decals and audio are always free now
       this.assets.set(r.id, a);
@@ -1202,8 +1216,15 @@ export class GbServerObject extends DurableObject {
     }
     for (const id of this.dirty.assets) {
       const a = this.assets.get(id);
-      if (a) this.sql.exec('INSERT OR REPLACE INTO assets (id, data) VALUES (?, ?)', id, JSON.stringify(a));
-      else this.sql.exec('DELETE FROM assets WHERE id = ?', id);
+      if (a) {
+        const data = JSON.stringify(a), sig = rowSig(data);
+        if (this.assetRows.get(id) === sig) continue;   // (the same as what's saved: nothing to write)
+        this.sql.exec('INSERT OR REPLACE INTO assets (id, data) VALUES (?, ?)', id, data);
+        this.assetRows.set(id, sig);
+      } else if (this.assetRows.has(id)) {
+        this.sql.exec('DELETE FROM assets WHERE id = ?', id);
+        this.assetRows.delete(id);
+      }
     }
     for (const id of this.dirty.groups) {
       const g = this.groups.get(id);
@@ -2829,8 +2850,10 @@ export class GbServerObject extends DurableObject {
     if (me.deleted) return { bad: fail('This account was deleted.') };
     if (!owner && me.keyRevoked)
       return { bad: fail('This device was logged out because the account\'s password was reset. Log in again with the new password.') };
+    // (when they were last seen is only saved once a minute: online needs 150 seconds, and
+    // writing the account on every request was most of a busy day's writes)
+    if (t - (me.lastSeen || 0) >= 60) this.saveUser(me);
     me.lastSeen = t;
-    this.saveUser(me);
     if (me.banned && me.bannedUntil && t >= me.bannedUntil) {   // a timed ban is over
       me.banned = false;
       delete me.banReason; delete me.banNote; delete me.bannedAt; delete me.bannedUntil;
