@@ -9,9 +9,91 @@ permissions:
   contents: read
 
 jobs:
+  pick-runner:
+    # This build only makes sense on the home PC: the Build workflow already makes the
+    # same Windows build on GitHub's computers. So when GitHub says the PC's runner
+    # isn't online (or it can't tell, because the RUNNER_STATUS_TOKEN secret isn't set;
+    # see docs/operations/home-pc-runners.md), this build is skipped instead of waiting.
+    if: github.ref == 'refs/heads/main'
+    name: Is the home PC online?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      windows_hosted: ${{ steps.pick.outputs.windows_hosted }}
+    steps:
+      - name: See whether the home PC runner is online
+        id: pick
+        env:
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          RELEASE: 'false'
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # Online home runners, one line each: their labels in lower case, joined by commas.
+          online=""
+          use_pc=false
+          if [[ "$EVENT" != "pull_request" && "$RELEASE" != "true" ]]; then
+            if [[ -z "${RUNNER_STATUS_TOKEN:-}" ]]; then
+              echo "::notice::The RUNNER_STATUS_TOKEN secret isn't set, so the home PC can't be checked. Using GitHub's computers."
+            else
+              use_pc=true
+              checked=false
+              # The PC's runner can belong to the repository or to the organization: look at both.
+              for url in "https://api.github.com/repos/$REPO/actions/runners?per_page=100" \
+                         "https://api.github.com/orgs/$OWNER/actions/runners?per_page=100"; do
+                if body=$(curl -fsS --max-time 20 \
+                      -H "Authorization: Bearer $RUNNER_STATUS_TOKEN" \
+                      -H "Accept: application/vnd.github+json" \
+                      -H "X-GitHub-Api-Version: 2022-11-28" "$url" 2>/dev/null); then
+                  checked=true
+                  online+=$(jq -r '.runners[] | select(.status == "online") | [.labels[].name | ascii_downcase] | join(",")' <<<"$body")$'\n'
+                fi
+              done
+              if [[ "$checked" != "true" ]]; then
+                echo "::warning::RUNNER_STATUS_TOKEN couldn't read the runner list (it needs read access to Administration). Using GitHub's computers."
+              fi
+            fi
+          fi
+
+          # has_online LABEL... : is there an online runner that has every one of these labels?
+          has_online() {
+            local line label ok
+            while IFS= read -r line; do
+              [[ -z "$line" ]] && continue
+              ok=true
+              for label in "$@"; do
+                [[ ",$line," == *",$label,"* ]] || { ok=false; break; }
+              done
+              [[ "$ok" == "true" ]] && return 0
+            done <<<"$online"
+            return 1
+          }
+
+          if [[ "$use_pc" == "true" ]] && has_online self-hosted linux x64 wsl2; then
+            echo 'linux=["self-hosted","Linux","X64","WSL2"]' >>"$GITHUB_OUTPUT"
+            echo "linux_hosted=false" >>"$GITHUB_OUTPUT"
+            echo "Linux build: home PC (online)"
+          else
+            echo 'linux="ubuntu-22.04"' >>"$GITHUB_OUTPUT"
+            echo "linux_hosted=true" >>"$GITHUB_OUTPUT"
+            echo "Linux build: GitHub's computer"
+          fi
+          if [[ "$use_pc" == "true" ]] && has_online self-hosted windows x64; then
+            echo 'windows=["self-hosted","Windows","X64"]' >>"$GITHUB_OUTPUT"
+            echo "windows_hosted=false" >>"$GITHUB_OUTPUT"
+            echo "Windows build: home PC (online)"
+          else
+            echo 'windows="windows-latest"' >>"$GITHUB_OUTPUT"
+            echo "windows_hosted=true" >>"$GITHUB_OUTPUT"
+            echo "Windows build: GitHub's computer"
+          fi
+
   windows-build:
     # Only trusted main pushes or manual runs on main can execute on the personal Windows runner.
-    if: github.ref == 'refs/heads/main'
+    needs: pick-runner
+    if: github.ref == 'refs/heads/main' && needs.pick-runner.outputs.windows_hosted == 'false'
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 60
     defaults:
