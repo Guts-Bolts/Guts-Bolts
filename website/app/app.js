@@ -503,6 +503,11 @@ function gameBadgeIcon(b, size = 56) {
 }
 
 // Why staff can ban someone (the server has the same list).
+// Why staff took a game down (worker/game-takedown.js TAKEDOWN_REASONS has the same).
+const TAKEDOWN_REASONS = [['misleading', 'Empty or misleading game'], ['inappropriate', 'Inappropriate content'], ['sexual', 'Sexual content'],
+  ['hate', 'Hate speech or discrimination'], ['harassment', 'Harassment or bullying'], ['extremism', 'Violent extremism'],
+  ['scam', 'Scamming or phishing'], ['exploit', 'Cheating or exploiting'], ['copyright', 'Copyright (a takedown notice)'],
+  ['personal', 'Sharing personal information'], ['other', 'Breaks the rules']];
 const BAN_REASONS = [
   ['sexual', 'Sexual content'], ['extremism', 'Violent extremism'], ['harassment', 'Harassment or bullying'],
   ['hate', 'Hate speech or discrimination'], ['threats', 'Threats of violence'], ['selfharm', 'Promoting self-harm'],
@@ -1877,6 +1882,7 @@ pages.game = async (id) => {
       <div><h1 class="game-title">${gameIcon(g, 40)} ${g.name}</h1>
         ${raw(promoLine(g, true))}
         ${g.access && g.access !== 'public' ? html`<p><span class="badge-pill">${ACCESS_NAMES[g.access]}</span></p>` : ''}
+        ${g.takedown ? html`<p class="error">Staff took this game down: ${g.takedown.reasonText}${g.takedown.note ? html` ("${g.takedown.note}")` : ''}. Only its creator and staff can see it.</p>` : ''}
         ${g.featured ? html`<p><span class="badge-pill featured-pill">&#11088; Featured</span></p>` : ''}
         ${g.launchpad ? html`<p><a href="#/create/launchpad">${raw(launchpadPill(g))}</a></p>` : ''}
         <div id="ratingWhy" hidden></div>
@@ -1900,8 +1906,10 @@ pages.game = async (id) => {
           <button class="btn" data-act="editInStudio" data-id="${g.id}" data-name="${g.name}">Edit in Studio</button>
           <a class="btn" href="#/feedback/${g.id}">Player feedback</a>`
           : html` <button class="btn" data-act="gameFeedback" data-id="${g.id}" data-name="${g.name}">Send feedback</button>`}
-        ${signedIn() && me.staff ? html`<p><button class="btn small ${g.featured ? '' : 'gold'}" data-act="featureGame" data-id="${g.id}" data-on="${g.featured ? '' : '1'}">
-          ${g.featured ? 'Stop featuring' : 'Feature this game'}</button> <span class="small muted">(staff)</span></p>` : ''}
+        ${signedIn() && me.staff ? html`<p>${g.takedown ? '' : html`<button class="btn small ${g.featured ? '' : 'gold'}" data-act="featureGame" data-id="${g.id}" data-on="${g.featured ? '' : '1'}">
+          ${g.featured ? 'Stop featuring' : 'Feature this game'}</button> `}${g.takedown
+            ? html`<button class="btn small green" data-act="restoreGame" data-id="${g.id}" data-name="${g.name}">Undo take-down</button> `
+            : html`<button class="btn small red" data-act="takeDownGame" data-id="${g.id}" data-name="${g.name}">Take down</button> `}<span class="small muted">(staff)</span></p>` : ''}
         <p class="small muted">Games run in the Guts&amp;Bolts app (Windows, Mac, Linux and Android).${mine ? '' : html` ${reportLink('game', g.id, g.name)}`}</p>
         <div id="banNotice"></div></div></div>
     <div class="box" id="testerNote" hidden></div>
@@ -3797,6 +3805,17 @@ function connectBox(ca) {
 }
 
 // New decals, sounds and T-shirts from creators who aren't Verified: look, listen, then OK or turn down.
+// Staff > Taken down: games staff took down, newest first, each with an undo (worker/game-takedown.js).
+function takedownsBox(r) {
+  if (!r.ok) return html`<div class="box"><h2 class="boxhead">Taken-down games</h2><p class="error">${r.error}</p></div>`;
+  const row = (g) => html`<div><a class="grow" href="#/game/${g.num || g.id}"><b>${g.name}</b></a>
+      <span class="small muted">by <a href="#/user/${g.creator}">${g.creatorName}</a> · ${g.takedown.reasonText}${g.takedown.note ? ' ("' + g.takedown.note + '")' : ''}
+        · by ${g.takenDownBy.name} · ${ago(g.takedown.at)}</span>
+      <button class="btn small green" data-act="restoreGame" data-id="${g.id}" data-name="${g.name}">Undo</button></div>`;
+  return html`<div class="box"><h2 class="boxhead">Taken-down games (${r.games.length})</h2>
+    ${r.games.length ? html`<div class="list">${r.games.map(row)}</div>` : html`<p class="muted small">No games are taken down.</p>`}
+    <p class="small muted">Take a game down with the Take down button on its page. Only its creator and staff can see it then, and nothing is deleted, so Undo puts it back exactly as it was. Each one goes in the Staff log.</p></div>`;
+}
 function uploadsBox(up) {
   if (!up.ok) return html`<div class="box"><h2 class="boxhead">Uploads to check</h2><p class="error">${up.error}</p></div>`;
   const row = (a) => html`<div class="report">
@@ -3829,7 +3848,7 @@ const GIVE_BADGES = [['tester', 'Tester'], ['bughunter', 'Bug Hunter'], ['featur
   ['obc', 'Overclocked Boltworks Club (OBC)']];
 const OTHER_BADGES = { tester: 'Tester', bughunter: 'Bug Hunter', featured: 'Featured Creator' };
 const STAFF_TABS = [['home', 'Overview'], ['tickets', 'Tickets'], ['uploads', 'Uploads'], ['reports', 'Reports'], ['appeals', 'Appeals'],
-  ['ideas', 'Ideas'], ['people', 'People'], ['linked', 'Linked accounts'], ['numbers', 'Numbers'], ['log', 'Staff log'], ['tools', 'Tools'], ['fyxa', 'Fyxa AI'], ['moderation', 'Fyxa moderation'], ['database', 'Database']];
+  ['ideas', 'Ideas'], ['people', 'People'], ['linked', 'Linked accounts'], ['numbers', 'Numbers'], ['log', 'Staff log'], ['takedowns', 'Taken down'], ['tools', 'Tools'], ['fyxa', 'Fyxa AI'], ['moderation', 'Fyxa moderation'], ['database', 'Database']];
 // Staff > Numbers: how the site is doing. Now from the server; history (a reading every few
 // minutes, kept by day) and the week's top games from Supabase.
 function staffNumbersBox(r) {
@@ -4030,6 +4049,7 @@ pages.staff = async () => {
     </div>`;
   } else if (tab === 'linked') body = html`<div id="farmBox"></div>`;   // (farmguard.js fills it in below)
   else if (tab === 'numbers') body = staffNumbersBox(await pageCall('admin.numbers', {}));
+  else if (tab === 'takedowns') body = takedownsBox(await pageCall('admin.takedowns', {}));
   else if (tab === 'log') body = staffLogBox(await pageCall('admin.log', logFor ? { user: logFor } : {}), logFor);
   else if (tab === 'database') {
     const r = await pageCall('staff.database.stats', {});
@@ -4092,7 +4112,7 @@ function staffIdeasBox(rm) {
 }
 
 // The staff action log: who banned, warned, verified, checked or deleted what (newest first).
-const STAFF_ACTION = { ban: '🔨', unban: '🕊️', warn: '⚠️', bolts: '💰', badge: '🏅', unbadge: '🏅', review: '🖼️', report: '🚩', ticket: '🛟', delete: '🗑️', comment: '💬', feature: '⭐', appeal: '📨', account: '👤', connect: '🔑', rename: '✏️', roadmap: '🗺️' };
+const STAFF_ACTION = { ban: '🔨', unban: '🕊️', warn: '⚠️', bolts: '💰', badge: '🏅', unbadge: '🏅', review: '🖼️', report: '🚩', ticket: '🛟', delete: '🗑️', comment: '💬', feature: '⭐', appeal: '📨', account: '👤', connect: '🔑', rename: '✏️', roadmap: '🗺️', takedown: '⛔', restore: '↩️' };
 function staffLogBox(lg, logFor) {
   const person = (u) => (u ? html`<a href="#/user/${u.userId || u.id}">${u.name}</a>` : '');
   const body = !lg.ok ? html`<p class="error">${lg.error}</p>`
@@ -4102,7 +4122,7 @@ function staffLogBox(lg, logFor) {
     : html`<p class="muted">Nothing yet.</p>`;
   return html`<div class="box"><h2 class="boxhead">Staff action log</h2>
     <p class="small muted">${logFor ? html`Just what was done by or to this person. <a href="#/staff?tab=log">Show everything</a>`
-      : 'Everything staff did lately: bans, warnings, ban appeals, badges, Bolts, upload checks, closed reports and deletes (and deleted accounts).'}</p>${body}</div>`;
+      : 'Everything staff did lately: bans, warnings, ban appeals, badges, Bolts, upload checks, game take-downs, closed reports and deletes (and deleted accounts).'}</p>${body}</div>`;
 }
 
 // The bell: friend requests, sales, trades, uploads checked by staff... (newest first).
@@ -5363,6 +5383,28 @@ const actions = {
     const r = await call('forum.mod', { thread: d.thread, pinned: !!d.pinned, locked: !!d.locked, page: Number(d.page) || 0 });
     if (!r.ok) toast(r.error);
     render();
+  },
+  // Staff take-downs (worker/game-takedown.js): pick why first (the creator sees it).
+  takeDownGame(d) {
+    popup(html`<h1 class="popup-title">Take this game down</h1>
+      <p>Nobody but its creator and staff will see or play ${d.name} until staff undo it. Nothing is deleted.</p>
+      <p>Why? Its creator will see this reason.</p>
+      <p><select id="takedownReason">${TAKEDOWN_REASONS.map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></p>
+      <p><input id="takedownNote" maxlength="200" placeholder="Note for the creator (optional)"></p>
+      <p><button class="btn red" data-act="doTakeDown" data-id="${d.id}">Take it down</button>
+         <button class="btn" data-act="closeModal">Cancel</button></p>`);
+  },
+  async doTakeDown(d) {
+    const r = await call('admin.takedown', { id: d.id, reason: $('#takedownReason').value, note: $('#takedownNote').value });
+    document.querySelectorAll('.modal').forEach((m) => m.remove());
+    toast(r.ok ? 'Taken down. You can undo it from the game\'s page or Staff > Taken down.' : r.error);
+    if (r.ok) render();
+  },
+  async restoreGame(d) {
+    if (!confirm('Put ' + d.name + ' back up? Everyone will be able to see and play it again.')) return;
+    const r = await call('admin.restore', { id: d.id });
+    toast(r.ok ? 'It\'s back up.' : r.error);
+    if (r.ok) render();
   },
   async featureGame(d) {
     const r = await call('admin.feature', { id: d.id, on: !!d.on });
