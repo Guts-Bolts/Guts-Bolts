@@ -8,6 +8,8 @@
 #include "../renderer/ViewportRender.h"
 #include "../renderer/Mesh.h"
 #include "../scene/Physics.h"
+#include "../scene/StandInEvents.h"
+#include "Adornments.h"
 
 #include <imgui_internal.h>   // ImGui::ShadeVertsLinearUV (pictures in odd shapes)
 #include <misc/cpp/imgui_stdlib.h>   // InputText into a std::string (TextBox)
@@ -351,6 +353,19 @@ ImVec2 sizeIn(const SceneNode* n, float pw, float ph, Scaling sc) {
         } else if (c->gui.dominantAxis == 0) h = w / r;   // ScaleWithParentSize: Width decides the height
         else w = h * r;                                    // ... or Height decides the width
     }
+    // UISizeConstraint (a stand-in, see scripting/StandIns.h): never smaller than MinSize,
+    // never bigger than MaxSize (pixels, grown by the UIScales above it like Size is).
+    if (const SceneNode* c = StandInEvents::child(n, "UISizeConstraint")) {
+        const glm::vec3 lo = StandInEvents::vec(c, "MinSize", glm::vec3(0.0f));
+        const glm::vec3 hi = StandInEvents::vec(c, "MaxSize", glm::vec3(1e30f));
+        auto limit = [&](float v, float a, float b) {
+            a = std::isfinite(a) ? std::max(0.0f, a) * sc.px : 0.0f;
+            b = std::isfinite(b) && b < 1e29f ? std::max(a / std::max(sc.px, 1e-6f), b) * sc.px : 1e30f;
+            return std::clamp(v, a, std::max(a, b));
+        };
+        w = limit(w, lo.x, hi.x);
+        h = limit(h, lo.y, hi.y);
+    }
     const float k = ownScale(n) * sc.whole;
     return ImVec2(w * k, h * k);
 }
@@ -391,12 +406,46 @@ void arrange(SceneNode* lay, std::vector<SceneNode*> kids, ImVec2 pa, ImVec2 pb,
             widest = std::max(widest, across ? sizes.back().y : sizes.back().x);
         }
         if (!kids.empty()) total += gap * (float)(kids.size() - 1);
+        // UIFlexItem (a stand-in): grows into the room left over, or shrinks when they don't
+        // all fit (GrowRatio / ShrinkRatio, or Grow / Shrink / Fill = 1), and ItemLineAlignment.
+        std::vector<float> grow(kids.size(), 0.0f), shrink(kids.size(), 0.0f);
+        std::vector<int> line(kids.size(), -1);   // -1 = the layout's own alignment; 0 Start 1 Center 2 End 3 Stretch
+        float growSum = 0.0f, shrinkSum = 0.0f;
+        for (size_t i = 0; i < kids.size(); ++i) {
+            const SceneNode* f = StandInEvents::child(kids[i], "UIFlexItem");
+            if (!f) continue;
+            const std::string mode = StandInEvents::str(f, "FlexMode", "None");
+            if (mode == "Grow" || mode == "Fill") grow[i] = 1.0f;
+            if (mode == "Shrink" || mode == "Fill") shrink[i] = 1.0f;
+            if (mode == "Custom") {
+                grow[i] = std::max(0.0f, StandInEvents::num(f, "GrowRatio", 0.0f));
+                shrink[i] = std::max(0.0f, StandInEvents::num(f, "ShrinkRatio", 0.0f));
+            }
+            const std::string al = StandInEvents::str(f, "ItemLineAlignment", "Automatic");
+            line[i] = al == "Start" ? 0 : al == "Center" ? 1 : al == "End" ? 2 : al == "Stretch" ? 3 : -1;
+            growSum += grow[i];
+            shrinkSum += shrink[i] * std::max(1.0f, across ? sizes[i].x : sizes[i].y);
+        }
+        const float room = (across ? W : H) - total;
+        if ((room > 0.0f && growSum > 0.0f) || (room < 0.0f && shrinkSum > 0.0f)) {
+            for (size_t i = 0; i < kids.size(); ++i) {
+                float& main = across ? sizes[i].x : sizes[i].y;
+                const float d = room > 0.0f ? room * grow[i] / growSum
+                                            : room * shrink[i] * std::max(1.0f, main) / shrinkSum;
+                main = std::max(0.0f, main + d);
+            }
+            total = gap * (float)(kids.size() > 0 ? kids.size() - 1 : 0);
+            for (const ImVec2& sz : sizes) total += across ? sz.x : sz.y;
+        }
+        for (size_t i = 0; i < kids.size(); ++i)
+            if (line[i] == 3) { (across ? sizes[i].y : sizes[i].x) = across ? H : W; widest = std::max(widest, across ? H : W); }
         L.contentSize = across ? glm::vec2(total, widest) : glm::vec2(widest, total);
         float at = across ? pa.x + (W - total) * 0.5f * L.hAlign : pa.y + (H - total) * 0.5f * L.vAlign;
         for (size_t i = 0; i < kids.size(); ++i) {
             const ImVec2 s = sizes[i];
-            if (across) { put(kids[i], at, pa.y + (H - s.y) * 0.5f * L.vAlign, s.x, s.y); at += s.x + gap; }
-            else        { put(kids[i], pa.x + (W - s.x) * 0.5f * L.hAlign, at, s.x, s.y); at += s.y + gap; }
+            const float cross = line[i] >= 0 ? (float)std::min(line[i], 2) : (across ? (float)L.vAlign : (float)L.hAlign);
+            if (across) { put(kids[i], at, pa.y + (H - s.y) * 0.5f * cross, s.x, s.y); at += s.x + gap; }
+            else        { put(kids[i], pa.x + (W - s.x) * 0.5f * cross, at, s.x, s.y); at += s.y + gap; }
         }
         return;
     }
@@ -420,6 +469,101 @@ void arrange(SceneNode* lay, std::vector<SceneNode*> kids, ImVec2 pa, ImVec2 pb,
 
 void place(SceneNode* n, ImVec2 a, ImVec2 b, ImVec2 clipA, ImVec2 clipB, std::vector<Item>& out);
 
+// Cells of a UITableLayout: their rectangles, worked out by the table, used when their
+// row is laid out (instead of their own Position).
+std::unordered_map<const SceneNode*, std::pair<ImVec2, ImVec2>> g_forced;
+
+std::vector<SceneNode*> byLayoutOrder(SceneNode* layout, std::vector<SceneNode*> kids) {
+    const bool byName = StandInEvents::str(layout, "SortOrder", "LayoutOrder") == "Name";
+    std::stable_sort(kids.begin(), kids.end(), [&](SceneNode* l, SceneNode* r) {
+        return byName ? l->name < r->name : l->gui.layoutOrder < r->gui.layoutOrder;
+    });
+    return kids;
+}
+
+// UIPageLayout (a stand-in): one page at a time, the others lined up beside it, sliding
+// over (TweenTime, its EasingStyle roughly) when CurrentPage changes.
+std::unordered_map<uint64_t, float> g_pageAt;   // layout -> which page is showing now (eases toward CurrentPage)
+void arrangePages(SceneNode* lay, std::vector<SceneNode*> kids, ImVec2 pa, ImVec2 pb, std::vector<Placed>& out, Scaling sc) {
+    kids = byLayoutOrder(lay, kids);
+    if (kids.empty()) return;
+    uint64_t current = StandInEvents::ref(lay, "CurrentPage");
+    int want = 0;
+    bool found = false;
+    for (size_t i = 0; i < kids.size(); ++i) if (kids[i]->id == current) { want = (int)i; found = true; }
+    if (!found) StandInEvents::setNum(lay, "CurrentPage", (double)kids[0]->id);   // (the first page, like Roblox)
+    float& at = g_pageAt.try_emplace(lay->id, (float)want).first->second;
+    const bool animated = StandInEvents::flag(lay, "Animated", true);
+    const float tween = std::max(0.01f, StandInEvents::num(lay, "TweenTime", 1.0f));
+    const float dt = ImGui::GetCurrentContext() ? ImGui::GetIO().DeltaTime : 1.0f / 60.0f;
+    if (!animated) at = (float)want;
+    else {   // a smooth slide that slows down at the end (most of the way in TweenTime)
+        const float k = 1.0f - std::exp(-dt * 5.0f / tween);
+        at += ((float)want - at) * k;
+        if (std::abs((float)want - at) < 0.001f) at = (float)want;
+    }
+    const bool across = StandInEvents::str(lay, "FillDirection", "Horizontal") != "Vertical";
+    const float W = pb.x - pa.x, H = pb.y - pa.y;
+    for (size_t i = 0; i < kids.size(); ++i) {
+        ImVec2 a, b;
+        rectIn(kids[i], pa, pb, a, b, sc);
+        const ImVec2 s(b.x - a.x, b.y - a.y);
+        const float shift = ((float)i - at) * (across ? W : H);
+        const float x = pa.x + (W - s.x) * 0.5f + (across ? shift : 0.0f);
+        const float y = pa.y + (H - s.y) * 0.5f + (across ? 0.0f : shift);
+        out.push_back(Placed{kids[i], ImVec2(x, y), ImVec2(x + s.x, y + s.y)});
+    }
+}
+
+// UITableLayout (a stand-in): its children are the rows (or columns, MajorAxis ColumnMajor)
+// and what's in each is the cells; every column is as wide as its widest cell and every row
+// as tall as its tallest (FillEmptySpaceColumns / Rows stretch them to fill the space).
+void arrangeTable(SceneNode* lay, std::vector<SceneNode*> kids, ImVec2 pa, ImVec2 pb, std::vector<Placed>& out, Scaling sc) {
+    kids = byLayoutOrder(lay, kids);
+    const bool rowMajor = StandInEvents::str(lay, "MajorAxis", "RowMajor") != "ColumnMajor";
+    const float W = pb.x - pa.x, H = pb.y - pa.y;
+    std::vector<std::vector<SceneNode*>> cells(kids.size());
+    size_t most = 0;
+    for (size_t i = 0; i < kids.size(); ++i) {
+        for (auto& c : kids[i]->children) if (c->isGuiObject() && c->visible) cells[i].push_back(c.get());
+        cells[i] = byLayoutOrder(lay, cells[i]);
+        most = std::max(most, cells[i].size());
+    }
+    // lines = the major things (rows when RowMajor), slots = the cells across them.
+    std::vector<float> lineSize(kids.size(), 0.0f), slotSize(most, 0.0f);
+    for (size_t i = 0; i < kids.size(); ++i)
+        for (size_t j = 0; j < cells[i].size(); ++j) {
+            const ImVec2 s = sizeIn(cells[i][j], W, H, sc);
+            lineSize[i] = std::max(lineSize[i], rowMajor ? s.y : s.x);
+            slotSize[j] = std::max(slotSize[j], rowMajor ? s.x : s.y);
+        }
+    auto fill = [](std::vector<float>& v, float space, bool on) {
+        float sum = 0.0f;
+        for (float x : v) sum += x;
+        if (!on || v.empty()) return;
+        if (sum <= 0.0f) { for (float& x : v) x = space / (float)v.size(); return; }
+        for (float& x : v) x *= space / sum;
+    };
+    fill(rowMajor ? slotSize : lineSize, W, StandInEvents::flag(lay, "FillEmptySpaceColumns", false));
+    fill(rowMajor ? lineSize : slotSize, H, StandInEvents::flag(lay, "FillEmptySpaceRows", false));
+    float along = 0.0f;
+    float slotsTotal = 0.0f;
+    for (float x : slotSize) slotsTotal += x;
+    for (size_t i = 0; i < kids.size(); ++i) {
+        const ImVec2 a = rowMajor ? ImVec2(pa.x, pa.y + along) : ImVec2(pa.x + along, pa.y);
+        const ImVec2 b = rowMajor ? ImVec2(pa.x + slotsTotal, a.y + lineSize[i]) : ImVec2(a.x + lineSize[i], pa.y + slotsTotal);
+        out.push_back(Placed{kids[i], a, b});
+        float across = 0.0f;
+        for (size_t j = 0; j < cells[i].size(); ++j) {
+            const ImVec2 ca = rowMajor ? ImVec2(a.x + across, a.y) : ImVec2(a.x, a.y + across);
+            const ImVec2 cb = rowMajor ? ImVec2(ca.x + slotSize[j], b.y) : ImVec2(b.x, ca.y + slotSize[j]);
+            g_forced[cells[i][j]] = {ca, cb};
+            across += slotSize[j];
+        }
+        along += lineSize[i];
+    }
+}
+
 // Everything inside `parent`, laid out in [pa, pb] (its inside), in drawing order.
 void layoutChildren(SceneNode* parent, ImVec2 pa, ImVec2 pb, ImVec2 clipA, ImVec2 clipB, std::vector<Item>& out) {
     std::vector<SceneNode*> kids;
@@ -428,10 +572,19 @@ void layoutChildren(SceneNode* parent, ImVec2 pa, ImVec2 pb, ImVec2 clipA, ImVec
     const Scaling sc = scalingIn(parent);
     if (SceneNode* lay = const_cast<SceneNode*>(firstLayout(parent))) {
         arrange(lay, kids, pa, pb, rects, sc);
+    } else if (SceneNode* page = const_cast<SceneNode*>(StandInEvents::child(parent, "UIPageLayout"))) {
+        arrangePages(page, kids, pa, pb, rects, sc);
+    } else if (SceneNode* table = const_cast<SceneNode*>(StandInEvents::child(parent, "UITableLayout"))) {
+        arrangeTable(table, kids, pa, pb, rects, sc);
     } else {
         for (SceneNode* k : kids) {
             Placed p{k, {}, {}};
-            rectIn(k, pa, pb, p.a, p.b, sc);
+            if (auto f = g_forced.find(k); f != g_forced.end()) {   // a cell of a UITableLayout
+                p.a = f->second.first; p.b = f->second.second;
+                g_forced.erase(f);
+            } else {
+                rectIn(k, pa, pb, p.a, p.b, sc);
+            }
             rects.push_back(p);
         }
     }
@@ -646,6 +799,7 @@ std::vector<Item> items(Scene& scene, ImVec2 min, ImVec2 max) {
     allLayers(scene, layers);
     std::vector<Item> out;
     g_surfaces.clear();
+    g_forced.clear();
     g_itemsMin = min;
     g_itemsMax = max;
     if (g_haveCam) {
@@ -978,6 +1132,12 @@ void drawText(ImDrawList* dl, const Item& it, const GuiProps& gIn, float radius,
         }
         if (!g.textWrapped) wrap = 0.0f;
     }
+    // UITextSizeConstraint (a stand-in): the text stays between MinTextSize and MaxTextSize.
+    if (const SceneNode* c = StandInEvents::child(it.node, "UITextSizeConstraint")) {
+        const float lo = std::max(1.0f, StandInEvents::num(c, "MinTextSize", 1.0f)) * k;
+        const float hi = std::max(lo, std::max(1.0f, StandInEvents::num(c, "MaxTextSize", 100.0f)) * k);
+        size = std::clamp(size, lo, hi);
+    }
     if (rich) { drawRich(dl, it, g, size, wrap, pad, grad); return; }
     // TextTruncate: what doesn't fit becomes "..." (one line: too wide; wrapped: too many lines).
     const std::string full = g.truncate && !g.textScaled
@@ -1026,6 +1186,46 @@ void setBackdrop(const unsigned* levels, int count) {
 
 // Draw one object (`min`, `max`: the area it's drawn in). `flat`: on a SurfaceGui's
 // canvas, where the world behind can't be blurred.
+// Path2D (a stand-in): a line through its control points (Path2D:SetControlPoints), each a
+// UDim2 in the UI it's in, curving by their tangents. Kept as text in "__gbPoints".
+void drawPath2D(ImDrawList* dl, const SceneNode* path, ImVec2 a, ImVec2 b, float k) {
+    if (!StandInEvents::flag(path, "Visible", true)) return;
+    const std::string text = StandInEvents::str(path, "__gbPoints");
+    if (text.empty()) return;
+    struct P { ImVec2 at, left, right; };
+    std::vector<P> pts;
+    const float w = b.x - a.x, h = b.y - a.y;
+    const char* c = text.c_str();
+    while (*c) {
+        float v[12] = {};
+        int got = 0;
+        for (; got < 12; ++got) {
+            char* end = nullptr;
+            v[got] = std::strtof(c, &end);
+            if (end == c) break;
+            c = end;
+        }
+        if (got < 4) break;
+        P p;
+        p.at = ImVec2(a.x + w * v[0] + v[1] * k, a.y + h * v[2] + v[3] * k);
+        p.left = ImVec2(w * v[4] + v[5] * k, h * v[6] + v[7] * k);
+        p.right = ImVec2(w * v[8] + v[9] * k, h * v[10] + v[11] * k);
+        pts.push_back(p);
+        while (*c == ' ' || *c == ';') ++c;
+    }
+    if (pts.size() < 2) return;
+    const glm::vec3 col = StandInEvents::vec(path, "Color3", glm::vec3(0.0f));
+    const float thick = std::max(0.5f, StandInEvents::num(path, "Thickness", 1.0f) * k);
+    dl->PathLineTo(pts[0].at);
+    for (size_t i = 1; i < pts.size(); ++i) {
+        const P& p0 = pts[i - 1];
+        const P& p1 = pts[i];
+        dl->PathBezierCubicCurveTo(ImVec2(p0.at.x + p0.right.x, p0.at.y + p0.right.y),
+                                   ImVec2(p1.at.x + p1.left.x, p1.at.y + p1.left.y), p1.at);
+    }
+    dl->PathStroke(rgba(col, 0.0f), 0, thick);
+}
+
 void drawItem(ImDrawList* dl, const Item& it, ImVec2 min, ImVec2 max, const Input* input, bool flat) {
     const SceneNode* n = it.node;
     const GuiProps& g = n->gui;
@@ -1127,6 +1327,8 @@ void drawItem(ImDrawList* dl, const Item& it, ImVec2 min, ImVec2 max, const Inpu
         strokeRounded(dl, ImVec2(it.a.x - bw * 0.5f, it.a.y - bw * 0.5f), ImVec2(it.b.x + bw * 0.5f, it.b.y + bw * 0.5f),
                       rgba(g.borderColor, g.bgTransparency), radii, bw);
     }
+    for (const auto& c : n->children)
+        if (StandInEvents::isClass(c.get(), "Path2D")) drawPath2D(dl, c.get(), it.a, it.b, k);
     dl->PopClipRect();
 }
 
@@ -1192,6 +1394,8 @@ void draw(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const Input* inp
     g_lastMax = max;
     g_drawScene = &scene;
     ViewportRender::collect();
+    // SelectionBoxes, HandleAdornments, Handles... (stand-ins) in the world, under the UI.
+    if (g_haveCam) Adornments::draw(dl, min, max, scene, g_private, g_viewProj, g_camPos);
     const std::vector<Item> list = items(scene, min, max);
     size_t i = 0;
     while (i < list.size()) {
@@ -1206,6 +1410,14 @@ void draw(ImDrawList* dl, ImVec2 min, ImVec2 max, Scene& scene, const Input* inp
         flat.PushClipRect(cmin, cmax);
         for (; i < list.size() && list[i].surface == it.surface; ++i) drawItem(&flat, list[i], cmin, cmax, input, true);
         emitSurface(dl, flat, s, min, max);
+    }
+    {   // Path2Ds right in a ScreenGui: on the whole screen
+        std::vector<SceneNode*> layers;
+        allLayers(scene, layers);
+        for (SceneNode* l : layers)
+            if (l->gui.type == GuiType::ScreenGui)
+                for (const auto& c : l->children)
+                    if (StandInEvents::isClass(c.get(), "Path2D")) drawPath2D(dl, c.get(), min, max, 1.0f);
     }
     if (selected)   // Studio: show which one is selected
         for (const Item& it : list)
@@ -1228,8 +1440,37 @@ bool rectOf(Scene& scene, ImVec2 min, ImVec2 max, const SceneNode* node, ImVec2&
     return false;
 }
 
+// UIDragDetector (a stand-in): what's being dragged now.
+struct UiDrag {
+    uint64_t gui = 0, detector = 0;
+    ImVec2   from;            // where the pointer went down
+    UDim2    startPos;        // the GuiObject's Position then
+    glm::vec2 startAbs{0.0f}, size{0.0f}, parentSize{1.0f};
+    ImVec2   last;
+};
+UiDrag g_uiDrag;
+
+// UIPageLayout: the page `step` away from the current one (Circular goes round).
+void pageStep(SceneNode* parent, SceneNode* lay, int step) {
+    std::vector<SceneNode*> kids;
+    for (auto& c : parent->children) if (c->isGuiObject() && c->visible) kids.push_back(c.get());
+    kids = byLayoutOrder(lay, kids);
+    if (kids.empty()) return;
+    const uint64_t cur = StandInEvents::ref(lay, "CurrentPage");
+    int i = 0;
+    for (size_t j = 0; j < kids.size(); ++j) if (kids[j]->id == cur) i = (int)j;
+    int to = i + step;
+    if (StandInEvents::flag(lay, "Circular", false)) to = ((to % (int)kids.size()) + (int)kids.size()) % (int)kids.size();
+    to = std::clamp(to, 0, (int)kids.size() - 1);
+    StandInEvents::setNum(lay, "CurrentPage", (double)kids[to]->id);
+}
+
 bool handle(Scene& scene, ImVec2 min, ImVec2 max, ImVec2 pointer, bool in, bool down, bool up, bool tapped,
             Input& input, std::vector<Event>& events) {
+    // 3D handles first (Handles / ArcHandles / HandleAdornments): a knob being pulled
+    // takes the pointer.
+    if (g_haveCam && Adornments::handle(scene, min, max, g_private, g_viewProj, g_camPos, pointer, in, down, up))
+        return true;
     SceneNode* top = nullptr;
     bool topOnSurface = false;   // (typing into a TextBox on a part isn't supported)
     if (in) {
@@ -1256,8 +1497,68 @@ bool handle(Scene& scene, ImVec2 min, ImVec2 max, ImVec2 pointer, bool in, bool 
             if (g.canvasPos != old) break;
         }
     }
+    // UIPageLayout: the mouse wheel over it turns the page (ScrollWheelInputEnabled).
+    if (in && io.MouseWheel != 0.0f) {
+        const std::vector<Item> list = items(scene, min, max);
+        for (auto it = list.rbegin(); it != list.rend(); ++it) {
+            if (it->bars || !inside(*it, pointer)) continue;
+            SceneNode* lay = const_cast<SceneNode*>(StandInEvents::child(it->node, "UIPageLayout"));
+            if (!lay || !StandInEvents::flag(lay, "ScrollWheelInputEnabled", true)) continue;
+            pageStep(it->node, lay, io.MouseWheel < 0.0f ? 1 : -1);
+            break;
+        }
+    }
+    // UIDragDetector: pressing the GuiObject it's in (or something inside it) drags it.
+    if (in && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && top && !input.dragging) {
+        for (SceneNode* g = top; g && g->isGui() && g->isGuiObject(); g = g->parent) {
+            const SceneNode* det = StandInEvents::child(g, "UIDragDetector");
+            if (!det || !StandInEvents::flag(det, "Enabled", true)) continue;
+            g_uiDrag.gui = g->id;
+            g_uiDrag.detector = det->id;
+            g_uiDrag.from = g_uiDrag.last = pointer;
+            g_uiDrag.startPos = g->gui.pos;
+            g_uiDrag.startAbs = g->gui.absPos;
+            g_uiDrag.size = g->gui.absSize;
+            g_uiDrag.parentSize = g->parent && g->parent->isGui() ? glm::max(g->parent->gui.absSize, glm::vec2(1.0f))
+                                                                   : glm::vec2(max.x - min.x, max.y - min.y);
+            if (g->parent && g->parent->isGui() && isGuiLayer(g->parent->gui.type))
+                g_uiDrag.parentSize = glm::vec2(max.x - min.x, max.y - min.y);
+            StandInEvents::push(det->id, "DragStart", {}, pointer.x - min.x, pointer.y - min.y);
+            break;
+        }
+    }
+    if (g_uiDrag.gui) {
+        SceneNode* g = findGui(scene, g_uiDrag.gui);
+        SceneNode* det = g ? const_cast<SceneNode*>(StandInEvents::child(g, "UIDragDetector")) : nullptr;
+        if (!g || !det || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            if (det) StandInEvents::push(det->id, "DragEnd", {}, pointer.x - min.x, pointer.y - min.y);
+            g_uiDrag = UiDrag{};
+        } else {
+            glm::vec2 d(pointer.x - g_uiDrag.from.x, pointer.y - g_uiDrag.from.y);
+            const std::string style = StandInEvents::str(det, "DragStyle", "TranslatePlane");
+            if (style == "TranslateLine") d.y = 0.0f;   // (along its X, the usual DragAxis)
+            const bool moves = style == "TranslatePlane" || style == "TranslateLine";
+            if (moves) {
+                if (const uint64_t bound = StandInEvents::ref(det, "BoundingUI"))   // stay inside BoundingUI
+                    if (const SceneNode* b = findGui(scene, bound); b && b->isGui()) {
+                        const glm::vec2 lo = b->gui.absPos, hi = b->gui.absPos + b->gui.absSize - g_uiDrag.size;
+                        const glm::vec2 to = glm::clamp(g_uiDrag.startAbs + d, lo, glm::max(lo, hi));
+                        d = to - g_uiDrag.startAbs;
+                    }
+                const std::string resp = StandInEvents::str(det, "ResponseStyle", "Offset");
+                UDim2 p = g_uiDrag.startPos;
+                const float k = std::max(0.001f, g->parent && g->parent->isGui() ? g->parent->gui.absScale : 1.0f);
+                if (resp == "Scale") { p.xs += d.x / g_uiDrag.parentSize.x; p.ys += d.y / g_uiDrag.parentSize.y; }
+                else if (resp == "Offset") { p.xo += d.x / k; p.yo += d.y / k; }
+                g->gui.pos = p;   // (CustomOffset / CustomScale: the script moves it, from DragContinue)
+            }
+            if (pointer.x != g_uiDrag.last.x || pointer.y != g_uiDrag.last.y)
+                StandInEvents::push(det->id, "DragContinue", {}, pointer.x - min.x, pointer.y - min.y);
+            g_uiDrag.last = pointer;
+        }
+    }
     // (ImGui's own press, not `down`: on phones `down` is off, but a finger is a mouse to ImGui)
-    if (in && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && top && top->gui.type == GuiType::ScrollingFrame && top->gui.scrolling) {
+    if (in && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && top && top->gui.type == GuiType::ScrollingFrame && top->gui.scrolling && !g_uiDrag.gui) {
         input.dragging = top->id;
         input.dragBar = false;
         for (bool vertical : {true, false}) {

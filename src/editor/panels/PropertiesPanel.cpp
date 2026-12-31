@@ -242,6 +242,59 @@ bool editUDim2(const char* label, UDim2& u, float scaleStep = 0.005f) {
     ImGui::PopID();
     return changed;
 }
+
+// A property that points at another object (Roblox's object properties: Adornee, Part0,
+// Attachment0, Target...). Shows the object it points at; click it for a list of every object
+// that fits (with a search box), or "Use the selected one". True if it changed.
+std::string refLabel(const SceneNode* n, const char* none) {
+    if (!n) return none;
+    return n->parent && n->parent->parent ? n->parent->name + "." + n->name : n->name;
+}
+bool refPicker(Scene& scene, const SceneNode* self, const char* label, uint64_t& id,
+               const std::function<bool(const SceneNode*)>& fits, const char* none = "(none)") {
+    bool changed = false;
+    SceneNode* cur = id ? scene.findById(id) : nullptr;
+    ImGui::PushID(label);
+    if (PG::BeginCombo(label, refLabel(cur, none).c_str())) {
+        static std::string filter;
+        if (ImGui::IsWindowAppearing()) { filter.clear(); ImGui::SetKeyboardFocusHere(); }
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##find", "Search...", &filter);
+        std::string low = filter;
+        for (char& c : low) c = (char)std::tolower((unsigned char)c);
+        if (ImGui::Selectable(none, !cur)) { id = 0; changed = true; }
+        int shown = 0;
+        scene.forEach([&](SceneNode* n) {
+            if (n == self || shown >= 300 || !fits(n)) return;
+            const std::string name = refLabel(n, none);
+            if (!low.empty()) {
+                std::string l = name;
+                for (char& c : l) c = (char)std::tolower((unsigned char)c);
+                if (l.find(low) == std::string::npos) return;
+            }
+            ++shown;
+            ImGui::PushID((const void*)n);
+            if (ImGui::Selectable(name.c_str(), n == cur)) { id = n->id; changed = true; }
+            ImGui::PopID();
+        });
+        if (shown == 0) ImGui::TextDisabled(low.empty() ? "Nothing in the game fits here yet." : "Nothing with that name.");
+        ImGui::EndCombo();
+    }
+    // (Quick way, like clicking an object in Roblox's Explorer: select it, then press this.)
+    const auto& sel = scene.selection();
+    SceneNode* other = nullptr;
+    for (SceneNode* s : sel) if (s != self && fits(s)) { other = s; break; }
+    if (other && other->id != id) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Use selected")) { id = other->id; changed = true; }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Point it at %s (Ctrl+click it in the Explorer to select both)", other->name.c_str());
+    }
+    ImGui::PopID();
+    return changed;
+}
+bool isPartLike(const SceneNode* n) { return n->isPart(); }
+bool isPartOrModel(const SceneNode* n) { return n->isPart() || n->kind == NodeKind::Model; }
+bool isAttachmentNode(const SceneNode* n) { return n->isAttachment(); }
 } // namespace
 
 void PropertiesPanel::renderGui(SceneNode* node) {
@@ -307,13 +360,15 @@ void PropertiesPanel::renderGui(SceneNode* node) {
             if (g.perStud) PG::DragFloat("PixelsPerStud", &g.pixelsPerStud, 0.5f, 1.0f, 1000.0f, "%.0f");
             else PG::DragFloat2("CanvasSize", &g.surfaceCanvas.x, 1.0f, 1.0f, 10000.0f, "%.0f");
         }
+        refPicker(*m_scene, node, "Adornee", g.adornee, isPartLike, "(the part it's in)");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("The part it sits on. Empty: the part it's inside.");
         PG::Checkbox("AlwaysOnTop", &g.alwaysOnTop);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show it even when something's in front of it.");
         PG::DragFloat("MaxDistance", &g.maxDistance, 1.0f, 0.0f, 100000.0f, g.maxDistance > 0 ? "%.0f" : "no limit");
         ImGui::PushTextWrapPos(0);
-        PG::TextDisabled(bb ? "Put it inside a part (or set Adornee in a script) and it floats over it, facing you: "
+        PG::TextDisabled(bb ? "Put it inside a part (or pick its Adornee) and it floats over it, facing you: "
                                  "great for name signs and health bars. Insert labels and buttons into it."
-                               : "Put it inside a part and it's painted on one side of it (Face): signs, screens and "
+                               : "Put it inside a part (or pick its Adornee) and it's painted on one side of it (Face): signs, screens and "
                                  "buttons on walls. Insert labels and buttons into it.");
         ImGui::PopTextWrapPos();
         return;
@@ -718,6 +773,7 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
         PG::SliderFloat("OutlineTransparency", &h.outlineTransparency, 0.0f, 1.0f, "%.2f");
         int mode = h.onTop ? 0 : 1;
         if (PG::Combo("DepthMode", &mode, "AlwaysOnTop\0Occluded\0")) h.onTop = mode == 0;
+        refPicker(*m_scene, node, "Adornee", h.adornee, isPartOrModel, "(what it's in)");
         PG::Spacing();
         ImGui::PushTextWrapPos(0);
         PG::TextDisabled(h.onTop ? "Colours the part or model it's in, with an outline round it, seen even through walls."
@@ -734,13 +790,21 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
         if (PG::Combo("Type", &type, "Transform\0Position\0Rotation\0LookAt\0")) k.type = (IkType)type;
         PG::SliderFloat("Weight", &k.weight, 0.0f, 1.0f, "%.2f");
         PG::DragFloat("SmoothTime", &k.smoothTime, 0.01f, 0.0f, 10.0f, "%.2f s");
-        auto name = [&](uint64_t id) { SceneNode* n = id ? m_scene->findById(id) : nullptr; return n ? n->name : std::string("(none)"); };
-        ImGui::Text("EndEffector: %s", name(k.endEffector).c_str());
-        ImGui::Text("Target: %s", name(k.target).c_str());
+        auto limb = [](const SceneNode* n) { return n->isPart() || n->isAttachment(); };
+        refPicker(*m_scene, node, "EndEffector", k.endEffector, limb);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("What reaches: an arm, leg or head of the character (or an Attachment in it).");
+        refPicker(*m_scene, node, "Target", k.target, limb);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("What it reaches for (or looks at): any part or Attachment.");
+        auto bodyPart = [](const SceneNode* n) { return n->isPart(); };
+        refPicker(*m_scene, node, "ChainRoot", k.chainRoot, bodyPart, "(automatic)");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("B15 bodies: where the bending starts. A hand with ChainRoot = UpperArm\n"
+                                                      "bends at the shoulder, elbow and wrist. Automatic: shoulder and elbow.");
+        refPicker(*m_scene, node, "Pole", k.pole, limb);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("B15 bodies: the elbow or knee points towards this part (optional).");
         PG::Spacing();
         ImGui::PushTextWrapPos(0);
         PG::TextDisabled("Put it in a character: its arm or leg reaches for the Target (Position), or its head looks at it "
-                            "(LookAt). Set EndEffector and Target from a script, e.g. ik.Target = workspace.Ball");
+                            "(LookAt). Pick its EndEffector and Target above, or set them from a script, e.g. ik.Target = workspace.Ball");
         ImGui::PopTextWrapPos();
         return;
     }
@@ -1198,13 +1262,12 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
         const bool classic = isBodyMover(t);
         PG::Checkbox("Enabled", &node->enabled);
         if (!classic) {
-            SceneNode* a0 = m_scene->findById(node->ref0);
-            SceneNode* a1 = m_scene->findById(node->ref1);
-            auto owner = [](SceneNode* r) { return r ? (r->parent ? r->parent->name + "." + r->name : r->name) : std::string("(none)"); };
-            PG::TextDisabled("Attachment0: %s", owner(a0).c_str());
-            if (t == MoverType::AlignPosition || t == MoverType::AlignOrientation)
-                PG::TextDisabled("Attachment1: %s", owner(a1).c_str());
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Set these from a script: mover.Attachment0 = part.Attachment");
+            refPicker(*m_scene, node, "Attachment0", node->ref0, isAttachmentNode);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("The Attachment on the part it pushes (insert one into the part first).");
+            if (t == MoverType::AlignPosition || t == MoverType::AlignOrientation) {
+                refPicker(*m_scene, node, "Attachment1", node->ref1, isAttachmentNode);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Where it pulls towards (empty: the Position / Facing below).");
+            }
         }
         auto huge = [](float& v, const char* label) {   // (0 = no limit: shown as "huge")
             PG::DragFloat(label, &v, 10.0f, 0.0f, 1e30f, v >= 1e29f ? "huge" : "%.0f", ImGuiSliderFlags_Logarithmic);
@@ -1283,6 +1346,11 @@ void PropertiesPanel::renderProperties(SceneNode* node) {
         auto owner = [](SceneNode* r) { return r ? (r->isAttachment() && r->parent ? r->parent->name : r->name) : std::string("(missing)"); };
         PG::TextDisabled("Connects %s  <->  %s", owner(r0).c_str(), owner(r1).c_str());
         ConstraintType ct = node->constraintType;
+        if (joinsParts(ct)) {
+            // A Weld / NoCollisionConstraint joins two parts: pick them (they stay where they are now).
+            if (refPicker(*m_scene, node, "Part0", node->ref0, isPartLike)) node->jointReady = false;
+            if (refPicker(*m_scene, node, "Part1", node->ref1, isPartLike)) node->jointReady = false;
+        }
         if (!joinsParts(ct)) {
             // Its two Attachments: pick from every Attachment in the game.
             std::vector<SceneNode*> atts;
