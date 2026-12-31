@@ -10,7 +10,8 @@ const bundle = (s, me, meta, price = 50) => s.call(me, 'upload', { kind: 'bundle
 test('the Headless Head is in the catalog for 3100 Bolts, made by Guts', () => {
   const s = makeServer();
   const bob = s.signUp('bob');
-  const r = s.call(bob, 'list', { kind: 'clothing', limit: 100 });
+  // (asked about just that item: the built-in catalog is bigger than one page)
+  const r = s.call(bob, 'list', { kind: 'clothing', ids: ['item-headless-head'] });
   assert.ok(r.ok, r.error);
   const a = r.assets.find((x) => x.id === 'item-headless-head');
   assert.ok(a, 'it is in the catalog');
