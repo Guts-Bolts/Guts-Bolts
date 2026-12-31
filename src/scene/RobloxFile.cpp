@@ -16,6 +16,9 @@
 #include "../scripting/Luau.h"
 
 #include <zstd.h>
+#if GB_HAS_RUST
+#include <gb_rust.h>
+#endif
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/euler_angles.hpp>
@@ -253,14 +256,14 @@ struct ClassInfo {
     std::vector<Inst*> objects;
 };
 
-bool readBinary(const std::vector<uint8_t>& data, Document& doc) {
+// The chunks of a binary file, unpacked one at a time. Two ways to walk them (docs/engine/rust.md):
+// the C++ loop below, and the Rust one (rust/src/place_chunks.rs), which also refuses chunks
+// that claim to unpack to more than 512 MiB. `use(kind, bytes, size)` gets each chunk.
+template <class Use>
+bool forEachChunkCpp(const std::vector<uint8_t>& data, Document& doc, Use&& use) {
     Reader head(data.data(), data.size());
     if (data.size() < 32 || std::memcmp(data.data(), "<roblox!", 8) != 0) { doc.error = "not a Roblox file"; return false; }
     head.pos = 32;
-    std::map<uint32_t, ClassInfo> classes;
-    std::unordered_map<int64_t, Inst*> byRef;
-    std::vector<std::string> shared;
-
     while (head.pos + 16 <= data.size()) {
         char name[5] = {0};
         std::memcpy(name, data.data() + head.pos, 4);
@@ -284,9 +287,52 @@ bool readBinary(const std::vector<uint8_t>& data, Document& doc) {
                 return false;
             }
         }
-        Reader r(chunk.data(), chunk.size());
         std::string kind(name);
+        if (kind == "END") break;
+        use(kind, chunk.data(), chunk.size());
+    }
+    return true;
+}
 
+#if GB_HAS_RUST
+size_t zstdForRust(void* dst, size_t cap, const void* src, size_t srcLen) {
+    const size_t got = ZSTD_decompress(dst, cap, src, srcLen);
+    return ZSTD_isError(got) ? SIZE_MAX : got;
+}
+
+// 1 = read, 0 = the file can't be read (doc.error says why), -1 = Rust handed it back (a
+// bug on its side): read the file again with the C++ loop.
+template <class Use>
+int forEachChunkRust(const std::vector<uint8_t>& data, Document& doc, Use&& use) {
+    GbPlaceChunks* handle = nullptr;
+    const char* why = nullptr;
+    int32_t code = gb_place_chunks_open(data.data(), data.size(), zstdForRust, &handle, &why);
+    std::unique_ptr<GbPlaceChunks, void (*)(GbPlaceChunks*)> owned(handle, gb_place_chunks_free);
+    if (code == GB_RUST_BAD_INPUT) { doc.error = why ? why : "couldn't read the file"; return 0; }
+    if (code != GB_RUST_OK || !handle) return -1;
+    for (;;) {
+        GbPlaceChunk c{};
+        code = gb_place_chunks_next(handle, &c, &why);
+        if (code == GB_RUST_BAD_INPUT) { doc.error = why ? why : "couldn't read the file"; return 0; }
+        if (code != GB_RUST_OK) return -1;
+        if (c.done) break;
+        use(std::string(c.name), c.bytes, c.len);
+    }
+    return 1;
+}
+#endif
+
+enum class ChunkEngine { Auto, Cpp, Rust };
+
+// What's inside the chunks: classes and their objects (INST), properties (PROP), shared
+// strings (SSTR) and who's inside what (PRNT). 1 = read, 0 = can't be read, -1 = Rust handed it back.
+int readBinaryWith(const std::vector<uint8_t>& data, Document& doc, ChunkEngine engine) {
+    std::map<uint32_t, ClassInfo> classes;
+    std::unordered_map<int64_t, Inst*> byRef;
+    std::vector<std::string> shared;
+
+    auto use = [&](const std::string& kind, const uint8_t* bytes, size_t size) {
+        Reader r(bytes, size);
         if (kind == "SSTR") {
             r.u32();                                   // version
             uint32_t n = r.u32();
@@ -312,7 +358,7 @@ bool readBinary(const std::vector<uint8_t>& data, Document& doc) {
             std::string prop = lower(r.str());
             uint8_t type = r.u8();
             auto it = classes.find(classId);
-            if (it == classes.end()) continue;
+            if (it == classes.end()) return;
             auto& objs = it->second.objects;
             size_t n = objs.size();
             auto set = [&](size_t i, Value v) { if (i < n) objs[i]->props[prop] = std::move(v); };
@@ -464,11 +510,25 @@ bool readBinary(const std::vector<uint8_t>& data, Document& doc) {
                     doc.roots.push_back(c);
                 }
             }
-        } else if (kind == "END") {
-            break;
         }
+    };
+#if GB_HAS_RUST
+    if (engine == ChunkEngine::Rust) return forEachChunkRust(data, doc, use);
+#endif
+    if (engine == ChunkEngine::Rust) return -1;
+    return forEachChunkCpp(data, doc, use) ? 1 : 0;
+}
+
+bool readBinary(const std::vector<uint8_t>& data, Document& doc) {
+#if GB_HAS_RUST
+    Document viaRust;
+    const int r = readBinaryWith(data, viaRust, ChunkEngine::Rust);
+    if (r >= 0) {
+        doc = std::move(viaRust);
+        return r == 1;
     }
-    return true;
+#endif
+    return readBinaryWith(data, doc, ChunkEngine::Cpp) == 1;
 }
 
 // ===========================================================================
@@ -3078,6 +3138,69 @@ bool readAnimations(const std::string& path, std::vector<RobloxAnim::Clip>& out,
     if (!other.empty()) { error = "This file only has a link to an animation on Roblox's site, not the animation itself. In Roblox Studio, right-click the KeyframeSequence (in ServerStorage > RBX_ANIMSAVES) and Save to File."; return false; }
     error = "There's no animation (KeyframeSequence) in this file.";
     return false;
+}
+
+// ---------------------------------------------------------------------------
+// For tests/RustPlaceChunksTests.cpp: what the C++ and Rust chunk loops make of a file.
+// ---------------------------------------------------------------------------
+namespace {
+std::string hexBytes(const uint8_t* p, size_t n) {
+    static const char* d = "0123456789abcdef";
+    std::string out;
+    out.reserve(n * 2);
+    for (size_t i = 0; i < n; ++i) { out += d[p[i] >> 4]; out += d[p[i] & 15]; }
+    return out;
+}
+std::string bits(float f) { uint32_t u; std::memcpy(&u, &f, 4); return std::to_string(u); }
+std::string bits(double f) { uint64_t u; std::memcpy(&u, &f, 8); return std::to_string(u); }
+} // namespace
+
+std::string describeChunks(const std::string& bytes, bool rust, bool* handled) {
+    if (handled) *handled = true;
+    const std::vector<uint8_t> data(bytes.begin(), bytes.end());
+    Document doc;
+    std::string out;
+    auto use = [&](const std::string& kind, const uint8_t* p, size_t n) { out += kind + ":" + hexBytes(p, n) + "\n"; };
+    int r = 1;
+    if (rust) {
+#if GB_HAS_RUST
+        r = forEachChunkRust(data, doc, use);
+#else
+        r = -1;
+#endif
+        if (r < 0) { if (handled) *handled = false; return {}; }
+    } else {
+        r = forEachChunkCpp(data, doc, use) ? 1 : 0;
+    }
+    if (r == 0) out += "error: " + doc.error + "\n";
+    return out;
+}
+
+std::string describeBinary(const std::string& bytes, bool rust, bool* handled) {
+    if (handled) *handled = true;
+    const std::vector<uint8_t> data(bytes.begin(), bytes.end());
+    Document doc;
+    const int r = readBinaryWith(data, doc, rust ? ChunkEngine::Rust : ChunkEngine::Cpp);
+    if (r < 0) { if (handled) *handled = false; return {}; }
+    std::ostringstream o;
+    if (r == 0) o << "error: " << doc.error << "\n";
+    for (const auto& in : doc.all) {
+        o << in->className << " #" << in->referent << " parent " << (in->parent ? in->parent->referent : -999)
+          << " children " << in->children.size() << "\n";
+        for (const auto& [k, v] : in->props) {
+            o << "  " << k << " kind " << (int)v.kind << " s " << hexBytes((const uint8_t*)v.s.data(), v.s.size()) << " b " << v.b
+              << " n " << bits(v.n) << " ref " << v.ref;
+            for (int i = 0; i < 3; ++i) o << " v" << i << " " << bits(v.v[i]);
+            for (int c = 0; c < 3; ++c) for (int i = 0; i < 3; ++i) o << " r" << c << i << " " << bits(v.r[c][i]);
+            for (int i = 0; i < 4; ++i) o << " q" << i << " " << bits(v.q[i]);
+            for (float f : v.seq) o << " seq " << bits(f);
+            o << "\n";
+        }
+    }
+    o << "roots";
+    for (const Inst* in : doc.roots) o << " " << in->referent;
+    o << "\n";
+    return o.str();
 }
 
 } // namespace RobloxFile

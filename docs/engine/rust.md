@@ -112,6 +112,17 @@ Small pull requests, one piece each, so they don't clash with the other work goi
   same at its peak (the welding reads Rust's corners where they are, without a copy).
   The C++ reader stays until the Rust one has shipped in a release.
 
+- **2. Place and model file reader: part 1 moved** (`rust/src/place_chunks.rs`): walking a
+  binary file's chunks and unpacking them (stored, LZ4, and zstd through the engine's own C
+  zstd library). It refuses a chunk that claims to unpack to more than 512 MiB (the C++
+  loop tried to make room for up to 4 GB), stops LZ4 as soon as it passes the promised
+  size, and reads stored chunks straight from the file. `readBinary` uses it and falls back
+  to the C++ loop (kept) if Rust hands a file back. `tests/RustPlaceChunksTests.cpp`: the
+  same chunks, bytes and errors as the C++ loop on models packed all three ways and 30,000
+  broken copies. Next parts: what's inside the chunks (classes, the property types, parents;
+  this is also where a huge object count in a broken file can still exhaust memory today),
+  then the XML files.
+
 **Staying in C++** (no gain worth the risk): the renderer (OpenGL), the Lua scripting, the
 editor's windows (ImGui), and outside libraries we use as they are (Draco, zstd, mbedTLS,
 ufbx, cgltf).
