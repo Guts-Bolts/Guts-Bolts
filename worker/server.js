@@ -27,6 +27,7 @@ import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './rec
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';
 import { installMentions } from './mentions.js';
 import { installCloseFriends, playtimeJson } from './close-friends.js';
+import { installGameTakedown } from './game-takedown.js';   // staff take games down (and undo it)
 import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installCreatorSubs, SUB_COSTLY, SUB_LOOK_ONLY } from './creator-subs.js';   // Supporters: back a creator with Bolts every month
 import { installJobs, JOB_COSTLY, JOB_LOOK_ONLY } from './jobs.js';   // the hiring board (Communities > Jobs)
@@ -127,7 +128,7 @@ const MAX_API_BODY = 40 * 1024 * 1024;
 const kMaxClockSkew = 600;
 const kDailyUploadsUnverified = 5;
 // Pictures and sounds from creators who aren't Verified wait for a staff check before anyone
-// else can see or hear them (the creator and staff can). a.review: 'pending' or 'rejected'.
+// else can see or hear them (the creator and staff can). a.review: 'pending' or 'rejected' (or 'removed': a game staff took down, game-takedown.js).
 const REVIEWED_KINDS = ['decal', 'audio', 'tshirt'];
 const kCreatorSharePercent = 70;
 const kMaxNotes = 50;   // notifications kept per account (the bell)
@@ -147,7 +148,7 @@ const canBeLimited = (k) => isAccessory(k) || k === 'face';
 // groups, Boltworks Club items, Limiteds...). An upload can't bring its own: the upload handler drops
 // these from "meta". src/server/Server.cpp has the same list (kServerMeta); worker/test/upload-meta-guard
 // checks the two match.
-export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'timedFor', 'updated'];
+export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'takedown', 'timedFor', 'updated'];
 const limitedTypeOf = (a) => a && a.meta && a.meta.limitedType === 'limited' ? 'limited' : 'limited_u';
 // Models (objects published from Studio to the Library) are public or private. Verified
 // creators can make as many public as they like; everyone else 5 a week.
@@ -1184,6 +1185,7 @@ export class GbServerObject extends DurableObject {
     this.msgSent = new Map();
     // MemoryStoreService: game id -> MemoryStore (memorystore.js). In memory too.
     this.memory = new Map();
+    this.takedownsAtStart();   // games the owner asked to take down (game-takedown.js; once each)
   }
 
   getMeta(key, fallback) {
@@ -2685,7 +2687,7 @@ export class GbServerObject extends DurableObject {
       privatePrice: a.kind === 'game' ? (a.privatePrice || 0) : undefined,
       lyreto: a.kind === 'game' ? this.lyretoJson(a) : undefined,
       shots: a.kind === 'game' ? (a.shots || []).map((x) => x.id) : undefined,
-      group: a.kind === 'game' ? this.groupJson(a.group) : undefined, ...this.licenseJson(a) };   // (license, howto: licenses.js)
+      group: a.kind === 'game' ? this.groupJson(a.group) : undefined, ...this.licenseJson(a), ...this.takedownJson(a) };   // (takedown: game-takedown.js)   // (license, howto: licenses.js)
   }
   giftJson(a) { const g = this.assets.get(a.giftItem); return { id: a.giftItem, num: g ? g.num || 0 : 0, name: g ? g.name : '?' }; }
   groupJson(id) { const g = id ? this.groups.get(id) : null; return g ? { id: g.id, name: g.name, color: g.color } : undefined; }
@@ -2737,6 +2739,7 @@ export class GbServerObject extends DurableObject {
     const c = this.users.get(a.creator);
     if (a.review === 'pending') return 'This is waiting for a staff check.';
     if (a.review === 'rejected') return 'This didn\'t pass the staff check.';
+    if (a.review === 'removed') return 'Staff took this game down.';   // game-takedown.js
     if (a.kind === 'model') return 'This model is private.';
     if (a.kind === 'animation') return 'This animation is private.';
     if (a.kind === 'audio') return 'This sound is private.';
@@ -4603,6 +4606,7 @@ export class GbServerObject extends DurableObject {
 
     if (name.startsWith('admin.')) {
       if (!this.isStaff(me)) return fail('Only staff can do that.');
+      if (name === 'admin.takedown' || name === 'admin.restore' || name === 'admin.takedowns') return this.takedownOp(name, me, args);   // game-takedown.js
       let to = this.findPerson(args.to);
       if (!to && name !== 'admin.find' && isHex(lower(str(args, 'to')), 64, 64)) to = this.user(lower(str(args, 'to')));
       if (name === 'admin.find') {
@@ -4623,7 +4627,7 @@ export class GbServerObject extends DurableObject {
       if (name === 'admin.uploads') return okay({ uploads: this.uploadsToReview() });
       if (name === 'admin.review') {
         const a = this.assets.get(str(args, 'id'));
-        if (!a || !a.review) return fail('That isn\'t waiting for a check any more.');
+        if (!a || !a.review || a.review === 'removed') return fail('That isn\'t waiting for a check any more.');   // (a taken-down game comes back with admin.restore)
         if (args.ok === true) { delete a.review; delete a.reviewNote; this.recordFriendActivity(this.users.get(a.creator), 'created', a); }
         else { a.review = 'rejected'; a.reviewNote = cleanText(str(args, 'note'), 200); }
         this.notify(this.users.get(a.creator), 'upload', args.ok === true ? a.name + ' passed the staff check. Everyone can see it now.'
@@ -7896,6 +7900,7 @@ installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
 installMentions(GbServerObject);
 installCloseFriends(GbServerObject);
+installGameTakedown(GbServerObject, cleanText);   // game-takedown.js
 installGameFeedback(GbServerObject, say);
 installCreatorSubs(GbServerObject, say);
 installJobs(GbServerObject, say);
