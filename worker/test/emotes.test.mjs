@@ -12,7 +12,9 @@ const clip = (loop = false) => ({ loop, priority: 'Action', keys: [
 test('the starter emotes and animation packs are in the catalog, with pictures', () => {
   const s = makeServer();
   const bob = s.signUp('bob');
-  const r = s.call(bob, 'list', { kind: 'clothing', limit: 100 });
+  // (asked about just these: the built-in catalog is bigger than one page)
+  const ids = ['emote-salute', 'emote-shrug', 'emote-robot', 'emote-jumping-jacks', 'emote-sprinkler', 'pack-bouncy', 'pack-robot'];
+  const r = s.call(bob, 'list', { kind: 'clothing', ids });
   assert.ok(r.ok, r.error);
   const byId = Object.fromEntries(r.assets.map((a) => [a.id, a]));
   for (const [id, kind, price] of [['emote-salute', 'emote', 0], ['emote-shrug', 'emote', 0], ['emote-robot', 'emote', 0],
