@@ -237,6 +237,19 @@ private:
     bool terrainGround(const glm::vec3& feet, float yaw, const glm::vec3& body, float& y) const;
 
     std::vector<Collider>                  m_colliders;
+    // Last gather's numbers for each object it walked, in walk order (Physics::gather uses
+    // them again for whatever hasn't moved). `node` is null where it can't be reused.
+    struct GatherMemo {
+        const SceneNode* node = nullptr;
+        bool             part = false, rotated = false;
+        PrimitiveType    type{};
+        glm::vec3        local[3]{};   // its Transform (position, rotation, scale)
+        glm::mat4        parentWorld{1.0f}, world{1.0f};
+        AABB             box{};
+        OBB              obb{};
+    };
+    std::vector<GatherMemo>                m_memo;
+    const Scene*                           m_memoScene = nullptr;
     const Terrain*                         m_terrain = nullptr;   // this frame's terrain (null = none)
     CollisionGroups                        m_groups;              // this frame's collision groups
     std::vector<Collider>                  m_bodies;   // characters' body boxes (players bumping into players)

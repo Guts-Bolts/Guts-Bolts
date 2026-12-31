@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /* Bumped whenever this header changes (matches BRIDGE_VERSION in rust/src/lib.rs). */
-#define GB_RUST_BRIDGE_VERSION 3u
+#define GB_RUST_BRIDGE_VERSION 4u
 
 /* Result codes. */
 #define GB_RUST_OK        0  /* it worked */
@@ -84,6 +84,31 @@ typedef struct GbMeshFileView {
  * in every time; free *out_file whenever it isn't null. */
 int32_t gb_mesh_file_read(const uint8_t* data, size_t len, GbMeshFile** out_file, GbMeshFileView* out_view);
 void gb_mesh_file_free(GbMeshFile* file);
+
+/* ---- Binary place and model files: unpacking their chunks (rust/src/place_chunks.rs;
+ *      the C++ side is readBinary in src/scene/RobloxFile.cpp) ----
+ *
+ * Walks the chunks one at a time and unpacks each (stored, LZ4 or zstd), exactly like
+ * the C++ chunk loop, but refuses a chunk that says it unpacks to more than 512 MiB. */
+
+/* The engine's zstd: unpack src into dst, return the bytes written or SIZE_MAX. */
+typedef size_t (*GbZstdUnpack)(void* dst, size_t dst_cap, const void* src, size_t src_len);
+
+typedef struct GbPlaceChunks GbPlaceChunks;   /* owned by Rust: free with gb_place_chunks_free */
+
+typedef struct GbPlaceChunk {
+    char name[5];            /* "INST", "PROP", ... zero-terminated */
+    const uint8_t* bytes;    /* unpacked; valid until the next call or the free */
+    size_t len;
+    int32_t done;            /* 1 = no more chunks */
+} GbPlaceChunk;
+
+/* GB_RUST_OK, GB_RUST_BAD_INPUT (*why = the reason, a fixed zero-terminated text) or
+ * GB_RUST_INTERNAL. The file's bytes must stay alive until gb_place_chunks_free. */
+int32_t gb_place_chunks_open(const uint8_t* data, size_t len, GbZstdUnpack zstd, GbPlaceChunks** out, const char** why);
+/* GB_RUST_OK (a chunk, or out->done = 1), GB_RUST_BAD_INPUT (*why says why) or GB_RUST_INTERNAL. */
+int32_t gb_place_chunks_next(GbPlaceChunks* chunks, GbPlaceChunk* out, const char** why);
+void gb_place_chunks_free(GbPlaceChunks* chunks);
 
 /* ---- Physics on several cores (rust/src/contact_solver.rs; the C++ side is src/scene/RigidBodies.cpp) ----
  *

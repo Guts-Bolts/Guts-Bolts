@@ -1,4 +1,5 @@
 #include "AssetCache.h"
+#include "LocalAssets.h"
 #include "OnlineClient.h"
 #include "Protocol.h"
 #include "../core/Paths.h"
@@ -108,10 +109,19 @@ void download(const std::string& id, Downloaded done, bool redownload) {
 
 void fetchSounds(Scene& scene) {
     if (!online()) return;
-    scene.forEach([](SceneNode* n) {
+    auto want = [](const std::string& id) {
+        if (id.rfind("gb:", 0) == 0 && id.size() > 3 && Paths::downloaded(id.substr(3)).empty()) download(id.substr(3));
+    };
+    scene.forEach([&](SceneNode* n) {
         const std::string* id = n->isSound() ? &n->soundId : (n->isDecal() || n->isPart()) && !n->texture.empty() ? &n->texture : nullptr;
-        if (id && id->rfind("gb:", 0) == 0 && Paths::downloaded(id->substr(3)).empty())
-            download(id->substr(3));
+        if (id) want(*id);
+        if (n->isGui()) for (const std::string* p : {&n->gui.image, &n->gui.hoverImage, &n->gui.pressedImage}) want(*p);
+        if (n->isParticles()) want(n->particle.texture);
+        // Pictures and sounds a script uses by their id ("gb:12" in its code: Sounds.Play("gb:12"),
+        // a table of ids an AI agent made with upload_asset...) come down with the game too, so
+        // they're there the first time the script plays or shows them.
+        if (n->isScript() && n->source.find("gb:") != std::string::npos)
+            for (const LocalAssets::LuaString& s : LocalAssets::luaStrings(n->source)) want(s.value);
     });
 }
 

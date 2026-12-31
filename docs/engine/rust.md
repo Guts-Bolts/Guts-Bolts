@@ -111,6 +111,16 @@ Small pull requests, one piece each, so they don't clash with the other work goi
   most of the time is the shared step that welds corners, which is still C++). Memory: the
   same at its peak (the welding reads Rust's corners where they are, without a copy).
   The C++ reader stays until the Rust one has shipped in a release.
+- **2. Place and model file reader: part 1 moved** (`rust/src/place_chunks.rs`): walking a
+  binary file's chunks and unpacking them (stored, LZ4, and zstd through the engine's own C
+  zstd library). It refuses a chunk that claims to unpack to more than 512 MiB (the C++
+  loop tried to make room for up to 4 GB), stops LZ4 as soon as it passes the promised
+  size, and reads stored chunks straight from the file. `readBinary` uses it and falls back
+  to the C++ loop (kept) if Rust hands a file back. `tests/RustPlaceChunksTests.cpp`: the
+  same chunks, bytes and errors as the C++ loop on models packed all three ways and 30,000
+  broken copies. Next parts: what's inside the chunks (classes, the property types, parents;
+  this is also where a huge object count in a broken file can still exhaust memory today),
+  then the XML files.
 - **6. Physics on several cores: part 1 moved** (`rust/src/contact_solver.rs`). The contact
   solver (the eight passes that push touching parts apart, about 60% of the physics time in
   big games) runs in Rust. It splits the contacts into groups of parts touching each other

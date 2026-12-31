@@ -90,7 +90,7 @@ export function frontPage(ctx, data) {
           <span class="front-pick-pic">${pick.v.poster ? html`<img src="${pick.v.poster}" alt="">` : html`<span class="front-nopic">&#9654;</span>`}</span>
           <span><b>${pick.v.title}</b><span class="small">A video by ${pick.v.by ? pick.v.by.name : ''} &middot; ${plural(pick.v.views || 0, 'view')}</span>
             <span class="btn green front-pick-go">Watch it &raquo;</span></span></a>`
-        : html`<a class="front-pick-body" href="#/game/${pick.g.id}">
+        : html`<a class="front-pick-body" href="#/game/${pick.g.num || pick.g.id}">
           <span class="front-pick-pic">${pick.g.thumb ? html`<img src="/thumb/${encodeURIComponent(pick.g.id)}?v=${pick.g.thumb}" alt="">` : html`<span class="front-nopic">${pick.g.name}</span>`}</span>
           <span><b>${pick.g.name}</b><span class="small">A game by ${pick.g.creatorName || ''} &middot; ${plural(pick.g.plays || 0, 'visit')}</span>
             <span class="btn green front-pick-go">Play it &raquo;</span></span></a>`}

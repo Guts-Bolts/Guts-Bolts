@@ -529,7 +529,9 @@ void ScriptEditorPanel::renderDependencyMap() {
                 ImGui::SetCursorScreenPos(ImVec2(canvasPos.x + 8.0f, canvasPos.y + canvasSize.y - ImGui::GetTextLineHeightWithSpacing()));
                 ImGui::TextDisabled("+%d more relationship(s) listed below", (int)(neighbors.size() - shown));
             }
-            ImGui::SetCursorScreenPos(ImVec2(canvasPos.x, canvasPos.y + canvasSize.y + ImGui::GetStyle().ItemSpacing.y));
+            // The Dummy above already made room for the whole drawing, so no
+            // cursor move is needed here (moving it with no item after made
+            // Dear ImGui show an error box over the window).
             ImGui::EndChild();
             ImGui::TextDisabled("Blue: selected script uses target. Gold: another script uses selected.");
             if (ImGui::Button("Open script")) {
