@@ -78,10 +78,11 @@ test('undo puts the game back exactly as it was, and both steps are in the staff
   assert.ok(maker.notes.some((n) => /back up/.test(n.text)));
 });
 
-test('the games the owner asked for come down once when the server starts, and an undo sticks', async () => {
+test('a game on the start-up list comes down once when the server starts, and an undo sticks', async () => {
   const { START_TAKEDOWNS } = await import('../game-takedown.js');
   const { s, maker, player } = setup();
-  const id = START_TAKEDOWNS[0].id;
+  const id = 'game-820d1da08d';
+  START_TAKEDOWNS.push({ id, reason: 'other', note: '' });   // (the list is empty on main)
   const old = s.addGame(maker, 'Old Text ID Game');
   s.assets.delete(old.id);
   old.id = id;
@@ -97,4 +98,5 @@ test('the games the owner asked for come down once when the server starts, and a
   assert.ok(s.call(s.staff, 'admin.restore', { id }).ok);
   s.takedownsAtStart();
   assert.equal(s.assets.get(id).review, undefined);
+  START_TAKEDOWNS.pop();
 });
