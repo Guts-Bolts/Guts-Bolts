@@ -10,9 +10,11 @@ const bundle = (s, me, meta, price = 50) => s.call(me, 'upload', { kind: 'bundle
 test('the Headless Head is in the catalog for 3100 Bolts, made by Guts', () => {
   const s = makeServer();
   const bob = s.signUp('bob');
-  const r = s.call(bob, 'list', { kind: 'clothing', limit: 100 });
+  // Every page of the catalog: it has more than 100 things, and the built-in ones are all made in the
+  // same second or two at start-up, so whether this one lands on the first page depends on the clock.
+  const r = s.call(bob, 'list', { kind: 'clothing', limit: 100 }), r2 = s.call(bob, 'list', { kind: 'clothing', limit: 100, offset: 100 });
   assert.ok(r.ok, r.error);
-  const a = r.assets.find((x) => x.id === 'item-headless-head');
+  const a = [...r.assets, ...r2.assets].find((x) => x.id === 'item-headless-head');
   assert.ok(a, 'it is in the catalog');
   assert.equal(a.kind, 'bundle');
   assert.equal(a.price, 3100);

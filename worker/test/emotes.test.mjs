@@ -12,9 +12,11 @@ const clip = (loop = false) => ({ loop, priority: 'Action', keys: [
 test('the starter emotes and animation packs are in the catalog, with pictures', () => {
   const s = makeServer();
   const bob = s.signUp('bob');
-  const r = s.call(bob, 'list', { kind: 'clothing', limit: 100 });
+  // The whole catalog, every page: it has more than 100 things, and the built-in ones are all made
+  // in the same second or two at start-up, so which of them land on the first page depends on the clock.
+  const r = s.call(bob, 'list', { kind: 'clothing', limit: 100 }), r2 = s.call(bob, 'list', { kind: 'clothing', limit: 100, offset: 100 });
   assert.ok(r.ok, r.error);
-  const byId = Object.fromEntries(r.assets.map((a) => [a.id, a]));
+  const byId = Object.fromEntries([...r.assets, ...r2.assets].map((a) => [a.id, a]));
   for (const [id, kind, price] of [['emote-salute', 'emote', 0], ['emote-shrug', 'emote', 0], ['emote-robot', 'emote', 0],
     ['emote-jumping-jacks', 'emote', 15], ['emote-sprinkler', 'emote', 25], ['pack-bouncy', 'animpack', 0], ['pack-robot', 'animpack', 40]]) {
     const a = byId[id];
