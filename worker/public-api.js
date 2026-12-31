@@ -16,7 +16,7 @@
 
 import { SEO_OPS, PUBLIC_EXTRA_OPS } from './seo.js';
 
-export const PUBLIC_OPS = new Set([...SEO_OPS, ...PUBLIC_EXTRA_OPS]);
+export const PUBLIC_OPS = new Set([...[...SEO_OPS].filter((op) => op !== 'sitemap.list'), ...PUBLIC_EXTRA_OPS]);   // (sitemap.list is for the sitemap only)
 export const kCacheSecs = 60;
 const kMostArgs = 12, kMostArgText = 200;
 const NUMBER_ARGS = new Set(['page', 'limit', 'offset', 'userId', 'days']);

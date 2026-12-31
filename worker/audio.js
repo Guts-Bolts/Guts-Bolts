@@ -118,7 +118,8 @@ export function installAudio(Cls) {
     const x = this.audioExtra(a);
     const out = { id: a.id, num: a.num || 0, title: a.name, cat: x.cat, genre: x.genre, tags: x.tags, ext: (a.meta && a.meta.ext) || '',
       size: a.size || 0, at: a.created || 0, by: this.audioPerson(a.creator), plays: x.plays, faves: x.faves.length,
-      comments: x.comments.length, access: a.access || 'public', review: a.review || undefined };
+      comments: x.comments.length, access: a.access || 'public', review: a.review || undefined,
+      edited: a.updated > (a.created || 0) ? a.updated : 0 };   // (edited: the sitemap's date, seo.js)
     if (!full) return out;
     const mine = !!me && a.creator === me.id, staff = !!me && this.isStaff(me);
     return Object.assign(out, {

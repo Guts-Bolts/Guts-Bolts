@@ -28,7 +28,7 @@ import { handleDownload } from './downloads.js';
 import { handleMcp } from './mcp.js';
 import { handleAds, withAdsMeta } from './ads.js';
 import { handleLegal } from './legal.js';
-import { handleSeo, withSeoHead } from './seo.js';
+import { handleSeo, withSeoHead, fixedPageRedirect, hostRedirect } from './seo.js';
 import { handlePublicApi, isPublicApiPath } from './public-api.js';   // GET /api/public/<op>: read-only JSON for anyone's app
 import { handleStripe } from './stripe.js';
 import { handleBitcoin } from './bitcoin.js';
@@ -308,6 +308,10 @@ async function route(request, env, ctx) {
     // older apps (the server and its pictures); people opening it in a browser get moved.
     if (url.hostname.endsWith('.workers.dev') && !/^\/(api|ws|thumb|icon|shot|wear|decal|artpic|imgpic|sound|pasteraw|download|avatar|vid|vidthumb|vidup|live|liveup)(\/|$)/.test(url.pathname))
       return Response.redirect('https://gutsandbolts.net' + url.pathname + url.search, 301);
+    // One address per page (seo.js): www. and http:// move to https://gutsandbolts.net, and /index.html,
+    // /privacy.html, /products/sysfix and the like move to the page's one canonical address.
+    const oneAddress = hostRedirect(request, url) || fixedPageRedirect(request, url);
+    if (oneAddress) return oneAddress;
     // Share links (sharelinks.js): gutsandbolts.net/s/<code> opens the website's #/s/<code> page, which counts the click.
     const share = /^\/s\/([A-Za-z0-9]{4,16})\/?$/.exec(url.pathname);
     if (share) return Response.redirect(url.origin + '/#/s/' + share[1], 302);

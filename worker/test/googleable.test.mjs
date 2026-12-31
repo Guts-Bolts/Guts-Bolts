@@ -151,7 +151,10 @@ test('the sitemap lists the fixed pages, the sections and every public thing', a
   s.addGame(ann, 'Secret', { access: 'private' });
   const pub = s.call(bob, 'paste.make', { title: 'p', text: 'x', lang: 'lua' }).paste;
   const unl = s.call(bob, 'paste.make', { title: 'u', text: 'y', lang: 'lua', visibility: 'unlisted' }).paste;
-  const map = await sitemap(ask);
+  // (/sitemap.xml is an index now; the addresses are in the files it points to: well-charted.test.mjs)
+  const index = await sitemap(ask);
+  let map = '';
+  for (const m of index.matchAll(/<loc>https:\/\/gutsandbolts\.net(\/sitemaps\/[^<]+)<\/loc>/g)) map += await sitemap(ask, m[1]);
   assert.match(map, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
   for (const p of ['/', '/app/', '/privacy', '/games', '/videos', '/art', '/paste', '/academy', '/groups', '/products/Sysfix', '/games/' + g.id, '/paste/' + pub.id])
     assert.ok(map.includes('<loc>https://gutsandbolts.net' + p + '</loc>'), p);
@@ -174,7 +177,7 @@ test('the page handler: GET only, a computer server just opens the app, and page
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
   assert.match(res.headers.get('cache-control'), /max-age=600/);
-  const map = await handleSeo(new Request(url('/sitemap.xml')), env, url('/sitemap.xml'), ask);
+  const map = await handleSeo(new Request(url('/sitemaps/games.xml')), env, url('/sitemaps/games.xml'), ask);
   assert.match(map.headers.get('content-type'), /application\/xml/);
   assert.match(await map.text(), /\/games\//);
   // The Search Console tag goes on every page once it's set.

@@ -3276,6 +3276,11 @@ void PlayerApp::drawAccount() {
         pick("Who can join me##pvj", "join", kJoin);
         pick("Who can message me##pvm", "messages", kJoin);
         pick("Who sees my inventory##pvi", "inventory", kJoin);   // (and can trade with me)
+        {   // search engines (worker/seo.js): off unless they turn it on, same as the website's Settings
+            bool shown = pv.contains("search") && pv["search"].is_string() && pv["search"].get<std::string>() == "everyone";
+            if (ImGui::Checkbox("Show my profile on Google and other search engines##pvsearch", &shown))
+                Online::request("account.privacy", {{"search", shown ? "everyone" : "nobody"}}, [](const nlohmann::json&) {});
+        }
         drawBlockedList();
     }
     ImGui::Text("Account ID: %s...", Account::shortId().c_str());
