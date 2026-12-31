@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from './helpers.mjs';
 
-const listed = (s, me, id) => s.call(me, 'list', { kind: 'clothing' }).assets.some((a) => a.id === id);
+// (searched by name: the catalog's first page fills up with the built-in items)
+const listed = (s, me, id) => s.call(me, 'list', { kind: 'clothing', query: s.assets.get(id).name }).assets.some((a) => a.id === id);
 
 test('Exclusive items are hidden from the catalog and can\'t be bought', () => {
   const s = makeServer();
