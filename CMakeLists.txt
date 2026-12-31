@@ -936,7 +936,12 @@ if(GB_MOBILE)
             -sFETCH=1 -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=0 -lwebsocket.js -lidbfs.js
             "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/games@/gb/games"
             "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/catalog@/gb/catalog"
-            "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/assets@/gb/assets")
+            "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/assets@/gb/assets"
+            # The catalog item files (.gbitems: the event items, wardrobe, bundles, mesh catalog)
+            # are for the servers, which build them in; the Player gets items from the server. Left
+            # out, the .data file stays well under Cloudflare's 25 MiB limit per file
+            # (worker/test/web-player-size.test.mjs checks it).
+            "SHELL:--exclude-file *.gbitems")
     else()
         add_executable(GutsAndBoltsPlayer ${PLAYER_SOURCES})
         target_link_libraries(GutsAndBoltsPlayer PRIVATE gb_engine)
