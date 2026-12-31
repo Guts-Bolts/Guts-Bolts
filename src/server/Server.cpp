@@ -1,6 +1,7 @@
 #include "Server.h"
 #include "BodyScale.h"
 #include "../online/Protocol.h"
+#include "../online/LocalAssets.h"
 #include "../core/Account.h"
 #include "../core/Paths.h"
 #include "../net/Socket.h"
@@ -1373,6 +1374,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             } else meta.erase("drawing");
         }
         if (kind == "game" && !json::accept(data)) return fail("That isn't a Guts&Bolts game file.");
+        if (kind == "game")   // files only on its maker's computer (LocalAssets.h; worker/local-paths.js the same)
+            if (std::string problem = LocalAssets::publishProblem(data); !problem.empty()) return fail(problem);
         if (kind == "plugin" && data.empty()) return fail("That plugin is empty.");
         const bool drawing = kind == "decal" && meta.value("drawing", false) == true;
         const long long fee = verified || drawing ? 0 : Online::uploadFee(kind);
@@ -1602,6 +1605,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (!Online::base64Decode(str("data"), data)) return fail("The upload got scrambled. Try again.");
         if (data.size() > Online::maxSize(a.kind)) return fail("That's too big.");
         if (a.kind == "game" && !json::accept(data)) return fail("That isn't a Guts&Bolts game file.");
+        if (a.kind == "game")
+            if (std::string problem = LocalAssets::publishProblem(data); !problem.empty()) return fail(problem);
         if (a.kind == "gear")
             if (std::string problem = Online::gearProblem(data); !problem.empty()) return fail(problem);
         if (Online::isEmoteItem(a.kind))

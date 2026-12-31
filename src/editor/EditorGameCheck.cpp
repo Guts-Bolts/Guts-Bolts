@@ -230,6 +230,18 @@ json Editor::gameWideFindings() {
         out.push_back(finding(nullptr, "info", "DEFAULT_TITLE",
             "Your game is still called \"" + scene.info().title + "\".",
             "Give it its own name in Game Settings before you publish."));
+    // Files only on this computer (EditorLocalFiles.cpp): nobody else sees or hears them.
+    const json files = localFilesReport();
+    for (const auto& b : files["blockers"])
+        out.push_back(finding(nullptr, "error", "LOCAL_FILE",
+            "\"" + b.value("name", std::string()) + "\" (" + b.value("where", std::string()) + ") is only on this computer: other "
+            "players won't see or hear it, and the game can't be published until it's fixed.",
+            b.value("why", std::string())));
+    if (const size_t up = files["upload"].size())
+        out.push_back(finding(nullptr, "warning", "LOCAL_FILE_UPLOAD",
+            std::to_string(up) + (up == 1 ? " picture or sound the game uses is" : " pictures and sounds the game uses are") +
+            " only on this computer (like \"" + files["upload"][0].value("name", std::string()) + "\").",
+            "Publish uploads them first, or upload_asset {action: \"game\"} uploads them now."));
     return out;
 }
 
