@@ -141,67 +141,49 @@ def woven(base, seed, cells=36):
 # hair. The clumps break up the outline (spikes, swoops, flicks, tails), so the hair never reads
 # as a box. Each lock gets painted strands, darker at the root, lighter at the tip, with a sheen.
 
-HEAD_C = np.array((0.0, HEAD_Y, 0.0))
-CAP = (2.50, 2.79, 0.395, 1.0)   # the cap: seam height (its widest ring), top, side radius, roundness
-#                                  (1 = a round dome; less is squarer and hugs the head closer)
+sys.path.insert(0, str(ROOT / "tools"))
+import hair_cap as HC   # noqa: E402  (the scalp every hair is built on: tight to the head)
+
+CAP = None   # (kept so the hair builders read the same; the cap is hair_cap's)
+LIFT = 0.6   # how far locks rise off the cap, compared with what each style asks (less = closer to the head)
 
 
-def _cap_raw(th, v, prof):
-    seam, top, rs, e = prof
-    if v <= 1.0:
-        a = v * math.pi / 2
-        sa, ca = math.sin(a), math.cos(a)
-        r, y, s = rs * sa ** e, seam + (top - seam) * ca ** e, sa
-    else:   # below the seam: on down the sides (0.1 of v = 0.05 studs), very slightly narrower
-        r, y, s = rs - 0.012 * (v - 1), seam - 0.5 * (v - 1), 1.0
-    back = 1.0 + 0.07 * max(0.0, -math.cos(th)) * s   # fuller at the back of the head, like a skull
-    return np.array((r * back * math.sin(th), y, r * back * math.cos(th)))
+def cap_point(th, v, off=0.0, prof=None):
+    """A point on the cap (theta = 0 at the face, v = 0 at the crown, 1 where the head's rounded
+    top edge meets its side, more = lower down the side), moved `off` out from it. Returns
+    (point, outward direction)."""
+    return HC.point(th, v, off)
 
 
-def cap_point(th, v, off=0.0, prof=CAP):
-    """A point on the cap (theta = 0 at the face, v = 0 at the crown, 1 at the seam, more = lower
-    down the sides), moved `off` out from it. Returns (point, outward direction)."""
-    p = _cap_raw(th, v, prof)
-    e = 1e-3
-    n = np.cross(_cap_raw(th + e, v, prof) - _cap_raw(th - e, v, prof),
-                 _cap_raw(th, v + e, prof) - _cap_raw(th, max(0.0, v - e), prof))
-    ln = np.linalg.norm(n)
-    n = n / ln if ln > 1e-12 else np.array((0.0, 1.0, 0.0))
-    if np.dot(n, p - np.array((0.0, min(p[1], HEAD_Y), 0.0))) < 0: n = -n
-    return p + n * off, n
+def v_at(h, prof=None):
+    """The cap's v at height h."""
+    return HC.v_at(h)
 
 
-def v_at(h, prof=CAP):
-    """The cap's v at height h (on the dome, or below the seam)."""
-    seam, top, _, e = prof
-    if h >= seam:
-        return math.acos(min(1.0, ((h - seam) / (top - seam)) ** (1 / e))) / (math.pi / 2)
-    return 1.0 + (seam - h) / 0.5
+def hairline(th, front=2.56, temple=2.44, sideburn=2.3, ear=2.42, behind=2.24, nape=2.08):
+    """Where the hair meets the skin, all round: high over the forehead, dipping at the temples
+    to a sideburn in front of the ear, up over the ear, down behind it and lowest at the nape."""
+    keys = [(0.0, front), (0.72, temple), (1.18, sideburn), (1.38, sideburn + 0.02), (1.62, ear), (2.0, behind), (math.pi, nape)]
+    a = abs(((th + math.pi) % TAU) - math.pi)
+    for (a0, h0), (a1, h1) in zip(keys, keys[1:]):
+        if a <= a1:
+            k = (a - a0) / (a1 - a0)
+            return h0 + (h1 - h0) * k * k * (3 - 2 * k)
+    return nape
 
 
-def cap(mesh, uv, bottom, off=0.0, prof=CAP, seg=48, rings=16):
+def cap(mesh, uv, bottom, off=0.0, prof=None, seg=56, rings=18):
     """The cap itself, from the crown down to bottom(theta) (a height), painted crown -> edge."""
     def P(i, j):
         th = TAU * i / seg
-        return tuple(cap_point(th, v_at(bottom(th % TAU), prof) * j / rings, off, prof)[0])
+        v = HC.v_at(bottom(th % TAU)) * j / rings
+        return tuple(HC.point(th, v, off(v) if callable(off) else off)[0])
     grid(mesh, P, seg, rings, uv)
 
 
-def keep_out(p, margin=0.025, prof=CAP):
-    """Pushes a point out of the cap (and so out of the head), keeping its direction."""
-    seam, top, rs, _ = prof
-    x, y, z = p
-    d = math.hypot(x, z)
-    if y >= seam:
-        ex, ey = d / (rs + margin), (y - seam) / (top - seam + margin)
-        q = math.hypot(ex, ey)
-        if q < 1.0:
-            if q < 1e-6: return np.array((x, top + margin, z))
-            d, y = d / q, seam + (y - seam) / q
-    elif y > 1.98 and d < rs + margin:
-        d = rs + margin
-    k = d / math.hypot(x, z) if math.hypot(x, z) > 1e-6 else 0.0
-    return np.array((x * k, y, z * k)) if k else np.array((x, y, z + d))
+def keep_out(p, margin=0.015, prof=None):
+    """Pushes a point out of the cap (and so out of the head)."""
+    return HC.keep_out(p, margin)
 
 
 def lock(mesh, uv, spine, width, thick, nu=3, under=0.35):
@@ -246,10 +228,15 @@ def taper(w0, belly=0.25, power=0.9, root=0.55):
     return f
 
 
-def path_on_cap(th, v, off, n=9, prof=CAP, margin=0.02):
-    """Spine points that follow the cap: th(t), v(t), off(t) for t = 0..1."""
-    return [keep_out(cap_point(th(k / (n - 1)), v(k / (n - 1)), off(k / (n - 1)), prof)[0], margin, prof)
-            for k in range(n)]
+def path_on_cap(th, v, off, n=9, prof=None, margin=0.012):
+    """Spine points that follow the cap: th(t), v(t), off(t) for t = 0..1 (off scaled by LIFT
+    where it rises off the cap)."""
+    pts = []
+    for k in range(n):
+        t = k / (n - 1)
+        o = off(t)
+        pts.append(keep_out(cap_point(th(t), v(t), o * LIFT if o > 0 else o)[0], margin))
+    return pts
 
 
 def lerp(a, b):
@@ -303,24 +290,26 @@ class Hair:
         self.cap_uv, self.uvs, self.tie_uv = region(R_CAP), (region(R_L1), region(R_L2)), region(R_TIE)
         self.count = 0
 
-    def cap(self, bottom, prof=CAP, off=0.0):
-        cap(self.m, self.cap_uv, bottom, off, prof)
+    def cap(self, bottom, prof=None, off=0.0, edges=22):
+        """The cap down to the hairline bottom(theta), and a ring of short, uneven tufts along
+        that hairline (sideburns at the temples), so its edge is never one straight rim."""
+        cap(self.m, self.cap_uv, bottom, off)
+        for k in range(edges):
+            th = TAU * (k + self.u(-0.3, 0.3)) / edges
+            hb = bottom(th % TAU)
+            L = self.u(0.01, 0.07) + (0.05 if 1.0 < abs(wrap(th)) < 1.35 else 0.0)   # longer at the sideburns
+            # (painted from the lock texture's lower part: no dark root showing at the hairline)
+            uv = lambda a, b, base=self.uvs[k % 2]: base(a, 0.45 + 0.55 * b)
+            lock(self.m, uv, path_on_cap(lerp(th, th + self.u(-0.08, 0.08)), lerp(HC.v_at(hb + 0.14), HC.v_at(hb - L)),
+                                         lifted(-0.004, 0.004, 0.002), n=6),
+                 taper(self.u(0.055, 0.08), 0.15, 0.9, root=0.9), taper(0.009, 0.1, 0.6, root=0.9), under=0.2)
 
     def lock(self, spine, w, h, nu=3, under=0.35):
-        lock(self.m, self.uvs[self.count % 2], spine, w, h, nu, under)
+        lock(self.m, self.uvs[self.count % 2], spine, w, lambda t: h(t) * 0.75, nu, under)
         self.count += 1
 
     def u(self, a, b):
         return float(self.rng.uniform(a, b))
-
-
-def around(th, front, side, back, front_width=1.3):
-    """A height that goes front (theta = 0) -> side (+-90 degrees) -> back (180), smoothly."""
-    c = math.cos(th)
-    if c >= 0:
-        k = min(1.0, (1 - c) / (1 - math.cos(front_width)))
-        return front + (side - front) * (k * k * (3 - 2 * k))
-    return side + (back - side) * (-c)
 
 
 def wrap(th):
@@ -342,7 +331,7 @@ def combed_back(h, n, tie, prof=CAP, w=0.12, front=0.97, lift=0.0, spread=0.12, 
             p1 = p0 + np.array((0.0, 0.3 * cf + 0.04 + lf, -0.12 - 0.1 * cf))
             p2 = np.array((p0[0] * 0.6, tie + 0.27 + 0.2 * cf + lf * 0.5, -0.33))
             p3 = T + np.array((p0[0] * spread, 0.02, 0.0))
-            sp = [keep_out(p, 0.022 + 0.01 * row, prof) for p in bezier(p0, p1, p2, p3, 13)]
+            sp = [keep_out(p, 0.014 + 0.008 * row) for p in bezier(p0, p1, p2, p3, 13)]
             h.lock(sp, taper(w * h.u(0.9, 1.15), 0.25, 0.5), taper(0.05, 0.25, 0.5))
 
 
@@ -351,7 +340,7 @@ def buzz_cut():
     R_ALL = (0, 0, 512, 512)
     a.paint(R_ALL, stubble(rgb("#3b2a22"), 101))
     prof = (2.52, 2.75, 0.38, 1.0)   # close to the head, but round over the top
-    cap(m, region(R_ALL), lambda th: around(th, 2.57, 2.27, 2.16), 0.0, prof, seg=56, rings=18)
+    cap(m, region(R_ALL), lambda th: hairline(th, front=2.57), lambda v: 0.009 - HC.gap(v), seg=56, rings=18)
     return finish(m, a, "buzz-cut", "hair", "Short Buzz Cut",
                   "A neat, very short buzz cut that hugs the head, with a crisp hairline. Goes with everything.")
 
@@ -359,7 +348,7 @@ def buzz_cut():
 def pixie_cut():
     h = Hair(rgb("#e2b45c"), 111, shine=0.3)
     prof = (2.5, 2.77, 0.39, 1.0)
-    h.cap(lambda th: around(th, 2.53, 2.3, 2.2), prof)
+    h.cap(lambda th: hairline(th, front=2.55))
     # short layers all over, swept towards the character's left (+X) and forward
     for k in range(30):
         th0 = h.u(-math.pi, math.pi)
@@ -367,12 +356,12 @@ def pixie_cut():
         sweep = 0.55 + 0.25 * math.cos(th0)   # most sweep over the forehead
         th1 = th0 + sweep
         front = math.cos(wrap(th1))
-        v1 = min(1.05 if front > 0.5 else 1.35, v0 + h.u(0.55, 0.8))
+        v1 = min(1.14 if front > 0.5 else 1.4, v0 + h.u(0.6, 0.85))
         h.lock(path_on_cap(lerp(th0, th1), eased(v0, v1, 1.3), lifted(-0.01, 0.035, h.u(0.03, 0.06)), prof=prof),
                taper(h.u(0.1, 0.13)), taper(0.05))
     for k in range(9):   # the fringe: pointed tips over the forehead, longer on the left
         th0 = -0.9 + 1.5 * k / 8
-        h.lock(path_on_cap(lerp(th0, th0 + 0.5), eased(0.45, 1.0 + 0.08 * (k / 8), 1.4), lifted(-0.01, 0.03, 0.04), prof=prof),
+        h.lock(path_on_cap(lerp(th0, th0 + 0.5), eased(0.45, 1.1 + 0.08 * (k / 8), 1.4), lifted(-0.01, 0.03, 0.04), prof=prof),
                taper(0.1, 0.3), taper(0.045))
     return finish(h.m, h.a, "pixie-cut", "hair", "Golden Pixie Cut",
                   "A short golden pixie cut in soft, swept layers, with a pointed fringe brushed over to one side.")
@@ -380,13 +369,13 @@ def pixie_cut():
 
 def messy_hair():
     h = Hair(rgb("#6b4a2b"), 171, shine=0.2)
-    h.cap(lambda th: around(th, 2.52, 2.3, 2.18))
+    h.cap(lambda th: hairline(th, front=2.55))
     for k in range(46):   # tufts every which way, mostly down and out, tips sticking out
         th0 = h.u(-math.pi, math.pi)
         v0 = math.sqrt(h.u(0.0, 0.7))
         th1 = th0 + h.u(-0.6, 0.6)
         v1 = v0 + h.u(0.35, 0.65)
-        if math.cos(wrap(th1)) > 0.45: v1 = min(v1, 1.04)   # keep the eyes clear
+        if math.cos(wrap(th1)) > 0.45: v1 = min(v1, 1.14)   # down onto the forehead, clear of the eyes
         h.lock(path_on_cap(lerp(th0, th1), eased(v0, v1, 1.2), lifted(-0.01, 0.04, h.u(0.05, 0.11)), prof=CAP),
                taper(h.u(0.09, 0.13), 0.3), taper(0.05, 0.3))
     for k in range(7):   # a few strays standing up on top
@@ -403,11 +392,11 @@ def messy_hair():
 
 def spiky_hair():
     h = Hair(rgb("#cfe3f2"), 181, shine=0.32)
-    h.cap(lambda th: around(th, 2.53, 2.32, 2.2))
+    h.cap(lambda th: hairline(th, front=2.56))
     for k in range(16):   # a flat layer under the spikes
         th0 = h.u(-math.pi, math.pi)
         v0 = h.u(0.1, 0.6)
-        v1 = min(v0 + 0.6, 1.05 if math.cos(th0) > 0.4 else 1.3)
+        v1 = min(v0 + 0.65, 1.12 if math.cos(th0) > 0.4 else 1.35)
         h.lock(path_on_cap(lerp(th0, th0 + h.u(-0.2, 0.2)), lerp(v0, v1), lifted(-0.01, 0.03, 0.05)),
                taper(0.12), taper(0.045))
     rows = [(0.08, 5, 0.27), (0.35, 9, 0.27), (0.62, 11, 0.25), (0.88, 13, 0.2)]
@@ -429,7 +418,7 @@ def spiky_hair():
 
 def curtain_bangs():
     h = Hair(rgb("#9c3d1f"), 141, shine=0.26)
-    h.cap(lambda th: around(th, 2.6, 2.25, 2.05))
+    h.cap(lambda th: hairline(th, front=2.6, nape=2.05))
 
     def end_h(th):   # where each lock ends: above the shoulders at the sides, lower at the back
         c = math.cos(th)
@@ -462,7 +451,7 @@ def curtain_bangs():
 
 def side_fringe():
     h = Hair(rgb("#3a2340"), 191, shine=0.3)
-    h.cap(lambda th: around(th, 2.58, 2.25, 2.12))
+    h.cap(lambda th: hairline(th, front=2.58))
     for k in range(20):   # jaw length all round the sides and back, tips flicked out
         th0 = wrap(1.0 + (TAU - 2.0) * (k + 0.5) / 20)
         hh = 2.1 + h.u(-0.03, 0.03) - 0.05 * max(0.0, -math.cos(th0))
@@ -477,7 +466,7 @@ def side_fringe():
         #                  down past the right side of the face
         th0 = 1.15 - 0.08 * k
         th1 = -0.7 - 0.07 * k
-        h.lock(path_on_cap(lerp(th0, th1), lambda t, k=k: 0.5 + 0.5 * t + max(0.0, t - 0.75) * (v_at(2.2 + 0.03 * k) - 1.0) * 4,
+        h.lock(path_on_cap(lerp(th0, th1), lambda t, k=k: 0.5 + 0.62 * t + max(0.0, t - 0.75) * (v_at(2.2 + 0.03 * k) - 1.0) * 4,
                            lifted(-0.01, 0.05, 0.05), n=13),
                taper(0.13, 0.3, 0.7), taper(0.055, 0.2, 0.7))
     return finish(h.m, h.a, "side-fringe", "hair", "Sweeping Side Fringe",
@@ -487,7 +476,7 @@ def side_fringe():
 def low_ponytail():
     h = Hair(rgb("#5a3520"), 121, shine=0.24, tie=velvet(rgb("#d6336c"), 123, False))
     prof = (2.5, 2.76, 0.39, 1.0)
-    h.cap(lambda th: around(th, 2.53, 2.25, 2.22), prof)
+    h.cap(lambda th: hairline(th, front=2.55, nape=2.18))
     combed_back(h, 22, 2.27, prof)
     tie = np.array((0.0, 2.27, -0.44))
     sphere(h.m, tuple(tie), 0.075, 14, h.tie_uv, squash=(1.0, 0.75, 0.75))
@@ -507,7 +496,7 @@ def back_braid():
     h = Hair(blond, 151, shine=0.3, tie=velvet(rgb("#3b6fd6"), 153, False))
     R_BRAID = (448, 160, 64, 176)
     prof = (2.5, 2.76, 0.39, 1.0)
-    h.cap(lambda th: around(th, 2.53, 2.25, 2.2), prof)
+    h.cap(lambda th: hairline(th, front=2.55, nape=2.18))
     combed_back(h, 22, 2.24, prof)
     # the braid: plump segments down the back, leaning one way then the other, smaller towards the end
     y, n = 2.22, 8
@@ -533,7 +522,7 @@ def back_braid():
 def slicked_back():
     h = Hair(rgb("#141414"), 161, shine=0.5)
     prof = (2.5, 2.8, 0.39, 1.0)
-    h.cap(lambda th: around(th, 2.6, 2.3, 2.14), prof)
+    h.cap(lambda th: hairline(th, front=2.6, nape=2.12))
     combed_back(h, 18, 2.2, prof, w=0.13, front=0.93, lift=0.05, spread=1.1, tie_z=-0.44)
     for k in range(9):   # the ends at the nape, flicking out a little
         x = -0.3 + 0.6 * k / 8
@@ -553,7 +542,7 @@ def long_locs():
         return dark * (0.75 + 0.35 * tw + vnoise(s, t, 30, 132, 2) * 0.1)[..., None] + (rgb("#7a4a24") * tips[..., None])
     h = Hair(dark, 131, shine=0.12)
     h.a.paint((0, 160, 448, 352), loc)
-    h.cap(lambda th: around(th, 2.55, 2.3, 2.25))
+    h.cap(lambda th: hairline(th, front=2.56))
     n = 26
     for k in range(n):   # locs from all over the top, over the cap and down past the shoulders
         th0 = wrap(0.55 + (TAU - 1.1) * (k + 0.5) / n + h.u(-0.05, 0.05))
@@ -572,7 +561,7 @@ def long_locs():
 
 def pigtails():
     h = Hair(rgb("#2b211d"), 201, shine=0.3, tie=velvet(rgb("#3fc5a0"), 203, False))
-    h.cap(lambda th: around(th, 2.55, 2.3, 2.2))
+    h.cap(lambda th: hairline(th, front=2.55))
     tie_th, tie_v = 1.75, v_at(2.45)
     for side in (-1, 1):
         ties = cap_point(side * tie_th, tie_v, 0.03)[0]
@@ -590,7 +579,7 @@ def pigtails():
                    taper(0.09, 0.45, 0.8), taper(0.055, 0.3, 0.8), under=0.8)
     for k in range(11):   # a straight fringe, clear of the eyes
         th0 = -0.95 + 1.9 * k / 10
-        h.lock(path_on_cap(lerp(th0, th0 * 1.05), eased(0.4, 1.06, 1.3), lifted(-0.01, 0.035, 0.025)),
+        h.lock(path_on_cap(lerp(th0, th0 * 1.05), eased(0.4, 1.16, 1.3), lifted(-0.01, 0.035, 0.025)),
                taper(0.1, 0.25, 0.8), taper(0.045, 0.2, 0.8))
     return finish(h.m, h.a, "pigtails", "hair", "Bouncy Pigtails",
                   "Dark brown hair in two bouncy pigtails with mint bobbles, and a straight fringe.")

@@ -114,7 +114,7 @@ def supershape(a, R=0.41, H=0.37, power=3.0, cy=HEAD_Y):
     return R * abs(s) ** e, cy + H * math.copysign(abs(c) ** e, c)
 
 
-def hair_cap(mesh, uv_out, uv_in, uv_rim, front=1.05, side=1.62, back=2.2, R=0.41, H=0.37, bump=None,
+def hair_cap(mesh, uv_out, uv_in, uv_rim, tufts=None, front=1.05, side=1.62, back=2.2, R=0.41, H=0.37, bump=None,
              reach=None, seg=40, rings=13, depth=0.035):
     """The cap every hair starts from: hugs the head, leaves the face open. reach(th) can
     replace the default edge (how far down from the top it goes at each angle, 0..pi)."""
@@ -131,7 +131,18 @@ def hair_cap(mesh, uv_out, uv_in, uv_rim, front=1.05, side=1.62, back=2.2, R=0.4
             k = bump(th, a)
             p = np.array((p[0] * k, p[1], p[2] * k))
         return tuple(p)
-    thick(mesh, P, seg, rings, depth, uv_out, uv_in, uv_rim, head_axis, inside=False)
+    thick(mesh, P, seg, rings, min(depth, 0.012), uv_out, uv_in, uv_rim, head_axis, inside=False)   # (thin: no helmet rim)
+    # short, uneven tufts along the edge, longer at the sideburns, so it's never one straight rim
+    r = np.random.default_rng(int(1000 * (front + side + back)) + seg)
+    for k in range(24):
+        th = math.pi + TAU * (k + r.uniform(-0.3, 0.3)) / 24
+        e = edge(th)
+        burn = 0.12 if 1.0 < abs(((th + math.pi) % TAU) - math.pi) < 1.35 else 0.0
+        a0, _ = at(th, e - 0.16)
+        a1, _ = at(th + r.uniform(-0.05, 0.05), e + r.uniform(0.02, 0.14) + burn)
+        pts, outs = over(a0, a1, 5, lambda u: 0.006 + 0.004 * math.sin(math.pi * u))
+        uv = (lambda a_, b_, base=tufts: base(a_, 0.45 + 0.55 * b_)) if tufts else uv_out   # (the lock paint past its dark root)
+        add_lock(mesh, pts, outs, taper(r.uniform(0.05, 0.075), root=0.9), taper(0.01, root=0.9), uv, seg=4, under=0.2)
     return P
 
 
@@ -300,18 +311,19 @@ def finish_gear(mesh, atlas, item_id, name, desc, price, tip, grip, script, qual
 # a darker underside.
 
 
-# (The dome is the round cap of tools/make_wardrobe_items.py: straight sides up to SEAM, then a
-#  round dome to TOP. It used to be a squarer shape that followed the head, and the hair looked
-#  boxy.)
-SEAM, TOP, CAP_R = 2.50, 2.79, 0.395
+# (The dome is tools/hair_cap.py's scalp, the same as the wardrobe hairs': it hugs the head,
+#  with a soft dome on top. It used to be a squarer shape that stood off the head, and the hair
+#  looked boxy, like a helmet.)
+import hair_cap as HC   # noqa: E402
+
 LOCK_PLUMP = 1.0    # how much thicker than drawn add_lock makes a lock (the hairs set more, below)
 
 
 def hair_style(make):
-    """For the hairs: their locks a bit thicker than drawn, so the hair has more body."""
+    """For the hairs: their locks a little thicker than drawn, so the hair has some body."""
     def run():
         global LOCK_PLUMP
-        LOCK_PLUMP = 1.4
+        LOCK_PLUMP = 1.15
         try: return make()
         finally: LOCK_PLUMP = 1.0
     run.__name__ = make.__name__
@@ -322,24 +334,7 @@ def proj(q, lift=0.0, cy=HEAD_Y, **_):
     """Push a point out (or in) onto the hair dome along the line from the head's middle;
     returns (point lifted `lift` off the dome, the dome's outward normal there)."""
     c = np.array((0.0, cy, 0.0))
-    d = np.array(q, float) - c
-    d /= np.linalg.norm(d) or 1
-    dr, dy = math.hypot(d[0], d[2]), d[1]
-    hor = np.array((d[0], 0.0, d[2])) / (dr if dr > 1e-9 else 1)
-    R = CAP_R * (1.0 + 0.07 * max(0.0, -hor[2]))    # a little fuller at the back, like a skull
-    H = TOP - SEAM
-    t = R / dr if dr > 1e-9 else math.inf
-    if cy + t * dy <= SEAM:                          # the straight sides
-        p, n = c + d * t, hor
-    else:                                            # the round dome: (t dr / R)^2 + ((cy + t dy - SEAM) / H)^2 = 1
-        A = (dr / R) ** 2 + (dy / H) ** 2
-        B = 2 * dy * (cy - SEAM) / H ** 2
-        C = ((cy - SEAM) / H) ** 2 - 1
-        t = (-B + math.sqrt(max(0.0, B * B - 4 * A * C))) / (2 * A)
-        p = c + d * t
-        n = hor * (t * dr / R ** 2) + np.array((0.0, (p[1] - SEAM) / H ** 2, 0.0))
-        n /= np.linalg.norm(n)
-    return p + n * lift, n
+    return HC.ray(c, np.array(q, float) - c, lift)
 
 
 def at(th, aa, lift=0.0, **kw):
@@ -477,7 +472,7 @@ def spiky_hair():
     m = Mesh()
     col = rgb("#7a4e2e")
     a, L, C, _ = hair_atlas(col, 101, shine=0.3, tips=1.25)
-    hair_cap(m, C, C, C, front=1.0, side=1.5, back=2.05)
+    hair_cap(m, C, C, C, tufts=L, front=1.0, side=1.5, back=2.05)
     r = np.random.default_rng(7)
     # a layer of short locks from the crown down to a jagged hairline all round
     crown, _ = at(math.pi, 0.25, 0.0)
@@ -516,7 +511,7 @@ def long_hair():
     m = Mesh()
     col = rgb("#5e4338")
     a, L, C, _ = hair_atlas(col, 111, shine=0.18, root=0.8, tips=1.08, waves=0.2)
-    hair_cap(m, C, C, C, reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5)
+    hair_cap(m, C, C, C, tufts=L, reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5)
     r = np.random.default_rng(11)
     # parted in the middle: locks start along the part and flow down each side
     for side in (1, -1):
@@ -563,7 +558,7 @@ def ponytail():
     a, L, C, R_EXTRA = hair_atlas(col, 121, shine=0.3, root=0.85, tips=1.1, waves=0.3)
     a.paint(R_EXTRA, plastic(rgb("#d8232a"), 123))
     band = region(R_EXTRA)
-    hair_cap(m, C, C, C, front=0.95, side=1.45, back=2.0)
+    hair_cap(m, C, C, C, tufts=L, front=0.95, side=1.45, back=2.0)
     tie, nt = at(math.pi, 0.62, 0.02)
     # pulled back tight: flat locks from the hairline all running back to the tie
     for k in range(22):
@@ -648,7 +643,7 @@ def swept_hair():
     m = Mesh()
     col = rgb("#c0602a")
     a, L, C, _ = hair_atlas(col, 141, shine=0.3, root=0.78, tips=1.15)
-    hair_cap(m, C, C, C, front=0.78, side=1.42, back=2.05)
+    hair_cap(m, C, C, C, tufts=L, front=0.78, side=1.42, back=2.05)
     r = np.random.default_rng(14)
     # the back and the sides: short layered locks from the crown, with pointed ends at the nape
     crown, _ = at(math.pi, 0.35, -0.005)
@@ -695,7 +690,7 @@ def space_buns():
         sw = vnoise(s * 0.3, t * 6, 50, 152, 3) * 0.5 + 0.5
         return col * (0.62 + 0.25 * sw)[..., None]
     a.paint(R_EXTRA, coil)
-    hair_cap(m, C, C, C, front=1.05, side=1.55, back=2.05)
+    hair_cap(m, C, C, C, tufts=L, front=1.05, side=1.55, back=2.05)
     for side in (1, -1):
         bc = np.array((side * 0.25, 2.62, -0.05))
         # locks from the hairline pulled up into the bun
@@ -786,7 +781,7 @@ def bob_cut():
     def reach(th):
         f = math.cos(th)
         return 1.06 if f > 0.6 else 1.06 + (2.05 - 1.06) * min(1, (0.6 - f) / 0.75) ** 0.6
-    hair_cap(m, C, C, C, reach=reach, R=0.42, H=0.38, seg=40, rings=12, depth=0.05)
+    hair_cap(m, C, C, C, tufts=L, reach=reach, R=0.42, H=0.38, seg=40, rings=12, depth=0.05)
     r = np.random.default_rng(17)
     crown, _ = at(math.pi, 0.3, -0.01)
     # all round: smooth locks from the crown down to the jaw, the ends tucked in under
@@ -909,7 +904,7 @@ def messy_curls():
     m = Mesh()
     col = rgb("#b98a4e")
     a, L, C, _ = hair_atlas(col, 181, shine=0.35, tips=1.18, waves=0.4)
-    hair_cap(m, C, C, C, front=1.0, side=1.5, back=2.0)
+    hair_cap(m, C, C, C, tufts=L, front=1.0, side=1.5, back=2.0)
     r = np.random.default_rng(18)
     # two crowns so the locks go every which way, with springy flicked-up ends
     for ci, (cth, caa) in enumerate(((math.pi, 0.3), (0.4, 0.35))):
@@ -941,7 +936,7 @@ def braided_pigtails():
     a, L, C, R_EXTRA = hair_atlas(col, 191, shine=0.3, root=0.82)
     a.paint(R_EXTRA, plastic(rgb("#f6d24a"), 192, 0.3))
     band = region(R_EXTRA)
-    hair_cap(m, C, C, C, front=1.0, side=1.6, back=2.1)
+    hair_cap(m, C, C, C, tufts=L, front=1.0, side=1.6, back=2.1)
     for side in (1, -1):
         tie = np.array((side * 0.4, 2.14, -0.14))
         # from a middle part, down each side to a tie behind the ear
@@ -1000,7 +995,7 @@ def long_wavy():
     m = Mesh()
     col = rgb("#9a6a42")
     a, L, C, _ = hair_atlas(col, 201, shine=0.22, root=0.8, tips=1.12, waves=0.6)
-    hair_cap(m, C, C, C, reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5)
+    hair_cap(m, C, C, C, tufts=L, reach=lambda th: 1.05 + 0.5 * (1 - abs(math.cos(th))) ** 0.7 + 0.9 * max(0.0, -math.cos(th)) ** 0.5)
     r = np.random.default_rng(20)
     part = math.radians(28)          # a side part, over to the left
     for side in (1, -1):
@@ -1036,7 +1031,7 @@ def man_bun():
     col = rgb("#7a5234")
     a, L, C, R_EXTRA = hair_atlas(col, 211, shine=0.3, root=0.85)
     a.paint(R_EXTRA, coil_tex(col, 212))
-    hair_cap(m, C, C, C, front=0.98, side=1.5, back=2.0)
+    hair_cap(m, C, C, C, tufts=L, front=0.98, side=1.5, back=2.0)
     top, nt = at(math.pi, 0.42, 0.0)
     pulled_back(m, L, top, [TAU * (k + 0.5) / 24 - math.pi for k in range(24)],
                 lambda th: min(1.02 + 0.5 * (1 - max(math.cos(th), 0)) + 0.45 * max(-math.cos(th), 0), 1.95))
@@ -1051,7 +1046,7 @@ def big_quiff():
     m = Mesh()
     col = rgb("#6e4a32")
     a, L, C, _ = hair_atlas(col, 221, shine=0.4, root=0.78, tips=1.1)
-    hair_cap(m, C, C, C, front=0.95, side=1.45, back=1.95)
+    hair_cap(m, C, C, C, tufts=L, front=0.95, side=1.45, back=1.95)
     r = np.random.default_rng(22)
     # short, neat back and sides
     crown, _ = at(math.pi, 0.12, -0.01)
@@ -1080,7 +1075,7 @@ def midnight_fringe():
     m = Mesh()
     col = rgb("#3e4c86")
     a, L, C, _ = hair_atlas(col, 231, shine=0.32, root=0.75, tips=1.2)
-    hair_cap(m, C, C, C, front=1.0, side=1.6, back=2.1)
+    hair_cap(m, C, C, C, tufts=L, front=1.0, side=1.6, back=2.1)
     r = np.random.default_rng(23)
     # layered, pointy back and sides, flicking out at the ends
     crown, _ = at(math.pi, 0.3, -0.01)
@@ -1110,7 +1105,7 @@ def twin_tails():
     a, L, C, R_EXTRA = hair_atlas(col, 241, shine=0.35, root=0.85, tips=1.1)
     a.paint(R_EXTRA, plastic(rgb("#ff5aa5"), 242, 0.3))
     band = region(R_EXTRA)
-    hair_cap(m, C, C, C, front=1.0, side=1.5, back=2.05)
+    hair_cap(m, C, C, C, tufts=L, front=1.0, side=1.5, back=2.05)
     for side in (1, -1):
         tie, nt = proj(np.array((side * 0.33, 2.6, -0.12)), 0.02)
         pulled_back(m, L, tie, [side * math.radians(10 + 170 * k / 11) for k in range(12)],
@@ -1133,7 +1128,7 @@ def shaggy_surfer():
     m = Mesh()
     col = rgb("#e0b86a")
     a, L, C, _ = hair_atlas(col, 251, shine=0.35, root=0.7, tips=1.18, waves=0.3)
-    hair_cap(m, C, C, C, front=1.02, side=1.65, back=2.15)
+    hair_cap(m, C, C, C, tufts=L, front=1.02, side=1.65, back=2.15)
     r = np.random.default_rng(25)
     crown, _ = at(math.pi, 0.25, -0.01)
     # the under layer: down to the neck all round, scruffy pointed ends
