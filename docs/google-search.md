@@ -5,14 +5,32 @@ The site now has pages search engines can read (worker/seo.js):
 | Address | What it is |
 | --- | --- |
 | `/games`, `/games/<id>` | the games list, and each public game |
-| `/items/<id>` | a catalog or Library item |
+| `/items/<id>` | a catalog or Library item (a sound moves to its `/audio/<id>` page) |
+| `/audio`, `/audio/<id>` | sounds and songs |
+| `/press`, `/press/<id>` | Press posts |
+| `/calendar`, `/calendar/<id>` | events on the calendar |
 | `/videos`, `/videos/<id>` | videos (watchable right on the page) |
 | `/art`, `/art/<id>` | art pieces |
 | `/paste`, `/paste/<id>` | public pastes (unlisted ones say "noindex") |
 | `/academy`, `/academy/<id>` | published courses |
 | `/groups`, `/groups/<id>` | groups |
-| `/users/<number>` | profiles |
-| `/sitemap.xml` | every page above, plus home, products and the legal pages |
+| `/users/<number>` | profiles (only indexed for people who turned on "Show my profile on Google and other search engines" in Settings > Privacy; it's off by default) |
+| `/sitemap.xml` | a sitemap index pointing to the files below |
+| `/sitemaps/pages.xml` | home, the web app, products, developers and the legal pages |
+| `/sitemaps/games.xml` | the games list and every public game |
+| `/sitemaps/items.xml` | every public catalog and Library item (not Exclusive or promo-only ones) |
+| `/sitemaps/media.xml` | videos, audio, art, pastes, courses, Press, calendar events and groups |
+| `/sitemaps/people.xml` | profiles of people who said yes to search engines |
+
+A part with more than 45,000 addresses carries on in `games-2.xml`, `games-3.xml` and so on, and the
+index lists them by itself. Each file is built from what's live (kept for an hour), so new games and items
+show up without anyone adding them. `<lastmod>` is the day a page last really changed (republished or
+edited); where nothing keeps that date (groups, the plain pages) there's no `<lastmod>` instead of a guess.
+
+**One address per page.** `/games/12/` and `/games/12?ref=x` move (301) to `/games/12`; `/index.html`,
+`/privacy.html` and `/products/sysfix` move to `/`, `/privacy` and `/products/Sysfix`; and
+`www.gutsandbolts.net` and `http://` move to `https://gutsandbolts.net`. Every page also says its own
+address in `<link rel="canonical">`. `robots.txt` names the sitemap.
 
 Each one has a title, description, canonical address, share card and structured data
 (schema.org JSON-LD), and a button that opens the same thing in the web app. The web app's own

@@ -705,8 +705,8 @@ AiToolResult Editor::runGameAiTool(const std::string& name, const json& args) {
                 if (count > 1) c.name = s.name + std::to_string(k + 1);
                 specs.push_back(std::move(c));
             }
-            if (specs.size() > 2000)
-                return fail("TOO_MANY_PARTS", "That's more than 2000 parts (with repeats) in one call.", "Split the build into several calls. Nothing was built.");
+            if (specs.size() > 10000)
+                return fail("TOO_MANY_PARTS", "That's more than 10000 parts (with repeats) in one call.", "Split the build into several calls. Nothing was built.");
         }
 
         // Where it goes: a new Model (in parent), or an existing Model (`into`).

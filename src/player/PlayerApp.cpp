@@ -704,6 +704,11 @@ void PlayerApp::sendChat(const std::string& text) {
         }
         return;
     }
+    // A TextChatCommand ("/kick bob"): not shown in the chat, the game's scripts get it.
+    if (!m_server && !m_client && m_session && m_session->scripts().isChatCommand(text)) {
+        m_session->scripts().fireChatted(m_session->scripts().playerName(), TextFilter::filter(text));
+        return;
+    }
     if (Online::isGuest() && Online::online()) { chat().add("", Online::kGuestChatText, true); return; }
     std::string to, msg;
     if (!m_server && !m_client && ChatLog::parseWhisper(text, to, msg)) {   // playing alone
@@ -1881,6 +1886,12 @@ void PlayerApp::drawGame(float dt) {
     }
     // ...and the lines a LocalScript showed: only in our own chat.
     for (auto& line : m_session->scripts().takeLocalChat()) chat().add("", line, true);
+    // TextChannel:SendAsync: our player says it, like typed chat.
+    for (auto& line : m_session->scripts().takeSay()) sendChat(line);
+    // TextChatService.OnIncomingMessage changes what lines show.
+    if (!chat().decorate) chat().decorate = [this](const std::string& from, std::string& text) {
+        if (m_session) m_session->scripts().decorateChat(from, text);
+    };
 
     // TeleportService: players the game's scripts sent to another game. We go ourselves;
     // people who joined us get told to go (their app does the rest).
@@ -2831,20 +2842,64 @@ void PlayerApp::drawPauseMenu() {
 #ifndef GB_MOBILE
         onOff("Fullscreen", gs.fullscreen);
 #endif
+        // Graphics Quality: Automatic, or Manual with a level from 1 to 10 (GraphicsSettings::
+        // applyGraphicsLevel). Lower levels turn effects down; the picture stays sharp.
         row("Graphics Quality");
         {
-            int qi = GraphicsSettings::menuIndexOf(gs.quality);
-            if (ImGui::Combo("##quality", &qi, GraphicsSettings::qualityNames(), GraphicsSettings::kQualityChoices)) {
-                const int q = GraphicsSettings::qualityAt(qi);
-                if (q != GraphicsSettings::Custom) gs.applyPreset(q); else gs.quality = q;
+            ImGui::PushID("gfxmode");
+            const bool autoOn = gs.quality == GraphicsSettings::Auto;
+            const float bw = (ImGui::GetContentRegionAvail().x - 8) * 0.5f;
+            if (bigButton("Automatic", autoOn ? kGreen : ImVec4(0.2f, 0.21f, 0.24f, 1), ImVec2(bw, 0)) && !autoOn) {
+                gs.applyPreset(GraphicsSettings::Auto);
                 changed = true;
             }
+            ImGui::SameLine(0, 8);
+            if (bigButton("Manual", !autoOn ? kGreen : ImVec4(0.2f, 0.21f, 0.24f, 1), ImVec2(bw, 0)) && autoOn) {
+                gs.applyGraphicsLevel(gs.shownLevel());   // (starts where Auto was)
+                changed = true;
+            }
+            ImGui::PopID();
             ImGui::SetCursorPosX(labelW);
             ImGui::PushTextWrapPos(0);
-            ImGui::TextDisabled("%s", GraphicsSettings::qualityHelp(gs.quality));
-            if (gs.quality == GraphicsSettings::Auto && gs.autoFps() > 0.0f) {
+            if (autoOn) {
+                if (gs.autoFps() > 0.0f) ImGui::TextDisabled("Right now: level %s (%.0f FPS). It goes down when the game gets laggy and back up when it can.", GraphicsSettings::autoLevelName(gs.autoLevel()), gs.autoFps());
+                else ImGui::TextDisabled("Goes down when the game gets laggy and back up when it can.");
+            }
+            ImGui::PopTextWrapPos();
+        }
+        if (gs.quality != GraphicsSettings::Auto) {
+            // The level, like a bar of ten: - [][][][][][][][][][] +
+            row("Graphics Level");
+            ImGui::PushID("gfxlevel");
+            const int maxLv = GraphicsSettings::kGraphicsLevels;
+            int lv = gs.shownLevel();
+            const int was = lv;
+            const float h = ImGui::GetFrameHeight();
+            if (ImGui::Button("-", ImVec2(h, h)) && lv > 1) lv--;
+            ImGui::SameLine(0, 6);
+            const float gap = 3.0f;
+            const float barW = std::max(40.0f, ImGui::GetContentRegionAvail().x - h - 6.0f);
+            const float cell = (barW - gap * (maxLv - 1)) / maxLv;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            for (int i = 0; i < maxLv; ++i) {
+                const ImVec2 a(at.x + i * (cell + gap), at.y), b(a.x + cell, a.y + h);
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(i);
+                if (ImGui::InvisibleButton("##cell", ImVec2(cell, h))) lv = i + 1;
+                ImGui::PopID();
+                dl->AddRectFilled(a, b, ImGui::GetColorU32(i < lv ? kGreen : ImVec4(0.2f, 0.21f, 0.24f, 1)), 2.0f);
+            }
+            ImGui::SetCursorScreenPos(ImVec2(at.x + barW + 6.0f, at.y));
+            if (ImGui::Button("+", ImVec2(h, h)) && lv < maxLv) lv++;
+            ImGui::PopID();
+            if (lv != was) { gs.applyGraphicsLevel(lv); changed = true; }
+            ImGui::SetCursorPosX(labelW);
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextDisabled("Level %d: %s", gs.shownLevel(), GraphicsSettings::graphicsLevelHelp(gs.shownLevel()));
+            if (gs.quality == GraphicsSettings::Custom) {
                 ImGui::SetCursorPosX(labelW);
-                ImGui::TextDisabled("Right now: %s (%.0f FPS)", GraphicsSettings::autoLevelName(gs.autoLevel()), gs.autoFps());
+                ImGui::TextDisabled("(Right now it's your own mix of the settings below.)");
             }
             ImGui::PopTextWrapPos();
         }
@@ -2880,7 +2935,7 @@ void PlayerApp::drawPauseMenu() {
                 changed = true;
             }
             ImGui::SetCursorPosX(labelW);
-            ImGui::TextDisabled("Lower = blurrier but faster");
+            ImGui::TextDisabled("Lower = blurrier but faster. The graphics levels never lower it.");
         }
         {
             // GraphicsSettings::dynamicRes: fewer pixels for a moment instead of stuttering.
@@ -2892,7 +2947,7 @@ void PlayerApp::drawPauseMenu() {
             if (gs.dynamicRes && gs.dynScale() < 0.999f)
                 ImGui::TextDisabled("Sharpness is at %d%% right now to keep it smooth.", (int)std::lround(gs.drawScale() * 100.0f));
             else
-                ImGui::TextDisabled("When the game gets heavy, it draws fewer pixels for a moment instead of stuttering.");
+                ImGui::TextDisabled("Off by default. When on and the game gets heavy, it draws fewer pixels for a moment (a little blurry) instead of stuttering.");
             ImGui::PopTextWrapPos();
         }
         {
@@ -3261,6 +3316,11 @@ void PlayerApp::drawAccount() {
         pick("Who can join me##pvj", "join", kJoin);
         pick("Who can message me##pvm", "messages", kJoin);
         pick("Who sees my inventory##pvi", "inventory", kJoin);   // (and can trade with me)
+        {   // search engines (worker/seo.js): off unless they turn it on, same as the website's Settings
+            bool shown = pv.contains("search") && pv["search"].is_string() && pv["search"].get<std::string>() == "everyone";
+            if (ImGui::Checkbox("Show my profile on Google and other search engines##pvsearch", &shown))
+                Online::request("account.privacy", {{"search", shown ? "everyone" : "nobody"}}, [](const nlohmann::json&) {});
+        }
         drawBlockedList();
     }
     ImGui::Text("Account ID: %s...", Account::shortId().c_str());

@@ -95,9 +95,10 @@ DeviceProfile profileFor(const std::string& gpuName, Platform platform) {
     if (entryLevelIntel(g)) {
         // The small Intel chips in Celerons, Pentium Silvers and Atoms (and the N100 kind):
         // Medium at most, so the game is smooth there. Textures and view distance cost
-        // little on these, so those stay at High.
+        // little on these, so those stay at High; so does sharpness (every pixel drawn:
+        // turning effects down is the saving, a fuzzy picture isn't).
         p.name = "Entry-level Intel graphics (Celeron, Pentium Silver)";
-        capAll(p,               1,   1,  1,   1,   2,  2,   1,  1);
+        capAll(p,               1,   1,  1,   1,   2,  2,   1,  2);
     } else if (has(g, "intel") && !has(g, "uhd") && !has(g, "iris") && !has(g, "arc") &&
         (has(g, "hd graphics") || has(g, "gma"))) {
         // Older Intel chips built into the processor: shadows and bounce light are
@@ -106,8 +107,8 @@ DeviceProfile profileFor(const std::string& gpuName, Platform platform) {
         capAll(p,               1,   1,  2,   2,   2,  2,   3,  3);
     } else if (has(g, "mali-4") || has(g, "mali-t") || has(g, "adreno (tm) 3") || has(g, "adreno (tm) 4") ||
                has(g, "powervr sgx") || has(g, "powervr rogue g6")) {
-        p.name = "Older phone graphics";
-        capAll(p,               0,   0,  0,   0,   1,  1,   0,  1);
+        p.name = "Older phone graphics";   // (still every pixel: the effects go instead)
+        capAll(p,               0,   0,  0,   0,   1,  1,   0,  2);
     }
     return p;
 }

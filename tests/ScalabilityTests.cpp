@@ -24,8 +24,9 @@ int main() {
     // Presets are one level for every group.
     s.applyPreset(GraphicsSettings::Low);
     bool allLow = true;
-    for (int g = 0; g < kGroups; ++g) allLow = allLow && s.groupLevel(g) == 0;
-    check(allLow, "Low: every group at Low");
+    for (int g = 0; g < kGroups; ++g) allLow = allLow && (g == ScreenPercentage ? s.groupLevel(g) == 2 : s.groupLevel(g) == 0);
+    check(allLow, "Low: every group at Low, except it still draws every pixel");
+    check(s.renderScale == 1.0f, "Low isn't fuzzy");
     check(s.giQuality == 0 && s.aaQuality == 0, "Low: ambient occlusion only and FXAA (the cheap fallbacks)");
     check(s.postFx, "Low keeps tone mapping and colour grading (same look on every level)");
     s.applyPreset(GraphicsSettings::High);
@@ -40,7 +41,9 @@ int main() {
     check(std::string(GraphicsSettings::qualityNames()[GraphicsSettings::menuIndexOf(GraphicsSettings::Cinematic)]) == "Cinematic",
           "Cinematic is in the menu");
     s.applyPreset(GraphicsSettings::Medium);
-    check(s.renderScale < 1.0f && s.aaQuality >= 1, "Medium: fewer pixels, filled in by the temporal upscaler");
+    check(s.renderScale == 1.0f && s.aaQuality >= 1, "Medium: temporal smoothing, at full sharpness");
+    s.setGroup(ScreenPercentage, 0);
+    check(s.quality == GraphicsSettings::Custom && s.renderScale < 1.0f, "Custom can still pick fewer pixels by hand");
     s.applyPreset(GraphicsSettings::VeryLow);
     check(!s.shadows && s.giQuality == -1 && s.aaQuality == -1 && s.postFx, "Very Low: nothing extra, but still the same colours");
 
@@ -83,7 +86,7 @@ int main() {
     GraphicsSettings a;
     a.applyPreset(GraphicsSettings::Auto);
     a.setBenchmark("Slow chip", 45.0f, budget);
-    check(a.quality == GraphicsSettings::Auto && a.autoLevel() == 4, "Auto starts on Low after a slow benchmark");
+    check(a.quality == GraphicsSettings::Auto && a.autoLevel() == 4, "Auto starts on Low (level 4) after a slow benchmark");
     check(!a.needsBenchmark("Slow chip") && a.needsBenchmark("New chip"), "the benchmark runs again only for a different chip");
 
     // The jitter: well spread between -0.5 and 0.5, never the same twice in a row.

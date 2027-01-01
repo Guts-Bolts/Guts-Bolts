@@ -27,6 +27,7 @@ import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './rec
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';
 import { installMentions } from './mentions.js';
 import { installCloseFriends, playtimeJson } from './close-friends.js';
+import { installGameTakedown, gameDeleted } from './game-takedown.js';   // staff take games down (and undo it)
 import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installCreatorSubs, SUB_COSTLY, SUB_LOOK_ONLY } from './creator-subs.js';   // Supporters: back a creator with Bolts every month
 import { installJobs, JOB_COSTLY, JOB_LOOK_ONLY } from './jobs.js';   // the hiring board (Communities > Jobs)
@@ -81,6 +82,7 @@ import { Roadmap, builtInItems, kRoadTitle, kRoadText, kRoadVersion, kRoadNote }
 import BUILT_IN_ROADMAP from './roadmap-gathered.js';   // worker/roadmap/, one file per item (worker/gather-updates.mjs)
 import { broadcastSupabase, insertSupabaseRows, listSupabaseFriendActivity, listSupabaseLeaderboards, listSupabaseNotifications, markSupabaseNotificationsRead, supabaseRpc, forgetSupabaseActive } from './supabase.js';
 import { ACTIVE_OPS, ACTIVE_KEEP_DAYS, activeRow, signupRow } from './active.js';   // weekly active people (Staff > Numbers)
+import { localPathProblem } from './local-paths.js';   // games that point at files on their maker's computer
 // Which Supabase tables have a live feed on the website (the Realtime event name).
 const LIVE_FEEDS = { gb_auction_events: 'auctions', gb_forum_activity: 'forum' };
 // The Supabase tables the server writes to, and the ones whose rows are "latest value wins".
@@ -101,7 +103,9 @@ import emotePicturesText from '../assets/emotes/pictures.gbemotes';
 // real meshes with painted textures. src/server reads the same file.
 import christmas2026Text from '../assets/christmas/christmas-2026.gbitems';
 import bodyBundlesText from '../assets/bundles/body-bundles.gbitems';
+import meshCatalogText from '../assets/catalog/mesh-catalog.gbitems';
 import wardrobeText from '../assets/wardrobe/wardrobe-items.gbitems';
+import newYear2027Text from '../assets/new-year/new-year-2027.gbitems';
 // since: the app version a game needs. It stays private (only staff see it) until that version
 // is released, then goes public by itself (see openWaitingGames). src/server does the same.
 const EXAMPLE_GAMES = [
@@ -126,7 +130,7 @@ const MAX_API_BODY = 40 * 1024 * 1024;
 const kMaxClockSkew = 600;
 const kDailyUploadsUnverified = 5;
 // Pictures and sounds from creators who aren't Verified wait for a staff check before anyone
-// else can see or hear them (the creator and staff can). a.review: 'pending' or 'rejected'.
+// else can see or hear them (the creator and staff can). a.review: 'pending' or 'rejected' (or 'removed': a game staff took down, game-takedown.js).
 const REVIEWED_KINDS = ['decal', 'audio', 'tshirt'];
 const kCreatorSharePercent = 70;
 const kMaxNotes = 50;   // notifications kept per account (the bell)
@@ -146,7 +150,7 @@ const canBeLimited = (k) => isAccessory(k) || k === 'face';
 // groups, Boltworks Club items, Limiteds...). An upload can't bring its own: the upload handler drops
 // these from "meta". src/server/Server.cpp has the same list (kServerMeta); worker/test/upload-meta-guard
 // checks the two match.
-export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'timedFor', 'updated'];
+export const SERVER_META = ['access', 'auction', 'award', 'builtin', 'clubGift', 'commentsOff', 'exclusive', 'favorites', 'featured', 'giftItem', 'group', 'limitedType', 'lyreto', 'offsaleAt', 'privatePrice', 'promo', 'promoLog', 'promoOnly', 'rating', 'ratingAnswers', 'ratingLog', 'review', 'reviewNote', 'reviewedBy', 'staffOffsale', 'takedown', 'timedFor', 'updated'];
 const limitedTypeOf = (a) => a && a.meta && a.meta.limitedType === 'limited' ? 'limited' : 'limited_u';
 // Models (objects published from Studio to the Library) are public or private. Verified
 // creators can make as many public as they like; everyone else 5 a week.
@@ -1005,6 +1009,18 @@ function fnv(text) {
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16);
 }
+// What a saved row holds, in short (two different hashes and the length): flush only writes an
+// asset whose row would change. Cloudflare counts every row written, and the server starting up
+// (which happens many times a day when nobody's on) used to write every built-in item again.
+function rowSig(text) {
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995); b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + text.length;
+}
 
 // --- the server -------------------------------------------------------------------
 export class GbServerObject extends DurableObject {
@@ -1093,7 +1109,9 @@ export class GbServerObject extends DurableObject {
     // What changed and needs writing (set up first: loading can already change things).
     this.dirty = { users: new Set(), assets: new Set(), groups: new Set(), forum: new Set(), ids: false, trades: false, updates: false, reports: false, staffLog: false, tickets: false, connect: false, promos: false, roadmap: false, events: false };
     for (const r of this.sql.exec('SELECT id, data FROM users')) this.users.set(r.id, JSON.parse(r.data));
+    this.assetRows = new Map();   // asset id -> rowSig of its saved row (see flush)
     for (const r of this.sql.exec('SELECT id, data FROM assets')) {
+      this.assetRows.set(r.id, rowSig(r.data));
       const a = JSON.parse(r.data);
       if (alwaysFree(a.kind)) a.price = 0;   // decals and audio are always free now
       this.assets.set(r.id, a);
@@ -1142,7 +1160,9 @@ export class GbServerObject extends DurableObject {
     this.addStarterEmotes();
     this.addEventItems(christmas2026Text);
     this.addEventItems(bodyBundlesText);   // (made by tools/make_body_bundles.py)
+    this.addEventItems(meshCatalogText);   // hairs, hats, accessories and gear (tools/make_mesh_catalog.py)
     this.addEventItems(wardrobeText);   // hairstyles, hats and accessories (tools/make_wardrobe_items.py)
+    this.addEventItems(newYear2027Text);   // New Year 2027 hats, accessories and clothes (tools/make_new_year_2027.py)
     this.timeGutstoberItems();
     this.numberAssets();
     for (const a of this.assets.values()) this.syncSearch(a);   // (the first time: every asset goes to search)
@@ -1182,6 +1202,7 @@ export class GbServerObject extends DurableObject {
     this.msgSent = new Map();
     // MemoryStoreService: game id -> MemoryStore (memorystore.js). In memory too.
     this.memory = new Map();
+    this.takedownsAtStart();   // games the owner asked to take down (game-takedown.js; once each)
   }
 
   getMeta(key, fallback) {
@@ -1197,8 +1218,15 @@ export class GbServerObject extends DurableObject {
     }
     for (const id of this.dirty.assets) {
       const a = this.assets.get(id);
-      if (a) this.sql.exec('INSERT OR REPLACE INTO assets (id, data) VALUES (?, ?)', id, JSON.stringify(a));
-      else this.sql.exec('DELETE FROM assets WHERE id = ?', id);
+      if (a) {
+        const data = JSON.stringify(a), sig = rowSig(data);
+        if (this.assetRows.get(id) === sig) continue;   // (the same as what's saved: nothing to write)
+        this.sql.exec('INSERT OR REPLACE INTO assets (id, data) VALUES (?, ?)', id, data);
+        this.assetRows.set(id, sig);
+      } else if (this.assetRows.has(id)) {
+        this.sql.exec('DELETE FROM assets WHERE id = ?', id);
+        this.assetRows.delete(id);
+      }
     }
     for (const id of this.dirty.groups) {
       const g = this.groups.get(id);
@@ -1828,7 +1856,9 @@ export class GbServerObject extends DurableObject {
     const p = u.privacy || {};
     return { status: PRIVACY.includes(p.status) ? p.status : 'everyone', join: PRIVACY.includes(p.join) ? p.join : 'everyone',
       messages: PRIVACY.includes(p.messages) ? p.messages : 'everyone',
-      inventory: PRIVACY.includes(p.inventory) ? p.inventory : 'everyone' };   // who sees your inventory
+      inventory: PRIVACY.includes(p.inventory) ? p.inventory : 'everyone',   // who sees your inventory
+      // Can search engines (Google, Bing...) show your profile? Off until you turn it on (worker/seo.js).
+      search: p.search === 'everyone' ? 'everyone' : 'nobody' };
   }
   // Can `viewer` see what `u` owns? (Staff always can, to sort out trades and scams.)
   seesInventory(viewer, u) {
@@ -2355,8 +2385,9 @@ export class GbServerObject extends DurableObject {
     }
   }
 
-  // Event items made in code (a .gbitems file, like assets/christmas/christmas-2026.gbitems):
-  // their textures as Decals, the accessories (Exclusive: only from gift boxes) and the gift
+  // Event items made in code (a .gbitems file, like assets/christmas/christmas-2026.gbitems or
+  // assets/catalog/mesh-catalog.gbitems): their textures as Decals, the accessories and gear
+  // (Exclusive ones only from gift boxes) and the gift
   // boxes (on sale until the event day, then they open: see openGiftBoxes). Added once and
   // owned by the staff account (Guts); the model and texture are kept up to date. Price,
   // the off-sale time and Exclusive are only set the first time, so staff can change them
@@ -2390,6 +2421,12 @@ export class GbServerObject extends DurableObject {
         src = JSON.stringify(it.accessory);
         data = new TextEncoder().encode(src);
         meta = { model: true };
+      } else if (it.kind === 'gear' && it.gear) {
+        // Gear: one Tool (a mesh Handle and its script), the same file Studio publishes.
+        src = JSON.stringify(it.gear);
+        data = new TextEncoder().encode(src);
+        if (gearProblem(data)) continue;
+        meta = {};
       } else if ((it.kind === 'shirt' || it.kind === 'pants') && typeof it.image === 'string') {
         src = it.image;
         data = b64ToBytes(it.image);
@@ -2676,7 +2713,7 @@ export class GbServerObject extends DurableObject {
       privatePrice: a.kind === 'game' ? (a.privatePrice || 0) : undefined,
       lyreto: a.kind === 'game' ? this.lyretoJson(a) : undefined,
       shots: a.kind === 'game' ? (a.shots || []).map((x) => x.id) : undefined,
-      group: a.kind === 'game' ? this.groupJson(a.group) : undefined, ...this.licenseJson(a) };   // (license, howto: licenses.js)
+      group: a.kind === 'game' ? this.groupJson(a.group) : undefined, ...this.licenseJson(a), ...this.takedownJson(a) };   // (takedown: game-takedown.js)   // (license, howto: licenses.js)
   }
   giftJson(a) { const g = this.assets.get(a.giftItem); return { id: a.giftItem, num: g ? g.num || 0 : 0, name: g ? g.name : '?' }; }
   groupJson(id) { const g = id ? this.groups.get(id) : null; return g ? { id: g.id, name: g.name, color: g.color } : undefined; }
@@ -2717,6 +2754,7 @@ export class GbServerObject extends DurableObject {
   // Can `me` see and play this game? (Other kinds of things are always visible, unless they're
   // waiting for a staff check.)
   canPlay(a, me) {
+    if (a.review === 'removed' && !this.isStaff(me)) return false;   // a game staff took down: only staff (game-takedown.js)
     if (a.review && a.creator !== me.id && !this.isStaff(me)) return false;   // waiting for (or failed) a staff check
     if (!hasAccess(a.kind) || !a.access || a.access === 'public') return true;
     if (a.creator === me.id || this.isStaff(me)) return true;
@@ -2728,6 +2766,7 @@ export class GbServerObject extends DurableObject {
     const c = this.users.get(a.creator);
     if (a.review === 'pending') return 'This is waiting for a staff check.';
     if (a.review === 'rejected') return 'This didn\'t pass the staff check.';
+    if (a.review === 'removed') return '[ Content Deleted ] This game has been deleted.';   // game-takedown.js
     if (a.kind === 'model') return 'This model is private.';
     if (a.kind === 'animation') return 'This animation is private.';
     if (a.kind === 'audio') return 'This sound is private.';
@@ -2817,8 +2856,10 @@ export class GbServerObject extends DurableObject {
     if (me.deleted) return { bad: fail('This account was deleted.') };
     if (!owner && me.keyRevoked)
       return { bad: fail('This device was logged out because the account\'s password was reset. Log in again with the new password.') };
+    // (when they were last seen is only saved once a minute: online needs 150 seconds, and
+    // writing the account on every request was most of a busy day's writes)
+    if (t - (me.lastSeen || 0) >= 60) this.saveUser(me);
     me.lastSeen = t;
-    this.saveUser(me);
     if (me.banned && me.bannedUntil && t >= me.bannedUntil) {   // a timed ban is over
       me.banned = false;
       delete me.banReason; delete me.banNote; delete me.bannedAt; delete me.bannedUntil;
@@ -3813,10 +3854,12 @@ export class GbServerObject extends DurableObject {
       const u = want && want.length < 12 && /^[0-9]+$/.test(want) ? this.findUserId(Number(want)) : this.findPerson(want);
       if (!u || u.userId === 0) return fail('There\'s no account with that ID on this server.');
       // Redact permanent terminations from public profiles. Timed bans remain visible.
-      if ((u.banned && !u.bannedUntil) || u.name === kDeletedName) {
+      // Everyone but staff sees "[ Content Deleted ]"; staff still see the profile, marked deleted.
+      const deleted = (u.banned && !u.bannedUntil) || u.name === kDeletedName;
+      if (deleted && !this.isStaff(me)) {
         return Object.assign(fail('USER_DELETED: [ Content Deleted ] — This user has been deleted.'), { code: 'USER_DELETED' });
       }
-      const user = Object.assign(this.publicUser(u), { badges: this.badgesOf(u), avatar: u.avatar || null });
+      const user = Object.assign(this.publicUser(u), { badges: this.badgesOf(u), avatar: u.avatar || null }, deleted ? { deleted: true } : {});
       const creations = [...this.assets.values()].filter((a) => a.creator === u.id && this.canPlay(a, me)).map((a) => this.publicAsset(a));
       const groups = this.groupsOf(u.id).map((g) => Object.assign(this.publicGroup(g), { role: this.rankIn(g, u.id).name }));
       const friendship = u.id === me.id ? 'self' : me.friends.includes(u.id) ? 'friends'
@@ -3838,6 +3881,7 @@ export class GbServerObject extends DurableObject {
       return okay({ user, creations, groups, friendCount: u.friends.length, friendship, wearing, friends, inventory,
         background: this.backgroundOf(u),   // backgrounds.js
         followerCount: (u.followers || []).length, followingCount: (u.following || []).length,
+        indexable: this.privacyOf(u).search === 'everyone',   // they let search engines show this profile (seo.js)
         isFollowing: (me.following || []).includes(u.id), blocked: (me.blocked || []).includes(u.id),
         online: this.presence(me, u).online, playing: this.presence(me, u).playing, placeVisits, gameBadges,
         playtime: playtimeJson(u),   // close-friends.js
@@ -4147,7 +4191,7 @@ export class GbServerObject extends DurableObject {
     // --- Classic profile: "About me" and "Right now I'm..." ---
     if (name === 'profile.set') {
       if (me.userId === 0) return fail('Sign up first.');
-      if ('blurb' in args) me.blurb = say(str(args, 'blurb'), kMaxBlurb, true);
+      if ('blurb' in args) { me.blurb = say(str(args, 'blurb'), kMaxBlurb, true); me.profileEdited = t; }   // (profileEdited: the sitemap's date, seo.js)
       if ('status' in args) {
         const text = say(str(args, 'status'), kMaxStatus);
         if (text) {
@@ -4452,6 +4496,7 @@ export class GbServerObject extends DurableObject {
       // Thumbs up or down, like Roblox; you have to have played it first.
       const a = this.assets.get(str(args, 'id'));
       if (!a || a.kind !== 'game') return fail('That game doesn\'t exist (any more).');
+      if (!this.canPlay(a, me)) return fail(this.noPlay(a));   // (a game staff took down, or one you can't see)
       if (!(me.played || []).includes(a.id) && a.creator !== me.id) return fail('Play the game first, then you can vote.');
       const v = Math.sign(num(args, 'vote'));
       a.votes = a.votes || {};
@@ -4594,6 +4639,7 @@ export class GbServerObject extends DurableObject {
 
     if (name.startsWith('admin.')) {
       if (!this.isStaff(me)) return fail('Only staff can do that.');
+      if (name === 'admin.takedown' || name === 'admin.restore' || name === 'admin.takedowns') return this.takedownOp(name, me, args);   // game-takedown.js
       let to = this.findPerson(args.to);
       if (!to && name !== 'admin.find' && isHex(lower(str(args, 'to')), 64, 64)) to = this.user(lower(str(args, 'to')));
       if (name === 'admin.find') {
@@ -4614,7 +4660,7 @@ export class GbServerObject extends DurableObject {
       if (name === 'admin.uploads') return okay({ uploads: this.uploadsToReview() });
       if (name === 'admin.review') {
         const a = this.assets.get(str(args, 'id'));
-        if (!a || !a.review) return fail('That isn\'t waiting for a check any more.');
+        if (!a || !a.review || a.review === 'removed') return fail('That isn\'t waiting for a check any more.');   // (a taken-down game comes back with admin.restore)
         if (args.ok === true) { delete a.review; delete a.reviewNote; this.recordFriendActivity(this.users.get(a.creator), 'created', a); }
         else { a.review = 'rejected'; a.reviewNote = cleanText(str(args, 'note'), 200); }
         this.notify(this.users.get(a.creator), 'upload', args.ok === true ? a.name + ' passed the staff check. Everyone can see it now.'
@@ -4795,6 +4841,7 @@ export class GbServerObject extends DurableObject {
         } else delete meta.drawing;
       }
       if (kind === 'game' && !isJson(data)) return fail('That isn\'t a Guts&Bolts game file.');
+      if (kind === 'game') { const problem = localPathProblem(data); if (problem) return fail(problem); }   // (local-paths.js)
       if (kind === 'plugin' && !data.length) return fail('That plugin is empty.');
       // A plugin's version ("1.2"), shown in the Library. (src/server has the same.)
       if (kind === 'plugin') { const v = say(str(args, 'version'), 20); if (v) meta.version = v; else delete meta.version; }
@@ -5069,6 +5116,7 @@ export class GbServerObject extends DurableObject {
       try { data = b64ToBytes(str(args, 'data')); } catch { return fail('The upload got scrambled. Try again.'); }
       if (data.length > maxSize(a.kind)) return fail('That\'s too big.');
       if (a.kind === 'game' && !isJson(data)) return fail('That isn\'t a Guts&Bolts game file.');
+      if (a.kind === 'game') { const problem = localPathProblem(data); if (problem) return fail(problem); }   // (local-paths.js)
       if (a.kind === 'gear') { const problem = gearProblem(data); if (problem) return fail(problem); }
       if (isEmoteItem(a.kind)) { const problem = emoteProblem(a.kind, data); if (problem) return fail(problem); }
       // A 3D accessory made in Studio: a new version of its model (e.g. with its pictures uploaded).
@@ -5197,6 +5245,7 @@ export class GbServerObject extends DurableObject {
     }
     if (name === 'asset.info') {
       const a = this.assets.get(str(args, 'id').trim().replace(/^gb:/, ''));
+      if (a && a.review === 'removed' && !this.isStaff(me)) return gameDeleted();   // game-takedown.js
       if (!a || !this.canPlay(a, me)) return fail('There\'s nothing with that ID (or it\'s private).');
       // used: they've inserted this model, so they can rate it (model.vote).
       return okay({ asset: this.publicAsset(a, me), owned: me.owned.includes(a.id),
@@ -5816,6 +5865,7 @@ export class GbServerObject extends DurableObject {
       if (PRIVACY.includes(args.join)) p.join = args.join;
       if (PRIVACY.includes(args.messages)) p.messages = args.messages;   // who can send you messages
       if (PRIVACY.includes(args.inventory)) p.inventory = args.inventory;   // who can see your inventory
+      if (args.search === 'everyone' || args.search === 'nobody') p.search = args.search;   // profile on search engines (seo.js)
       me.privacy = p;
       this.saveUser(me);
       return okay({ me: this.meJson(me) });
@@ -7887,6 +7937,7 @@ installBanLists(GbServerObject);
 installNotifyPrefs(GbServerObject);
 installMentions(GbServerObject);
 installCloseFriends(GbServerObject);
+installGameTakedown(GbServerObject, cleanText);   // game-takedown.js
 installGameFeedback(GbServerObject, say);
 installCreatorSubs(GbServerObject, say);
 installJobs(GbServerObject, say);
@@ -7922,7 +7973,7 @@ installDiscordLink(GbServerObject);   // discord-link.js (wraps op() for discord
 installImage(GbServerObject);
 installBoards(GbServerObject);
 installLeaderboards(GbServerObject);
-installSeo(GbServerObject);
+installSeo(GbServerObject, { isCatalogItem });   // (isCatalogItem: which kinds the sitemap lists at /items)
 installVideos(GbServerObject);
 installConnectDevice(GbServerObject, { hashHex, randomHex });   // connect-device.js: desktop apps link with a code
 installStreams(GbServerObject);

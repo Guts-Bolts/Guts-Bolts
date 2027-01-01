@@ -229,7 +229,7 @@ test('Press posts and events get real pages and are in the sitemap', async () =>
   p = await build(ask, '/calendar');
   assert.match(p.html, /Sled Race/);
   assert.equal(s.press.get(post.id).views || 0, 0, 'search engines don\'t count as views');
-  const map = await sitemap(ask);
+  const map = await sitemap(ask, '/sitemaps/media.xml');   // (/sitemap.xml is an index: well-charted.test.mjs)
   assert.match(map, new RegExp('/press/' + post.id));
   assert.match(map, new RegExp('/calendar/' + ev.id));
   assert.equal(appAddress('/press/' + post.id), '/app/#/pressview/' + post.id);

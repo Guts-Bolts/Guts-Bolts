@@ -379,6 +379,8 @@ const std::string& Physics::characterGroup(const SceneNode* root) {
     return root->isPart() ? root->collisionGroup : kDefault;
 }
 
+static_assert(sizeof(Transform) == 3 * sizeof(glm::vec3), "GatherMemo::local copies a Transform");
+
 void Physics::gather(Scene& scene) {
     m_colliders.clear();
     m_terrain = scene.terrain().empty() ? nullptr : &scene.terrain();
@@ -393,21 +395,47 @@ void Physics::gather(Scene& scene) {
     Scratch<Todo> todo;   // (kept for reuse: this runs every frame)
     std::vector<Todo>& stack = *todo;
     if (SceneNode* root = scene.root()) stack.push_back({root, glm::mat4(1.0f), false});
+    if (m_memoScene != &scene) { m_memo.clear(); m_memoScene = &scene; }
+    size_t memoAt = 0;
     while (!stack.empty()) {
         const Todo here = stack.back();
         stack.pop_back();
         SceneNode* n = here.node;
         if (!n->visible || n->isViewportFrame()) continue;   // (a ViewportFrame's parts are only a picture)
         if (scene.isCharacterRoot(n->id)) continue;           // (the character: none of it is walked)
-        const glm::mat4 m = n->parent ? n->worldMatrixUnder(here.parentWorld) : n->worldMatrix();
-        if (n->isPart() && !n->internal)
+        // Most objects are exactly where they were last frame: then the world matrix, box
+        // and turned box from last time are used again (the same inputs give the very same
+        // numbers), instead of working them out for every part of a big game each frame.
+        const bool part = n->isPart() && !n->internal;
+        const size_t slot = memoAt++;
+        const bool memoable = n->parent && !n->bone;
+        if (slot >= m_memo.size()) m_memo.resize(slot + 1);
+        GatherMemo& mem = m_memo[slot];
+        const bool same = memoable && mem.node == n && mem.part == part && mem.type == n->primitiveType &&
+                          std::memcmp(mem.local, &n->transform, sizeof(Transform)) == 0 &&
+                          std::memcmp(&mem.parentWorld, &here.parentWorld, sizeof(glm::mat4)) == 0;
+        if (!same) {
+            mem.node = memoable ? n : nullptr;
+            mem.part = part;
+            mem.type = n->primitiveType;
+            std::memcpy(mem.local, &n->transform, sizeof(Transform));
+            mem.parentWorld = here.parentWorld;
+            mem.world = n->parent ? n->worldMatrixUnder(here.parentWorld) : n->worldMatrix();
+            if (part) {
+                mem.rotated = isRotated(mem.world);
+                mem.box = boundsAt(n->primitiveType, mem.world);
+                mem.obb = mem.rotated || n->primitiveType == PrimitiveType::Mesh || isRound(n) ? obbAt(n->primitiveType, mem.world) : OBB{};
+            }
+        }
+        const glm::mat4& m = mem.world;
+        if (part)
         {
-            bool rot = isRotated(m);
+            bool rot = mem.rotated;
             std::shared_ptr<const Hull> hull = n->primitiveType == PrimitiveType::Mesh ? Hulls::of(n) : nullptr;
             if (hull) rot = true;   // (so everything goes through the exact test)
-            m_colliders.push_back({n, boundsAt(n->primitiveType, m), n->canCollide,
+            m_colliders.push_back({n, mem.box, n->canCollide,
                                    !n->anchored && !here.looseAbove, rot,
-                                   rot || isRound(n) ? obbAt(n->primitiveType, m) : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0,
+                                   rot || isRound(n) ? mem.obb : OBB{}, groups ? m_groups.slotOf(n->collisionGroup) : 0,
                                    std::move(hull)});
             m_colliders.back().carried = here.looseAbove || !n->anchored;
             const Collider& c = m_colliders.back();
@@ -420,6 +448,7 @@ void Physics::gather(Scene& scene) {
         const bool loose = here.looseAbove || (n->isPart() && !n->anchored);
         for (auto& c : n->children) stack.push_back({c.get(), m, loose});
     }
+    if (m_memo.size() > memoAt) m_memo.resize(memoAt);
     if (m_terrain) hash = (hash ^ m_terrain->version()) * 1099511628211ull;   // (reshaping the terrain rebakes it too)
     m_staticHash = hash;
     m_gathered = &scene;

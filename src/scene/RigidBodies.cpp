@@ -25,9 +25,15 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <unordered_map>
+
+#if GB_HAS_RUST
+#include <gb_rust.h>
+#endif
 
 namespace {
 
@@ -115,8 +121,6 @@ struct BroadPhase {
     static constexpr long long kMostCells = 64; // a body covering more cells than this is "huge"
     std::vector<std::pair<uint64_t, int>> entries;   // (cell, body), sorted by cell
     std::vector<int> huge;
-    std::vector<int> stamp;
-    int stampNow = 0;
     bool grid = false;
     static uint64_t key(long long x, long long y, long long z) {
         auto c = [](long long v) { return (uint64_t)(std::clamp(v, -(1LL << 20), (1LL << 20) - 1) + (1LL << 20)); };
@@ -145,16 +149,26 @@ struct BroadPhase {
                     for (long long z = lo[2]; z <= hi[2]; ++z) entries.push_back({key(x, y, z), i});
         }
         std::sort(entries.begin(), entries.end());
-        stamp.assign(bodies.size(), -1);
     }
-    // The bodies that might touch body i, smallest number first.
-    void near(const std::vector<Body>& bodies, int i, std::vector<int>& out) {
+    // Which bodies a search has already listed. Each thread searching at once has its own.
+    struct Marks {
+        std::vector<int> stamp;
+        int now = 0;
+        void ready(size_t bodies) {
+            if (stamp.size() != bodies || now > (1 << 30)) { stamp.assign(bodies, -1); now = 0; }
+        }
+    };
+    // The bodies that might touch body i, smallest number first. `marks` is the asking
+    // thread's own (ready for this many bodies): nothing shared changes, so several threads
+    // can ask at once.
+    void near(const std::vector<Body>& bodies, int i, std::vector<int>& out, Marks& marks) const {
         out.clear();
         if (!grid) {
             for (int k = 0; k < (int)bodies.size(); ++k) out.push_back(k);
             return;
         }
-        ++stampNow;
+        const int stampNow = ++marks.now;
+        std::vector<int>& stamp = marks.stamp;
         auto add = [&](int k) { if (stamp[(size_t)k] != stampNow) { stamp[(size_t)k] = stampNow; out.push_back(k); } };
         for (int k : huge) add(k);
         long long lo[3], hi[3];
@@ -1122,11 +1136,171 @@ struct StepScratch {
     std::vector<Contact> contacts;
     std::vector<int> near;
     BroadPhase broad;
+    BroadPhase::Marks marks;
 };
 StepScratch& stepScratch() {
     thread_local StepScratch s;
     return s;
 }
+// The contacts of one step solved by Rust on every core (rust/src/contact_solver.rs): the
+// same eight passes as the loop in stepParts, in the same order within each group of parts
+// touching each other, so every part ends up exactly where the loop would put it
+// (PhysicsCoresTests). The joints stay here: `jointPass(p)` runs after pass p's contacts,
+// as in the loop. False (nothing changed) when it isn't built in or switched off; the
+// loop then does it.
+template <class JointPass>
+bool solveContactsInRust(std::vector<Body>& bodies, std::vector<Contact>& contacts, const std::vector<Joint>& joints,
+                         JointPass& jointPass) {
+#if GB_HAS_RUST
+    if (!Physics::useRustContactSolver() || contacts.empty()) return false;
+    static thread_local std::vector<GbSolverBody> sb;
+    static thread_local std::vector<GbSolverContact> sc;
+    sb.resize(bodies.size());
+    for (size_t i = 0; i < bodies.size(); ++i) {
+        const Body& b = bodies[i];
+        GbSolverBody& o = sb[i];
+        std::memcpy(o.v, &b.v.x, sizeof o.v);
+        std::memcpy(o.w, &b.w.x, sizeof o.w);
+        o.inv_mass = b.invMass;
+        if (b.dynamic) {
+            const glm::mat3 I = b.invInertia();   // (what applyImpulse works out every time)
+            for (int c = 0; c < 3; ++c)
+                for (int r = 0; r < 3; ++r) o.inv_inertia[c * 3 + r] = I[c][r];
+        } else {
+            std::memset(o.inv_inertia, 0, sizeof o.inv_inertia);
+        }
+        o.dynamic = b.dynamic ? 1 : 0;
+        o.in_joint = 0;
+    }
+    for (const Joint& j : joints) sb[j.a].in_joint = sb[j.b].in_joint = 1;
+    sc.resize(contacts.size());
+    for (size_t i = 0; i < contacts.size(); ++i) {
+        const Contact& c = contacts[i];
+        GbSolverContact& o = sc[i];
+        o.a = c.a;
+        o.b = c.b;
+        std::memcpy(o.ra, &c.ra.x, 12);
+        std::memcpy(o.rb, &c.rb.x, 12);
+        std::memcpy(o.n, &c.n.x, 12);
+        std::memcpy(o.t1, &c.t1.x, 12);
+        std::memcpy(o.t2, &c.t2.x, 12);
+        o.k_n = c.kN; o.k_t1 = c.kT1; o.k_t2 = c.kT2;
+        o.bias = c.bias; o.mu = c.mu;
+        o.jn = c.jn; o.jt1 = c.jt1; o.jt2 = c.jt2;
+    }
+    // Between passes the joints work on the real bodies: their parts' speeds go there and back.
+    auto toBodies = [&](bool onlyJointed) {
+        for (size_t i = 0; i < bodies.size(); ++i) {
+            Body& b = bodies[i];
+            if (!b.dynamic || (onlyJointed && !sb[i].in_joint)) continue;
+            std::memcpy(&b.v.x, sb[i].v, sizeof sb[i].v);
+            std::memcpy(&b.w.x, sb[i].w, sizeof sb[i].w);
+        }
+    };
+    auto pass = [&](int p) {
+        toBodies(true);
+        jointPass(p);
+        for (const Joint& j : joints)
+            for (int i : {j.a, j.b}) {
+                std::memcpy(sb[i].v, &bodies[i].v.x, sizeof sb[i].v);
+                std::memcpy(sb[i].w, &bodies[i].w.x, sizeof sb[i].w);
+            }
+    };
+    using Pass = decltype(pass);
+    const GbJointPass thunk = [](void* ctx, int32_t p) {
+        try { (*static_cast<Pass*>(ctx))(p); } catch (...) {}   // (nothing may be thrown into Rust)
+    };
+    // Below this many contacts, sharing them out costs more than it saves.
+    constexpr size_t kThreadsFrom = 512;
+    const int32_t r = gb_contact_solve(sb.data(), sb.size(), sc.data(), sc.size(), 8, kThreadsFrom,
+                                       joints.empty() ? nullptr : thunk, &pass);
+    if (r == GB_RUST_BAD_INPUT) return false;   // (nothing was touched: the loop does it)
+    if (r != GB_RUST_OK) {
+        // A bug in the Rust side: keep what it got to (a slightly weaker push for one step) and
+        // use the loop from now on.
+        std::fprintf(stderr, "[physics] the Rust contact solver failed (%d); using the C++ one from now on\n", r);
+        Physics::useRustContactSolver() = false;
+    }
+    toBodies(false);
+    for (size_t i = 0; i < contacts.size(); ++i) {
+        contacts[i].jn = sc[i].jn;
+        contacts[i].jt1 = sc[i].jt1;
+        contacts[i].jt2 = sc[i].jt2;
+    }
+    return true;
+#else
+    (void)bodies; (void)contacts; (void)joints; (void)jointPass;
+    return false;
+#endif
+}
+
+// Finding which parts touch, shared between cores (rust/src/parallel_ffi.rs runs the tasks):
+// the parts are split into runs, each core lists the touches of its runs in the usual order,
+// and the lists are put back together in order, then the terrain's the same way. So the
+// contacts come out exactly as from the plain loop. False (nothing done) when it isn't built
+// in, is switched off, or there are too few parts to be worth it; the loop then does it.
+template <class TouchesOf, class TerrainTouchesOf>
+bool findTouchesOnCores(const std::vector<Body>& bodies, int terrainBody, std::vector<Contact>& contacts,
+                        TouchesOf& touchesOf, TerrainTouchesOf& terrainTouchesOf) {
+#if GB_HAS_RUST
+    if (!Physics::useRustContactSolver()) return false;
+    const int threads = gb_contact_solver_threads();
+    if (threads < 2) return false;
+    int moving = 0;
+    for (const Body& b : bodies) moving += b.dynamic && b.solid;
+    constexpr int kCoresFrom = 256;   // fewer loose parts than this: not worth sharing out
+    if (moving < kCoresFrom) return false;
+    struct Run {
+        int from = 0, to = 0;
+        std::vector<int> near;
+        BroadPhase::Marks marks;
+        std::vector<Contact> parts, terrain;
+        bool failed = false;
+    };
+    static thread_local std::vector<Run> runs;
+    // About four runs per core with the same number of loose parts each (some finish early).
+    const int count = std::min(threads * 4, moving / 32);
+    runs.resize((size_t)count);
+    const int terrainEnd = terrainBody >= 0 ? terrainBody : 0;
+    int seen = 0, at = 0;
+    for (int r = 0; r < count; ++r) {
+        Run& run = runs[(size_t)r];
+        run.from = at;
+        const int want = (int)((long long)moving * (r + 1) / count);
+        while (at < (int)bodies.size() && (seen < want || r == count - 1)) {
+            seen += bodies[(size_t)at].dynamic && bodies[(size_t)at].solid;
+            ++at;
+        }
+        run.to = at;
+    }
+    struct Job { std::vector<Run>* runs; TouchesOf* touchesOf; TerrainTouchesOf* terrainTouchesOf; size_t bodies; int terrainEnd; };
+    Job job{&runs, &touchesOf, &terrainTouchesOf, bodies.size(), terrainEnd};
+    const GbTask task = [](void* ctx, size_t r) {
+        Job& j = *static_cast<Job*>(ctx);
+        Run& run = (*j.runs)[r];
+        try {
+            run.parts.clear();
+            run.terrain.clear();
+            run.failed = false;
+            run.marks.ready(j.bodies);
+            for (int i = run.from; i < run.to; ++i) (*j.touchesOf)(i, run.near, run.marks, run.parts);
+            for (int i = run.from; i < run.to && i < j.terrainEnd; ++i) (*j.terrainTouchesOf)(i, run.terrain);
+        } catch (...) {   // (nothing may be thrown into Rust: the loop does it again instead)
+            run.failed = true;
+        }
+    };
+    if (gb_parallel_for(runs.size(), task, &job) != GB_RUST_OK) return false;
+    for (const Run& run : runs)
+        if (run.failed) return false;
+    for (const Run& run : runs) contacts.insert(contacts.end(), run.parts.begin(), run.parts.end());
+    for (const Run& run : runs) contacts.insert(contacts.end(), run.terrain.begin(), run.terrain.end());
+    return true;
+#else
+    (void)bodies; (void)terrainBody; (void)contacts; (void)touchesOf; (void)terrainTouchesOf;
+    return false;
+#endif
+}
+
 bool noCollision(const std::vector<std::pair<int, int>>& sorted, int a, int b) {
     return std::binary_search(sorted.begin(), sorted.end(), std::make_pair(std::min(a, b), std::max(a, b)));
 }
@@ -1548,10 +1722,11 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
         // Which bodies might touch (only those near each other: see BroadPhase), then
         // the same checks in the same order as checking every pair.
         broad.build(bodies);
-        std::vector<int>& near = S.near;
-        for (int i = 0; i < (int)bodies.size(); ++i) {
-            if (!bodies[i].dynamic || !bodies[i].solid) continue;
-            broad.near(bodies, i, near);
+        // The touches between part i and the parts after it (and every anchored one), in
+        // the order checking every pair would find them.
+        auto touchesOf = [&](int i, std::vector<int>& near, BroadPhase::Marks& marks, std::vector<Contact>& out) {
+            if (!bodies[i].dynamic || !bodies[i].solid) return;
+            broad.near(bodies, i, near, marks);
             for (int k : near) {
                 if (k == i || !bodies[k].solid) continue;
                 if (bodies[k].dynamic && k < i) continue;              // each dynamic pair once
@@ -1562,69 +1737,78 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
                     continue;
                 if (noCollision(noCollide, i, k)) continue;
                 if (useGroups && !groups.collides(A.group, B.group)) continue;   // collision groups that pass through
-                if (A.hull || B.hull)          hullPair(i, k, A, B, contacts);
-                else if (A.sphere && B.sphere) sphereSphere(i, k, A, B, contacts);
-                else if (A.sphere && B.cylinder) sphereCylinder(i, k, A, B, contacts, true);
-                else if (B.sphere && A.cylinder) sphereCylinder(k, i, B, A, contacts, false);
-                else if (A.sphere)             sphereBox(i, k, A, B, contacts, true);
-                else if (B.sphere)             sphereBox(k, i, B, A, contacts, false);
-                else if (A.cylinder)           cylinderBox(i, k, A, B.obb(), contacts, true);   // (two cylinders: the other one as a box)
-                else if (B.cylinder)           cylinderBox(k, i, B, A.obb(), contacts, false);
-                else                           boxBox(i, k, A, B, contacts);
+                if (A.hull || B.hull)          hullPair(i, k, A, B, out);
+                else if (A.sphere && B.sphere) sphereSphere(i, k, A, B, out);
+                else if (A.sphere && B.cylinder) sphereCylinder(i, k, A, B, out, true);
+                else if (B.sphere && A.cylinder) sphereCylinder(k, i, B, A, out, false);
+                else if (A.sphere)             sphereBox(i, k, A, B, out, true);
+                else if (B.sphere)             sphereBox(k, i, B, A, out, false);
+                else if (A.cylinder)           cylinderBox(i, k, A, B.obb(), out, true);   // (two cylinders: the other one as a box)
+                else if (B.cylinder)           cylinderBox(k, i, B, A.obb(), out, false);
+                else                           boxBox(i, k, A, B, out);
             }
-        }
+        };
         // Against the terrain: a ball touches where it dips under the ground, a box
         // wherever its corners (and the middles of its bottom edges) do.
-        if (terrainBody >= 0)
-            for (int i = 0; i < terrainBody; ++i) {
-                const Body& A = bodies[i];
-                if (!A.dynamic || !A.solid || !A.awake) continue;
-                if (useGroups && !groups.collides(A.group, 0)) continue;   // its group passes through the terrain (Default)
-                float top;
-                if (!terrain.highestUnder(A.aabbMin.x, A.aabbMin.z, A.aabbMax.x, A.aabbMax.z, top) || top < A.aabbMin.y) continue;
-                auto touch = [&](const glm::vec3& p) {
-                    float g;
-                    if (!terrain.heightAt(p.x, p.z, g) || p.y >= g) return;
-                    const glm::vec3 n = terrain.normalAt(p.x, p.z);
-                    contacts.push_back({i, terrainBody, p, n, (g - p.y) * n.y});
-                };
-                if (A.sphere) {
-                    float g;
-                    if (!terrain.heightAt(A.pos.x, A.pos.z, g)) continue;
-                    const glm::vec3 n = terrain.normalAt(A.pos.x, A.pos.z);
-                    const float dist = (A.pos.y - g) * n.y;
-                    if (dist < A.radius) contacts.push_back({i, terrainBody, A.pos - n * A.radius, n, A.radius - dist});
-                    continue;
-                }
-                if (A.cylinder) {
-                    // Its lowest point at each end (exactly: so it rolls smoothly downhill),
-                    // and round both rims (standing on an end).
-                    const glm::vec3 ax = A.axisY(), up = terrain.normalAt(A.pos.x, A.pos.z);
-                    glm::vec3 down = -(up - ax * glm::dot(up, ax));
-                    const float dl = glm::length(down);
-                    glm::vec3 u = glm::normalize(glm::cross(ax, std::abs(ax.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0)));
-                    glm::vec3 v = glm::cross(ax, u);
-                    for (float s : {-1.0f, 1.0f}) {
-                        const glm::vec3 end = A.pos + ax * (A.half.y * s);
-                        if (dl > 0.2f) touch(end + down / dl * A.radius);
-                        for (int k = 0; k < 8; ++k) {
-                            const float ang = (float)k * 0.785398f;
-                            touch(end + (u * std::cos(ang) + v * std::sin(ang)) * A.radius);
-                        }
-                    }
-                    continue;
-                }
-                if (A.hull) {   // a mesh: its real corners
-                    static thread_local std::vector<glm::vec3> pts;
-                    pts.clear();
-                    A.convex().points(pts);
-                    for (const glm::vec3& p : pts) touch(p);
-                    continue;
-                }
-                glm::vec3 corners[8];
-                boxCorners(A.obb(), corners);
-                for (const glm::vec3& p : corners) touch(p);
+        auto terrainTouchesOf = [&](int i, std::vector<Contact>& out) {
+            const Body& A = bodies[i];
+            if (!A.dynamic || !A.solid || !A.awake) return;
+            if (useGroups && !groups.collides(A.group, 0)) return;   // its group passes through the terrain (Default)
+            float top;
+            if (!terrain.highestUnder(A.aabbMin.x, A.aabbMin.z, A.aabbMax.x, A.aabbMax.z, top) || top < A.aabbMin.y) return;
+            auto touch = [&](const glm::vec3& p) {
+                float g;
+                if (!terrain.heightAt(p.x, p.z, g) || p.y >= g) return;
+                const glm::vec3 n = terrain.normalAt(p.x, p.z);
+                out.push_back({i, terrainBody, p, n, (g - p.y) * n.y});
+            };
+            if (A.sphere) {
+                float g;
+                if (!terrain.heightAt(A.pos.x, A.pos.z, g)) return;
+                const glm::vec3 n = terrain.normalAt(A.pos.x, A.pos.z);
+                const float dist = (A.pos.y - g) * n.y;
+                if (dist < A.radius) out.push_back({i, terrainBody, A.pos - n * A.radius, n, A.radius - dist});
+                return;
             }
+            if (A.cylinder) {
+                // Its lowest point at each end (exactly: so it rolls smoothly downhill),
+                // and round both rims (standing on an end).
+                const glm::vec3 ax = A.axisY(), up = terrain.normalAt(A.pos.x, A.pos.z);
+                glm::vec3 down = -(up - ax * glm::dot(up, ax));
+                const float dl = glm::length(down);
+                glm::vec3 u = glm::normalize(glm::cross(ax, std::abs(ax.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0)));
+                glm::vec3 v = glm::cross(ax, u);
+                for (float s : {-1.0f, 1.0f}) {
+                    const glm::vec3 end = A.pos + ax * (A.half.y * s);
+                    if (dl > 0.2f) touch(end + down / dl * A.radius);
+                    for (int k = 0; k < 8; ++k) {
+                        const float ang = (float)k * 0.785398f;
+                        touch(end + (u * std::cos(ang) + v * std::sin(ang)) * A.radius);
+                    }
+                }
+                return;
+            }
+            if (A.hull) {   // a mesh: its real corners
+                static thread_local std::vector<glm::vec3> pts;
+                pts.clear();
+                A.convex().points(pts);
+                for (const glm::vec3& p : pts) touch(p);
+                return;
+            }
+            glm::vec3 corners[8];
+            boxCorners(A.obb(), corners);
+            for (const glm::vec3& p : corners) touch(p);
+        };
+        // Every part in turn (shared between cores when there are many: rust/src/parallel_ffi.rs,
+        // each core listing a run of parts, put back together in order, so the contacts come out
+        // exactly as from the plain loop).
+        if (!findTouchesOnCores(bodies, terrainBody, contacts, touchesOf, terrainTouchesOf)) {
+            BroadPhase::Marks& marks = S.marks;
+            marks.ready(bodies.size());
+            for (int i = 0; i < (int)bodies.size(); ++i) touchesOf(i, S.near, marks, contacts);
+            if (terrainBody >= 0)
+                for (int i = 0; i < terrainBody; ++i) terrainTouchesOf(i, contacts);
+        }
 
         for (auto& c : contacts) {
             Body &A = bodies[c.a], &B = bodies[c.b];
@@ -1699,33 +1883,8 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
         }
 
         // ---- 5. Solve (sequential impulses) ------------------------------------
-        for (int iter = 0; iter < 8; ++iter) {
-            for (auto& c : contacts) {
-                Body &A = bodies[c.a], &B = bodies[c.b];
-                glm::vec3 vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
-                float vn = glm::dot(vrel, c.n);
-                float dj = (c.bias - vn) / c.kN;
-                float old = c.jn;
-                c.jn = std::max(old + dj, 0.0f);
-                dj = c.jn - old;
-                applyImpulse(A, c.ra, c.n * dj);
-                applyImpulse(B, c.rb, -c.n * dj);
-
-                float maxF = c.mu * c.jn;
-                for (int t = 0; t < 2; ++t) {
-                    glm::vec3 tn = t == 0 ? c.t1 : c.t2;
-                    float& acc = t == 0 ? c.jt1 : c.jt2;
-                    float k = t == 0 ? c.kT1 : c.kT2;
-                    vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
-                    float djt = -glm::dot(vrel, tn) / k;
-                    float o2 = acc;
-                    acc = std::clamp(o2 + djt, -maxF, maxF);
-                    djt = acc - o2;
-                    applyImpulse(A, c.ra, tn * djt);
-                    applyImpulse(B, c.rb, -tn * djt);
-                }
-            }
-
+        // One pass over the joints (the same whichever code does the contacts).
+        auto jointPass = [&](int iter) {
             for (auto& j : joints) {
                 Body &A = bodies[j.a], &B = bodies[j.b];
                 // How much this joint pushes B (or A) this pass, whichever way it leaves the loop below.
@@ -1830,7 +1989,39 @@ void Physics::stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen) {
                     }
                 }
             }
-        }
+        };
+        // The contacts: on every core in Rust (rust/src/contact_solver.rs, exactly the same
+        // answer), or here on one.
+        if (!solveContactsInRust(bodies, contacts, joints, jointPass))
+            for (int iter = 0; iter < 8; ++iter) {
+                for (auto& c : contacts) {
+                    Body &A = bodies[c.a], &B = bodies[c.b];
+                    glm::vec3 vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
+                    float vn = glm::dot(vrel, c.n);
+                    float dj = (c.bias - vn) / c.kN;
+                    float old = c.jn;
+                    c.jn = std::max(old + dj, 0.0f);
+                    dj = c.jn - old;
+                    applyImpulse(A, c.ra, c.n * dj);
+                    applyImpulse(B, c.rb, -c.n * dj);
+
+                    float maxF = c.mu * c.jn;
+                    for (int t = 0; t < 2; ++t) {
+                        glm::vec3 tn = t == 0 ? c.t1 : c.t2;
+                        float& acc = t == 0 ? c.jt1 : c.jt2;
+                        float k = t == 0 ? c.kT1 : c.kT2;
+                        vrel = A.velocityAt(c.p) - B.velocityAt(c.p);
+                        float djt = -glm::dot(vrel, tn) / k;
+                        float o2 = acc;
+                        acc = std::clamp(o2 + djt, -maxF, maxF);
+                        djt = acc - o2;
+                        applyImpulse(A, c.ra, tn * djt);
+                        applyImpulse(B, c.rb, -tn * djt);
+                    }
+                }
+
+                jointPass(iter);
+            }
         for (auto& j : joints) {
             j.accMotor = 0.0f;
             for (float& a : j.acc) a = 0.0f;
@@ -2006,4 +2197,23 @@ glm::vec3 Physics::zonePush(const SceneNode* zone, const OBB& box, const glm::ve
     }
     // Wind: Direction is in the zone's own space, so turning the zone turns the wind.
     return glm::normalize(box.axis[0] * dir.x + box.axis[1] * dir.y + box.axis[2] * dir.z) * strength;
+}
+
+bool& Physics::useRustContactSolver() {
+    static bool on = rustContactSolverBuiltIn();   // (on whenever it's built in)
+    return on;
+}
+bool Physics::rustContactSolverBuiltIn() {
+#if GB_HAS_RUST
+    return true;
+#else
+    return false;
+#endif
+}
+int Physics::rustContactSolverThreads() {
+#if GB_HAS_RUST
+    return gb_contact_solver_threads();
+#else
+    return 1;
+#endif
 }

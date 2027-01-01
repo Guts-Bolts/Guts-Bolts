@@ -186,7 +186,7 @@ export function installVideos(Cls) {
   // A video as the website sees it (full: with comments and whether you liked it).
   P.videoJson = function (v, me, full = false) {
     const out = Object.assign({ id: v.id, title: v.title, cat: v.cat, tags: v.tags, secs: v.secs || 0, at: v.at, by: this.videoPerson(v.by),
-      likes: v.likes.length, views: v.views || 0, comments: v.comments.length, state: v.state, review: v.review || undefined,
+      likes: v.likes.length, views: v.views || 0, comments: v.comments.length, state: v.state, review: v.review || undefined, edited: v.edited || 0,
       short: isShort(v) || undefined },
     v.state === 'ready' ? this.videoLinks(v) : { src: '', poster: '' });
     if (!full) return out;

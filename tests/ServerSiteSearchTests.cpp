@@ -113,7 +113,7 @@ int main() {
     json games = group("games");
     check(games.value("total", 0) == 2, "only the two public games (not private, pending or Exclusive): " + games.dump());
     check(games["results"].size() == 2 && games["results"][0].value("title", std::string()) == "Rocket Race", "starts-with beats more plays");
-    check(games["results"][0].value("href", std::string()) == "#/game/g-1", "with a link to the game");
+    check(games["results"][0].value("href", std::string()) == "#/game/1", "with a link to the game, by its number (an older text ID like g-1 isn't shown)");
     check(group("items").value("total", 0) == 1, "the hat is in the catalog results");
     check(r.dump().find("Rocket Model") == std::string::npos, "Library models aren't in site search");
     json people = group("people");
