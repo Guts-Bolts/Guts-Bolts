@@ -13,9 +13,16 @@
 //   /groups        /groups/<id>      a group               (#/group/<id>)
 //   /press         /press/<id>       a Press post: news, creator spotlights (#/pressview/<id>)
 //   /calendar      /calendar/<id>    an event on the calendar: jams, contests, shows (#/calevent/<id>)
-//   /users/<number>                  someone's profile     (#/user/<number>)
+//   /users/<number>                  someone's profile     (#/user/<number>); only people who said yes in
+//                                    Settings > Privacy ("Show my profile on search engines") get indexed
 //   /embed/<id>                      just the video player, for other sites to put in a frame
-//   /sitemap.xml                     every page above, plus the fixed pages in legal.js
+//   /sitemap.xml                     a sitemap index: it points to the files below
+//   /sitemaps/<part>.xml             pages (the fixed pages in legal.js), games, items (catalog and Library),
+//                                    media (videos, audio, art, pastes, courses, press, calendar, groups) and
+//                                    people; a part with more than kMostPerFile addresses goes on in <part>-2.xml...
+// One address per page: /games/12/ and /games/12?x=1 move (301) to /games/12, and the fixed pages'
+// other spellings (/index.html, /privacy.html, /products/sysfix) move to their canonical address
+// (fixedPageRedirect, called by worker/index.js, which also moves www. and http:// to https://gutsandbolts.net).
 // Each page has its own title and description, a canonical address, share cards (Open Graph and
 // Twitter), structured data (schema.org JSON-LD), alt text on every picture, one <h1>, and a
 // big button that opens the same thing in the web app.
@@ -57,7 +64,11 @@ const when = (sec) => new Date(sec * 1000).toUTCString().replace(/:\d\d GMT$/, '
 const LIBRARY_KINDS = new Set(['model', 'audio', 'decal', 'plugin', 'animation']);
 const PLATFORMS = ['Windows', 'macOS', 'Linux', 'Android', 'Meta Quest', 'Web browser'];
 const PAGE_TTL = 600, SITEMAP_TTL = 3600;   // seconds pages and the sitemap are kept in Cloudflare's cache
-const kMostSitemapCalls = 20;   // pages of each list the sitemap reads at most
+const kMostListPages = 5000;   // a safety stop for reading a whole list on the server (24-30 things a page: over 100,000)
+export const kMostPerFile = 45000;   // addresses in one sitemap file (the limit is 50,000)
+export const SITEMAP_PARTS = ['pages', 'games', 'items', 'media', 'people'];
+// Library kinds the sitemap lists at /items (audio has its own pages at /audio, so it isn't one of them).
+const ITEM_LIBRARY_KINDS = new Set(['model', 'decal', 'plugin', 'animation']);
 
 // ---------- small helpers ----------
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,6 +205,8 @@ const tile = (href, title, sub, pic, alt) => '<li><a href="' + esc(href) + '">' 
 const openBtn = (hash, label) => '<a class="btn" href="/app/' + esc(hash) + '">' + esc(label) + '</a>';
 const byLine = (p, extra = '') => '<p class="by">by ' + (p && p.userId ? '<a href="/users/' + p.userId + '">' + esc(p.name) + '</a>' : esc((p && p.name) || NAME)) + extra + '</p>';
 const count = (n, one) => Number(n || 0).toLocaleString('en-US') + ' ' + one + (n === 1 ? '' : 's');
+// Games go by their number (/games/1012), like everything else; older text IDs move there.
+const gameKey = (g) => encodeURIComponent(/^[0-9]+$/.test(g.id) || !g.num ? g.id : g.num);
 const gamePic = (g) => (g.thumb ? '/thumb/' + encodeURIComponent(g.id) + '?v=' + g.thumb : g.icon ? '/icon/' + encodeURIComponent(g.id) + '?v=' + g.icon : '');
 const itemHash = (a) => (LIBRARY_KINDS.has(a.kind) ? '#/library/' + encodeURIComponent(String(a.num || a.id)) : '#/item/' + encodeURIComponent(a.id));
 
@@ -230,16 +243,20 @@ export async function embedPage(ask, id) {
 
 // "Play this game" in the corner of the embed: opens the game on Guts&Bolts in a new tab.
 function embedGameButton(g) {
-  return '<a class="gb-play" href="' + SITE + '/app/#/game/' + encodeURIComponent(g.id) + '" target="_blank" rel="noopener" title="Play ' + esc(g.name) + ' on Guts&amp;Bolts">' +
+  return '<a class="gb-play" href="' + SITE + '/app/#/game/' + gameKey(g) + '" target="_blank" rel="noopener" title="Play ' + esc(g.name) + ' on Guts&amp;Bolts">' +
     (g.thumb ? '<img src="' + esc(g.thumb) + '" alt="">' : '') + '<span>&#9654; Play this game<small>' + esc(g.name) + '</small></span></a>\n';
 }
 
 // ---------- one page for each kind of thing ----------
 async function gamePageOrItem(ask, id, wantGame) {
   const r = await ask({ op: 'asset.info', args: { id } });
+  if (r.code === 'GAME_DELETED') return { gone: 'This game has been deleted.' };   // a game staff took down (game-takedown.js)
   if (!r.ok || !r.asset || r.asset.review) return null;
   const a = r.asset;
-  if (wantGame !== (a.kind === 'game')) return { moved: a.kind === 'game' ? '/games/' + encodeURIComponent(a.id) : '/items/' + encodeURIComponent(a.id) };
+  if (wantGame !== (a.kind === 'game')) return { moved: a.kind === 'game' ? '/games/' + gameKey(a) : '/items/' + encodeURIComponent(a.id) };
+  if (wantGame && a.num && !/^[0-9]+$/.test(a.id) && String(id) !== String(a.num)) return { moved: '/games/' + a.num };   // (an older game's text ID)
+  // A sound has its own page on the Audio portal: one address for it, not two.
+  if (!wantGame && a.kind === 'audio' && a.access !== 'private') return { moved: '/audio/' + encodeURIComponent(a.id) };
   return a;
 }
 
@@ -251,12 +268,12 @@ const BUILDERS = {
     if (!id) {
       const r = await ask({ op: 'list', args: { kind: 'game', sort: 'popular', limit: 100 } });
       const games = r.ok ? r.assets || [] : [];
-      return listPage('games', games.map((g) => tile('/games/' + encodeURIComponent(g.id), g.name, count(g.plays, 'visit') + ' · by ' + g.creatorName,
-        gamePic(g), g.name + ' thumbnail')), games.map((g) => '/games/' + encodeURIComponent(g.id)));
+      return listPage('games', games.map((g) => tile('/games/' + gameKey(g), g.name, count(g.plays, 'visit') + ' · by ' + g.creatorName,
+        gamePic(g), g.name + ' thumbnail')), games.map((g) => '/games/' + gameKey(g)));
     }
     const g = await gamePageOrItem(ask, id, true);
-    if (!g || g.moved) return g;
-    const path = '/games/' + encodeURIComponent(g.id);
+    if (!g || g.moved || g.gone) return g;
+    const path = '/games/' + gameKey(g);
     const pic = gamePic(g);
     const description = blurb(g.description) || 'Play ' + g.name + ', a free game by ' + g.creatorName + ' on Guts&Bolts.';
     const shots = (g.shots || []).slice(0, 6);
@@ -273,7 +290,7 @@ const BUILDERS = {
         '<div class="hero' + (pic || shots.length ? '' : ' solo') + '"><div>' + (pic ? '<span class="media"><img src="' + esc(pic) + '" alt="' + esc(g.name + ' thumbnail') + '" width="1280" height="720"></span>' : '') +
         (shots.length ? '<h2>Screenshots</h2><ul class="grid">' + shots.map((s, i) => '<li><a href="/shot/' + encodeURIComponent(g.id) + '/' + encodeURIComponent(s) + '">' +
           '<img src="/shot/' + encodeURIComponent(g.id) + '/' + encodeURIComponent(s) + '" alt="' + esc(g.name + ' screenshot ' + (i + 1)) + '" loading="lazy" width="320" height="180"></a></li>').join('') + '</ul>' : '') +
-        '</div><div class="card">' + openBtn('#/game/' + encodeURIComponent(g.id), 'Play ' + g.name) +
+        '</div><div class="card">' + openBtn('#/game/' + gameKey(g), 'Play ' + g.name) +
         '<dl><dt>Visits</dt><dd>' + Number(g.plays || 0).toLocaleString('en-US') + '</dd>' +
         (g.likes !== undefined ? '<dt>Likes</dt><dd>' + Number(g.likes || 0).toLocaleString('en-US') + ' 👍 · ' + Number(g.dislikes || 0).toLocaleString('en-US') + ' 👎</dd>' : '') +
         ((g.genres || []).length ? '<dt>Genre</dt><dd>' + esc(g.genres.join(', ')) + '</dd>' : '') +
@@ -285,7 +302,7 @@ const BUILDERS = {
   async items(ask, id) {
     if (!id) return null;
     const a = await gamePageOrItem(ask, id, false);
-    if (!a || a.moved) return a;
+    if (!a || a.moved || a.gone) return a;
     const path = '/items/' + encodeURIComponent(a.id);
     const pic = a.thumb ? '/thumb/' + encodeURIComponent(a.id) + '?v=' + a.thumb : '';
     const description = blurb(a.description) || a.name + ', made by ' + a.creatorName + ' on Guts&Bolts.';
@@ -328,7 +345,7 @@ const BUILDERS = {
         '<h1>' + esc(v.title) + '</h1>' + byLine(v.by, ' · ' + count(v.views, 'view') + ' · ' + day(v.at)) +
         (v.text ? '<p class="lead">' + esc(v.text) + '</p>' : '') + '</div><div class="card">' +
         (v.game ? '<p class="small">Made in <a href="/games/' + encodeURIComponent(v.game.id) + '">' + esc(v.game.name) + '</a>, a game by ' + esc(v.game.by) + '.</p>' +
-          openBtn('#/game/' + encodeURIComponent(v.game.id), '\u25B6 Play this game') + ' ' : '') +
+          openBtn('#/game/' + gameKey(v.game), '\u25B6 Play this game') + ' ' : '') +
         openBtn('#/watch/' + encodeURIComponent(v.id), 'Watch on Guts&Bolts') +
         '<p>Like it, comment and follow ' + esc(v.by.name) + ' on Guts&amp;Bolts.</p>' +
         ((v.tags || []).length ? '<dl><dt>Tags</dt><dd>' + esc(v.tags.join(', ')) + '</dd></dl>' : '') + '</div></div></article>',
@@ -460,7 +477,7 @@ const BUILDERS = {
         foundingDate: day(g.created) || undefined, numberOfEmployees: undefined, memberOf: { '@type': 'Organization', name: NAME, url: SITE } }],
       body: '<article><h1>' + esc(g.name) + '</h1><p class="by">' + count(g.members, 'member') + ' · owned by ' + esc(g.ownerName) + '</p>' +
         '<div class="hero"><div>' + (g.description ? '<p class="lead">' + esc(g.description) + '</p>' : '') +
-        (games.length ? '<h2>Games</h2><ul class="grid">' + games.map((x) => tile('/games/' + encodeURIComponent(x.id), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
+        (games.length ? '<h2>Games</h2><ul class="grid">' + games.map((x) => tile('/games/' + gameKey(x), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
         '</div><div class="card">' + openBtn('#/group/' + encodeURIComponent(g.id), 'See the group') + '</div></div></article>',
     };
   },
@@ -491,7 +508,7 @@ const BUILDERS = {
         (p.summary ? '<p class="lead"><b>' + esc(p.summary) + '</b></p>' : '') +
         (p.blocks || []).map((b) => (b.h ? '<h2>' + esc(b.h) + '</h2>' : '<p class="lead">' + esc(b.p) + '</p>')).join('') +
         (p.creator ? '<p>More from <a href="/users/' + p.creator.userId + '">' + esc(p.creator.name) + '</a>.</p>' : '') +
-        (games.length ? '<h2>Games in this post</h2><ul class="grid">' + games.map((x) => tile('/games/' + encodeURIComponent(x.id), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
+        (games.length ? '<h2>Games in this post</h2><ul class="grid">' + games.map((x) => tile('/games/' + gameKey(x), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
         openBtn('#/pressview/' + encodeURIComponent(p.id), 'Read it on Guts&Bolts') + '</article>',
     };
   },
@@ -528,12 +545,15 @@ const BUILDERS = {
   async users(ask, id) {
     if (!id || !/^\d{1,11}$/.test(id)) return null;
     const r = await ask({ op: 'profile', args: { id } });
+    if (r.code === 'USER_DELETED') return { gone: 'This user has been deleted.' };
     if (!r.ok || !r.user || r.user.banned) return null;
     const u = r.user;
     const path = '/users/' + u.userId;
     const games = (r.creations || []).filter((a) => a.kind === 'game' && !a.review).slice(0, 24);
     const description = blurb(r.blurb) || u.name + ' on Guts&Bolts' + (games.length ? ': ' + count(games.length, 'game') + ' made, ' + count(r.placeVisits, 'visit') + '.' : '.');
     return {
+      // Only people who turned on "Show my profile on search engines" (Settings > Privacy) get indexed.
+      noindex: !r.indexable,
       title: u.name + ' (@' + (u.username || u.name) + ')', description, path, type: 'profile', image: '/avatar/' + encodeURIComponent(u.id) + '.png', imageAlt: u.name + '\'s avatar',
       crumbs: [['People', '/'], [u.name, path]],
       data: [{ '@context': 'https://schema.org', '@type': 'ProfilePage', url: SITE + path, dateCreated: iso(u.created),
@@ -541,7 +561,7 @@ const BUILDERS = {
           interactionStatistic: { '@type': 'InteractionCounter', interactionType: 'https://schema.org/FollowAction', userInteractionCount: r.followerCount || 0 } } }],
       body: '<article><h1>' + esc(u.name) + '</h1><p class="by">@' + esc(u.username || u.name) + ' · joined ' + day(u.created) + '</p><div class="hero"><div>' +
         (r.blurb ? '<p class="lead">' + esc(r.blurb) + '</p>' : '') +
-        (games.length ? '<h2>Games by ' + esc(u.name) + '</h2><ul class="grid">' + games.map((x) => tile('/games/' + encodeURIComponent(x.id), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
+        (games.length ? '<h2>Games by ' + esc(u.name) + '</h2><ul class="grid">' + games.map((x) => tile('/games/' + gameKey(x), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
         '</div><div class="card">' + openBtn('#/user/' + u.userId, 'See the profile') + '<dl><dt>Friends</dt><dd>' + (r.friendCount || 0) + '</dd>' +
         '<dt>Followers</dt><dd>' + (r.followerCount || 0) + '</dd><dt>Game visits</dt><dd>' + Number(r.placeVisits || 0).toLocaleString('en-US') + '</dd></dl></div></div></article>',
     };
@@ -561,52 +581,126 @@ function listPage(section, tiles, paths) {
 }
 
 // ---------- the sitemap ----------
-async function pages(ask, op, args, key, most = kMostSitemapCalls) {
+// /sitemap.xml is an index of the files below; each file is built from what's live right now (kept in
+// Cloudflare's cache for SITEMAP_TTL), so something new is in the sitemap within the hour, by itself.
+// Only things a visitor who isn't signed in can open are listed: never private, unlisted, expiring,
+// staff-only, waiting-for-a-check or failed-check things, and never a banned or deleted account.
+// <lastmod> is the day the page last really changed (edited, republished); when nobody keeps that
+// date (groups, the plain pages), there's no <lastmod> rather than a made-up one.
+const newer = (a, b) => (Number(b) > Number(a) ? Number(b) : Number(a) || 0);
+
+// The addresses of one part as [[path, seconds or 'YYYY-MM-DD' or 0]...].
+async function partUrls(ask, part) {
+  const urls = new Map();
+  const add = (p, mod) => { if (!urls.has(p)) urls.set(p, mod || 0); };
+  // A section's list page changes whenever something in it does: its date is its newest thing's.
+  const section = (s, list) => add('/' + s, list.reduce((m, [, mod]) => newer(m, mod), 0));
+  const each = (s, list) => { section(s, list); for (const [p, mod] of list) add(p, mod); };
+  if (part === 'pages') {
+    for (const p of PUBLIC_PAGES) add(canonicalOf(p).slice(SITE.length), LEGAL_PAGES.includes(p) ? LEGAL_UPDATED : 0);
+  } else if (part === 'games' || part === 'items' || part === 'people') {
+    const r = await ask({ op: 'sitemap.list', args: {} });
+    if (part === 'games') each('games', (r.ok ? r.games || [] : []).map(([id, mod]) => ['/games/' + encodeURIComponent(id), mod]));
+    if (part === 'items') for (const [id, mod] of (r.ok ? r.items || [] : [])) add('/items/' + encodeURIComponent(id), mod);
+    if (part === 'people') for (const [n, mod] of (r.ok ? r.people || [] : [])) add('/users/' + n, mod);
+  } else if (part === 'media') {
+    // Read whole on the server in one go (sitemap.list with part 'media'), so no list is cut short.
+    const r = await ask({ op: 'sitemap.list', args: { part: 'media' } });
+    const m = r.ok ? r : {};
+    for (const [section, path] of [['videos', '/videos/'], ['audio', '/audio/'], ['art', '/art/'], ['paste', '/paste/'], ['academy', '/academy/'], ['press', '/press/'], ['calendar', '/calendar/']])
+      each(section, (m[section] || []).map(([id, mod]) => [path + encodeURIComponent(id), mod]));
+    // Groups don't keep the day they last changed, so they have no <lastmod>.
+    add('/groups', 0);
+    for (const id of (m.groups || [])) add('/groups/' + encodeURIComponent(id), 0);
+  }
+  return [...urls].map(([p, mod]) => [p, typeof mod === 'string' ? mod : day(mod)]);
+}
+
+const xmlHead = '<?xml version="1.0" encoding="UTF-8"?>\n';
+const urlset = (list) => xmlHead + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+  list.map(([p, mod]) => '  <url><loc>' + esc(SITE + p) + '</loc>' + (mod ? '<lastmod>' + mod + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
+// The file name of the n-th file (from 1) of a part: games.xml, games-2.xml, games-3.xml...
+const partFile = (part, n) => '/sitemaps/' + part + (n > 1 ? '-' + n : '') + '.xml';
+const SITEMAP_FILE = /^\/sitemaps\/([a-z]+)(?:-([1-9]\d{0,3}))?\.xml$/;
+
+// sitemap(ask): the index (/sitemap.xml). sitemap(ask, '/sitemaps/games.xml'): that file, or null.
+export async function sitemap(ask, file = '') {
+  if (!file || file === '/sitemap.xml') {
+    const entries = [];
+    for (const part of SITEMAP_PARTS) {
+      const list = await partUrls(ask, part);
+      for (let n = 1; (n - 1) * kMostPerFile < list.length; n++) {
+        const mod = list.slice((n - 1) * kMostPerFile, n * kMostPerFile).reduce((m, [, d]) => (d > m ? d : m), '');
+        entries.push([partFile(part, n), mod]);
+      }
+    }
+    return xmlHead + '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      entries.map(([p, mod]) => '  <sitemap><loc>' + esc(SITE + p) + '</loc>' + (mod ? '<lastmod>' + mod + '</lastmod>' : '') + '</sitemap>').join('\n') + '\n</sitemapindex>\n';
+  }
+  const m = SITEMAP_FILE.exec(file);
+  if (!m || !SITEMAP_PARTS.includes(m[1]) || m[2] === '1') return null;
+  const n = Number(m[2] || 1), list = await partUrls(ask, m[1]);
+  if (n > 1 && (n - 1) * kMostPerFile >= list.length) return null;
+  return urlset(list.slice((n - 1) * kMostPerFile, n * kMostPerFile));
+}
+
+// The server's side of 'sitemap.list' (only through seoAsk, below): every public game, every catalog and
+// Library item, and everyone who said search engines may show their profile, with the day each last changed.
+function sitemapList(s, me, isCatalogItem, part) {
+  if (part === 'media') return sitemapMedia(s, me);
+  const games = [], items = [], newestGame = new Map();
+  for (const a of s.assets.values()) {
+    // Same rules as the catalog and the games list show a guest: public, checked by staff, not Exclusive or promo-only.
+    if (!a || a.review || a.exclusive || a.promoOnly || !s.canPlay(a, me)) continue;
+    const mod = a.updated || a.created || 0;
+    if (a.kind === 'game') {
+      games.push([/^[0-9]+$/.test(a.id) || !a.num ? a.id : a.num, mod]);   // (by number, like the pages: see gameKey)
+      if (mod > (newestGame.get(a.creator) || 0)) newestGame.set(a.creator, mod);
+    } else if (ITEM_LIBRARY_KINDS.has(a.kind) || (isCatalogItem && isCatalogItem(a.kind))) items.push([a.id, mod]);
+  }
+  const people = [];
+  for (const u of s.users.values()) {
+    if (!u || !(u.userId > 0) || u.banned || u.name === 'Deleted user' || s.privacyOf(u).search !== 'everyone') continue;
+    // (a profile page shows their name, "About me" and games, so it changes when one of those does)
+    people.push([u.userId, Math.max(u.created || 0, u.profileEdited || 0, newestGame.get(u.id) || 0)]);
+  }
+  return { ok: true, games, items, people };
+}
+// Every page of a list op, the way a guest sees it (the same op the app uses, so the same rules).
+function wholeList(s, me, op, args, key) {
   const out = [];
-  for (let page = 1; page <= most; page++) {
-    const r = await ask({ op, args: Object.assign({}, args, { page }) });
-    if (!r.ok) break;
+  for (let page = 1; page <= kMostListPages; page++) {
+    const r = s.op(op, me, Object.assign({}, args, { page }));
+    if (!r || !r.ok) break;
     out.push(...(r[key] || []));
     if (!r.more) break;
   }
   return out;
 }
-
-export async function sitemap(ask) {
-  const urls = new Map();   // path -> lastmod (YYYY-MM-DD or '')
-  const add = (p, sec) => { if (!urls.has(p)) urls.set(p, day(sec)); };
-  for (const p of PUBLIC_PAGES) urls.set(canonicalOf(p).slice(SITE.length), LEGAL_PAGES.includes(p) ? LEGAL_UPDATED : '');
-  for (const s of SECTIONS) add('/' + s, 0);
-  const people = new Set();
-  const games = [];
-  for (let offset = 0; offset < 2000; offset += 100) {
-    const r = await ask({ op: 'list', args: { kind: 'game', sort: 'popular', limit: 100, offset } });
-    if (!r.ok) break;
-    games.push(...(r.assets || []));
-    if ((r.assets || []).length < 100) break;
-  }
-  for (const g of games) { if (!g.review) add('/games/' + encodeURIComponent(g.id), g.updated); }
-  for (const v of await pages(ask, 'video.list', { sort: 'new' }, 'videos')) { add('/videos/' + encodeURIComponent(v.id), v.at); if (v.by && v.by.userId) people.add(v.by.userId); }
-  for (const t of await pages(ask, 'audio.list', { sort: 'new' }, 'tracks')) { add('/audio/' + encodeURIComponent(t.id), t.at); if (t.by && t.by.userId) people.add(t.by.userId); }
-  for (const p of await pages(ask, 'art.list', { sort: 'new' }, 'pieces')) { add('/art/' + encodeURIComponent(p.id), p.at); if (p.by && p.by.userId) people.add(p.by.userId); }
-  for (const p of await pages(ask, 'paste.list', {}, 'pastes')) { if (p.visibility === 'public') add('/paste/' + encodeURIComponent(p.id), p.at); }
-  for (const c of await pages(ask, 'academy.list', { sort: 'new' }, 'courses')) { add('/academy/' + encodeURIComponent(c.id), c.edited || c.at); if (c.by && c.by.userId) people.add(c.by.userId); }
-  for (const p of await pages(ask, 'press.list', {}, 'posts')) add('/press/' + encodeURIComponent(p.id), p.edited || p.at);
-  const cal = await ask({ op: 'calendar.list', args: {} });
-  for (const e of (cal.ok ? cal.events || [] : [])) add('/calendar/' + encodeURIComponent(e.id), e.at);
-  const g = await ask({ op: 'groups.list', args: {} });
-  for (const x of (g.ok ? g.groups || [] : [])) add('/groups/' + encodeURIComponent(x.id), x.created);
-  // People who made something people can find (creator ids on games are account ids, not numbers,
-  // so those come from their game's page instead).
-  for (const n of people) add('/users/' + n, 0);
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    [...urls].map(([p, mod]) => '  <url><loc>' + esc(SITE + p) + '</loc>' + (mod ? '<lastmod>' + mod + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
+const newest = (...secs) => secs.reduce((m, x) => (Number(x) > m ? Number(x) : m), 0);
+function sitemapMedia(s, me) {
+  const videos = wholeList(s, me, 'video.list', { sort: 'new' }, 'videos').map((v) => [v.id, newest(v.at, v.edited)]);
+  const audio = wholeList(s, me, 'audio.list', { sort: 'new' }, 'tracks').filter((t) => (t.access || 'public') === 'public' && !t.review)
+    .map((t) => [t.id, newest(t.at, t.edited)]);
+  const art = wholeList(s, me, 'art.list', { sort: 'new' }, 'pieces').map((p) => [p.id, newest(p.at, p.edited)]);
+  // (unlisted pastes, and ones that delete themselves later, stay out)
+  const paste = wholeList(s, me, 'paste.list', {}, 'pastes').filter((p) => p.visibility === 'public' && !(p.until > 0)).map((p) => [p.id, p.at]);
+  const academy = wholeList(s, me, 'academy.list', { sort: 'new' }, 'courses').map((c) => [c.id, newest(c.at, c.edited)]);
+  const press = wholeList(s, me, 'press.list', {}, 'posts').map((p) => [p.id, newest(p.at, p.edited)]);
+  // Every event a guest can open (coming up and over; calendar.list shows a few hundred at a time).
+  if (s.calendarInit) s.calendarInit();
+  if (s.calendarTidy) s.calendarTidy(Math.floor(Date.now() / 1000));   // (drops events over for more than a year, as calendar.list does)
+  const calendar = [...(s.calendar ? s.calendar.values() : [])].map((e) => [e.id, newest(e.at, e.edited)]);
+  // Every group is public (groups.list shows the biggest 60).
+  const groups = [...(s.groups ? s.groups.keys() : [])];
+  return { ok: true, videos, audio, art, paste, academy, press, calendar, groups };
 }
 
 // ---------- asking the server ----------
 // The read-only ops the pages may use (all of them are open to guests in the app too).
 export const SEO_OPS = new Set(['list', 'asset.info', 'profile', 'groups.list', 'groups.get', 'video.list', 'video.get',
-  'audio.list', 'audio.get', 'art.list', 'art.get', 'paste.list', 'paste.get', 'academy.list', 'academy.get', 'press.list', 'press.get', 'calendar.list', 'calendar.get']);
+  'audio.list', 'audio.get', 'art.list', 'art.get', 'paste.list', 'paste.get', 'academy.list', 'academy.get', 'press.list', 'press.get', 'calendar.list', 'calendar.get',
+  'sitemap.list']);   // (sitemap.list: only here, answered by sitemapList above, never by the app's own ops)
 // More read-only ops the public API (public-api.js, req.open) may use too; pages never need them.
 export const PUBLIC_EXTRA_OPS = new Set(['asset.licenses', 'stats', 'jam.list', 'jam.get']);
 // A visitor who isn't signed in, like a first-time guest on the website, but never saved.
@@ -616,10 +710,15 @@ function visitor() {
     username: '', userId: 0, chats: [], partyInvites: [] };
 }
 // Adds seoAsk(req) to the server (worker/server.js): the Worker calls it straight (Durable Object RPC).
-export function installSeo(Cls) {
+// helpers: { isCatalogItem } from server.js (which kinds are sold in the catalog).
+export function installSeo(Cls, helpers = {}) {
   Cls.prototype.seoAsk = function (req) {
     const op = req && typeof req.op === 'string' ? req.op : '';
     if (!SEO_OPS.has(op) && !(req.open === true && PUBLIC_EXTRA_OPS.has(op))) return { ok: false, error: 'Not a page op.' };
+    if (op === 'sitemap.list') {
+      if (req.open === true) return { ok: false, error: 'Not a page op.' };   // (pages only, not the public API)
+      try { return sitemapList(this, visitor(), helpers.isCatalogItem, req.args && req.args.part); } catch (e) { return { ok: false, error: 'The server hit a problem: ' + (e && e.message || e) }; }
+    }
     const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? Object.assign({}, req.args) : {};
     if (op.endsWith('.get')) args.quiet = true;   // reading a page isn't a view
     try {
@@ -636,7 +735,7 @@ export function installSeo(Cls) {
 // ---------- routing ----------
 const ROUTE = /^\/(games|items|videos|audio|art|paste|academy|groups|users|press|calendar)(?:\/([^/]{1,80}))?\/?$/;
 const EMBED = /^\/embed\/([^/]{1,80})\/?$/;
-export const isSeoPath = (path) => path === '/sitemap.xml' || ROUTE.test(path) || EMBED.test(path);
+export const isSeoPath = (path) => path === '/sitemap.xml' || SITEMAP_FILE.test(path) || ROUTE.test(path) || EMBED.test(path);
 
 // The page for this address as { status, html } (or { moved }), without the cache. For tests too.
 export async function build(ask, path, env = {}) {
@@ -654,8 +753,12 @@ export async function build(ask, path, env = {}) {
   try { p = await BUILDERS[m[1]](ask, id); } catch { return { status: 503, html: page({ title: 'Try again soon', description: 'Guts&Bolts is busy right now.', path, noindex: true, body: '<h1>Try again in a moment</h1><p>The server is busy. <a href="/app/">Open the site</a>.</p>' }, env) }; }
   if (!p) return { status: 404, html: notFound(env, path) };
   if (p.moved) return { moved: p.moved };
+  if (p.gone) return { status: 410, html: contentDeleted(env, path, p.gone) };
   return { status: 200, html: page(p, env) };
 }
+// A deleted user or a game staff took down: the same "[ Content Deleted ]" the app shows.
+const contentDeleted = (env, path, what) => page({ title: '[ Content Deleted ]', description: what, path, noindex: true,
+  body: '<h1>[ Content Deleted ]</h1><p>' + esc(what) + '</p>' + openBtn('#/', 'Go to Guts&Bolts') }, env);
 const notFound = (env, path = '/') => page({ title: 'Not found', description: 'That page isn\'t on Guts&Bolts (any more).', path, noindex: true,
   body: '<h1>That isn\'t here</h1><p>It may be private, still being checked by staff, or deleted.</p>' + openBtn('#/', 'Go to Guts&Bolts') }, env);
 
@@ -677,8 +780,15 @@ export function appAddress(path) {
 export async function handleSeo(request, env, url, ask, ctx) {
   if (!isSeoPath(url.pathname)) return null;
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Use GET.', { status: 405, headers: { allow: 'GET, HEAD' } });
+  // One address per page: no trailing "/", and no "?..." on a page (the embed player keeps its own).
+  const isMap = url.pathname === '/sitemap.xml' || SITEMAP_FILE.test(url.pathname);
+  if (!isMap) {
+    const clean = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
+    const keepQuery = EMBED.test(url.pathname);
+    if (clean !== url.pathname || (url.search && !keepQuery)) return Response.redirect(url.origin + clean + (keepQuery ? url.search : ''), 301);
+  }
   if (!ask) {
-    if (url.pathname !== '/sitemap.xml') return Response.redirect(url.origin + appAddress(url.pathname), 302);
+    if (!isMap) return Response.redirect(url.origin + appAddress(url.pathname), 302);
     ask = async () => ({ ok: false });
   }
   const cache = typeof caches !== 'undefined' ? caches.default : null;
@@ -688,8 +798,10 @@ export async function handleSeo(request, env, url, ask, ctx) {
     if (hit) return request.method === 'HEAD' ? new Response(null, hit) : hit;
   }
   let res;
-  if (url.pathname === '/sitemap.xml') {
-    res = new Response(await sitemap(ask), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=' + SITEMAP_TTL } });
+  if (isMap) {
+    const xml = await sitemap(ask, url.pathname);
+    if (xml === null) return new Response('No such sitemap.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    res = new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=' + SITEMAP_TTL } });
   } else {
     const r = await build(ask, url.pathname, env);
     if (r.moved) return Response.redirect(url.origin + r.moved, 301);
@@ -710,6 +822,29 @@ const canonicalOf = (path) => {
   if (product) return SITE + '/products/' + { sysfix: 'Sysfix', contentforge: 'ContentForge', starstruckos: 'StarstruckOS' }[product[1].toLowerCase()];
   return SITE + path.replace(/\.html$/, '');
 };
+// The fixed pages' other spellings move (301) to the one address search engines should keep:
+// /index.html -> /, /app/index.html -> /app/, /privacy.html -> /privacy, /products/sysfix -> /products/Sysfix.
+// Anything after "?" is kept (the app and the product pages may use it). null when the address is already right.
+const FIXED_HTML = /^\/(index|privacy|cookies|copyright|contact|developers|products)\.html$/i;
+const FIXED_PRODUCT = /^\/products\/(sysfix|contentforge|starstruckos)(\.html)?$/i;
+export function fixedPageRedirect(request, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  const path = url.pathname;
+  let to = '';
+  if (path === '/app/index.html') to = '/app/';
+  else if (FIXED_HTML.test(path)) to = path.toLowerCase() === '/index.html' ? '/' : path.replace(/\.html$/i, '').toLowerCase();
+  else if (FIXED_PRODUCT.test(path)) to = canonicalOf(path.replace(/\.html$/i, '')).slice(SITE.length);
+  if (!to || to === path) return null;
+  return Response.redirect(url.origin + to + url.search, 301);
+}
+// www.gutsandbolts.net and plain http:// move to https://gutsandbolts.net, so each page has one address.
+// (Only pages: the API, live connections and the MCP server answer wherever older apps reach them.)
+export function hostRedirect(request, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  if (request.headers.get('upgrade') || /^\/(api|ws|mcp)(\/|$)/.test(url.pathname)) return null;
+  const www = url.hostname === 'www.gutsandbolts.net', plain = url.hostname === 'gutsandbolts.net' && url.protocol === 'http:';
+  return www || plain ? Response.redirect(SITE + url.pathname + url.search, 301) : null;
+}
 export const HOME_DATA = [
   { '@context': 'https://schema.org', '@type': 'WebSite', name: NAME, alternateName: ['Guts and Bolts', 'G&B'], url: SITE + '/' },
   { '@context': 'https://schema.org', '@type': 'Organization', name: NAME, url: SITE + '/', logo: LOGO,

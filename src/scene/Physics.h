@@ -141,6 +141,13 @@ public:
     // constraints (ropes, rods, springs, welds, hinges). Ids of parts that fell
     // out of the world are appended to `fallen`. See RigidBodies.cpp.
     void stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen);
+    // Physics on every core, when Rust is built in and this is on: Rust pushes touching
+    // parts apart (rust/src/contact_solver.rs) and shares out finding which parts touch
+    // (rust/src/parallel_ffi.rs). Off: the old one-core C++ loops. Both move every part
+    // exactly the same (PhysicsCoresTests).
+    static bool& useRustContactSolver();
+    static bool rustContactSolverBuiltIn();
+    static int rustContactSolverThreads();
     // Breakable parts (Shatter.h) something hit harder than their BreakSpeed during the
     // last stepParts: the part, where, and how fast. The host breaks them afterwards.
     struct Smash { uint64_t id; glm::vec3 at; float speed; };
@@ -231,6 +238,19 @@ private:
     bool terrainGround(const glm::vec3& feet, float yaw, const glm::vec3& body, float& y) const;
 
     std::vector<Collider>                  m_colliders;
+    // Last gather's numbers for each object it walked, in walk order (Physics::gather uses
+    // them again for whatever hasn't moved). `node` is null where it can't be reused.
+    struct GatherMemo {
+        const SceneNode* node = nullptr;
+        bool             part = false, rotated = false;
+        PrimitiveType    type{};
+        glm::vec3        local[3]{};   // its Transform (position, rotation, scale)
+        glm::mat4        parentWorld{1.0f}, world{1.0f};
+        AABB             box{};
+        OBB              obb{};
+    };
+    std::vector<GatherMemo>                m_memo;
+    const Scene*                           m_memoScene = nullptr;
     const Terrain*                         m_terrain = nullptr;   // this frame's terrain (null = none)
     CollisionGroups                        m_groups;              // this frame's collision groups
     std::vector<Collider>                  m_bodies;   // characters' body boxes (players bumping into players)

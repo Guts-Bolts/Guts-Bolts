@@ -109,6 +109,7 @@ private:
         std::string background;                              // a decal behind their avatar on their profile (ServerBackgrounds.cpp)
         std::string ratingLimit;                             // the highest content level they want to see, '' = all (ServerRatings.cpp)
         std::string privacyInventory = "everyone";           // who can see what you own (and trade with you)
+        std::string privacySearch = "nobody";                // "everyone": search engines may show your profile (worker/seo.js)
         std::string blurb;                                   // "About me"
         nlohmann::json social = nlohmann::json::object();   // pinned friends, played with recently, playtime (ServerCloseFriends.cpp)
         nlohmann::json levels = nlohmann::json::object();   // XP, daily streak, wall, showcase (ServerLevels.cpp)

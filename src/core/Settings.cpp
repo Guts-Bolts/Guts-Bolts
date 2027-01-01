@@ -34,7 +34,9 @@ void GraphicsSettings::applyGroups() {
     static const int   kShadowRes[kLevels] = {1024, 1024, 2048, 4096, 4096};
     static const int   kShadowStyle[kLevels] = {0, 1, 2, 2, 2};
     static const int   kLights[kLevels] = {6, 12, 32, 32, 32};
-    static const int   kView[kLevels] = {3, 5, 8, kMaxRenderDistance, kMaxRenderDistance};
+    // (Low still sees 340 studs and Medium 450: much less and a big map turns into sky
+    // just past the player, which looks like everything went invisible.)
+    static const int   kView[kLevels] = {6, 7, 8, kMaxRenderDistance, kMaxRenderDistance};
     static const float kScale[kLevels] = {0.6f, 0.75f, 1.0f, 1.0f, 1.5f};
     shadows = true;
     shadowRes = kShadowRes[sh];
@@ -62,11 +64,12 @@ int GraphicsSettings::groupCap(int g) const {
 // frame on a phone chip, see tools/perf/README.md): 3D clouds and light-catching fog
 // (Effects above Medium), mirror reflections (Reflections above Medium), screen-traced
 // bounce light (Lighting above Low), 2048+ shadow maps, and drawing every pixel (75% with
-// temporal smoothing still looks sharp). The game keeps its colours and look.
+// temporal smoothing still looks sharp). The game keeps its colours and look, and every
+// pixel: going down never makes it look fuzzy.
 int GraphicsSettings::saverCap(int g) {
     using namespace Scalability;
     //                                 Shadow GI Refl Post Tex View AA Res
-    static constexpr int caps[kGroups] = {1,   0,  1,   1,   2,  2,   1,  1};
+    static constexpr int caps[kGroups] = {1,   0,  1,   1,   2,  2,   1,  2};
     return g >= 0 && g < kGroups ? caps[g] : 4;
 }
 
@@ -96,6 +99,7 @@ bool GraphicsSettings::updateSaver() {
     // Work the settings out again with (or without) the caps. Auto keeps its place on
     // its ladder; Custom keeps your own mix (the caps still apply through groupLevel).
     if (quality == Auto) applyAutoLevel(m_autoLevel);
+    else if (quality == Level) applyGraphicsLevel(graphicsLevel);
     else if (quality != Custom) applyPreset(quality);
     return true;
 }
@@ -125,6 +129,9 @@ void GraphicsSettings::setGroup(int g, int level) {
 
 void GraphicsSettings::applyLevels(int level) {
     for (int& l : sg) l = level;
+    // Every preset draws every pixel (Cinematic draws more): lower ones turn effects down
+    // instead, so they never look fuzzy. (Custom can still pick a lower Resolution.)
+    sg[Scalability::ScreenPercentage] = std::max(level, 2);
     applyGroups();
 }
 
@@ -134,12 +141,13 @@ void GraphicsSettings::setDevice(const std::string& gpuName, Scalability::Platfo
     m_entryGpu = Scalability::entryLevelIntel(gpuName);
     // A preset picks again with the caps; Custom keeps your own mix (the renderer's
     // values still can't go over the caps: see groupLevel).
-    if (quality != Custom) applyPreset(quality);
+    if (quality == Level) applyGraphicsLevel(graphicsLevel);
+    else if (quality != Custom) applyPreset(quality);
 }
 
 namespace {
-// The benchmark's level -> where Auto starts on its ladder (High 0, Medium 2, Low 4, Very Low 6).
-int autoStartFor(int benchLevel) { return benchLevel >= 2 ? 0 : benchLevel == 1 ? 2 : benchLevel == 0 ? 4 : 6; }
+// The benchmark's level -> the graphics level Auto starts on (High 9, Medium 7, Low 4, Very Low 1).
+int autoStartFor(int benchLevel) { return benchLevel >= 2 ? 9 : benchLevel == 1 ? 7 : benchLevel == 0 ? 4 : 1; }
 }
 
 void GraphicsSettings::setBenchmark(const std::string& gpuName, float highMs, float budgetMs) {
@@ -162,15 +170,16 @@ void GraphicsSettings::applyPreset(int q) {
     if (q == Auto) {   // starts where the benchmark said (High if it never ran) and finds its own level while you play
         m_autoClock = 0.0f; m_autoFrames = 0; m_autoGood = 0; m_autoHold = 0.0f; m_autoBad = -1;
         // A chip capped at Medium (the small Intel ones) starts no higher than Medium.
-        applyAutoLevel(m_entryGpu ? std::max(m_autoStart, 2) : m_autoStart);
+        applyAutoLevel(m_entryGpu ? std::min(m_autoStart, 7) : m_autoStart);
         return;
     }
+    if (q == Level) { applyGraphicsLevel(graphicsLevel); return; }
     quality = q;
     switch (q) {
-        case VeryLow:   // under Low: for very old computers and phones
+        case VeryLow:   // under Low: for very old computers and phones (still every pixel)
             applyLevels(0);
             shadows = false; giQuality = -1; aaQuality = -1; bloom = false;
-            renderScale = 0.5f; maxLights = 2; renderDistance = 2;
+            maxLights = 2; renderDistance = 5; waterQuality = 0;
             break;
         case Low:    applyLevels(0); break;
         case Medium: applyLevels(1); break;
@@ -189,7 +198,7 @@ void GraphicsSettings::load() {
         // moves the start if this phone is quick), so it can still step down on a heavy
         // game and back up on a light one instead of being stuck on one preset. Battery
         // saver stays on Auto: 30 FPS and the simpler effects once the battery is low.
-        m_autoStart = 4;   // (Low on Auto's ladder)
+        m_autoStart = 4;   // (graphics level 4, Low)
         applyPreset(Auto);
         showFps = false;
         checkUpdates = false;
@@ -224,7 +233,7 @@ void GraphicsSettings::load() {
             if (j["myCaps"][(size_t)i].is_number_integer()) myCaps[i] = std::clamp(j["myCaps"][(size_t)i].get<int>(), 0, 4);
     rd("benchGpu", benchGpu); rd("benchMs", benchMs); rd("benchLevel", benchLevel);
     benchLevel = std::clamp(benchLevel, -1, 2);
-    m_autoStart = benchGpu.empty() ? 0 : autoStartFor(benchLevel);
+    m_autoStart = benchGpu.empty() ? kAutoTop : autoStartFor(benchLevel);
     rd("renderScale", renderScale); rd("maxLights", maxLights); rd("allowGore", allowGore); rd("checkUpdates", checkUpdates); rd("seasonTheme", seasonTheme);
     if (j.contains("language") && j["language"].is_string())
         std::snprintf(language, sizeof language, "%s", j["language"].get<std::string>().c_str());
@@ -233,7 +242,9 @@ void GraphicsSettings::load() {
     rd("volume", volume); rd("fullscreen", fullscreen);
     rd("voiceChat", voiceChat); rd("voiceOpenMic", voiceOpenMic); rd("voiceCaptions", voiceCaptions); rd("voiceVolume", voiceVolume);
     rd("translateChat", translateChat);
-    rd("dynamicRes", dynamicRes); rd("studioBlenderKeys", studioBlenderKeys); rd("studioSimpleLayout", studioSimpleLayout);
+    // (Dynamic resolution is saved as "dynamicResolution" since it became off by default:
+    // the old "dynamicRes" was saved as on for everyone, so it's left behind.)
+    rd("dynamicResolution", dynamicRes); rd("studioBlenderKeys", studioBlenderKeys); rd("studioSimpleLayout", studioSimpleLayout);
     if (j.contains("keys")) KeyBinds::fromJson(j["keys"], keys);
     rd("breakMinutes", breakMinutes);
     breakMinutes = std::clamp(breakMinutes, 0, 24 * 60);
@@ -245,7 +256,9 @@ void GraphicsSettings::load() {
     waterQuality = std::clamp(waterQuality, 0, 3);
     renderScale = std::clamp(renderScale, 0.5f, 2.0f);
     maxLights = std::clamp(maxLights, 0, 32);
-    if (quality < Low || quality > Cinematic) quality = High;
+    rd("graphicsLevel", graphicsLevel);
+    graphicsLevel = std::clamp(graphicsLevel, 1, kGraphicsLevels);
+    if (quality < Low || quality > Level) quality = High;
     if (quality == Auto) applyPreset(Auto);   // starts again from the benchmark's level: this computer may be faster today
     else if (quality != Custom) applyPreset(quality);   // a preset: worked out again (newer versions add to them)
 }
@@ -281,9 +294,10 @@ int GraphicsSettings::menuIndexOf(int q) {
 const char* GraphicsSettings::qualityHelp(int q) {
     switch (q) {
         case Auto:    return "Watches your frame rate while you play and turns the graphics down when the game gets laggy (and back up when it can).";
-        case VeryLow: return "For old or slow computers and phones: no shadows, half sharpness, short view distance, the least water.";
-        case Low:     return "Fast: one simple shadow map, dark corners instead of bounced light, FXAA, 60% of the pixels, short view distance.";
-        case Medium:  return "A balance of looks and speed: soft shadows, some bounced light, temporal anti-aliasing at 75% of the pixels.";
+        case VeryLow: return "For old or slow computers and phones: no shadows or glow, the fewest lights, the least water and a shorter view. Still full sharpness.";
+        case Low:     return "Fast: one simple shadow map, dark corners instead of bounced light, FXAA and a shorter view. Still full sharpness.";
+        case Medium:  return "A balance of looks and speed: soft shadows, some bounced light and temporal anti-aliasing, at full sharpness.";
+        case Level:   return "Your graphics level, from 1 (lightest) to 10 (Epic). Lower levels turn effects down and never look fuzzy.";
         case High:    return "Soft shadows, bounced light, temporal upscaling (TSR), full sharpness and nice water.";
         case Ultra:   return "Epic: everything turned up. The sharpest, softest shadows, the most bounced light, the most water and an unlimited view. Needs a strong graphics card.";
         case Cinematic: return "Not for playing: for screenshots, photo mode and trailers. Draws 1.5x the pixels and shrinks them, traces many more rays and keeps far more of the past frames. Very slow; hold still a moment for the cleanest picture.";
@@ -291,25 +305,68 @@ const char* GraphicsSettings::qualityHelp(int q) {
     }
 }
 
-// Auto's steps, best first. Each is a preset with a few things changed.
-void GraphicsSettings::applyAutoLevel(int level) {
-    m_autoLevel = std::clamp(level, 0, kAutoLevels - 1);
-    switch (m_autoLevel) {
-        case 0: applyPreset(High); break;
-        case 1: applyPreset(High); renderScale = 0.85f; shadowQuality = 1; break;
-        case 2: applyPreset(Medium); break;
-        case 3: applyPreset(Medium); renderScale = 0.7f; waterQuality = 0; break;
-        case 4: applyPreset(Low); break;
-        case 5: applyPreset(Low); renderScale = 0.55f; shadows = false; break;
+// The graphics levels, 10 (best) to 1 (lightest). Each is a preset with a few things changed;
+// every one draws every pixel, so going down never makes the game look fuzzy.
+void GraphicsSettings::applyStep(int level) {
+    switch (std::clamp(level, 1, kGraphicsLevels)) {
+        case 10: applyPreset(Ultra); break;
+        case 9:  applyPreset(High); break;
+        case 8:  applyPreset(High); shadowQuality = std::min(shadowQuality, 1); waterQuality = std::min(waterQuality, 1); break;
+        case 7:  applyPreset(Medium); break;
+        case 6:  applyPreset(Medium); waterQuality = 0; maxLights = std::min(maxLights, 8); break;
+        case 5:  applyPreset(Low); renderDistance = std::max(renderDistance, 7); break;
+        case 4:  applyPreset(Low); break;
+        case 3:  applyPreset(Low); shadows = false; break;
+        case 2:  applyPreset(Low); shadows = false; giQuality = -1; bloom = false; maxLights = std::min(maxLights, 4); break;
         default: applyPreset(VeryLow); break;
     }
+}
+
+void GraphicsSettings::applyGraphicsLevel(int level) {
+    graphicsLevel = std::clamp(level, 1, kGraphicsLevels);
+    applyStep(graphicsLevel);
+    quality = Level;
+}
+
+// Auto's steps: the same graphics levels, 9 (High) down to 1.
+void GraphicsSettings::applyAutoLevel(int level) {
+    m_autoLevel = std::clamp(level, 1, kAutoTop);
+    applyStep(m_autoLevel);
     quality = Auto;
 }
 
+int GraphicsSettings::shownLevel() const {
+    switch (quality) {
+        case Auto:    return m_autoLevel;
+        case Level:   return graphicsLevel;
+        case VeryLow: return 1;
+        case Low:     return 4;
+        case Medium:  return 7;
+        case High:    return 9;
+        case Ultra: case Cinematic: return 10;
+        default:      return graphicsLevel;
+    }
+}
+
 const char* GraphicsSettings::autoLevelName(int level) {
-    static const char* const names[kAutoLevels] = {"High", "High (a bit less sharp)", "Medium", "Medium (less sharp, light water)",
-                                                   "Low", "Low (no shadows)", "Very Low"};
-    return names[std::clamp(level, 0, kAutoLevels - 1)];
+    static const char* const names[kGraphicsLevels] = {"1 (the lightest)", "2", "3", "4 (Low)", "5", "6", "7 (Medium)", "8",
+                                                       "9 (High)", "10 (Epic)"};
+    return names[std::clamp(level, 1, kGraphicsLevels) - 1];
+}
+
+const char* GraphicsSettings::graphicsLevelHelp(int level) {
+    switch (std::clamp(level, 1, kGraphicsLevels)) {
+        case 10: return "Epic: everything turned up, and no limit on how far you can see. Needs a strong graphics card.";
+        case 9:  return "High: soft shadows, bounced light, shiny reflections, 3D clouds and nice water.";
+        case 8:  return "High with simpler shadows and lighter water.";
+        case 7:  return "Medium: soft shadows, some bounced light and lighter effects.";
+        case 6:  return "Medium with the simplest water and fewer lamps lit.";
+        case 5:  return "Low, but you still see 450 studs away.";
+        case 4:  return "Low: one simple shadow map, dark corners instead of bounced light, 340 studs away.";
+        case 3:  return "Low without shadows.";
+        case 2:  return "No shadows, no glow, no shading in corners, fewer lamps.";
+        default: return "The lightest: no shadows or glow, two lamps at most, the least water, 250 studs away.";
+    }
 }
 
 float GraphicsSettings::dynFloor() const {
@@ -382,22 +439,22 @@ bool GraphicsSettings::autoAdjust(float dt) {
     // smoother change than turning effects off. Only when it's as low as it goes does
     // Auto step down.
     const bool pixelsLeft = dynamicResOn() && gpuAvg >= 0.0f && m_dynScale > dynFloor() + 0.001f;
-    if (m_autoFps < target * 0.8f && m_autoLevel < kAutoLevels - 1 && !gameBound && !pixelsLeft) {   // laggy: a step down
+    if (m_autoFps < target * 0.8f && m_autoLevel > 1 && !gameBound && !pixelsLeft) {   // laggy: a level down
         m_autoBad = m_autoLevel;
         m_autoBadTime = 90.0f;
         m_autoGood = 0;
         m_autoHold = 20.0f;
-        applyAutoLevel(m_autoLevel + 1);
+        applyAutoLevel(m_autoLevel - 1);
         return true;
     }
     if (m_autoFps >= target * 0.95f) ++m_autoGood; else m_autoGood = 0;
     // Smooth for 10 seconds: try one step up (unless that step was too slow lately).
     // (Not while dynamic resolution is drawing fewer pixels: no time to spare yet.)
     const bool fullSize = !dynamicResOn() || m_dynScale >= 0.999f;
-    if (m_autoGood >= 5 && m_autoHold <= 0.0f && m_autoLevel > 0 && m_autoLevel - 1 != m_autoBad && fullSize) {
+    if (m_autoGood >= 5 && m_autoHold <= 0.0f && m_autoLevel < kAutoTop && m_autoLevel + 1 != m_autoBad && fullSize) {
         m_autoGood = 0;
         m_autoHold = 10.0f;
-        applyAutoLevel(m_autoLevel - 1);
+        applyAutoLevel(m_autoLevel + 1);
         return true;
     }
     return false;
@@ -453,7 +510,7 @@ void GraphicsSettings::save() const {
         {"voiceChat", voiceChat}, {"voiceOpenMic", voiceOpenMic}, {"voiceCaptions", voiceCaptions}, {"voiceVolume", voiceVolume}, {"translateChat", translateChat},
         {"colorBlind", colorBlind}, {"textSize", textSize}, {"captions", captions}, {"clipRecorder", clipRecorder},
         {"waterQuality", waterQuality}, {"graphicsApi", graphicsApi}, {"renderDistance", renderDistance},
-        {"dynamicRes", dynamicRes}, {"studioBlenderKeys", studioBlenderKeys}, {"studioSimpleLayout", studioSimpleLayout}, {"breakMinutes", breakMinutes},
+        {"dynamicResolution", dynamicRes}, {"graphicsLevel", graphicsLevel}, {"studioBlenderKeys", studioBlenderKeys}, {"studioSimpleLayout", studioSimpleLayout}, {"breakMinutes", breakMinutes},
     };
     if (nlohmann::json k = KeyBinds::toJson(keys); !k.empty()) j["keys"] = k;
     std::ofstream f(settingsFile());

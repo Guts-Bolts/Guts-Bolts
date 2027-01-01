@@ -78,7 +78,7 @@ export function installCalendar(Cls) {
     const going = e.going || [];
     const out = { id: e.id, title: e.title, kind: e.kind, kindName: CALENDAR_KINDS[e.kind] || 'Other', start: e.start, end: e.end,
       link: e.link || '', official: !!e.official, going: going.length, amGoing: !!me && me.userId !== 0 && going.includes(me.id),
-      state: t < e.start ? 'soon' : t < e.end ? 'now' : 'over', at: e.at,
+      state: t < e.start ? 'soon' : t < e.end ? 'now' : 'over', at: e.at, edited: e.edited || 0,
       by: u ? { id: u.id, name: u.name, userId: u.userId, verified: this.isVerified(u) } : { id: e.by, name: '?', userId: 0, verified: false },
       group: g ? { id: g.id, name: g.name } : null };
     if (full) Object.assign(out, { text: e.text, edited: e.edited || 0, mine: !!me && e.by === me.id,

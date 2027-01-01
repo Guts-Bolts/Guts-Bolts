@@ -59,14 +59,10 @@ int main(int argc, char** argv) {
     session.start();
     auto step = [&] { for (int i = 0; i < 3; ++i) session.update(1.0f / 60.0f, 0.0f, false); };
 
-    expect(session, "a stand-in that does nothing yet says so, once per class",
-           "for _, c in ipairs({'Pose', 'BoxHandleAdornment', 'ImageHandleAdornment', 'UISizeConstraint', 'SelectionBox', 'Dialog', 'Pose'}) do Instance.new(c) end",
-           "Pose can be made and keeps its properties, but it doesn't do anything in Guts&Bolts yet\n"
-           "BoxHandleAdornment can be made and keeps its properties, but it doesn't do anything in Guts&Bolts yet\n"
-           "ImageHandleAdornment can be made and keeps its properties, but it doesn't do anything in Guts&Bolts yet\n"
-           "UISizeConstraint can be made and keeps its properties, but it doesn't do anything in Guts&Bolts yet\n"
-           "SelectionBox can be made and keeps its properties, but it doesn't do anything in Guts&Bolts yet\n"
-           "Dialog can be made and keeps its properties, but it doesn't do anything in Guts&Bolts yet");
+    // Every stand-in does its job now (scripting/StandInsLive.cpp), so none of them warns.
+    expect(session, "stand-ins that used to do nothing make no warning now",
+           "for _, c in ipairs({'Pose', 'BoxHandleAdornment', 'ImageHandleAdornment', 'UISizeConstraint', 'SelectionBox', 'Dialog', 'Pose'}) do Instance.new(c) end print('quiet')",
+           "quiet");
     expect(session, "ObjectValue holds an object and is a ValueBase",
            "_G.o = Instance.new('ObjectValue') _G.o.Value = workspace print(_G.o.ClassName, _G.o:IsA('ValueBase'), _G.o.Value == workspace)",
            "ObjectValue true true");

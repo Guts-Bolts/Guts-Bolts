@@ -164,7 +164,7 @@ test('Google-readable pages: /audio, /audio/<id>, and the sitemap', async () => 
   assert.match(page.html, new RegExp('Sound ID</dt><dd>' + t.num));
   const hidden = upload(s, s.staff, { name: 'Secret', access: 'private' });
   assert.equal((await build(ask, '/audio/' + hidden.id)).status, 404);
-  assert.match(await sitemap(ask), new RegExp('/audio/' + t.id));
+  assert.match(await sitemap(ask, '/sitemaps/media.xml'), new RegExp('/audio/' + t.id));   // (/sitemap.xml is an index: well-charted.test.mjs)
 });
 
 test('Audio is an open product, with its own pages and second bar', () => {

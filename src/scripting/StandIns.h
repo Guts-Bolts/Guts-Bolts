@@ -3,9 +3,10 @@
 // for them (ObjectValue, Configuration, MeshPart, Atmosphere, SelectionBox, Dialog...).
 // Each one is an object of a kind we do have (a Model, a Part, a Light, a Frame...) with a
 // "RobloxClass" attribute, and its properties are kept as attributes, so scripts can make
-// them, set them, read them back and find them by class. The ones marked `works` do
-// something here too (an Atmosphere sets the fog, a MeshPart loads its MeshId...); the
-// others print one warning the first time a script makes one.
+// them, set them, read them back and find them by class. They all do their job too: an
+// Atmosphere sets the fog, a MeshPart loads its MeshId, and StandInsLive.cpp, the game UI
+// (game/GameGui.cpp, game/Adornments.cpp) and the navmesh do the rest. A class marked
+// `works = false` would print one warning the first time a script makes one.
 #include <string>
 #include <vector>
 

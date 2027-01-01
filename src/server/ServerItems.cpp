@@ -299,6 +299,7 @@ json GbServer::itemOp(const std::string& name, User& me, const json& args) {
         auto it = findAsset(str("id"));
         if (it == m_assets.end() || it->second.kind != "game") return fail("That game doesn't exist (any more).");
         Asset& a = it->second;
+        if (!canSee(a, me)) return fail(noPlayText(a));   // (a game staff took down, or one you can't see)
         if (std::find(me.played.begin(), me.played.end(), a.id) == me.played.end() && a.creator != me.id)
             return fail("Play the game first, then you can vote.");
         const long long n = num("vote"), v = n > 0 ? 1 : n < 0 ? -1 : 0;

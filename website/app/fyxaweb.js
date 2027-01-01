@@ -73,7 +73,7 @@ export function safePage(page) {
 
 const short = (s, n) => { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const price = (a) => (a.price > 0 ? a.price + ' Bolts' : 'free');
-const pageOf = (a) => (a.kind === 'game' ? '#/game/' : ['model', 'decal', 'audio', 'animation', 'plugin'].includes(a.kind) ? '#/library/' : '#/item/') + a.id;
+const pageOf = (a) => a.kind === 'game' ? '#/game/' + (a.num || a.id) : (['model', 'decal', 'audio', 'animation', 'plugin'].includes(a.kind) ? '#/library/' : '#/item/') + a.id;
 const assetLine = (a) => '- ' + short(a.name, 60) + ' (' + a.kind + ', ' + price(a) + ', by ' + short(a.creatorName, 30)
   + (a.kind === 'game' ? ', ' + (a.plays || 0) + ' plays' + (a.playing ? ', ' + a.playing + ' playing now' : '') : '')
   + ') page ' + pageOf(a) + (a.description ? ': ' + short(a.description, 90) : '');

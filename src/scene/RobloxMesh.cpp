@@ -3,18 +3,25 @@
 #include <draco/mesh/mesh.h>
 #include <draco/attributes/geometry_attribute.h>
 #include "../core/Paths.h"
+#if GB_HAS_RUST
+#include <gb_rust.h>
+#endif
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <new>
+#include <span>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 namespace RobloxMesh {
@@ -32,7 +39,7 @@ struct Corner {
 // Raw triangles (three corners each) -> an EditMesh. Corners at the same spot with
 // the same normal become one point, so smooth shading works but hard edges (where
 // Roblox split the point on purpose) stay hard.
-Shape build(const std::vector<Corner>& verts, const std::vector<uint32_t>& tris, bool flipV, std::string* err = nullptr,
+Shape build(std::span<const Corner> verts, std::span<const uint32_t> tris, bool flipV, std::string* err = nullptr,
             const std::vector<std::vector<EditMesh::Weight>>* skinWeights = nullptr,
             const std::vector<Bone>* bones = nullptr) {
     Shape s;
@@ -317,7 +324,7 @@ Shape parseText(const std::string& text, size_t start, bool halve, std::string* 
 
 } // namespace
 
-Shape parse(const std::string& bytes, std::string* err) {
+Shape parseWithCpp(const std::string& bytes, std::string* err) {
     if (bytes.rfind("version ", 0) != 0) { if (err) *err = "not a Roblox mesh file"; return {}; }
     size_t eol = bytes.find('\n');
     if (eol == std::string::npos) { if (err) *err = "the mesh file is cut short"; return {}; }
@@ -617,6 +624,88 @@ Shape parse(const std::string& bytes, std::string* err) {
     Shape s = build(verts, tris, true, err);
     if (!s.mesh && err) *err = "the mesh has no triangles";
     return s;
+}
+
+Shape parseWithRust(const std::string& bytes, std::string* err, bool* handled) {
+    if (handled) *handled = false;
+#if GB_HAS_RUST
+    // The Rust reader (rust/src/mesh_file.rs) reads the bytes; build() below makes the
+    // shape from them, exactly as parseWithCpp does (tests/RustMeshReaderTests.cpp checks).
+    GbMeshFile* file = nullptr;
+    GbMeshFileView v{};
+    const int32_t code = gb_mesh_file_read(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &file, &v);
+    std::unique_ptr<GbMeshFile, void (*)(GbMeshFile*)> owned(file, gb_mesh_file_free);
+    const std::string message = v.message_len ? std::string(reinterpret_cast<const char*>(v.message), v.message_len) : std::string();
+    if (code == GB_RUST_BAD_INPUT && file) {
+        if (handled) *handled = true;
+        if (err) *err = message;
+        return {};
+    }
+    if (code != GB_RUST_OK || !file) return {};   // Draco, hexadecimal numbers, or a Rust bug: the C++ reader does it
+    if (handled) *handled = true;
+
+    // Rust lays its corners out exactly like ours, so build() reads them where they are;
+    // if a compiler ever packs Corner differently, they're copied one field at a time.
+    constexpr bool sameLayout = sizeof(Corner) == sizeof(GbMeshCorner) && alignof(Corner) <= alignof(GbMeshCorner) &&
+        std::is_standard_layout_v<Corner> && std::is_trivially_copyable_v<Corner> &&
+        offsetof(Corner, pos) == offsetof(GbMeshCorner, pos) && offsetof(Corner, normal) == offsetof(GbMeshCorner, normal) &&
+        offsetof(Corner, uv) == offsetof(GbMeshCorner, uv) && offsetof(Corner, color) == offsetof(GbMeshCorner, color) &&
+        offsetof(Corner, tangent) == offsetof(GbMeshCorner, tangent) && offsetof(Corner, sourceIndex) == offsetof(GbMeshCorner, source_index);
+    std::vector<Corner> copied;
+    std::span<const Corner> verts;
+    if constexpr (sameLayout) {
+        if (v.corner_count) verts = {std::launder(reinterpret_cast<const Corner*>(v.corners)), v.corner_count};
+    } else {
+        copied.resize(v.corner_count);
+        for (size_t i = 0; i < v.corner_count; ++i) {
+            const GbMeshCorner& r = v.corners[i];
+            copied[i].pos = {r.pos[0], r.pos[1], r.pos[2]};
+            copied[i].normal = {r.normal[0], r.normal[1], r.normal[2]};
+            copied[i].uv = {r.uv[0], r.uv[1]};
+            copied[i].color = {r.color[0], r.color[1], r.color[2], r.color[3]};
+            copied[i].tangent = {r.tangent[0], r.tangent[1], r.tangent[2], r.tangent[3]};
+            copied[i].sourceIndex = r.source_index;
+        }
+        verts = copied;
+    }
+    std::span<const uint32_t> tris;
+    if (v.index_count) tris = {v.indices, v.index_count};
+    if (err && !message.empty()) *err = message;   // a note that didn't stop it loading
+    Shape s;
+    if (v.has_skin && v.weight_starts) {
+        std::vector<Bone> bones(v.bone_count);
+        for (size_t i = 0; i < v.bone_count; ++i) {
+            const GbMeshBone& b = v.bones[i];
+            bones[i].name.assign(reinterpret_cast<const char*>(b.name), b.name_len);
+            bones[i].parent = b.parent;
+            bones[i].position = {b.position[0], b.position[1], b.position[2]};
+            for (int row = 0; row < 3; ++row)
+                for (int col = 0; col < 3; ++col) bones[i].rotation[col][row] = b.rotation[row * 3 + col];
+        }
+        std::vector<std::vector<EditMesh::Weight>> weights(v.corner_count);
+        for (size_t i = 0; i < v.corner_count; ++i) {
+            weights[i].reserve(v.weight_starts[i + 1] - v.weight_starts[i]);
+            for (size_t k = v.weight_starts[i]; k < v.weight_starts[i + 1]; ++k)
+                weights[i].push_back({v.weight_bones[k], v.weight_values[k]});
+        }
+        s = build(verts, tris, v.flip_v != 0, err, &weights, &bones);
+    } else {
+        s = build(verts, tris, v.flip_v != 0, err);
+    }
+    if (!s.mesh && err) *err = "the mesh has no triangles";
+    return s;
+#else
+    (void)bytes;
+    (void)err;
+    return {};
+#endif
+}
+
+Shape parse(const std::string& bytes, std::string* err) {
+    bool handled = false;
+    Shape s = parseWithRust(bytes, err, &handled);
+    if (handled) return s;
+    return parseWithCpp(bytes, err);
 }
 
 std::string assetId(const std::string& content) {

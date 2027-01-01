@@ -90,6 +90,7 @@ set(GB_SERVER_SOURCES
     src/server/ServerForum.cpp
     src/server/ServerItems.cpp
     src/online/Protocol.cpp
+    src/online/LocalAssets.cpp
     src/online/MemoryStore.cpp
     src/core/Account.cpp
     src/core/TextFilter.cpp
@@ -126,8 +127,12 @@ if(GB_SERVER_ONLY)
     gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
     # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+    # Mesh hairs, hats, accessories and gear (tools/make_mesh_catalog.py): both servers sell them.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/catalog/mesh-catalog.gbitems" kMeshCatalogData "${GB_GENERATED}/MeshCatalogData.h")
     # The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
     gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
+    # The New Year 2027 hats, accessories and clothes (tools/make_new_year_2027.py), in both servers' catalogs.
+    gb_embed("${CMAKE_SOURCE_DIR}/assets/new-year/new-year-2027.gbitems" kNewYear2027Data "${GB_GENERATED}/NewYear2027Data.h")
     add_custom_target(gb_version ALL
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
                 -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -540,8 +545,12 @@ gb_embed("${CMAKE_SOURCE_DIR}/assets/emotes/pictures.gbemotes" kEmotePictures "$
 gb_embed("${CMAKE_SOURCE_DIR}/assets/christmas/christmas-2026.gbitems" kChristmas2026Data "${GB_GENERATED}/Christmas2026Data.h")
 # The body bundles (tools/make_body_bundles.py): both servers put them in the catalog too.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/bundles/body-bundles.gbitems" kBodyBundlesData "${GB_GENERATED}/BodyBundlesData.h")
+# Mesh hairs, hats, accessories and gear (tools/make_mesh_catalog.py): both servers sell them.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/catalog/mesh-catalog.gbitems" kMeshCatalogData "${GB_GENERATED}/MeshCatalogData.h")
 # The wardrobe: mesh hairstyles, hats and accessories (tools/make_wardrobe_items.py), in both servers' catalogs.
 gb_embed("${CMAKE_SOURCE_DIR}/assets/wardrobe/wardrobe-items.gbitems" kWardrobeData "${GB_GENERATED}/WardrobeData.h")
+# The New Year 2027 hats, accessories and clothes (tools/make_new_year_2027.py), in both servers' catalogs.
+gb_embed("${CMAKE_SOURCE_DIR}/assets/new-year/new-year-2027.gbitems" kNewYear2027Data "${GB_GENERATED}/NewYear2027Data.h")
 add_custom_target(gb_version ALL
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${GB_GENERATED}
             -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/GenVersion.cmake
@@ -705,6 +714,8 @@ add_library(gb_engine STATIC
     src/scripting/Experiments.cpp
     src/scripting/Drawings.cpp
     src/scripting/LuaRealism.cpp
+    src/scripting/StandInsLive.cpp
+    src/scripting/StandInsLiveC.cpp
     src/scripting/LuaDisasters.cpp
     src/scripting/ServerMemory.cpp
     src/scripting/ScriptActions.cpp
@@ -720,6 +731,7 @@ add_library(gb_engine STATIC
     src/game/Hud.cpp
     src/game/EmoteMenu.cpp
     src/game/GameGui.cpp
+    src/game/Adornments.cpp
     src/game/GuiDesign.cpp
     src/game/CoreTheme.cpp
     src/game/RichText.cpp
@@ -737,6 +749,7 @@ add_library(gb_engine STATIC
     src/online/MemoryStore.cpp
     src/online/OnlineClient.cpp
     src/online/AssetCache.cpp
+    src/online/LocalAssets.cpp
     src/game/Catalog.cpp
     src/game/TouchControls.cpp
     src/net/Socket.cpp
@@ -985,7 +998,12 @@ if(GB_MOBILE)
             -sFETCH=1 -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=0 -lwebsocket.js -lidbfs.js
             "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/games@/gb/games"
             "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/catalog@/gb/catalog"
-            "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/assets@/gb/assets")
+            "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/assets@/gb/assets"
+            # The catalog item files (.gbitems: the event items, wardrobe, bundles, mesh catalog)
+            # are for the servers, which build them in; the Player gets items from the server. Left
+            # out, the .data file stays well under Cloudflare's 25 MiB limit per file
+            # (worker/test/web-player-size.test.mjs checks it).
+            "SHELL:--exclude-file *.gbitems")
     else()
         add_executable(GutsAndBoltsPlayer ${PLAYER_SOURCES})
         target_link_libraries(GutsAndBoltsPlayer PRIVATE gb_engine)
@@ -1124,6 +1142,7 @@ set(EDITOR_SOURCES
     src/editor/AiMeshTools.cpp
     src/editor/AiGameTools.cpp
     src/editor/AiPlayTools.cpp
+    src/editor/AiStudioTools.cpp
     src/core/CredentialStore.cpp
     src/editor/StudioMcp.cpp
     src/editor/StudioRelay.cpp
@@ -1167,6 +1186,7 @@ set(EDITOR_SOURCES
     src/editor/EditorCompare.cpp
     src/editor/SceneDiff.cpp
     src/editor/EditorOnline.cpp
+    src/editor/EditorLocalFiles.cpp
     src/editor/EditorPlatform.cpp
     src/editor/EditorPhoneTest.cpp
     src/editor/EditorStressTest.cpp
@@ -1602,12 +1622,24 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT GB_MOBILE)
     add_dependencies(ServerBodyBundlesTests gb_version)
     target_link_libraries(ServerBodyBundlesTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerBodyBundlesTests COMMAND ServerBodyBundlesTests)
+    # Mesh catalog items: both servers sell the hairs, hats, accessories and gear (assets/catalog/mesh-catalog.gbitems).
+    add_executable(ServerMeshCatalogTests tests/ServerMeshCatalogTests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerMeshCatalogTests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerMeshCatalogTests gb_version)
+    target_link_libraries(ServerMeshCatalogTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerMeshCatalogTests COMMAND ServerMeshCatalogTests)
     # The wardrobe's hairstyles, hats and accessories: in the C++ server's catalog too, free, wearable.
     add_executable(ServerWardrobeTests tests/ServerWardrobeTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerWardrobeTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerWardrobeTests gb_version)
     target_link_libraries(ServerWardrobeTests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
     add_test(NAME ServerWardrobeTests COMMAND ServerWardrobeTests)
+    # The New Year 2027 hats, accessories and clothes: in the C++ server's catalog too, free, wearable.
+    add_executable(ServerNewYear2027Tests tests/ServerNewYear2027Tests.cpp ${GB_SERVER_TEST_SOURCES})
+    target_include_directories(ServerNewYear2027Tests PRIVATE src/ ${GB_GENERATED})
+    add_dependencies(ServerNewYear2027Tests gb_version)
+    target_link_libraries(ServerNewYear2027Tests PRIVATE nlohmann_json::nlohmann_json monocypher Threads::Threads)
+    add_test(NAME ServerNewYear2027Tests COMMAND ServerNewYear2027Tests)
     add_executable(ServerCosmeticsTests tests/ServerCosmeticsTests.cpp ${GB_SERVER_TEST_SOURCES})
     target_include_directories(ServerCosmeticsTests PRIVATE src/ ${GB_GENERATED})
     add_dependencies(ServerCosmeticsTests gb_version)
@@ -1811,6 +1843,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(StudioRelayApprovalTests PRIVATE src/)
     add_test(NAME StudioRelayApprovalTests COMMAND StudioRelayApprovalTests)
 endif()
+# Files only on a game maker's computer: found, swapped for uploads, refused by the server.
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(LocalAssetsTests tests/LocalAssetsTests.cpp src/online/LocalAssets.cpp)
+    target_include_directories(LocalAssetsTests PRIVATE src/)
+    target_link_libraries(LocalAssetsTests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME LocalAssetsTests COMMAND LocalAssetsTests "${CMAKE_SOURCE_DIR}/games")
+endif()
 
 # MCP HTTP wire-envelope compatibility: stateless 2026-07-28 and legacy sessions.
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
@@ -1860,6 +1899,14 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         add_executable(RustBridgeTests tests/RustBridgeTests.cpp)
         target_link_libraries(RustBridgeTests PRIVATE gb_rust)
         add_test(NAME RustBridgeTests COMMAND RustBridgeTests)
+        # The Rust .mesh reader gives exactly what the C++ one does (and never crashes on broken files).
+        add_executable(RustMeshReaderTests tests/RustMeshReaderTests.cpp)
+        target_link_libraries(RustMeshReaderTests PRIVATE gb_engine)
+        add_test(NAME RustMeshReaderTests COMMAND RustMeshReaderTests)
+        # Unpacking binary place and model files in Rust gives exactly what the C++ loop does.
+        add_executable(RustPlaceChunksTests tests/RustPlaceChunksTests.cpp)
+        target_link_libraries(RustPlaceChunksTests PRIVATE gb_engine)
+        add_test(NAME RustPlaceChunksTests COMMAND RustPlaceChunksTests)
     endif()
 
     # The updater: a failed update doesn't loop, and its script really replaces the files.
@@ -1989,6 +2036,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME FrustumTests COMMAND FrustumTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Big game speed check: Studio with a whole imported game (20,000 parts) stays quick.
+    # Publishing: numbers spelt short, read back exactly (more parts fit in a game).
+    add_executable(ShortNumbersTests tests/ShortNumbersTests.cpp)
+    target_link_libraries(ShortNumbersTests PRIVATE gb_engine)
+    add_test(NAME ShortNumbersTests COMMAND ShortNumbersTests "${CMAKE_SOURCE_DIR}/games/Mega Water Slide.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(BigGameSpeedTests tests/BigGameSpeedTests.cpp
         src/editor/panels/OutlinerPanel.cpp src/editor/Icons.cpp src/editor/ChangeWatch.cpp)
     target_include_directories(BigGameSpeedTests PRIVATE src/)
@@ -2174,6 +2226,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME SplashPoolTests COMMAND SplashPoolTests "${CMAKE_SOURCE_DIR}/games/Mega Water Slide.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     # Play in big games: lookups and lists that don't walk every part for every check.
+    # Physics on several cores: the Rust contact solver moves every part exactly like the old one.
+    add_executable(PhysicsCoresTests tests/PhysicsCoresTests.cpp)
+    target_link_libraries(PhysicsCoresTests PRIVATE gb_engine)
+    add_test(NAME PhysicsCoresTests COMMAND PhysicsCoresTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
     add_executable(QuickStepTests tests/QuickStepTests.cpp)
     target_link_libraries(QuickStepTests PRIVATE gb_engine)
     add_test(NAME QuickStepTests COMMAND QuickStepTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
@@ -2251,6 +2307,15 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(IkControlTests tests/IkControlTests.cpp)
     target_link_libraries(IkControlTests PRIVATE gb_engine)
     add_test(NAME IkControlTests COMMAND IkControlTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # IKControl on B15 bodies: the hand reaches by bending the elbow too; ChainRoot and Pole.
+    add_executable(IkB15Tests tests/IkB15Tests.cpp)
+    target_link_libraries(IkB15Tests PRIVATE gb_engine)
+    add_test(NAME IkB15Tests COMMAND IkB15Tests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    add_executable(StandInsLiveTests tests/StandInsLiveTests.cpp)
+    target_link_libraries(StandInsLiveTests PRIVATE gb_engine)
+    add_test(NAME StandInsLiveTests COMMAND StandInsLiveTests "${CMAKE_SOURCE_DIR}/games/Obby of Doom.gbscene"
              WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Loading big maps in pieces (StreamingEnabled): which pieces a joined player gets.
