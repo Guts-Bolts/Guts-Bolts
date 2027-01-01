@@ -5396,7 +5396,7 @@ const actions = {
   takeDownGame(d) {
     popup(html`<h1 class="popup-title">Take this game down</h1>
       <p>Everyone but staff will see [ Content Deleted ] instead of ${d.name} until staff undo it. Nothing is really deleted.</p>
-      <p>Why? Its creator will see this reason.</p>
+      <p>Why? Its creator gets a bell note with this reason.</p>
       <p><select id="takedownReason">${TAKEDOWN_REASONS.map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></p>
       <p><input id="takedownNote" maxlength="200" placeholder="Note for the creator (optional)"></p>
       <p><button class="btn red" data-act="doTakeDown" data-id="${d.id}">Take it down</button>

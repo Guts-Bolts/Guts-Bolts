@@ -54,3 +54,26 @@ test('a deleted user\'s public page is [ Content Deleted ] too', async () => {
   assert.equal(r.status, 410);
   assert.match(r.html, /This user has been deleted/);
 });
+
+test('voting can\'t reach a taken-down game either, not even for its creator', () => {
+  const s = makeServer();
+  const maker = s.signUp('maker'), fan = s.signUp('fan');
+  const g = s.addGame(maker, 'Gone Game');
+  fan.played = [g.id]; s.saveUser(fan);
+  s.call(s.staff, 'admin.takedown', { id: g.id, reason: 'scam', note: 'secret note' });
+  for (const who of [maker, fan]) {
+    const r = s.call(who, 'game.vote', { id: g.id, vote: 1 });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /Content Deleted/);
+    assert.equal(r.asset, undefined);
+  }
+});
+
+test('the creator\'s profile doesn\'t list a taken-down game for anyone but staff', () => {
+  const s = makeServer();
+  const maker = s.signUp('maker'), fan = s.signUp('fan');
+  const g = s.addGame(maker, 'Gone Game');
+  s.call(s.staff, 'admin.takedown', { id: g.id, reason: 'other' });
+  for (const who of [maker, fan]) assert.ok(!s.call(who, 'profile', { id: String(maker.userId) }).creations.some((a) => a.id === g.id));
+  assert.ok(s.call(s.staff, 'profile', { id: String(maker.userId) }).creations.some((a) => a.id === g.id));
+});

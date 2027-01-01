@@ -603,7 +603,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (deleted) r["user"]["deleted"] = true;   // (only staff get here)
         r["background"] = backgroundOf(*u);   // ServerBackgrounds.cpp
         json made = json::array();
-        for (const auto& [id, a] : m_assets) if (a.creator == u->id) made.push_back(publicAsset(a));
+        for (const auto& [id, a] : m_assets) if (a.creator == u->id && canSee(a, me)) made.push_back(publicAsset(a));   // (like the worker: what the viewer can see)
         r["creations"] = made;
         json groups = json::array();
         for (const Group* g : groupsOf(u->id)) {
@@ -1945,6 +1945,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (!canSee(a, me) && !(Online::loadsWhenPrivate(a.kind) && reviewOf(a.meta).empty())) {
             const std::string review = reviewOf(a.meta);
             return fail(review == "pending" ? "This is waiting for a staff check." : review == "rejected" ? "This didn't pass the staff check."
+                        : review == "removed" ? "[ Content Deleted ] This game has been deleted."
                         : a.kind == "animation" ? "This animation is private." : a.kind == "audio" ? "This sound is private."
                         : a.kind == "decal" ? "This decal is private." : "This model is private.");
         }

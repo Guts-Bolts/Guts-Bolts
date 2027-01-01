@@ -4493,6 +4493,7 @@ export class GbServerObject extends DurableObject {
       // Thumbs up or down, like Roblox; you have to have played it first.
       const a = this.assets.get(str(args, 'id'));
       if (!a || a.kind !== 'game') return fail('That game doesn\'t exist (any more).');
+      if (!this.canPlay(a, me)) return fail(this.noPlay(a));   // (a game staff took down, or one you can't see)
       if (!(me.played || []).includes(a.id) && a.creator !== me.id) return fail('Play the game first, then you can vote.');
       const v = Math.sign(num(args, 'vote'));
       a.votes = a.votes || {};

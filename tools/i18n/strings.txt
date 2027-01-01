@@ -6380,7 +6380,7 @@
 "Why are they being banned? They'll see this reason."
 "Why is it turned down? (The creator sees this. You can leave it empty.)"
 "Why not? (Everyone sees this, and the person who suggested it gets told.)"
-"Why? Its creator will see this reason."
+"Why? Its creator gets a bell note with this reason."
 "Width"
 "Width0"
 "Width1"
