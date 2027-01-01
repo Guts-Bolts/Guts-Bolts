@@ -23,7 +23,7 @@ test('only staff can take a game down, and a reason is needed', () => {
   assert.equal(s.call(s.staff, 'admin.takedown', { id: 'nope', reason: 'other' }).ok, false);
 });
 
-test('a taken-down game is hidden from players but kept, and the creator is told why', () => {
+test('a taken-down game is hidden from everyone but staff but kept, and the creator is told why', () => {
   const { s, maker, player, game } = setup();
   assert.ok(listed(s, player, game.id));
   const r = s.call(s.staff, 'admin.takedown', { id: game.id, reason: 'misleading', note: 'There is nothing in it.' });
@@ -34,12 +34,14 @@ test('a taken-down game is hidden from players but kept, and the creator is told
   assert.ok(!listed(s, player, game.id));
   assert.equal(s.call(player, 'asset.info', { id: game.id }).ok, false);
   assert.equal(s.call(player, 'asset.info', { id: String(game.num) }).ok, false);
-  assert.match(s.call(player, 'get', { id: game.id }).error, /took this game down/);
-  // ...but nothing is gone: the creator and staff still see it, stats and all.
-  assert.ok(listed(s, maker, game.id));
+  assert.match(s.call(player, 'get', { id: game.id }).error, /Content Deleted/);
+  // Its creator can't either: only staff see it.
+  assert.ok(!listed(s, maker, game.id));
+  assert.equal(s.call(maker, 'asset.info', { id: game.id }).code, 'GAME_DELETED');
+  // ...but nothing is gone: staff still see it, stats and all.
   assert.ok(listed(s, s.staff, game.id));
   assert.equal(s.assets.get(game.id).plays, 17);
-  assert.ok(maker.notes.some((n) => n.about === game.id && /took down your game Bait Game/.test(n.text) && /nothing in it/.test(n.text)));
+  assert.ok(maker.notes.some((n) => n.about === game.id && /took down your game Bait Game/.test(n.text) && /nothing in it/.test(n.text) && /Only staff can see it now/.test(n.text)));
   // Taking it down twice says so.
   assert.equal(s.call(s.staff, 'admin.takedown', { id: game.id, reason: 'other' }).ok, false);
   // It can't sneak back through the upload check either.

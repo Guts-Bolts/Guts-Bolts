@@ -239,6 +239,7 @@ function embedGameButton(g) {
 // ---------- one page for each kind of thing ----------
 async function gamePageOrItem(ask, id, wantGame) {
   const r = await ask({ op: 'asset.info', args: { id } });
+  if (r.code === 'GAME_DELETED') return { gone: 'This game has been deleted.' };   // a game staff took down (game-takedown.js)
   if (!r.ok || !r.asset || r.asset.review) return null;
   const a = r.asset;
   if (wantGame !== (a.kind === 'game')) return { moved: a.kind === 'game' ? '/games/' + gameKey(a) : '/items/' + encodeURIComponent(a.id) };
@@ -258,7 +259,7 @@ const BUILDERS = {
         gamePic(g), g.name + ' thumbnail')), games.map((g) => '/games/' + gameKey(g)));
     }
     const g = await gamePageOrItem(ask, id, true);
-    if (!g || g.moved) return g;
+    if (!g || g.moved || g.gone) return g;
     const path = '/games/' + gameKey(g);
     const pic = gamePic(g);
     const description = blurb(g.description) || 'Play ' + g.name + ', a free game by ' + g.creatorName + ' on Guts&Bolts.';
@@ -288,7 +289,7 @@ const BUILDERS = {
   async items(ask, id) {
     if (!id) return null;
     const a = await gamePageOrItem(ask, id, false);
-    if (!a || a.moved) return a;
+    if (!a || a.moved || a.gone) return a;
     const path = '/items/' + encodeURIComponent(a.id);
     const pic = a.thumb ? '/thumb/' + encodeURIComponent(a.id) + '?v=' + a.thumb : '';
     const description = blurb(a.description) || a.name + ', made by ' + a.creatorName + ' on Guts&Bolts.';
@@ -531,6 +532,7 @@ const BUILDERS = {
   async users(ask, id) {
     if (!id || !/^\d{1,11}$/.test(id)) return null;
     const r = await ask({ op: 'profile', args: { id } });
+    if (r.code === 'USER_DELETED') return { gone: 'This user has been deleted.' };
     if (!r.ok || !r.user || r.user.banned) return null;
     const u = r.user;
     const path = '/users/' + u.userId;
@@ -657,8 +659,12 @@ export async function build(ask, path, env = {}) {
   try { p = await BUILDERS[m[1]](ask, id); } catch { return { status: 503, html: page({ title: 'Try again soon', description: 'Guts&Bolts is busy right now.', path, noindex: true, body: '<h1>Try again in a moment</h1><p>The server is busy. <a href="/app/">Open the site</a>.</p>' }, env) }; }
   if (!p) return { status: 404, html: notFound(env, path) };
   if (p.moved) return { moved: p.moved };
+  if (p.gone) return { status: 410, html: contentDeleted(env, path, p.gone) };
   return { status: 200, html: page(p, env) };
 }
+// A deleted user or a game staff took down: the same "[ Content Deleted ]" the app shows.
+const contentDeleted = (env, path, what) => page({ title: '[ Content Deleted ]', description: what, path, noindex: true,
+  body: '<h1>[ Content Deleted ]</h1><p>' + esc(what) + '</p>' + openBtn('#/', 'Go to Guts&Bolts') }, env);
 const notFound = (env, path = '/') => page({ title: 'Not found', description: 'That page isn\'t on Guts&Bolts (any more).', path, noindex: true,
   body: '<h1>That isn\'t here</h1><p>It may be private, still being checked by staff, or deleted.</p>' + openBtn('#/', 'Go to Guts&Bolts') }, env);
 
