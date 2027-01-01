@@ -53,6 +53,12 @@ int main() {
     check(!VoiceTag::toScreen(0, 0, -1, 0, 0, 800, 600, sx, sy), "behind the camera: no icon");
     check(!VoiceTag::toScreen(3, 0, 1, 0, 0, 800, 600, sx, sy), "far off the side: no icon");
 
+    // The remembered glows are tidied now and then, not on every draw.
+    check(!VoiceTag::timeToTidy(100, 5000, 0), "a few names: nothing to tidy");
+    check(VoiceTag::timeToTidy(300, 5000, 0), "many names: tidy");
+    check(!VoiceTag::timeToTidy(300, 5001, 5000), "and not again on the very next draw");
+    check(VoiceTag::timeToTidy(300, 5600, 5000), "but again once they've had time to go stale");
+
     // The host is "Name (host)" on the player list, "Name" in voice chat.
     check(VoiceTag::voiceName("Ada (host)") == "Ada", "the host's list name finds their voice");
     check(VoiceTag::voiceName("Ada") == "Ada", "other names stay as they are");

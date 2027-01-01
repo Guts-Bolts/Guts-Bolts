@@ -468,6 +468,7 @@ namespace {
 // Each speaker's glow, smoothed (VoiceTag::glowStep), once a frame.
 struct Glow { float shown = 0.0f; int frame = -1; };
 std::unordered_map<std::string, Glow> g_glow;
+int g_glowTidied = 0;   // the frame the old ones were last cleared out
 float glowOf(const std::string& who, float level) {
     Glow& g = g_glow[who];
     const int frame = ImGui::GetFrameCount();
@@ -475,10 +476,13 @@ float glowOf(const std::string& who, float level) {
         g.shown = VoiceTag::glowStep(g.shown, level, g.frame < 0 ? 1.0f : ImGui::GetIO().DeltaTime);
         g.frame = frame;
     }
-    if (g_glow.size() > 256)   // (forget the ones not drawn lately)
+    const float shown = g.shown;
+    if (VoiceTag::timeToTidy(g_glow.size(), frame, g_glowTidied)) {   // (forget the ones not drawn lately, now and then)
+        g_glowTidied = frame;
         for (auto it = g_glow.begin(); it != g_glow.end();)
-            it = frame - it->second.frame > 600 ? g_glow.erase(it) : std::next(it);
-    return g.shown;
+            it = frame - it->second.frame > VoiceTag::kTidyEvery ? g_glow.erase(it) : std::next(it);
+    }
+    return shown;
 }
 } // namespace
 

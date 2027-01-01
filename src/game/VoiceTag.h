@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <string>
 
 // Voice chat's speaker icon: it floats over the head of whoever is talking and glows
@@ -46,6 +47,13 @@ inline bool toScreen(float cx, float cy, float cw, float x0, float y0, float x1,
     sx = x0 + (nx * 0.5f + 0.5f) * (x1 - x0);
     sy = y0 + (0.5f - ny * 0.5f) * (y1 - y0);
     return true;
+}
+
+// The glow each name had is remembered; past 256 names the ones not drawn for a while
+// (kTidyEvery frames) are cleared out, but only once in a while, not on every draw.
+constexpr int kTidyEvery = 600;
+inline bool timeToTidy(size_t names, int frame, int lastTidied) {
+    return names > 256 && frame - lastTidied >= kTidyEvery;
 }
 
 // The name voice chat knows someone by. The player list calls the host "Name (host)",
