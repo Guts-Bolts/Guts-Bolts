@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /* Bumped whenever this header changes (matches BRIDGE_VERSION in rust/src/lib.rs). */
-#define GB_RUST_BRIDGE_VERSION 4u
+#define GB_RUST_BRIDGE_VERSION 5u
 
 /* Result codes. */
 #define GB_RUST_OK        0  /* it worked */
@@ -147,6 +147,16 @@ int32_t gb_contact_solve(GbSolverBody* bodies, size_t body_count, GbSolverContac
 
 /* How many threads (the calling one included) the solver can use here. */
 int32_t gb_contact_solver_threads(void);
+
+/* ---- Sharing C++ work between cores (rust/src/parallel_ffi.rs) ---- */
+
+/* One task: called with ctx and its number, from any thread, maybe at the same time as other
+ * tasks. Must not throw. */
+typedef void (*GbTask)(void* ctx, size_t task);
+
+/* Runs task(ctx, i) for every i in [0, count) on every core and waits for all of them.
+ * GB_RUST_OK; GB_RUST_BAD_INPUT (no task); GB_RUST_INTERNAL (a bug). */
+int32_t gb_parallel_for(size_t count, GbTask task, void* ctx);
 
 #ifdef __cplusplus
 }

@@ -141,9 +141,10 @@ public:
     // constraints (ropes, rods, springs, welds, hinges). Ids of parts that fell
     // out of the world are appended to `fallen`. See RigidBodies.cpp.
     void stepParts(Scene& scene, float dt, std::vector<uint64_t>& fallen);
-    // Which code pushes touching parts apart in stepParts: the Rust one, on every core
-    // (rust/src/contact_solver.rs), when it's built in and this is on; otherwise the old
-    // one-core C++ loop. Both move every part exactly the same (PhysicsCoresTests).
+    // Physics on every core, when Rust is built in and this is on: Rust pushes touching
+    // parts apart (rust/src/contact_solver.rs) and shares out finding which parts touch
+    // (rust/src/parallel_ffi.rs). Off: the old one-core C++ loops. Both move every part
+    // exactly the same (PhysicsCoresTests).
     static bool& useRustContactSolver();
     static bool rustContactSolverBuiltIn();
     static int rustContactSolverThreads();
