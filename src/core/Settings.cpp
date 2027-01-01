@@ -240,7 +240,7 @@ void GraphicsSettings::load() {
     rd("touchControls", touchControls); rd("touchSize", touchSize);
     rd("shiftLockSwitch", shiftLockSwitch); rd("mouseSensitivity", mouseSensitivity); rd("invertCamera", invertCamera);
     rd("volume", volume); rd("fullscreen", fullscreen);
-    rd("voiceChat", voiceChat); rd("voiceOpenMic", voiceOpenMic); rd("voiceVolume", voiceVolume);
+    rd("voiceChat", voiceChat); rd("voiceOpenMic", voiceOpenMic); rd("voiceCaptions", voiceCaptions); rd("voiceVolume", voiceVolume);
     rd("translateChat", translateChat);
     // (Dynamic resolution is saved as "dynamicResolution" since it became off by default:
     // the old "dynamicRes" was saved as on for everyone, so it's left behind.)
@@ -507,7 +507,7 @@ void GraphicsSettings::save() const {
         {"touchControls", touchControls}, {"touchSize", touchSize},
         {"shiftLockSwitch", shiftLockSwitch}, {"mouseSensitivity", mouseSensitivity}, {"invertCamera", invertCamera},
         {"volume", volume}, {"fullscreen", fullscreen},
-        {"voiceChat", voiceChat}, {"voiceOpenMic", voiceOpenMic}, {"voiceVolume", voiceVolume}, {"translateChat", translateChat},
+        {"voiceChat", voiceChat}, {"voiceOpenMic", voiceOpenMic}, {"voiceCaptions", voiceCaptions}, {"voiceVolume", voiceVolume}, {"translateChat", translateChat},
         {"colorBlind", colorBlind}, {"textSize", textSize}, {"captions", captions}, {"clipRecorder", clipRecorder},
         {"waterQuality", waterQuality}, {"graphicsApi", graphicsApi}, {"renderDistance", renderDistance},
         {"dynamicResolution", dynamicRes}, {"graphicsLevel", graphicsLevel}, {"studioBlenderKeys", studioBlenderKeys}, {"studioSimpleLayout", studioSimpleLayout}, {"breakMinutes", breakMinutes},

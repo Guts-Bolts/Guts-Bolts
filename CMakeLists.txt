@@ -605,6 +605,7 @@ add_library(gb_engine STATIC
     src/core/Audio.cpp
     src/core/SoundFx.cpp
     src/core/Voice.cpp
+    src/core/Captions.cpp
     src/core/UpdateChecker.cpp
     src/core/UpdateChannel.cpp
     src/core/Account.cpp
@@ -886,13 +887,71 @@ if(WIN32)
     target_link_libraries(gb_engine PUBLIC dbghelp ws2_32 bcrypt)
 endif()
 
+# Voice captions (src/core/Captions.h, src/player/SpeechToText.cpp): what people say on
+# voice chat, written out on their own device with Whisper tiny (English) and whisper.cpp
+# (both MIT). The model is built into the Player, so nothing is downloaded by players and no
+# sound leaves their device. Not in the web Player (too big a download for a web page), or
+# on old 32-bit Android phones (too slow to keep up).
+option(GB_SPEECH "Build the speech model for voice captions into the Player" ON)
+if(EMSCRIPTEN OR (ANDROID AND ANDROID_ABI STREQUAL "armeabi-v7a"))
+    set(GB_SPEECH OFF)
+endif()
+if(GB_SPEECH)
+    set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+    set(WHISPER_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_CURL OFF CACHE BOOL "" FORCE)
+    set(WHISPER_SDL2 OFF CACHE BOOL "" FORCE)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)    # (the Player runs on other computers than the one that built it)
+    set(GGML_OPENMP OFF CACHE BOOL "" FORCE)    # (no extra runtime library to ship)
+    set(GGML_METAL OFF CACHE BOOL "" FORCE)     # (the processor is plenty for the tiny model)
+    set(GGML_BLAS OFF CACHE BOOL "" FORCE)
+    set(GGML_CUDA OFF CACHE BOOL "" FORCE)
+    set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+    set(_gb_shared ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    # (whisper.cpp and ggml would otherwise build as .so / .dll files the Player then has to
+    # ship: make their option(BUILD_SHARED_LIBS) keep the OFF above)
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    FetchContent_Declare(
+        whisper
+        GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
+        GIT_TAG        96ec4d9823e9d0211944172da35f9f29134af990   # v1.9.6
+    )
+    FetchContent_MakeAvailable(whisper)
+    set(BUILD_SHARED_LIBS ${_gb_shared})
+    # The model (ggml-tiny.en-q5_1, about 31 MB) from whisper.cpp's own model page.
+    FetchContent_Declare(
+        whisper_model
+        URL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin
+        URL_HASH SHA256=c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b   # (32,166,155 bytes: a changed file stops the build)
+        DOWNLOAD_NO_EXTRACT TRUE
+    )
+    FetchContent_MakeAvailable(whisper_model)
+    set(GB_WHISPER_MODEL "${whisper_model_SOURCE_DIR}/ggml-tiny.en-q5_1.bin")
+    file(SHA256 "${GB_WHISPER_MODEL}" _gb_model_sha)
+    file(SIZE "${GB_WHISPER_MODEL}" _gb_model_size)
+    message(STATUS "Voice captions model: ${GB_WHISPER_MODEL} (${_gb_model_size} bytes, sha256 ${_gb_model_sha})")
+endif()
+# Gives a Player target the speech model (or nothing, without GB_SPEECH).
+function(gb_add_speech target)
+    if(GB_SPEECH)
+        target_compile_definitions(${target} PRIVATE GB_SPEECH GB_WHISPER_MODEL_FILE="${GB_WHISPER_MODEL}")
+        target_link_libraries(${target} PRIVATE whisper)
+        # (rebuild SpeechToText.cpp if the model file changes: .incbin isn't seen as an include)
+        set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/player/SpeechToText.cpp" APPEND PROPERTY OBJECT_DEPENDS "${GB_WHISPER_MODEL}")
+    endif()
+endfunction()
+
 if(GB_MOBILE)
     # Phones and tablets get the Player only. On Android it's a library that
     # SDL's Java activity loads (it must be called "main").
-    set(PLAYER_SOURCES src/player/main.cpp src/player/PlayerApp.cpp src/player/PlayerOnline.cpp src/player/PlayerSocial.cpp src/player/PlayerForum.cpp src/player/ItemRenders.cpp src/player/PlayerMail.cpp src/player/PlayerLibrary.cpp src/player/PlayerDevConsole.cpp src/player/PlayerPasses.cpp src/player/PlayerPhoto.cpp src/player/PlayerBreak.cpp src/player/PlayerPerf.cpp src/player/PlayerSpectate.cpp src/player/PlayerClips.cpp src/player/WebKeyboard.cpp src/player/PlayerFriends.cpp src/player/PlayerLogin.cpp src/player/PlayerSafety.cpp src/player/PlayerVr.cpp src/player/LaunchLink.cpp)
+    set(PLAYER_SOURCES src/player/main.cpp src/player/PlayerApp.cpp src/player/PlayerOnline.cpp src/player/PlayerSocial.cpp src/player/PlayerForum.cpp src/player/ItemRenders.cpp src/player/PlayerMail.cpp src/player/PlayerLibrary.cpp src/player/PlayerDevConsole.cpp src/player/PlayerPasses.cpp src/player/PlayerPhoto.cpp src/player/PlayerBreak.cpp src/player/PlayerPerf.cpp src/player/PlayerSpectate.cpp src/player/PlayerClips.cpp src/player/WebKeyboard.cpp src/player/PlayerFriends.cpp src/player/PlayerLogin.cpp src/player/PlayerSafety.cpp src/player/PlayerVr.cpp src/player/LaunchLink.cpp src/player/SpeechToText.cpp)
     if(ANDROID)
         add_library(main SHARED ${PLAYER_SOURCES})
         target_link_libraries(main PRIVATE gb_engine)
+        gb_add_speech(main)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         # The home-screen icon (ios/Assets.xcassets, compiled by Xcode).
         set(GB_IOS_ASSETS "${CMAKE_SOURCE_DIR}/ios/Assets.xcassets")
@@ -920,6 +979,7 @@ if(GB_MOBILE)
                 XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic")
         endif()
         target_link_libraries(GutsAndBoltsPlayer PRIVATE gb_engine)
+        gb_add_speech(GutsAndBoltsPlayer)
         add_custom_command(TARGET GutsAndBoltsPlayer POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:GutsAndBoltsPlayer>/Resources"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/games" "$<TARGET_BUNDLE_DIR:GutsAndBoltsPlayer>/Resources/games"
@@ -947,6 +1007,7 @@ if(GB_MOBILE)
     else()
         add_executable(GutsAndBoltsPlayer ${PLAYER_SOURCES})
         target_link_libraries(GutsAndBoltsPlayer PRIVATE gb_engine)
+        gb_add_speech(GutsAndBoltsPlayer)
         add_custom_command(TARGET GutsAndBoltsPlayer POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/games" "$<TARGET_FILE_DIR:GutsAndBoltsPlayer>/games"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/catalog" "$<TARGET_FILE_DIR:GutsAndBoltsPlayer>/catalog"
@@ -1208,12 +1269,14 @@ set(PLAYER_SOURCES
     src/player/PlayerSafety.cpp
     src/player/PlayerVr.cpp
     src/player/LaunchLink.cpp
+    src/player/SpeechToText.cpp
 )
 if(WIN32)
     list(APPEND PLAYER_SOURCES resources/app.rc)
 endif()
 add_executable(GutsAndBoltsPlayer ${PLAYER_SOURCES})
 target_link_libraries(GutsAndBoltsPlayer PRIVATE gb_engine)
+gb_add_speech(GutsAndBoltsPlayer)
 if(APPLE)   # gutsandbolts:// links (src/player/LaunchLink.cpp)
     target_link_libraries(GutsAndBoltsPlayer PRIVATE "-framework CoreServices")
     # Says why we want the microphone (voice chat) when macOS asks.
@@ -2115,6 +2178,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(VoiceTagTests tests/VoiceTagTests.cpp)
     target_link_libraries(VoiceTagTests PRIVATE gb_engine)
     add_test(NAME VoiceTagTests COMMAND VoiceTagTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Voice captions: phrases written out on the talker's device, shown as voice messages (core/Captions.h).
+    add_executable(CaptionsTests tests/CaptionsTests.cpp)
+    target_link_libraries(CaptionsTests PRIVATE gb_engine)
+    add_test(NAME CaptionsTests COMMAND CaptionsTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Game templates: each builds, saves, loads and plays with no script errors.
     add_executable(GameTemplatesTests tests/GameTemplatesTests.cpp src/editor/GameTemplates.cpp src/editor/LevelGen.cpp src/editor/Premades.cpp)

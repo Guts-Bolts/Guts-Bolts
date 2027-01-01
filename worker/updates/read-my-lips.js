@@ -1,13 +1,12 @@
 export default {
-  id: 'read-my-lips', name: 'Read My Lips', version: '0.8.2', time: 1795100047, tag: 'Website',
-  summary: 'ContentForge now writes captions from what people say, cuts people out of pictures, and makes every video in three shapes at once.',
+  id: 'read-my-lips', name: 'Read My Lips', version: '0.8.4', time: 1798572506, tag: 'Player',
+  summary: 'What people say on voice chat is written out in the chat, marked as a voice message.',
   items: [
-    'New Talking video recipe: your clips keep their sound, music sits quietly underneath, and the shot jumps closer on every new sentence',
-    'Auto captions: the words light up one by one as they are said, in three looks (Bold pop, Highlight box, Clean)',
-    'Check words shows what ContentForge heard, so you can fix any word before making the video',
-    'The scissors button cuts the person or thing out of a picture and turns it into a sticker',
-    'When a wide clip becomes a tall video, the frame follows the person instead of cutting them off',
-    'Tick Square and Wide next to Make edit to get all three shapes in one go',
-    'Both helpers are free, run on your own computer and download once',
+    'Voice captions: when someone near you talks on voice chat, their words show up in the chat with "(voice message)" next to their name',
+    'Made for anyone who can\'t hear voice chat well, and it works with voice chat turned off too',
+    'On by default. Turn it off in Esc, Settings, Voice chat, Voice Captions',
+    'Captions go through the chat filter like typed chat, and you never see captions from someone you muted',
+    'The words are made on the talker\'s own phone or computer by a small speech model built into the Player. No sound is sent to any outside service',
+    'English for now. The web Player and old 32-bit Android phones show captions but don\'t make them',
   ],
 };

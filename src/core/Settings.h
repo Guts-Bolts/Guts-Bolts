@@ -99,6 +99,7 @@ struct GraphicsSettings {
     // Voice chat
     bool  voiceChat     = false;
     bool  voiceOpenMic  = false;
+    bool  voiceCaptions = true;    // what people say on voice chat, written out in the chat (core/Captions.h)
     float voiceVolume   = 1.0f;
     bool  translateChat = true;
     bool  touchEnabled() const;
