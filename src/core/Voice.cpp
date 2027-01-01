@@ -116,6 +116,9 @@ struct Speaker {
 };
 std::map<std::string, std::unique_ptr<Speaker>> g_speakers;
 std::set<std::string> g_muted;
+// People you muted who are talking: only when and where (their voice isn't decoded or played).
+struct Hushed { double heardAt = -100.0; glm::vec3 pos{0.0f}; };
+std::map<std::string, Hushed> g_hushed;
 float g_volume = 1.0f;
 
 Speaker* speakerFor(const std::string& name) {
@@ -225,7 +228,11 @@ void update(float) {
 }
 
 void receive(const std::string& speaker, const std::string& bytes, const glm::vec3& pos) {
-    if (speaker.empty() || g_muted.count(speaker)) return;
+    if (speaker.empty()) return;
+    if (g_muted.count(speaker)) {   // not played, but their greyed icon still shows over their head
+        g_hushed[speaker] = Hushed{clockNow(), pos};
+        return;
+    }
     Speaker* s = speakerFor(speaker);
     if (!s) return;
     std::string frames[8];
@@ -254,6 +261,11 @@ void receive(const std::string& speaker, const std::string& bytes, const glm::ve
 }
 
 namespace {
+// How much of a speaker icon is left `since` seconds after it stopped (1 .. 0 over kTagLinger).
+float tagFade(double since) {
+    if (since <= 0.0) return 1.0f;
+    return since >= kTagLinger ? 0.0f : (float)(1.0 - since / kTagLinger);
+}
 // Their voice is still coming out (or only just stopped).
 bool isSpeaking(Speaker& s, double now) {
     return now - s.heardAt < kSpeakingFor || (now - s.heardAt < 2.0 && ma_pcm_rb_available_read(&s.rb) > (ma_uint32)kFrame);
@@ -271,6 +283,33 @@ void eachSpeaking(const std::function<void(const std::string&, const glm::vec3&)
         if (isSpeaking(*s, now)) fn(name, s->pos);
 }
 
+void eachTag(const std::function<void(const Tag&)>& fn) {
+    const double now = clockNow();
+    for (auto& [name, s] : g_speakers) {
+        Tag t;
+        t.name = name;
+        t.pos = s->pos;
+        t.talking = isSpeaking(*s, now);
+        t.fade = t.talking ? 1.0f : tagFade(now - s->heardAt - kSpeakingFor);
+        if (t.fade <= 0.0f) continue;
+        t.level = level(name);
+        fn(t);
+    }
+    for (auto it = g_hushed.begin(); it != g_hushed.end();) {
+        if (now - it->second.heardAt > kForgetAfter) { it = g_hushed.erase(it); continue; }
+        const std::string& name = it->first;
+        const Hushed& h = it->second;
+        ++it;
+        Tag t;
+        t.name = name;
+        t.pos = h.pos;
+        t.muted = true;
+        t.talking = now - h.heardAt < kSpeakingFor;
+        t.fade = t.talking ? 1.0f : tagFade(now - h.heardAt - kSpeakingFor);
+        if (t.fade > 0.0f) fn(t);
+    }
+}
+
 float level(const std::string& speaker) {
     auto it = g_speakers.find(speaker);
     if (it == g_speakers.end()) return 0.0f;
@@ -279,12 +318,19 @@ float level(const std::string& speaker) {
     return quiet > 0.25 ? 0.0f : it->second->level * (float)(1.0 - quiet / 0.25);
 }
 
-void forget(const std::string& speaker) { g_speakers.erase(speaker); }
-void forgetAll() { g_speakers.clear(); }
+void forget(const std::string& speaker) { g_speakers.erase(speaker); g_hushed.erase(speaker); }
+void forgetAll() { g_speakers.clear(); g_hushed.clear(); }
 
 void setMuted(const std::string& speaker, bool m) {
-    if (m) { g_muted.insert(speaker); g_speakers.erase(speaker); }
-    else g_muted.erase(speaker);
+    if (m) {
+        g_muted.insert(speaker);
+        auto it = g_speakers.find(speaker);   // (their icon stays where it was, greyed, so you see it worked)
+        if (it != g_speakers.end()) g_hushed[speaker] = Hushed{it->second->heardAt, it->second->pos};
+        g_speakers.erase(speaker);
+    } else {
+        g_muted.erase(speaker);
+        g_hushed.erase(speaker);   // (their icon comes back, green, the next time they talk)
+    }
 }
 bool muted(const std::string& speaker) { return g_muted.count(speaker) > 0; }
 

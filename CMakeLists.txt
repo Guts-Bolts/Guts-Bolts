@@ -2111,6 +2111,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(FollowCameraTests tests/FollowCameraTests.cpp)
     target_link_libraries(FollowCameraTests PRIVATE gb_engine)
     add_test(NAME FollowCameraTests COMMAND FollowCameraTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # Voice chat's speaker icon: green glow with loudness, click / tap to mute (game/VoiceTag.h).
+    add_executable(VoiceTagTests tests/VoiceTagTests.cpp)
+    target_link_libraries(VoiceTagTests PRIVATE gb_engine)
+    add_test(NAME VoiceTagTests COMMAND VoiceTagTests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Game templates: each builds, saves, loads and plays with no script errors.
     add_executable(GameTemplatesTests tests/GameTemplatesTests.cpp src/editor/GameTemplates.cpp src/editor/LevelGen.cpp src/editor/Premades.cpp)

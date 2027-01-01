@@ -25,6 +25,7 @@
 #include "../game/GameSession.h"
 #include "../game/ClickDetectors.h"
 #include "../game/Hud.h"
+#include "../game/VoiceTag.h"
 #include "../game/CoreTheme.h"
 #include "../game/Profile.h"
 #include "../game/SettingsWindow.h"
@@ -2013,6 +2014,13 @@ void PlayerApp::drawGame(float dt) {
                                        !touch && ImGui::IsMouseClicked(ImGuiMouseButton_Left),
                                        !touch && ImGui::IsMouseReleased(ImGuiMouseButton_Left), tapped, m_guiInput, guiEvents);
     m_vrOnGameUi = vr && (onGui || onHotbar);
+    // Voice chat: the speaker over someone's head. Clicking (or tapping) it mutes them, or
+    // unmutes them, just for you - and doesn't also click the world under it.
+    const glm::mat4 tagViewProj = shownCam.projection() * shownCam.view();
+    const std::string voiceTag = acceptInput && !onGui && !onHotbar && (hovered || tapped) && voiceHere()
+                                     ? Hud::voiceTagAt(pos, max, tagViewProj, pointer) : std::string();
+    if (!voiceTag.empty() && (tapped || (!touch && ImGui::IsMouseClicked(ImGuiMouseButton_Left))))
+        Voice::setMuted(voiceTag, !Voice::muted(voiceTag));
     // ProximityPrompts near our character ("E  Open").
     {
         Player* me = m_session->runOnly() ? nullptr : m_scene->player();
@@ -2032,7 +2040,7 @@ void PlayerApp::drawGame(float dt) {
         const SceneNode* character = m_scene->player() ? m_scene->player()->root() : nullptr;
         return Physics::raycast(*m_scene, ro, rd, nullptr, character);
     };
-    const bool toWorld = acceptInput && !onHotbar && !onGui && !onGuiPrompt;
+    const bool toWorld = acceptInput && !onHotbar && !onGui && !onGuiPrompt && voiceTag.empty();
     // ClickDetectors: what the mouse points at (with a controller, the middle of the screen)
     // gets MouseHoverEnter / Leave, and the pointer becomes a hand over it.
     const bool padAim = !touch && Pad::connected() && Pad::inUse();
@@ -2110,7 +2118,7 @@ void PlayerApp::drawGame(float dt) {
         m_session->selectToolSlot(slot);
     Hud::drawNameTags(dl, pos, max, *m_scene, shownCam.projection() * shownCam.view(), shownCam.position());
     Hud::drawBubbles(dl, pos, max, *m_scene, shownCam.projection() * shownCam.view(), chat().bubbles);
-    Hud::drawVoiceTags(dl, pos, max, shownCam.projection() * shownCam.view());
+    if (voiceHere()) Hud::drawVoiceTags(dl, pos, max, tagViewProj, !touch && hovered ? &pointer : nullptr);
     if (GraphicsSettings::get().captions) Hud::drawCaptions(dl, pos, max);   // Settings > Accessibility
     drawSpectate(dl, pos, max);   // "Spectating ..." with < > (PlayerSpectate.cpp)
     drawClipMsg(dl, pos, max);    // F3: save the last 30 seconds (PlayerClips.cpp)
@@ -2140,9 +2148,14 @@ void PlayerApp::drawGame(float dt) {
         PlayerListStyle style = m_scene->world().playerList;
         style.show = style.show && m_scene->coreGui().enabled("PlayerList");
         std::vector<PlayerEntry> everyone = currentPlayers();
-        for (PlayerEntry& e : everyone) e.me = e.name == Online::playerName();   // (your own row is highlighted)
+        for (PlayerEntry& e : everyone) e.me = VoiceTag::voiceName(e.name) == Online::playerName();   // (your own row is highlighted; the host is "Name (host)")
+        std::string muteWho;   // (its speaker icon was clicked: voice chat, mute / unmute)
         std::string who = Hud::drawPlayerList(dl, pos, max, everyone, m_listOpen, &at, tapped ? &tapAt : nullptr, &style,
-                                              &m_scene->world().coreUi);
+                                              &m_scene->world().coreUi, &muteWho);
+        if (!muteWho.empty() && voiceHere()) {
+            const std::string v = VoiceTag::voiceName(muteWho);
+            Voice::setMuted(v, !Voice::muted(v));
+        }
         if (!who.empty() && who != Online::playerName()) {
             m_listMenu = who;
             m_listMenuAt = at;
@@ -2612,9 +2625,13 @@ std::vector<PlayerEntry> PlayerApp::currentPlayers() const {
         std::vector<PlayerEntry> list = m_server ? m_server->players() : m_client->players();
         if (voiceHere()) {
             const std::string me = m_session->scripts().playerName();   // (the name the host gave us)
-            for (PlayerEntry& e : list)
-                e.voice = Voice::muted(e.name) ? 2
-                        : (e.name == me || e.name == me + " (host)" ? Voice::sending() : Voice::speaking(e.name)) ? 1 : 0;
+            for (PlayerEntry& e : list) {
+                const std::string v = VoiceTag::voiceName(e.name);   // (the host is "Name (host)" on the list)
+                const bool mine = e.name == me || v == me;
+                e.voiceOn = true;
+                e.voice = !mine && Voice::muted(v) ? 2 : (mine ? Voice::sending() : Voice::speaking(v)) ? 1 : 0;
+                e.voiceLevel = mine ? (Voice::sending() ? Voice::micLevel() : 0.0f) : Voice::level(v);
+            }
         }
         return list;
     }
@@ -2714,21 +2731,44 @@ void PlayerApp::drawPauseMenu() {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             // Each row is a button: click it (or pick it with a controller and press A) for
             // the friend / follow menu, like a name on the leaderboard.
-            const bool me = e.name == Online::playerName();
-            const bool picked = ImGui::InvisibleButton("##row", ImVec2(z.x - a.x, 40));
+            const bool me = e.name == Online::playerName() || VoiceTag::voiceName(e.name) == Online::playerName();
+            // Voice chat: the same speaker icon as over their head, at the end of the row. It glows
+            // while they talk; click it (or pick it with a controller and press A) to mute them.
+            const bool voiceIcon = e.voiceOn || e.voice;
+            const float iconW = voiceIcon ? 44.0f : 0.0f;
+            const bool picked = ImGui::InvisibleButton("##row", ImVec2(z.x - a.x - iconW, 40));
             const bool lit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
             if (picked && !me) openPlayerMenu(e.name, ImVec2(std::max(a.x, z.x - 200.0f), z.y));
+            if (voiceIcon) {
+                ImGui::SetCursorScreenPos(ImVec2(z.x - iconW, a.y));
+                const std::string v = VoiceTag::voiceName(e.name);
+                bool iconLit = false;
+                if (me) {
+                    ImGui::Dummy(ImVec2(iconW, 40));   // (your own: shows when you're talking, nothing to click)
+                } else {
+                    if (ImGui::InvisibleButton("##voice", ImVec2(iconW, 40))) Voice::setMuted(v, !Voice::muted(v));
+                    iconLit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+                    if (iconLit) ImGui::SetTooltip(Voice::muted(v) ? "Unmute" : "Mute");
+                }
+                ImGui::SetCursorScreenPos(a);
+                dl->AddRectFilled(a, z, IM_COL32(40, 42, 48, 255), 6.0f);
+                if (iconLit) dl->AddRectFilled(ImVec2(z.x - iconW, a.y), z, IM_COL32(56, 60, 70, 255), 6.0f, ImDrawFlags_RoundCornersRight);
+            }
             ImGui::SetCursorScreenPos(a);
-            dl->AddRectFilled(a, z, lit && !me ? IM_COL32(56, 60, 70, 255) : IM_COL32(40, 42, 48, 255), 6.0f);
+            dl->AddRectFilled(a, ImVec2(z.x - iconW, z.y), lit && !me ? IM_COL32(56, 60, 70, 255) : IM_COL32(40, 42, 48, 255), 6.0f,
+                              voiceIcon ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersAll);
+            if (voiceIcon)
+                Hud::drawVoiceBadge(dl, ImVec2(z.x - iconW * 0.5f, a.y + 20), 16.0f, e.name, e.voiceLevel, e.voice == 1,
+                                    e.voice == 2, e.voice ? 1.0f : 0.6f);
             dl->AddCircleFilled(ImVec2(a.x + 22, a.y + 20), 13, IM_COL32(90, 150, 230, 255));
             float x = a.x + 44;
             dl->AddText(ImVec2(x, a.y + 12), IM_COL32(255, 255, 255, 255), e.name.c_str());
             x += ImGui::CalcTextSize(e.name.c_str()).x + 8;
             if (e.verified) { dl->AddText(ImVec2(x, a.y + 12), IM_COL32(80, 170, 255, 255), "[Verified]"); x += 74; }
             if (e.admin)    dl->AddText(ImVec2(x, a.y + 12), IM_COL32(255, 200, 70, 255), "[Staff]");
-            if (e.name == Online::playerName()) {
+            if (me) {
                 const char* you = "(you)";
-                dl->AddText(ImVec2(z.x - ImGui::CalcTextSize(you).x - 12, a.y + 12), IM_COL32(170, 170, 180, 255), you);
+                dl->AddText(ImVec2(z.x - iconW - ImGui::CalcTextSize(you).x - 12, a.y + 12), IM_COL32(170, 170, 180, 255), you);
             }
             ImGui::Dummy(ImVec2(0, 44));
             ImGui::PopID();
@@ -2987,8 +3027,7 @@ void PlayerApp::drawPauseMenu() {
                 if (ImGui::SliderInt("##voicevol", &vv, 0, 20)) { gs.voiceVolume = vv / 10.0f; changed = true; }
             }
             ImGui::PushTextWrapPos(0);
-            ImGui::TextDisabled("Voices aren't filtered like the chat. Click someone on the player list to mute them. "
-                                "Games can turn voice chat off.");
+            ImGui::TextDisabled("Voices aren't filtered like the chat. Click the speaker over someone's head, or by their name, to mute them. Games can turn voice chat off.");
             ImGui::PopTextWrapPos();
         }
         ImGui::SeparatorText("Accessibility");
@@ -3069,6 +3108,7 @@ void PlayerApp::drawPauseMenu() {
         key("D-pad right", "Chat (B closes it)");
         key("D-pad left", "Emotes: point a stick at one and press A (B closes)");
         key("Players tab", "Pick a player and press A to friend or follow them");
+        key("Players tab, speaker", "Pick the speaker at the end of someone's row and press A to mute or unmute them");
         key("Back / Select", "Show or hide the player list");
         ImGui::SeparatorText("VR headset (Settings > Play in VR)");
         key("Left stick", "Walk the way you look");
@@ -3776,8 +3816,9 @@ void PlayerApp::drawPlayerMenu() {
         ImGui::TextDisabled("%d follower%s", m_listRel.value("followers", 0), m_listRel.value("followers", 0) == 1 ? "" : "s");
     }
     if (voiceHere()) {   // voice chat: mute them (just for you; they aren't told)
-        const bool muted = Voice::muted(who);
-        if (ImGui::Button(muted ? "Unmute Voice" : "Mute Voice", full)) Voice::setMuted(who, !muted);
+        const std::string v = VoiceTag::voiceName(who);   // (the host is "Name (host)" on the list)
+        const bool muted = Voice::muted(v);
+        if (ImGui::Button(muted ? "Unmute Voice" : "Mute Voice", full)) Voice::setMuted(v, !muted);
     }
     if (!m_listMsg.empty()) ImGui::TextWrapped("%s", m_listMsg.c_str());
     if (ImGui::Button("Close", full)) keep = false;
