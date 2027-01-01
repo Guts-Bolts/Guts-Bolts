@@ -7,7 +7,9 @@
 // up in exactly the same place (bit for bit) and spinning exactly the same way:
 //   - towers: 48 towers of 25 crates on a baseplate (lots of separate stacks),
 //   - pile:   600 crates dropped into one heap (all touching: one big group),
-//   - mix:    balls, rolling logs, welded pairs, ropes and hinges falling together.
+//   - mix:    balls, rolling logs, welded pairs, ropes and hinges falling together,
+//   - hills:  400 crates, balls and logs tumbling down generated terrain (enough loose
+//             parts that finding the touches is shared between cores too).
 //
 //   PhysicsCoresTests [--bench] [--frames N]
 // --bench also prints how long a frame of physics takes with each solver.
@@ -16,6 +18,7 @@
 #include "scene/Physics.h"
 #include "scene/Scene.h"
 #include "scene/SceneNode.h"
+#include "scene/Terrain.h"
 
 #include <chrono>
 #include <cstdio>
@@ -122,6 +125,15 @@ void buildMix(Scene& s) {
     for (int k = 0; k < 30; ++k) addPart(s, "Crate", {22, 1.0f + (float)k * 2.02f, 0}, {2, 2, 2}, false);
 }
 
+void buildHills(Scene& s) {
+    s.terrain().generate(48, Terrain::kDefaultCell, 7, 14.0f);
+    for (int i = 0; i < 400; ++i) {
+        const glm::vec3 at{-40.0f + (float)(i % 20) * 4.0f, 40.0f + (float)(i / 100) * 4.0f, -40.0f + (float)((i / 20) % 5) * 16.0f};
+        const PrimitiveType type = i % 3 == 0 ? PrimitiveType::Sphere : i % 3 == 1 ? PrimitiveType::Cube : PrimitiveType::Cylinder;
+        addPart(s, "Tumble", at, type == PrimitiveType::Cylinder ? glm::vec3(1.5f, 3, 1.5f) : glm::vec3(2, 2, 2), false, type);
+    }
+}
+
 // Every loose part's place and turn, as raw bits (so "the same" means exactly the same).
 std::vector<uint32_t> snapshot(Scene& s) {
     std::vector<uint32_t> out;
@@ -169,7 +181,7 @@ int main(int argc, char** argv) {
     }
 
     struct Game { const char* name; std::function<void(Scene&)> build; };
-    const Game games[] = {{"towers", buildTowers}, {"pile", buildPile}, {"mix", buildMix}};
+    const Game games[] = {{"towers", buildTowers}, {"pile", buildPile}, {"mix", buildMix}, {"hills", buildHills}};
 
     if (!Physics::rustContactSolverBuiltIn()) {
         std::cout << "ok    built without Rust: only the old solver to check\n";
@@ -190,6 +202,15 @@ int main(int argc, char** argv) {
               std::string(g.name) + ": every part ends up exactly where the old solver put it (" +
                   std::to_string(cpp.end.size() / 6) + " parts, " + std::to_string(frames) + " frames" +
                   (differ ? ", " + std::to_string(differ) + " numbers differ" : "") + ")");
+        if (std::string(g.name) == "hills") {   // (they really did land on the hills)
+            int resting = 0;
+            for (size_t i = 1; i < rust.end.size(); i += 6) {
+                float y;
+                std::memcpy(&y, &rust.end[i], 4);
+                resting += y > -20.0f && y < 30.0f;
+            }
+            check(resting > 300, "hills: the parts came to rest on the terrain (" + std::to_string(resting) + " of 400)");
+        }
         if (bench)
             std::printf("bench %-7s old %7.2f ms a frame, new %7.2f ms a frame (%.2fx)\n", g.name, cpp.msPerFrame,
                         rust.msPerFrame, cpp.msPerFrame / rust.msPerFrame);

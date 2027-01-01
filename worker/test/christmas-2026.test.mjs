@@ -104,7 +104,12 @@ test('the Santa Claus 2026 bundle: a body, suit, beard and hat, for Bolts until 
   assert.equal(s.assets.get('item-xmas26-santa-suit-pants').kind, 'pants');
   const bob = s.signUp('bob');
   s.add(bob, 1000, 'test');
+  a.offsaleAt = Math.floor(Date.now() / 1000) + 3600;   // (pretend it's before New Year, whatever today is)
   const r = s.call(bob, 'buy', { id: bundle.id });
   assert.ok(r.ok, r.error);
   for (const id of bundle.bundle.items) assert.ok(bob.owned.includes(id), 'bob got ' + id);
+  a.offsaleAt = Math.floor(Date.now() / 1000) - 1;   // New Year
+  const amy = s.signUp('amy');
+  s.add(amy, 1000, 'test');
+  assert.equal(s.call(amy, 'buy', { id: bundle.id }).ok, false, 'off sale after New Year');
 });

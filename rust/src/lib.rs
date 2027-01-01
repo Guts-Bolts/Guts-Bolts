@@ -17,10 +17,11 @@ pub mod contact_solver_ffi;
 pub mod ffi;
 pub mod mesh_file;
 pub mod mesh_file_ffi;
+pub mod parallel_ffi;
 pub mod place_chunks;
 pub mod place_chunks_ffi;
 pub mod workers;
 
 /// The bridge's version: bumped whenever `include/gb_rust.h` changes, so the C++ side
 /// can check it was built against the same header as the library it links.
-pub const BRIDGE_VERSION: u32 = 4;
+pub const BRIDGE_VERSION: u32 = 5;

@@ -135,7 +135,14 @@ Small pull requests, one piece each, so they don't clash with the other work goi
   Phones and Macs with Arm chips may round the last digit differently from the C++ loop
   (their compilers fuse some multiply-adds); the physics is just as right, only not
   bit-identical there. The web has no threads, so there it runs on one core.
-  Next: finding the contacts (about 20% of the time) on several cores.
+  Part 2: finding which parts touch (about 20% of the time) is shared between cores too.
+  The C++ checks stay as they are; Rust's helper threads run them (`gb_parallel_for` in
+  `rust/src/parallel_ffi.rs`). Each core lists the touches of a run of parts, and the lists
+  are put back together in order, so the contacts come out exactly as before. Used from 256
+  loose parts. On the same games: towers about 20.6 -> 18.4 ms a frame (2.3x faster than
+  C++ in all), the pile about 22.6 -> 19.3 ms (1.5x in all), the mix unchanged (too few
+  parts). What's left on one core: getting each contact ready and the warm start (about 15%),
+  and the solver inside one big touching group.
 
 **Staying in C++** (no gain worth the risk): the renderer (OpenGL), the Lua scripting, the
 editor's windows (ImGui), and outside libraries we use as they are (Draco, zstd, mbedTLS,
