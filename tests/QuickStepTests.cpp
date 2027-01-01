@@ -4,13 +4,17 @@
 //  * a stepParts straight after a gather that found nothing loose skips its own walk, but
 //    still moves a part added in between;
 //  * the character only looks near itself for seats: one it bumps into still seats it,
-//    a template kept in a hidden folder doesn't.
+//    a template kept in a hidden folder doesn't;
+//  * liquid taps are found from the list of the last full walk while nothing is added or
+//    taken away: hiding or renaming one stops it at once, a part renamed into a tap starts
+//    within kRewalk scans.
 // (The speed itself is checked by BigGameSpeedTests.)
 //
 //   QuickStepTests <a game file with a baseplate and a player>
 #include "game/GameSession.h"
 #include "renderer/Mesh.h"
 #include "renderer/MeshLibrary.h"
+#include "scene/Liquid.h"
 #include "scene/Physics.h"
 #include "scene/Player.h"
 #include "scene/Scene.h"
@@ -111,6 +115,42 @@ int main(int argc, char** argv) {
         check(calls == 3, "something added while going through the list shows up next time, not this time");
         check(names().find("AddedDuring") != std::string::npos, "...and it does show up next time");
         check(scene.ofKind(NodeKind::IKControl).empty(), "a kind with none is an empty list");
+    }
+
+    // --- Liquid: taps found without walking the whole game every frame ---
+    {
+        Scene scene;
+        addPart(scene, "Floor", {0, -0.5f, 0}, {60, 1, 60}, true);
+        SceneNode* folder = scene.addNode("Folder", PrimitiveType::None, nullptr);
+        Liquid liquid;
+        liquid.begin(scene);
+        auto run = [&](int frames) { for (int i = 0; i < frames; ++i) liquid.update(1.0f / 60.0f, scene); };
+        run(20);
+        check(liquid.count() == 0, "no tap, no liquid");
+        SceneNode* tap = addPart(scene, "FluidSource", {0, 6, 0}, {1, 1, 1}, true, folder);
+        run(10);
+        const size_t first = liquid.count();
+        check(first > 0, "a tap added during Play pours straight away (" + std::to_string(first) + " drops)");
+        folder->visible = false;
+        run(2);
+        const size_t hidden = liquid.count();
+        run(10);
+        check(liquid.count() == hidden, "hiding the folder it's in stops it at once, with nothing added or taken away");
+        folder->visible = true;
+        run(10);
+        check(liquid.count() > hidden, "showing it again starts it again");
+        tap->name = "Tap";   // (renamed by a script: no longer a tap)
+        run(2);
+        const size_t renamed = liquid.count();
+        run(10);
+        check(liquid.count() == renamed, "a tap renamed to something else stops at once");
+        SceneNode* other = addPart(scene, "Pipe", {8, 6, 0}, {1, 1, 1}, true);
+        run(30);   // (a full walk comes round within kRewalk scans)
+        const size_t before = liquid.count();
+        other->name = "FluidSource";   // (renamed into a tap, nothing added or taken away)
+        run(30);
+        check(liquid.count() > before, "a part renamed to FluidSource starts pouring within half a second");
+        liquid.end();
     }
 
     // --- Part physics after a gather ---
