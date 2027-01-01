@@ -1835,6 +1835,10 @@ const countView = (id) => { try { call('asset.view', { id }).catch(() => {}); } 
 pages.game = async (id) => {
   const [r, s] = await Promise.all([pageCall('list', { kind: 'game', limit: 100 }), pageCall('servers.list', { game: id })]);
   const g = r.ok && r.assets.find((a) => a.id === id || String(a.num) === id);
+  if (!g && r.ok) {   // a game staff took down shows "[ Content Deleted ]", like a deleted user (worker/game-takedown.js)
+    const info = await pageCall('asset.info', { id });
+    if (info.code === 'GAME_DELETED' || /GAME_DELETED/.test(info.error || '')) { showContentDeleted('This game has been deleted.', 'GAME_DELETED'); return; }
+  }
   if (!g) { show(html`<h1>Game not found</h1><p class="muted">${r.ok ? 'It may have been deleted, or its creator made it private.' : r.error}</p>`); return; }
   // Games go by their number, like everything else (#/game/1012). Older links with the text ID
   // ("#/game/game-820d1da08d") still work: they move to the number, keeping anything after "?".
@@ -1882,7 +1886,7 @@ pages.game = async (id) => {
       <div><h1 class="game-title">${gameIcon(g, 40)} ${g.name}</h1>
         ${raw(promoLine(g, true))}
         ${g.access && g.access !== 'public' ? html`<p><span class="badge-pill">${ACCESS_NAMES[g.access]}</span></p>` : ''}
-        ${g.takedown ? html`<p class="error">Staff took this game down: ${g.takedown.reasonText}${g.takedown.note ? html` ("${g.takedown.note}")` : ''}. Only its creator and staff can see it.</p>` : ''}
+        ${g.takedown ? html`<p class="error">Staff took this game down: ${g.takedown.reasonText}${g.takedown.note ? html` ("${g.takedown.note}")` : ''}. Everyone else sees [ Content Deleted ] here. Only staff can see this page.</p>` : ''}
         ${g.featured ? html`<p><span class="badge-pill featured-pill">&#11088; Featured</span></p>` : ''}
         ${g.launchpad ? html`<p><a href="#/create/launchpad">${raw(launchpadPill(g))}</a></p>` : ''}
         <div id="ratingWhy" hidden></div>
@@ -3090,15 +3094,18 @@ function showPortfolio(id) {
   return portfolioView(id);
 }
 
+// What everyone but staff sees for a deleted user or a game staff took down.
+function showContentDeleted(what, code) {
+  show(html`<div class="box" role="status"><h1>[ Content Deleted ]</h1><p class="muted">${what}</p><p class="small muted">Error Code: ${code}</p></div>`);
+}
 pages.user = async (id, tab, page, more) => {
   if (tab === 'friends' || tab === 'following' || tab === 'followers') { await peoplePage(id, tab, page); return; }
   if (tab === 'inventory') { await inventoryPage(id, page, more); return; }
   if (tab === 'portfolio') { await showPortfolio(id); return; }
   const r = await pageCall('profile', { id });
   if (!r.ok) {
-    if (r.code === 'USER_DELETED' || /USER_DELETED/.test(r.error || '')) {
-      show(html`<div class="box" role="status"><h1>[ Content Deleted ]</h1><p class="muted">This user has been deleted.</p><p class="small muted">Error Code: USER_DELETED</p></div>`);
-    } else show(html`<h1>Not found</h1><p class="muted">${r.error}</p>`);
+    if (r.code === 'USER_DELETED' || /USER_DELETED/.test(r.error || '')) showContentDeleted('This user has been deleted.', 'USER_DELETED');
+    else show(html`<h1>Not found</h1><p class="muted">${r.error}</p>`);
     return;
   }
   const u = r.user;
@@ -3158,6 +3165,7 @@ pages.user = async (id, tab, page, more) => {
             <tr><td>Following</td><td><a href="#/user/${u.userId}/following">${r.followingCount}</a></td></tr>`}
             ${r.placeVisits !== undefined ? html`<tr><td>Place visits</td><td>${r.placeVisits}</td></tr>` : ''}
             <tr><td>Games made</td><td>${games.length}</td></tr></table>
+          ${u.deleted ? html`<p class="error">Deleted: everyone else sees [ Content Deleted ] here. Only staff can see this page.</p>` : ''}
           ${u.official ? html`<p><b>Guts&amp;Bolts staff</b></p>` : ''}${u.banned ? html`<p class="error">Banned${u.banReason ? ': ' + (BAN_REASONS.find((r) => r[0] === u.banReason) || ['', ''])[1] : ''}</p>` : ''}</div>
         ${CLUB[u.club] ? html`<div class="box club-box club-${u.club}">${raw(clubSvg(u.club, 56))}<div>
           <div class="club-short">${CLUB[u.club].short}</div><b>${CLUB[u.club].name}</b>
@@ -3814,7 +3822,7 @@ function takedownsBox(r) {
       <button class="btn small green" data-act="restoreGame" data-id="${g.id}" data-name="${g.name}">Undo</button></div>`;
   return html`<div class="box"><h2 class="boxhead">Taken-down games (${r.games.length})</h2>
     ${r.games.length ? html`<div class="list">${r.games.map(row)}</div>` : html`<p class="muted small">No games are taken down.</p>`}
-    <p class="small muted">Take a game down with the Take down button on its page. Only its creator and staff can see it then, and nothing is deleted, so Undo puts it back exactly as it was. Each one goes in the Staff log.</p></div>`;
+    <p class="small muted">Take a game down with the Take down button on its page. Everyone else sees [ Content Deleted ] then, but nothing is really deleted, so Undo puts it back exactly as it was. Each one goes in the Staff log.</p></div>`;
 }
 function uploadsBox(up) {
   if (!up.ok) return html`<div class="box"><h2 class="boxhead">Uploads to check</h2><p class="error">${up.error}</p></div>`;
@@ -5390,8 +5398,8 @@ const actions = {
   // Staff take-downs (worker/game-takedown.js): pick why first (the creator sees it).
   takeDownGame(d) {
     popup(html`<h1 class="popup-title">Take this game down</h1>
-      <p>Nobody but its creator and staff will see or play ${d.name} until staff undo it. Nothing is deleted.</p>
-      <p>Why? Its creator will see this reason.</p>
+      <p>Everyone but staff will see [ Content Deleted ] instead of ${d.name} until staff undo it. Nothing is really deleted.</p>
+      <p>Why? Its creator gets a bell note with this reason.</p>
       <p><select id="takedownReason">${TAKEDOWN_REASONS.map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></p>
       <p><input id="takedownNote" maxlength="200" placeholder="Note for the creator (optional)"></p>
       <p><button class="btn red" data-act="doTakeDown" data-id="${d.id}">Take it down</button>

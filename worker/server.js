@@ -27,7 +27,7 @@ import { recoveryProofOk, isRecoveryPublicKey, isRecoverySignature } from './rec
 import { installNotifyPrefs, isMuted } from './notify-prefs.js';
 import { installMentions } from './mentions.js';
 import { installCloseFriends, playtimeJson } from './close-friends.js';
-import { installGameTakedown } from './game-takedown.js';   // staff take games down (and undo it)
+import { installGameTakedown, gameDeleted } from './game-takedown.js';   // staff take games down (and undo it)
 import { installGameFeedback, FEEDBACK_COSTLY } from './game-feedback.js';   // players send bug reports and ideas to a game's creator   // pinned friends, played with recently, playtime milestones   // @name in forum posts, comments and wall posts rings that person   // Settings > Notifications: mute kinds of bell notes
 import { installCreatorSubs, SUB_COSTLY, SUB_LOOK_ONLY } from './creator-subs.js';   // Supporters: back a creator with Bolts every month
 import { installJobs, JOB_COSTLY, JOB_LOOK_ONLY } from './jobs.js';   // the hiring board (Communities > Jobs)
@@ -2754,6 +2754,7 @@ export class GbServerObject extends DurableObject {
   // Can `me` see and play this game? (Other kinds of things are always visible, unless they're
   // waiting for a staff check.)
   canPlay(a, me) {
+    if (a.review === 'removed' && !this.isStaff(me)) return false;   // a game staff took down: only staff (game-takedown.js)
     if (a.review && a.creator !== me.id && !this.isStaff(me)) return false;   // waiting for (or failed) a staff check
     if (!hasAccess(a.kind) || !a.access || a.access === 'public') return true;
     if (a.creator === me.id || this.isStaff(me)) return true;
@@ -2765,7 +2766,7 @@ export class GbServerObject extends DurableObject {
     const c = this.users.get(a.creator);
     if (a.review === 'pending') return 'This is waiting for a staff check.';
     if (a.review === 'rejected') return 'This didn\'t pass the staff check.';
-    if (a.review === 'removed') return 'Staff took this game down.';   // game-takedown.js
+    if (a.review === 'removed') return '[ Content Deleted ] This game has been deleted.';   // game-takedown.js
     if (a.kind === 'model') return 'This model is private.';
     if (a.kind === 'animation') return 'This animation is private.';
     if (a.kind === 'audio') return 'This sound is private.';
@@ -3853,10 +3854,12 @@ export class GbServerObject extends DurableObject {
       const u = want && want.length < 12 && /^[0-9]+$/.test(want) ? this.findUserId(Number(want)) : this.findPerson(want);
       if (!u || u.userId === 0) return fail('There\'s no account with that ID on this server.');
       // Redact permanent terminations from public profiles. Timed bans remain visible.
-      if ((u.banned && !u.bannedUntil) || u.name === kDeletedName) {
+      // Everyone but staff sees "[ Content Deleted ]"; staff still see the profile, marked deleted.
+      const deleted = (u.banned && !u.bannedUntil) || u.name === kDeletedName;
+      if (deleted && !this.isStaff(me)) {
         return Object.assign(fail('USER_DELETED: [ Content Deleted ] — This user has been deleted.'), { code: 'USER_DELETED' });
       }
-      const user = Object.assign(this.publicUser(u), { badges: this.badgesOf(u), avatar: u.avatar || null });
+      const user = Object.assign(this.publicUser(u), { badges: this.badgesOf(u), avatar: u.avatar || null }, deleted ? { deleted: true } : {});
       const creations = [...this.assets.values()].filter((a) => a.creator === u.id && this.canPlay(a, me)).map((a) => this.publicAsset(a));
       const groups = this.groupsOf(u.id).map((g) => Object.assign(this.publicGroup(g), { role: this.rankIn(g, u.id).name }));
       const friendship = u.id === me.id ? 'self' : me.friends.includes(u.id) ? 'friends'
@@ -4493,6 +4496,7 @@ export class GbServerObject extends DurableObject {
       // Thumbs up or down, like Roblox; you have to have played it first.
       const a = this.assets.get(str(args, 'id'));
       if (!a || a.kind !== 'game') return fail('That game doesn\'t exist (any more).');
+      if (!this.canPlay(a, me)) return fail(this.noPlay(a));   // (a game staff took down, or one you can't see)
       if (!(me.played || []).includes(a.id) && a.creator !== me.id) return fail('Play the game first, then you can vote.');
       const v = Math.sign(num(args, 'vote'));
       a.votes = a.votes || {};
@@ -5241,6 +5245,7 @@ export class GbServerObject extends DurableObject {
     }
     if (name === 'asset.info') {
       const a = this.assets.get(str(args, 'id').trim().replace(/^gb:/, ''));
+      if (a && a.review === 'removed' && !this.isStaff(me)) return gameDeleted();   // game-takedown.js
       if (!a || !this.canPlay(a, me)) return fail('There\'s nothing with that ID (or it\'s private).');
       // used: they've inserted this model, so they can rate it (model.vote).
       return okay({ asset: this.publicAsset(a, me), owned: me.owned.includes(a.id),

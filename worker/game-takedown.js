@@ -1,9 +1,9 @@
 // Staff take-downs for games: staff can take a game down (with a reason) and undo it.
 // src/server/Server.cpp has the same rules.
 //
-// A taken-down game is hidden like an upload that didn't pass the staff check: its review is
-// 'removed', so nobody but its creator and staff can see it, find it, play it or join it,
-// and it drops out of every list, search, Discover row and the sitemap. Nothing is deleted:
+// A taken-down game's review is 'removed': nobody but staff can see it, find it, play it or
+// join it (its creator neither), it drops out of every list, search, Discover row and the
+// sitemap, and opening its page shows "[ Content Deleted ]" (GAME_DELETED), like a deleted user. Nothing is deleted:
 // the game, its versions, saves, badges, passes and stats all stay, so undoing it puts the
 // game back exactly as it was. Each take-down and undo goes in the staff log, and the
 // creator gets a bell note with the reason.
@@ -39,6 +39,8 @@ const fail = (error) => ({ ok: false, error });
 const now = () => Math.floor(Date.now() / 1000);
 const str = (a, k) => (a && typeof a[k] === 'string' ? a[k] : '');
 const SYSTEM = { id: 'system' };
+// What everyone but staff gets for a taken-down game (the website shows its Content Deleted page).
+export const gameDeleted = () => ({ ok: false, code: 'GAME_DELETED', error: 'GAME_DELETED: [ Content Deleted ] — This game has been deleted.' });
 
 export function installGameTakedown(Cls, clean) {
   const P = Cls.prototype;
@@ -58,7 +60,7 @@ export function installGameTakedown(Cls, clean) {
     delete a.featured;   // (a featured game drops off the home page)
     this.saveAsset(a);
     this.notify(this.users.get(a.creator), 'upload', 'Staff took down your game ' + a.name + ' (' + TAKEDOWN_REASONS[reason] + ').'
-      + (note ? ' Staff said: "' + note + '"' : '') + ' Only you and staff can see it now.', a.id);
+      + (note ? ' Staff said: "' + note + '"' : '') + ' Only staff can see it now.', a.id);
     this.staffDid(me, 'takedown', 'Took down the game "' + a.name + '" (' + TAKEDOWN_REASONS[reason] + (note ? ': "' + note + '"' : '') + ')'
       + (wasFeatured ? ' and stopped featuring it' : ''), a.creator);
   };

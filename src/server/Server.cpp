@@ -430,6 +430,7 @@ static std::string takedownReasonText(const std::string& k) {
 static std::string reviewOf(const nlohmann::json& meta) { return meta.is_object() ? meta.value("review", std::string()) : std::string(); }
 
 bool GbServer::canSee(const Asset& a, const User& me) const {
+    if (reviewOf(a.meta) == "removed" && !isStaff(me)) return false;   // a game staff took down: only staff
     if (!reviewOf(a.meta).empty() && a.creator != me.id && !isStaff(me)) return false;
     if (!Online::hasAccess(a.kind) && a.kind != "game") return true;   // (games: public unless the creator changed it)
     const std::string access = a.meta.value("access", std::string("public"));
@@ -443,7 +444,7 @@ std::string GbServer::noPlayText(const Asset& a) const {
     const std::string review = reviewOf(a.meta);
     if (review == "pending") return "This is waiting for a staff check.";
     if (review == "rejected") return "This didn't pass the staff check.";
-    if (review == "removed") return "Staff took this game down.";   // (a staff take-down, below)
+    if (review == "removed") return "[ Content Deleted ] This game has been deleted.";   // (a staff take-down, below)
     auto c = m_users.find(a.creator);
     const std::string who = c != m_users.end() ? c->second.name : "the creator";
     const std::string access = a.meta.value("access", std::string("public"));
@@ -587,8 +588,10 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         User* u = !want.empty() && want.size() < 12 && std::all_of(want.begin(), want.end(), ::isdigit)
                       ? findUserId(std::atoll(want.c_str())) : findPerson(want);   // user number, account key or name
         if (!u || u->userId == 0) return fail("There's no account with that ID on this server.");
-        // Accounts banned for good (and deleted ones) show "[ Content Deleted ]". Timed bans stay visible.
-        if ((u->banned && !u->bannedUntil) || u->name == "Deleted user") {
+        // Accounts banned for good (and deleted ones) show "[ Content Deleted ]" to everyone but staff,
+        // who still see the profile, marked deleted. Timed bans stay visible.
+        const bool deleted = (u->banned && !u->bannedUntil) || u->name == "Deleted user";
+        if (deleted && !isStaff(me)) {
             json r = fail("USER_DELETED: [ Content Deleted ] \xE2\x80\x94 This user has been deleted.");
             r["code"] = "USER_DELETED";
             return r;
@@ -597,9 +600,10 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         r["user"] = publicUser(*u);
         r["user"]["badges"] = badgesOf(*u);
         r["user"]["avatar"] = u->avatar;
+        if (deleted) r["user"]["deleted"] = true;   // (only staff get here)
         r["background"] = backgroundOf(*u);   // ServerBackgrounds.cpp
         json made = json::array();
-        for (const auto& [id, a] : m_assets) if (a.creator == u->id) made.push_back(publicAsset(a));
+        for (const auto& [id, a] : m_assets) if (a.creator == u->id && canSee(a, me)) made.push_back(publicAsset(a));   // (like the worker: what the viewer can see)
         r["creations"] = made;
         json groups = json::array();
         for (const Group* g : groupsOf(u->id)) {
@@ -1175,7 +1179,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
                 const bool wasFeatured = a.meta.value("featured", 0LL) > 0;
                 a.meta.erase("featured");
                 notify(findUser(a.creator), "upload", "Staff took down your game " + a.name + " (" + why + ")." +
-                       (note.empty() ? "" : " Staff said: \"" + note + "\"") + " Only you and staff can see it now.", a.id);
+                       (note.empty() ? "" : " Staff said: \"" + note + "\"") + " Only staff can see it now.", a.id);
                 staffDid(me, "takedown", "Took down the game \"" + a.name + "\" (" + why + (note.empty() ? "" : ": \"" + note + "\"") + ")" +
                          (wasFeatured ? " and stopped featuring it" : ""), a.creator);
             } else {
@@ -1919,6 +1923,11 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         std::string id = Online::cleanText(str("id"), 80);
         if (id.rfind("gb:", 0) == 0) id = id.substr(3);
         auto it = findAsset(id);
+        if (it != m_assets.end() && reviewOf(it->second.meta) == "removed" && !isStaff(me)) {   // a game staff took down
+            json r = fail("GAME_DELETED: [ Content Deleted ] \xE2\x80\x94 This game has been deleted.");
+            r["code"] = "GAME_DELETED";
+            return r;
+        }
         if (it == m_assets.end() || !canSee(it->second, me)) return fail("There's nothing with that ID (or it's private).");
         json r = okay(); r["asset"] = publicAsset(it->second, &me); r["owned"] = me.owned.count(it->first) > 0;
         // used: they've inserted this model, so they can rate it (model.vote).
@@ -1937,6 +1946,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (!canSee(a, me) && !(Online::loadsWhenPrivate(a.kind) && reviewOf(a.meta).empty())) {
             const std::string review = reviewOf(a.meta);
             return fail(review == "pending" ? "This is waiting for a staff check." : review == "rejected" ? "This didn't pass the staff check."
+                        : review == "removed" ? "[ Content Deleted ] This game has been deleted."
                         : a.kind == "animation" ? "This animation is private." : a.kind == "audio" ? "This sound is private."
                         : a.kind == "decal" ? "This decal is private." : "This model is private.");
         }
