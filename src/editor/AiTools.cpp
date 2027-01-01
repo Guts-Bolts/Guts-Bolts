@@ -1276,6 +1276,34 @@ const std::vector<Tool>& tools() {
          schema({{"action", {{"type", "string"}, {"enum", {"search", "insert"}}}}, {"query", {{"type", "string"}}},
                  {"kind", {{"type", "string"}, {"enum", {"model", "decal", "audio"}}}}, {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 20}}},
                  {"id", {{"type", "string"}}}, {"parent", kParent}}, {})},
+        {"upload_asset", "Upload a picture or sound from this computer", "ASSETS", false, false, false, Risk::Medium,
+         {"Uploads pictures (.png / .jpg, as decals) and sounds (.mp3 / .wav / .ogg / .flac, as audio) from the person's "
+          "computer to Guts&Bolts and gives each a \"gb:<id>\" that works for every player. A game must NEVER point at a file "
+          "on this computer (\"C:/Users/...\", \"/home/...\", a Downloads folder...): only that computer has it, so every other "
+          "player sees and hears nothing, and Guts&Bolts refuses to publish it. check lists the files the game uses that are "
+          "only on this computer; game uploads all of them and swaps in their gb:<id>s; upload sends the path(s) or folder you "
+          "give (replace_in_game swaps that exact path for its gb:<id> everywhere in the game). Uploads are public (decals "
+          "and audio anyone can use) and go through the same size limits and staff check as the website's: only upload files "
+          "the person made or may share. Needs Studio signed in.",
+          "\"Use this sound file\", \"add my picture to the wall\", \"put these textures on the marbles\", any time you would "
+          "write a file path into a property or a script, \"why can't other players hear my sounds?\", before publish_game.",
+          "Library items already have gb:<id>s (library tool). Built-in sounds have names (\"coin\"). Meshes go inside the "
+          "game by importing them, not as files.",
+          "action: check (default with no files) | game | upload (default with files). path (one file), paths (several), "
+          "folder (every picture and sound right inside it, 60 at most), replace_in_game (default true), name (for one file).",
+          "check: {upload: [{file, name, where, kind}], blockers: [{file, name, where, why}], warnings, shipped, ok}; "
+          "upload / game: {uploaded: [{file, name, asset: \"gb:<id>\", review}], replaced_in_game, lua_table? (folder), "
+          "still_blocked?, note}.",
+          "upload / game: Studio signed in, not a guest; the files are on this computer.",
+          "New public decals / audio on the person's account (they stay even after undo); the game uses their gb:<id>s.",
+          "upload_asset {action: \"check\"} -> upload_asset {action: \"game\"} (or upload {path / folder}) -> use each "
+          "gb:<id> in scripts and properties -> validate_scene -> publish_game.",
+          "\"Use C:/art/jump.wav as the jump sound\" -> upload_asset {path: \"C:/art/jump.wav\"} -> create_script with "
+          "Sounds.Play(\"gb:123\"). \"Use the marble textures in my Downloads folder\" -> upload_asset {folder} -> put "
+          "lua_table in the script and use ASSETS[name]."},
+         schema({{"action", {{"type", "string"}, {"enum", {"check", "game", "upload"}}}}, {"path", {{"type", "string"}}},
+                 {"paths", {{"type", "array"}, {"items", {{"type", "string"}}}, {"maxItems", 60}}}, {"folder", {{"type", "string"}}},
+                 {"replace_in_game", {{"type", "boolean"}}}, {"name", {{"type", "string"}}}}, {})},
     };
     return all;
 }
@@ -1332,6 +1360,7 @@ json workflowOf(const std::string& name) {
         {"attributes_and_tags", {{"find_objects"}, {"create_script"}}},
         {"lighting_effects", {{"set_atmosphere"}, {"screenshot"}}},
         {"library", {{}, {"get_game_tree", "move_object", "playtest"}}},
+        {"upload_asset", {{}, {"create_script", "set_property", "validate_scene", "publish_game"}}},
         {"redo", {{"undo"}, {}}},
         {"create_physical_object", {{"get_game_tree"}, {"playtest", "get_object"}}},
         {"spawn_explosion", {{"playtest"}, {"get_object", "get_runtime_state", "screenshot"}}},
@@ -1387,7 +1416,8 @@ Your loop: UNDERSTAND the request -> INSPECT the game -> PLAN -> ACT with tools 
 - "Save it" -> save_game (save_as {name} the first time). It doesn't publish.
 - "Test it with 2 players" / RemoteEvents / LocalScripts / joining and leaving -> multiplayer_test start, wait a few seconds, multiplayer_test output, then multiplayer_test stop.
 - "Give everyone a sword" -> insert_object Tool with parent "StarterPack". Game rules -> create_script in "ServerScriptService". UI -> ScreenGui in "StarterGui". Per-player LocalScripts -> "StarterPlayer.StarterPlayerScripts". In every character -> "StarterPlayer.StarterCharacterScripts".
-- "Publish my game" (only when asked) -> validate_scene, then publish_game {confirm: true}, then publish_game {action: "status"}.
+- A picture or sound from the person's computer (a .png, a .wav in their Downloads...) -> upload_asset {path} (or {folder}), then use the "gb:<id>" it returns. NEVER write a file path from the computer ("C:/Users/...", "/home/...") into a property or a script: nobody else would see or hear it, and publishing is refused. upload_asset {action: "check"} lists any the game already has; {action: "game"} uploads them all.
+- "Publish my game" (only when asked) -> validate_scene and upload_asset {action: "check"}, then publish_game {confirm: true}, then publish_game {action: "status"}.
 
 ## Services
 The game is the Workspace plus services, like Roblox: Players, Lighting, ReplicatedFirst, ReplicatedStorage, ServerScriptService, ServerStorage, StarterGui, StarterPack, StarterPlayer (StarterPlayerScripts, StarterCharacterScripts), Teams, SoundService, Chat, TextChatService. get_game_tree shows them all. Use a service's name as a parent or at the start of a path ("StarterPack.Sword"); its folder is made the first time something goes in. Lighting holds settings (get_object / set_property "Lighting"); Players fills itself while the game runs.
@@ -1536,7 +1566,7 @@ SCENE (place, game)
 One game = the Workspace plus services, saved as one file. Folders and Models group things. Services (like Roblox's): ReplicatedFirst, ReplicatedStorage (shared templates, RemoteEvents), ServerScriptService (game scripts), ServerStorage (server-only templates), StarterGui (screen UI), StarterPack (tools everyone spawns with), StarterPlayer (StarterPlayerScripts: LocalScripts for every player; StarterCharacterScripts: the character itself, so scripts there run in every character), Teams (Team objects), SoundService, Chat, TextChatService. Lighting holds the sky/sun/fog settings and Players the people in the running game. Paths start with a service: StarterPack.Sword, Workspace.Castle.Door.
 
 ASSET
-Pictures, sounds and meshes a game uses: files in the game's folder, built-in sounds, or uploaded items ("gb:<id>"). The Library (everyone's shared models, decals and audio): the library tool searches it and adds free ones (or the person's own); it never buys.
+Pictures, sounds and meshes a game uses: uploaded items ("gb:<id>"), built-in sounds, or files that came with Guts&Bolts. Never a path on the person's computer ("C:/Users/...", "/home/...", a Downloads folder): only that computer has the file, every other player sees and hears nothing, and publishing is refused. To use a file from the computer, upload it with upload_asset and use the "gb:<id>" it gives, in properties and in scripts (Sounds.Play("gb:12"), part.Texture = "gb:12"). The Library (everyone's shared models, decals and audio): the library tool searches it and adds free ones (or the person's own); it never buys.
 
 PREFAB
 Linked models (like Roblox packages): a Model with a String attribute LinkId is linked to every other Model with the same LinkId. When what's inside exactly one copy changes, Studio copies it into all the others after the edit (each keeps its own position, rotation and name). To make one, give a Model the attribute (run_lua: model:SetAttribute("LinkId", "anything")), then copy it (model:Clone()); removing the attribute unlinks a copy. insert_object's ready-made things ("Kill Brick", "Exploding Barrel", "Zombie"...) are independent copies; to change many unlinked copies, find_objects them and change each (run_lua with a loop is quickest).

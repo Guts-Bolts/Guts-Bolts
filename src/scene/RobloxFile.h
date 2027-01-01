@@ -45,4 +45,12 @@ bool exportModel(Scene& scene, const std::vector<SceneNode*>& nodes, const std::
 // a reason if there are none (or it's only a link to one on Roblox's site).
 bool readAnimations(const std::string& path, std::vector<RobloxAnim::Clip>& out, std::string& error);
 
+// For tests/RustPlaceChunksTests.cpp (docs/engine/rust.md): what the C++ (rust = false) or
+// Rust (rust = true) way of unpacking a binary file's chunks makes of it. describeChunks
+// lists each chunk ("KIND:<its bytes in hex>"), describeBinary every object and property
+// read; both end with "error: ..." if the file can't be read. *handled = false when Rust
+// isn't built in or handed the file back.
+std::string describeChunks(const std::string& bytes, bool rust, bool* handled = nullptr);
+std::string describeBinary(const std::string& bytes, bool rust, bool* handled = nullptr);
+
 } // namespace RobloxFile

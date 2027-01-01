@@ -205,6 +205,8 @@ const tile = (href, title, sub, pic, alt) => '<li><a href="' + esc(href) + '">' 
 const openBtn = (hash, label) => '<a class="btn" href="/app/' + esc(hash) + '">' + esc(label) + '</a>';
 const byLine = (p, extra = '') => '<p class="by">by ' + (p && p.userId ? '<a href="/users/' + p.userId + '">' + esc(p.name) + '</a>' : esc((p && p.name) || NAME)) + extra + '</p>';
 const count = (n, one) => Number(n || 0).toLocaleString('en-US') + ' ' + one + (n === 1 ? '' : 's');
+// Games go by their number (/games/1012), like everything else; older text IDs move there.
+const gameKey = (g) => encodeURIComponent(/^[0-9]+$/.test(g.id) || !g.num ? g.id : g.num);
 const gamePic = (g) => (g.thumb ? '/thumb/' + encodeURIComponent(g.id) + '?v=' + g.thumb : g.icon ? '/icon/' + encodeURIComponent(g.id) + '?v=' + g.icon : '');
 const itemHash = (a) => (LIBRARY_KINDS.has(a.kind) ? '#/library/' + encodeURIComponent(String(a.num || a.id)) : '#/item/' + encodeURIComponent(a.id));
 
@@ -241,7 +243,7 @@ export async function embedPage(ask, id) {
 
 // "Play this game" in the corner of the embed: opens the game on Guts&Bolts in a new tab.
 function embedGameButton(g) {
-  return '<a class="gb-play" href="' + SITE + '/app/#/game/' + encodeURIComponent(g.id) + '" target="_blank" rel="noopener" title="Play ' + esc(g.name) + ' on Guts&amp;Bolts">' +
+  return '<a class="gb-play" href="' + SITE + '/app/#/game/' + gameKey(g) + '" target="_blank" rel="noopener" title="Play ' + esc(g.name) + ' on Guts&amp;Bolts">' +
     (g.thumb ? '<img src="' + esc(g.thumb) + '" alt="">' : '') + '<span>&#9654; Play this game<small>' + esc(g.name) + '</small></span></a>\n';
 }
 
@@ -250,7 +252,8 @@ async function gamePageOrItem(ask, id, wantGame) {
   const r = await ask({ op: 'asset.info', args: { id } });
   if (!r.ok || !r.asset || r.asset.review) return null;
   const a = r.asset;
-  if (wantGame !== (a.kind === 'game')) return { moved: a.kind === 'game' ? '/games/' + encodeURIComponent(a.id) : '/items/' + encodeURIComponent(a.id) };
+  if (wantGame !== (a.kind === 'game')) return { moved: a.kind === 'game' ? '/games/' + gameKey(a) : '/items/' + encodeURIComponent(a.id) };
+  if (wantGame && a.num && !/^[0-9]+$/.test(a.id) && String(id) !== String(a.num)) return { moved: '/games/' + a.num };   // (an older game's text ID)
   // A sound has its own page on the Audio portal: one address for it, not two.
   if (!wantGame && a.kind === 'audio' && a.access !== 'private') return { moved: '/audio/' + encodeURIComponent(a.id) };
   return a;
@@ -264,12 +267,12 @@ const BUILDERS = {
     if (!id) {
       const r = await ask({ op: 'list', args: { kind: 'game', sort: 'popular', limit: 100 } });
       const games = r.ok ? r.assets || [] : [];
-      return listPage('games', games.map((g) => tile('/games/' + encodeURIComponent(g.id), g.name, count(g.plays, 'visit') + ' · by ' + g.creatorName,
-        gamePic(g), g.name + ' thumbnail')), games.map((g) => '/games/' + encodeURIComponent(g.id)));
+      return listPage('games', games.map((g) => tile('/games/' + gameKey(g), g.name, count(g.plays, 'visit') + ' · by ' + g.creatorName,
+        gamePic(g), g.name + ' thumbnail')), games.map((g) => '/games/' + gameKey(g)));
     }
     const g = await gamePageOrItem(ask, id, true);
     if (!g || g.moved) return g;
-    const path = '/games/' + encodeURIComponent(g.id);
+    const path = '/games/' + gameKey(g);
     const pic = gamePic(g);
     const description = blurb(g.description) || 'Play ' + g.name + ', a free game by ' + g.creatorName + ' on Guts&Bolts.';
     const shots = (g.shots || []).slice(0, 6);
@@ -286,7 +289,7 @@ const BUILDERS = {
         '<div class="hero' + (pic || shots.length ? '' : ' solo') + '"><div>' + (pic ? '<span class="media"><img src="' + esc(pic) + '" alt="' + esc(g.name + ' thumbnail') + '" width="1280" height="720"></span>' : '') +
         (shots.length ? '<h2>Screenshots</h2><ul class="grid">' + shots.map((s, i) => '<li><a href="/shot/' + encodeURIComponent(g.id) + '/' + encodeURIComponent(s) + '">' +
           '<img src="/shot/' + encodeURIComponent(g.id) + '/' + encodeURIComponent(s) + '" alt="' + esc(g.name + ' screenshot ' + (i + 1)) + '" loading="lazy" width="320" height="180"></a></li>').join('') + '</ul>' : '') +
-        '</div><div class="card">' + openBtn('#/game/' + encodeURIComponent(g.id), 'Play ' + g.name) +
+        '</div><div class="card">' + openBtn('#/game/' + gameKey(g), 'Play ' + g.name) +
         '<dl><dt>Visits</dt><dd>' + Number(g.plays || 0).toLocaleString('en-US') + '</dd>' +
         (g.likes !== undefined ? '<dt>Likes</dt><dd>' + Number(g.likes || 0).toLocaleString('en-US') + ' 👍 · ' + Number(g.dislikes || 0).toLocaleString('en-US') + ' 👎</dd>' : '') +
         ((g.genres || []).length ? '<dt>Genre</dt><dd>' + esc(g.genres.join(', ')) + '</dd>' : '') +
@@ -341,7 +344,7 @@ const BUILDERS = {
         '<h1>' + esc(v.title) + '</h1>' + byLine(v.by, ' · ' + count(v.views, 'view') + ' · ' + day(v.at)) +
         (v.text ? '<p class="lead">' + esc(v.text) + '</p>' : '') + '</div><div class="card">' +
         (v.game ? '<p class="small">Made in <a href="/games/' + encodeURIComponent(v.game.id) + '">' + esc(v.game.name) + '</a>, a game by ' + esc(v.game.by) + '.</p>' +
-          openBtn('#/game/' + encodeURIComponent(v.game.id), '\u25B6 Play this game') + ' ' : '') +
+          openBtn('#/game/' + gameKey(v.game), '\u25B6 Play this game') + ' ' : '') +
         openBtn('#/watch/' + encodeURIComponent(v.id), 'Watch on Guts&Bolts') +
         '<p>Like it, comment and follow ' + esc(v.by.name) + ' on Guts&amp;Bolts.</p>' +
         ((v.tags || []).length ? '<dl><dt>Tags</dt><dd>' + esc(v.tags.join(', ')) + '</dd></dl>' : '') + '</div></div></article>',
@@ -473,7 +476,7 @@ const BUILDERS = {
         foundingDate: day(g.created) || undefined, numberOfEmployees: undefined, memberOf: { '@type': 'Organization', name: NAME, url: SITE } }],
       body: '<article><h1>' + esc(g.name) + '</h1><p class="by">' + count(g.members, 'member') + ' · owned by ' + esc(g.ownerName) + '</p>' +
         '<div class="hero"><div>' + (g.description ? '<p class="lead">' + esc(g.description) + '</p>' : '') +
-        (games.length ? '<h2>Games</h2><ul class="grid">' + games.map((x) => tile('/games/' + encodeURIComponent(x.id), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
+        (games.length ? '<h2>Games</h2><ul class="grid">' + games.map((x) => tile('/games/' + gameKey(x), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
         '</div><div class="card">' + openBtn('#/group/' + encodeURIComponent(g.id), 'See the group') + '</div></div></article>',
     };
   },
@@ -504,7 +507,7 @@ const BUILDERS = {
         (p.summary ? '<p class="lead"><b>' + esc(p.summary) + '</b></p>' : '') +
         (p.blocks || []).map((b) => (b.h ? '<h2>' + esc(b.h) + '</h2>' : '<p class="lead">' + esc(b.p) + '</p>')).join('') +
         (p.creator ? '<p>More from <a href="/users/' + p.creator.userId + '">' + esc(p.creator.name) + '</a>.</p>' : '') +
-        (games.length ? '<h2>Games in this post</h2><ul class="grid">' + games.map((x) => tile('/games/' + encodeURIComponent(x.id), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
+        (games.length ? '<h2>Games in this post</h2><ul class="grid">' + games.map((x) => tile('/games/' + gameKey(x), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
         openBtn('#/pressview/' + encodeURIComponent(p.id), 'Read it on Guts&Bolts') + '</article>',
     };
   },
@@ -556,7 +559,7 @@ const BUILDERS = {
           interactionStatistic: { '@type': 'InteractionCounter', interactionType: 'https://schema.org/FollowAction', userInteractionCount: r.followerCount || 0 } } }],
       body: '<article><h1>' + esc(u.name) + '</h1><p class="by">@' + esc(u.username || u.name) + ' · joined ' + day(u.created) + '</p><div class="hero"><div>' +
         (r.blurb ? '<p class="lead">' + esc(r.blurb) + '</p>' : '') +
-        (games.length ? '<h2>Games by ' + esc(u.name) + '</h2><ul class="grid">' + games.map((x) => tile('/games/' + encodeURIComponent(x.id), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
+        (games.length ? '<h2>Games by ' + esc(u.name) + '</h2><ul class="grid">' + games.map((x) => tile('/games/' + gameKey(x), x.name, count(x.plays, 'visit'), gamePic(x), x.name + ' thumbnail')).join('') + '</ul>' : '') +
         '</div><div class="card">' + openBtn('#/user/' + u.userId, 'See the profile') + '<dl><dt>Friends</dt><dd>' + (r.friendCount || 0) + '</dd>' +
         '<dt>Followers</dt><dd>' + (r.followerCount || 0) + '</dd><dt>Game visits</dt><dd>' + Number(r.placeVisits || 0).toLocaleString('en-US') + '</dd></dl></div></div></article>',
     };
@@ -667,7 +670,7 @@ function sitemapList(s, me, isCatalogItem) {
     if (!a || a.review || a.exclusive || a.promoOnly || !s.canPlay(a, me)) continue;
     const mod = a.updated || a.created || 0;
     if (a.kind === 'game') {
-      games.push([a.id, mod]);
+      games.push([/^[0-9]+$/.test(a.id) || !a.num ? a.id : a.num, mod]);   // (by number, like the pages: see gameKey)
       if (mod > (newestGame.get(a.creator) || 0)) newestGame.set(a.creator, mod);
     } else if (ITEM_LIBRARY_KINDS.has(a.kind) || (isCatalogItem && isCatalogItem(a.kind))) items.push([a.id, mod]);
   }

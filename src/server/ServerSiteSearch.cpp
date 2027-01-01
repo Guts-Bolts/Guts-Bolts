@@ -110,7 +110,7 @@ json GbServer::siteSearchOp(const std::string& name, User& me, const json& args)
             if (!s) continue;
             const std::string pic = a.thumb ? "/thumb/" + a.id + "?v=" + std::to_string(a.thumb) : a.icon ? "/icon/" + a.id : "";
             games.emplace_back(s, a.plays, lower(a.name), result(a.id, a.name, "by " + (m_users.count(a.creator) ? nameOf(a.creator) : metaBool(m, "builtin") ? std::string("Guts") : std::string("?")) + " \xC2\xB7 " + std::to_string(a.plays) + " plays",
-                                                                 "#/game/" + a.id, pic));
+                                                                 "#/game/" + (a.num > 0 && !std::all_of(a.id.begin(), a.id.end(), ::isdigit) ? std::to_string(a.num) : a.id), pic));   // (older text IDs: by number, like the worker)
         } else if (Online::isCatalogItem(a.kind)) {
             if (!canSee(a, me) || !ratingAllowed(a, me)) continue;
             const int s = searchScore(a.name, a.description, words);

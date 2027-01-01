@@ -225,14 +225,102 @@ jobs:
           path: web/out
           if-no-files-found: error
 
+  pick-runners:
+    # Picks where the Linux and Windows builds run. Pull requests and release builds
+    # always use GitHub's computers. Other trusted pushes use the home PC first, but
+    # only when GitHub says that PC's runner is online right now; otherwise they use
+    # GitHub's computers too, so a build never sits waiting for a PC that's turned off.
+    # Seeing whether the PC is online needs the RUNNER_STATUS_TOKEN secret (see
+    # docs/operations/home-pc-runners.md). Without it, GitHub's computers are used.
+    name: Pick build computers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.pick.outputs.linux }}
+      linux_hosted: ${{ steps.pick.outputs.linux_hosted }}
+      windows: ${{ steps.pick.outputs.windows }}
+      windows_hosted: ${{ steps.pick.outputs.windows_hosted }}
+    steps:
+      - name: See whether the home PC runners are online
+        id: pick
+        env:
+          # Never handed to pull request runs.
+          RUNNER_STATUS_TOKEN: ${{ github.event_name != 'pull_request' && secrets.RUNNER_STATUS_TOKEN || '' }}
+          EVENT: ${{ github.event_name }}
+          RELEASE: ${{ contains(github.event.head_commit.message, '[release v') }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # Online home runners, one line each: their labels in lower case, joined by commas.
+          online=""
+          use_pc=false
+          if [[ "$EVENT" != "pull_request" && "$RELEASE" != "true" ]]; then
+            if [[ -z "${RUNNER_STATUS_TOKEN:-}" ]]; then
+              echo "::notice::The RUNNER_STATUS_TOKEN secret isn't set, so the home PC can't be checked. Using GitHub's computers."
+            else
+              use_pc=true
+              checked=false
+              # The PC's runner can belong to the repository or to the organization: look at both.
+              for url in "https://api.github.com/repos/$REPO/actions/runners?per_page=100" \
+                         "https://api.github.com/orgs/$OWNER/actions/runners?per_page=100"; do
+                if body=$(curl -fsS --max-time 20 \
+                      -H "Authorization: Bearer $RUNNER_STATUS_TOKEN" \
+                      -H "Accept: application/vnd.github+json" \
+                      -H "X-GitHub-Api-Version: 2022-11-28" "$url" 2>/dev/null); then
+                  checked=true
+                  online+=$(jq -r '.runners[] | select(.status == "online") | [.labels[].name | ascii_downcase] | join(",")' <<<"$body")$'\n'
+                fi
+              done
+              if [[ "$checked" != "true" ]]; then
+                echo "::warning::RUNNER_STATUS_TOKEN couldn't read the runner list (it needs read access to Administration). Using GitHub's computers."
+              fi
+            fi
+          fi
+
+          # has_online LABEL... : is there an online runner that has every one of these labels?
+          has_online() {
+            local line label ok
+            while IFS= read -r line; do
+              [[ -z "$line" ]] && continue
+              ok=true
+              for label in "$@"; do
+                [[ ",$line," == *",$label,"* ]] || { ok=false; break; }
+              done
+              [[ "$ok" == "true" ]] && return 0
+            done <<<"$online"
+            return 1
+          }
+
+          if [[ "$use_pc" == "true" ]] && has_online self-hosted linux x64 wsl2; then
+            echo 'linux=["self-hosted","Linux","X64","WSL2"]' >>"$GITHUB_OUTPUT"
+            echo "linux_hosted=false" >>"$GITHUB_OUTPUT"
+            echo "Linux build: home PC (online)"
+          else
+            echo 'linux="ubuntu-22.04"' >>"$GITHUB_OUTPUT"
+            echo "linux_hosted=true" >>"$GITHUB_OUTPUT"
+            echo "Linux build: GitHub's computer"
+          fi
+          if [[ "$use_pc" == "true" ]] && has_online self-hosted windows x64; then
+            echo 'windows=["self-hosted","Windows","X64"]' >>"$GITHUB_OUTPUT"
+            echo "windows_hosted=false" >>"$GITHUB_OUTPUT"
+            echo "Windows build: home PC (online)"
+          else
+            echo 'windows="windows-latest"' >>"$GITHUB_OUTPUT"
+            echo "windows_hosted=true" >>"$GITHUB_OUTPUT"
+            echo "Windows build: GitHub's computer"
+          fi
+
   linux:
     # Linux remains the representative native compile/test gate on every PR.
     if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release v')
     name: Linux
-    # Trusted pushes/main use the local WSL runner; PRs stay on GitHub-hosted for safety.
-    # Release builds ("[release v" in the commit) also use GitHub-hosted, so a published
-    # release never depends on the home PC being on and set up.
-    runs-on: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'ubuntu-22.04' || fromJSON('["self-hosted", "Linux", "X64", "WSL2"]') }}
+    # Trusted pushes/main use the local WSL runner when it's online; PRs stay on
+    # GitHub-hosted for safety. Release builds ("[release v" in the commit) also use
+    # GitHub-hosted, so a published release never depends on the home PC. If the PC is
+    # off, GitHub-hosted is used instead (the pick-runners job decides).
+    needs: pick-runners
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.linux) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -251,11 +339,11 @@ jobs:
       - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
         # GitHub's computers only. The home runners use Rust if it's already there, and
         # build without it (the old C++ code) if it isn't; nothing gets installed on them.
-        if: (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v'))
+        if: needs.pick-runners.outputs.linux_hosted == 'true'
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Build
         env:
-          GB_RUST: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'ON' || 'AUTO' }}
+          GB_RUST: ${{ needs.pick-runners.outputs.linux_hosted == 'true' && 'ON' || 'AUTO' }}
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
           cmake --build build
@@ -292,10 +380,13 @@ jobs:
           path: GutsAndBolts-Linux.tar.gz
 
   windows:
-    # Trusted pushes/main use the local Windows runner; PRs stay on GitHub-hosted for safety.
+    # Trusted pushes/main use the local Windows runner when it's online; PRs stay on
+    # GitHub-hosted for safety.
     name: Windows
-    # Release builds use GitHub-hosted too (see the Linux job).
-    runs-on: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'windows-latest' || fromJSON('["self-hosted", "Windows", "X64"]') }}
+    # Release builds, and pushes while the home PC is off, use GitHub-hosted too
+    # (see the Linux job and pick-runners).
+    needs: pick-runners
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.windows) }}
     defaults:
       run:
         shell: msys2 {0}
@@ -322,11 +413,11 @@ jobs:
           .\\Install.bat --check
       - name: Install Rust (the engine's Rust parts, docs/engine/rust.md)
         # GitHub's computers only (see the Linux job): MSYS2's Rust makes MinGW libraries.
-        if: (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v'))
+        if: needs.pick-runners.outputs.windows_hosted == 'true'
         run: pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-rust
       - name: Build Studio, Player and both server executables
         env:
-          GB_RUST: ${{ (github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[release v')) && 'ON' || 'AUTO' }}
+          GB_RUST: ${{ needs.pick-runners.outputs.windows_hosted == 'true' && 'ON' || 'AUTO' }}
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$HOME/.cache/gb-fetchcontent"
           cmake --build build
