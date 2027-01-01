@@ -149,6 +149,10 @@ test('long lists are read whole: more than 300 calendar events, 60 groups and 10
   assert.ok(media.includes('/groups/grp-many-69<'), 'the 70th group is there');
   assert.equal((media.match(/\/calendar\/ev-many-/g) || []).length, 320);
   assert.equal((media.match(/\/groups\/grp-many-/g) || []).length, 70);
+  // An event that ended more than a year ago is tidied away, not listed.
+  s.calendar.set('ev-old', Object.assign({}, s.calendar.get('ev-many-0'), { id: 'ev-old', start: t - 400 * D, end: t - 399 * D, at: t - 410 * D }));
+  assert.ok(!(await sitemap(ask, '/sitemaps/media.xml')).includes('/calendar/ev-old<'), 'over for more than a year: out');
+  assert.ok(!s.calendar.has('ev-old'));
   // Pastes come 30 to a page: 3,100 of them is more than the old 100-page stop.
   s.pasteInit();
   for (let i = 0; i < 3100; i++) s.pastes.set('pst-many-' + i, { id: 'pst-many-' + i, by: ann.id, title: 'P' + i, text: 'x', lang: 'text', visibility: 'public', at: t - i, lines: 1, size: 1, views: 0 });

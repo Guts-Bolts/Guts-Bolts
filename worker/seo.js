@@ -687,6 +687,7 @@ function sitemapMedia(s, me) {
   const press = wholeList(s, me, 'press.list', {}, 'posts').map((p) => [p.id, newest(p.at, p.edited)]);
   // Every event a guest can open (coming up and over; calendar.list shows a few hundred at a time).
   if (s.calendarInit) s.calendarInit();
+  if (s.calendarTidy) s.calendarTidy(Math.floor(Date.now() / 1000));   // (drops events over for more than a year, as calendar.list does)
   const calendar = [...(s.calendar ? s.calendar.values() : [])].map((e) => [e.id, newest(e.at, e.edited)]);
   // Every group is public (groups.list shows the biggest 60).
   const groups = [...(s.groups ? s.groups.keys() : [])];
