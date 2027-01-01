@@ -24,6 +24,7 @@ bool                    g_stop = false;
 std::atomic<bool>       g_slow{false};    // this device couldn't keep up: no more captions this time
 int                     g_slowCount = 0;
 unsigned                g_generation = 0; // bumped by cancel(): a phrase in progress is thrown away
+std::vector<float>      g_carry;          // 48 kHz samples left over from the last feed() (fewer than 3)
 
 constexpr size_t kMaxWaiting = 3;         // (behind: drop the oldest, keep up with what's said now)
 
@@ -39,14 +40,17 @@ void work() {
         lock.unlock();
         std::string text;
         const auto t0 = std::chrono::steady_clock::now();
-        if (r) text = clean(r(pcm));
+        if (r) {
+            try { text = clean(r(pcm)); }
+            catch (...) { text.clear(); }   // (a recognizer that throws loses this phrase, not the game)
+        }
         const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         const double heard = (double)pcm.size() / kOutRate;
         lock.lock();
         if (tooSlow(took, heard)) {
             if (++g_slowCount >= 2 && !g_slow) {
                 g_slow = true;
-                Log::system("Voice captions: this device is too slow to write out speech, so captions are off for now.");
+                Log::system("Voice captions: this device is too slow to write out speech, so captions are off until the game restarts.");
             }
         } else {
             g_slowCount = 0;
@@ -60,10 +64,11 @@ void work() {
 
 // (with g_mutex held)
 void submitLocked() {
+    if (g_stop) { g_phrase.clear(); return; }   // (shutting down: don't start a new worker)
     if (g_phrase.size() >= (size_t)(kMinPhrase * kOutRate) && g_recognizer && !g_slow) {
         g_waiting.push_back(std::move(g_phrase));
         while (g_waiting.size() > kMaxWaiting) g_waiting.pop_front();
-        if (!g_worker.joinable()) { g_stop = false; g_worker = std::thread(work); }
+        if (!g_worker.joinable()) g_worker = std::thread(work);
         g_wake.notify_one();
     }
     g_phrase.clear();
@@ -85,21 +90,28 @@ bool available() {
 
 void feed(const float* pcm48k, int frames) {
     if (!pcm48k || frames <= 0) return;
-    std::vector<float> part = downsample(pcm48k, frames);
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_recognizer || g_slow) return;
+    if (!g_recognizer || g_slow || g_stop) return;
+    // Join on to what was left over last time, so no samples fall between two calls.
+    std::vector<float> in(g_carry);
+    in.insert(in.end(), pcm48k, pcm48k + frames);
+    const size_t whole = in.size() - in.size() % 3;
+    g_carry.assign(in.begin() + whole, in.end());
+    std::vector<float> part = downsample(in.data(), (int)whole);
     g_phrase.insert(g_phrase.end(), part.begin(), part.end());
     if (g_phrase.size() >= (size_t)(kMaxPhrase * kOutRate)) submitLocked();
 }
 
 void endPhrase() {
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_carry.clear();
     submitLocked();
 }
 
 void cancel() {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_phrase.clear();
+    g_carry.clear();
     g_waiting.clear();
     g_done.clear();
     ++g_generation;
@@ -119,6 +131,8 @@ void shutdown() {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_stop = true;
         g_waiting.clear();
+        g_phrase.clear();
+        g_carry.clear();
         worker = std::move(g_worker);
     }
     g_wake.notify_all();

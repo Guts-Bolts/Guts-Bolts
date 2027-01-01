@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -80,6 +81,26 @@ int main() {
     Captions::cancel();
     Captions::endPhrase();
     check(!waitText(text, 0.4), "leaving the game throws away what wasn't written out yet");
+
+    // Sound that doesn't come in threes isn't lost between two calls.
+    heard.clear();
+    {
+        std::vector<float> a(24002, 0.1f), b(23998, 0.1f);
+        Captions::feed(a.data(), (int)a.size());
+        Captions::feed(b.data(), (int)b.size());
+        Captions::endPhrase();
+    }
+    check(waitText(text) && !heard.empty() && heard.back() == 16000, "left-over samples are joined on to the next part");
+
+    // A recognizer that fails loses that phrase, and captions keep working.
+    Captions::setRecognizer([](const std::vector<float>&) -> std::string { throw std::runtime_error("broken model"); });
+    talk(1.0);
+    Captions::endPhrase();
+    check(!waitText(text, 0.4), "a failing speech model gives no caption");
+    Captions::setRecognizer([](const std::vector<float>&) { return std::string("still here"); });
+    talk(1.0);
+    Captions::endPhrase();
+    check(waitText(text) && text == "still here", "and the game carries on writing out the next phrase");
     Captions::setRecognizer({});
     Captions::shutdown();
 

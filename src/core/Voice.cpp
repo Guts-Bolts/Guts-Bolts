@@ -347,6 +347,7 @@ void shutdown() {
     closeMic();
     g_active = false;
     g_speakers.clear();
+    g_hushed.clear();
 }
 
 std::string pack(const std::string* frames, int count) {

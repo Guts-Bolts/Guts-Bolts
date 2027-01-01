@@ -2486,7 +2486,12 @@ void PlayerApp::drawChat(ImVec2 min, ImVec2 max) {
     m_chatMax = ImVec2(m_chatMin.x + ImGui::GetWindowWidth(), m_chatMin.y + ImGui::GetWindowHeight());
     float footer = (touch && !m_chatOpen) ? 0.0f : ImGui::GetFrameHeightWithSpacing();
     ImGui::BeginChild("##lines", ImVec2(0, -footer), ImGuiChildFlags_None);
-    size_t first = log.lines.size() > 40 ? log.lines.size() - 40 : 0;
+    // The last 40 lines you can see (hidden voice lines don't take up room).
+    size_t first = log.lines.size();
+    for (int shown = 0; first > 0 && shown < 40; ) {
+        const auto& l = log.lines[--first];
+        if (!l.voice || ChatLog::showVoice(l.from)) ++shown;
+    }
     for (size_t i = first; i < log.lines.size(); ++i) {
         const auto& l = log.lines[i];
         if (l.voice && !ChatLog::showVoice(l.from)) continue;   // (Voice Captions off, or you muted them since)
