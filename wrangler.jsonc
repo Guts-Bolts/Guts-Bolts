@@ -84,6 +84,7 @@
       // Pages for search engines (worker/seo.js), and the fixed pages it tidies.
       "/games", "/games/*", "/items/*", "/videos", "/videos/*", "/art", "/art/*", "/paste", "/paste/*", "/academy", "/academy/*",
       "/groups", "/groups/*", "/users/*", "/embed/*", "/server", "/server/", "/server/index.html",
+      "/audio", "/audio/*", "/press", "/press/*", "/calendar", "/calendar/*", "/sitemaps/*", "/developers", "/developers.html", "/products.html",
       "/products", "/products/*", "/mcp", "/mcp/*", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/*", "/.well-known/oauth-authorization-server"]
   },
   "durable_objects": {

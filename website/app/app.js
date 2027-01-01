@@ -4472,6 +4472,9 @@ pages.settings = async () => {
           <select name="messages">${['everyone', 'friends', 'nobody'].map((v) => html`<option value="${v}"${((me.privacy || {}).messages || 'everyone') === v ? raw(' selected') : ''}>${{ everyone: 'Everyone', friends: 'Friends only', nobody: 'No one' }[v]}</option>`)}</select>
           <label>Who can see my inventory (and trade with me)</label>
           <select name="inventory">${['everyone', 'friends', 'nobody'].map((v) => html`<option value="${v}"${((me.privacy || {}).inventory || 'everyone') === v ? raw(' selected') : ''}>${{ everyone: 'Everyone', friends: 'Friends only', nobody: 'No one' }[v]}</option>`)}</select>
+          <label>Show my profile on Google and other search engines</label>
+          <select name="search">${['nobody', 'everyone'].map((v) => html`<option value="${v}"${((me.privacy || {}).search || 'nobody') === v ? raw(' selected') : ''}>${{ everyone: 'Yes', nobody: 'No' }[v]}</option>`)}</select>
+          <p class="small muted">Off unless you turn it on. Your profile page still works for anyone with the link either way.</p>
           <p><button class="btn green">Save</button></p></form></div>
       <div class="box"><h2 class="boxhead">Blocked people</h2>
         <p class="small muted">People you block can't message, friend, follow, trade with or join you, and you won't see each other online.
@@ -6082,7 +6085,7 @@ const forms = {
     fyxaSettingsBox();
   },
   async privacy(f) {
-    const r = await call('account.privacy', { status: f.status.value, join: f.join.value, messages: f.messages.value, inventory: f.inventory.value });
+    const r = await call('account.privacy', { status: f.status.value, join: f.join.value, messages: f.messages.value, inventory: f.inventory.value, search: f.search.value });
     if (!r.ok) { toast(r.error); return; }
     me = r.me; toast('Privacy saved.');
   },

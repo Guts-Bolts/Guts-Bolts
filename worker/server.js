@@ -1856,7 +1856,9 @@ export class GbServerObject extends DurableObject {
     const p = u.privacy || {};
     return { status: PRIVACY.includes(p.status) ? p.status : 'everyone', join: PRIVACY.includes(p.join) ? p.join : 'everyone',
       messages: PRIVACY.includes(p.messages) ? p.messages : 'everyone',
-      inventory: PRIVACY.includes(p.inventory) ? p.inventory : 'everyone' };   // who sees your inventory
+      inventory: PRIVACY.includes(p.inventory) ? p.inventory : 'everyone',   // who sees your inventory
+      // Can search engines (Google, Bing...) show your profile? Off until you turn it on (worker/seo.js).
+      search: p.search === 'everyone' ? 'everyone' : 'nobody' };
   }
   // Can `viewer` see what `u` owns? (Staff always can, to sort out trades and scams.)
   seesInventory(viewer, u) {
@@ -3876,6 +3878,7 @@ export class GbServerObject extends DurableObject {
       return okay({ user, creations, groups, friendCount: u.friends.length, friendship, wearing, friends, inventory,
         background: this.backgroundOf(u),   // backgrounds.js
         followerCount: (u.followers || []).length, followingCount: (u.following || []).length,
+        indexable: this.privacyOf(u).search === 'everyone',   // they let search engines show this profile (seo.js)
         isFollowing: (me.following || []).includes(u.id), blocked: (me.blocked || []).includes(u.id),
         online: this.presence(me, u).online, playing: this.presence(me, u).playing, placeVisits, gameBadges,
         playtime: playtimeJson(u),   // close-friends.js
@@ -4185,7 +4188,7 @@ export class GbServerObject extends DurableObject {
     // --- Classic profile: "About me" and "Right now I'm..." ---
     if (name === 'profile.set') {
       if (me.userId === 0) return fail('Sign up first.');
-      if ('blurb' in args) me.blurb = say(str(args, 'blurb'), kMaxBlurb, true);
+      if ('blurb' in args) { me.blurb = say(str(args, 'blurb'), kMaxBlurb, true); me.profileEdited = t; }   // (profileEdited: the sitemap's date, seo.js)
       if ('status' in args) {
         const text = say(str(args, 'status'), kMaxStatus);
         if (text) {
@@ -5857,6 +5860,7 @@ export class GbServerObject extends DurableObject {
       if (PRIVACY.includes(args.join)) p.join = args.join;
       if (PRIVACY.includes(args.messages)) p.messages = args.messages;   // who can send you messages
       if (PRIVACY.includes(args.inventory)) p.inventory = args.inventory;   // who can see your inventory
+      if (args.search === 'everyone' || args.search === 'nobody') p.search = args.search;   // profile on search engines (seo.js)
       me.privacy = p;
       this.saveUser(me);
       return okay({ me: this.meJson(me) });
@@ -7964,7 +7968,7 @@ installDiscordLink(GbServerObject);   // discord-link.js (wraps op() for discord
 installImage(GbServerObject);
 installBoards(GbServerObject);
 installLeaderboards(GbServerObject);
-installSeo(GbServerObject);
+installSeo(GbServerObject, { isCatalogItem });   // (isCatalogItem: which kinds the sitemap lists at /items)
 installVideos(GbServerObject);
 installConnectDevice(GbServerObject, { hashHex, randomHex });   // connect-device.js: desktop apps link with a code
 installStreams(GbServerObject);

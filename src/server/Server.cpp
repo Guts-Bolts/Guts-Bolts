@@ -357,7 +357,7 @@ json GbServer::meJson(const User& u) const {
     j["authApp"] = !u.totpSecret.empty();    // logging in needs an authenticator-app code
     j["recoveryKey"] = !u.recoveryPublicKey.empty();   // has a recovery key (never the key itself)
     j["recoveryKeyAt"] = u.recoveryKeyAt;
-    j["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
+    j["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}, {"search", u.privacySearch}};
     j["dnd"] = u.dnd;   // Do Not Disturb (ServerChats.cpp)
     long long unread = 0;
     if (u.inbox.is_array()) for (const json& m : u.inbox) if (!m.value("read", false)) ++unread;
@@ -646,6 +646,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         long long visits = 0;
         for (const auto& [id, a] : m_assets) if (a.creator == u->id && a.kind == "game") visits += a.plays;
         r["placeVisits"] = visits;
+        r["indexable"] = u->privacySearch == "everyone";   // they let search engines show this profile (worker/seo.js)
         // Game badges (made by creators, earned in games), newest first.
         json gameBadges = json::array();
         for (const json& e : u->gameBadges) {
@@ -2212,7 +2213,7 @@ void GbServer::saveUsers() {
         if (u.recoveredAt) all[id]["recoveredAt"] = u.recoveredAt;
         if (!u.keys.empty()) all[id]["keys"] = u.keys;
         if (u.keyRevoked) all[id]["keyRevoked"] = true;
-        all[id]["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}};
+        all[id]["privacy"] = {{"status", u.privacyStatus}, {"join", u.privacyJoin}, {"messages", u.privacyMessages}, {"inventory", u.privacyInventory}, {"search", u.privacySearch}};
         if (u.dnd) all[id]["dnd"] = true;
         if (!u.notifyMuted.empty()) all[id]["notifyMuted"] = u.notifyMuted;
         if (!u.ratingLimit.empty()) all[id]["ratingLimit"] = u.ratingLimit;
@@ -2575,6 +2576,7 @@ void GbServer::load() {
                     u.privacyMessages = ok(ms) ? ms : "everyone";
                     std::string inv = j["privacy"].value("inventory", std::string("everyone"));
                     u.privacyInventory = ok(inv) ? inv : "everyone";
+                    u.privacySearch = j["privacy"].value("search", std::string("nobody")) == "everyone" ? "everyone" : "nobody";
                 }
                 u.dnd = j.value("dnd", false) == true;
                 u.notifyMuted.clear();

@@ -104,7 +104,7 @@ export function installArt(Cls) {
   // A piece as the website sees it (full: with comments and whether you faved it).
   P.artJson = function (p, me, full = false) {
     const out = { id: p.id, title: p.title, cat: p.cat, tags: p.tags, type: p.type, at: p.at, by: this.artPerson(p.by),
-      faves: p.faves.length, views: p.views || 0, comments: p.comments.length, review: p.review || undefined };
+      faves: p.faves.length, views: p.views || 0, comments: p.comments.length, review: p.review || undefined, edited: p.edited || 0 };
     if (!full) return out;
     const mine = !!me && p.by === me.id, staff = !!me && this.isStaff(me);
     return Object.assign(out, {
