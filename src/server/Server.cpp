@@ -1,6 +1,7 @@
 #include "Server.h"
 #include "BodyScale.h"
 #include "../online/Protocol.h"
+#include "../online/LocalAssets.h"
 #include "../core/Account.h"
 #include "../core/Paths.h"
 #include "../net/Socket.h"
@@ -9,8 +10,10 @@
 #include "EmotesData.h"      // assets/emotes/emotes.gbemotes (the starter emotes, also the worker's)
 #include "EmotePictures.h"   // assets/emotes/pictures.gbemotes (their pictures)
 #include "Christmas2026Data.h"   // assets/christmas/christmas-2026.gbitems (the Christmas 2026 items, also the worker's)
+#include "MeshCatalogData.h"     // assets/catalog/mesh-catalog.gbitems (mesh hairs, hats, accessories and gear)
 #include "BodyBundlesData.h"     // assets/bundles/body-bundles.gbitems (body bundles, also the worker's)
 #include "WardrobeData.h"        // assets/wardrobe/wardrobe-items.gbitems (hairstyles, hats and accessories, also the worker's)
+#include "NewYear2027Data.h"      // assets/new-year/new-year-2027.gbitems (New Year 2027 hats, accessories and clothes, also the worker's)
 
 #include <algorithm>
 #include <limits>
@@ -414,6 +417,16 @@ static bool reviewedKind(const std::string& kind) { return kind == "decal" || ki
 static bool versionedKind(const std::string& kind) {
     return kind == "game" || kind == "audio" || kind == "model" || kind == "decal" || kind == "plugin" || kind == "animation";
 }
+// Why staff took a game down (worker/game-takedown.js TAKEDOWN_REASONS has the same). "" = not a reason.
+static std::string takedownReasonText(const std::string& k) {
+    static const std::map<std::string, std::string> reasons = {
+        {"misleading", "Empty or misleading game"}, {"inappropriate", "Inappropriate content"}, {"sexual", "Sexual content"},
+        {"hate", "Hate speech or discrimination"}, {"harassment", "Harassment or bullying"}, {"extremism", "Violent extremism"},
+        {"scam", "Scamming or phishing"}, {"exploit", "Cheating or exploiting"}, {"copyright", "Copyright (a takedown notice)"},
+        {"personal", "Sharing personal information"}, {"other", "Breaks the rules"}};
+    auto it = reasons.find(k);
+    return it != reasons.end() ? it->second : std::string();
+}
 static std::string reviewOf(const nlohmann::json& meta) { return meta.is_object() ? meta.value("review", std::string()) : std::string(); }
 
 bool GbServer::canSee(const Asset& a, const User& me) const {
@@ -430,6 +443,7 @@ std::string GbServer::noPlayText(const Asset& a) const {
     const std::string review = reviewOf(a.meta);
     if (review == "pending") return "This is waiting for a staff check.";
     if (review == "rejected") return "This didn't pass the staff check.";
+    if (review == "removed") return "Staff took this game down.";   // (a staff take-down, below)
     auto c = m_users.find(a.creator);
     const std::string who = c != m_users.end() ? c->second.name : "the creator";
     const std::string access = a.meta.value("access", std::string("public"));
@@ -453,6 +467,13 @@ json GbServer::publicAsset(const Asset& a, const User* me) const {
               {"creator", a.creator}, {"price", a.price}, {"created", a.created}, {"sales", a.sales},
               {"plays", a.plays}, {"size", a.size}, {"meta", a.meta}, {"thumb", a.thumb}, {"icon", a.icon}};
     if (json lim = limitedJson(a); !lim.is_null()) j["limited"] = lim;
+    if (a.meta.contains("takedown") && a.meta["takedown"].is_object()) {   // (a staff take-down: what the creator and staff see)
+        const json& t = a.meta["takedown"];
+        const std::string why = takedownReasonText(t.value("reason", std::string()));
+        j["takedown"] = {{"reason", t.value("reason", std::string())}, {"reasonText", why.empty() ? takedownReasonText("other") : why},
+                         {"note", t.value("note", std::string())}, {"at", t.value("at", 0LL)}};
+        j["meta"].erase("takedown");
+    }
     if (me && a.votes.is_object() && !a.votes.empty()) j["myVote"] = a.votes.value(me->id, 0);
     if (Online::hasAccess(a.kind) || a.kind == "game") j["access"] = a.meta.value("access", std::string("public"));
     if (hasVotes(a.kind)) { j["likes"] = a.likes; j["dislikes"] = a.dislikes; }   // games and Library models
@@ -1064,7 +1085,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (name == "admin.uploads") { json r = okay(); r["uploads"] = uploadsToReview(); return r; }
         if (name == "admin.review") {
             auto it = findAsset(str("id"));
-            if (it == m_assets.end() || reviewOf(it->second.meta).empty()) return fail("That isn't waiting for a check any more.");
+            if (it == m_assets.end() || reviewOf(it->second.meta).empty() || reviewOf(it->second.meta) == "removed")
+                return fail("That isn't waiting for a check any more.");   // (a taken-down game comes back with admin.restore)
             Asset& a = it->second;
             const bool ok = args.value("ok", false) == true;
             if (ok) { a.meta.erase("review"); a.meta.erase("reviewNote"); }
@@ -1112,6 +1134,61 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             staffDid(me, "feature", std::string(on ? "Featured" : "Unfeatured") + " the game \"" + a.name + "\"", a.creator);
             saveAssets();
             json r = okay(); r["asset"] = publicAsset(a); return r;
+        }
+        // Staff take-downs for games (worker/game-takedown.js has the same): the game's review becomes
+        // "removed", so only its creator and staff can see or play it; nothing is deleted, and
+        // admin.restore puts it back exactly as it was. Both go in the staff log.
+        if (name == "admin.takedowns") {
+            std::vector<const Asset*> list;
+            for (const auto& [id, a] : m_assets)
+                if (a.kind == "game" && reviewOf(a.meta) == "removed" && a.meta.contains("takedown")) list.push_back(&a);
+            std::sort(list.begin(), list.end(), [](const Asset* x, const Asset* y) {
+                return x->meta["takedown"].value("at", 0LL) > y->meta["takedown"].value("at", 0LL); });
+            json games = json::array();
+            for (const Asset* a : list) {
+                if (games.size() >= 200) break;
+                json j = publicAsset(*a, &me);
+                const std::string byId = a->meta["takedown"].value("by", std::string());
+                auto by = m_users.find(byId);
+                j["takenDownBy"] = by != m_users.end() ? json{{"id", by->second.id}, {"userId", by->second.userId}, {"name", by->second.name}}
+                                                       : json{{"id", byId}, {"userId", 0}, {"name", "System"}};
+                games.push_back(j);
+            }
+            json r = okay(); r["games"] = games; return r;
+        }
+        if (name == "admin.takedown" || name == "admin.restore") {
+            auto it = findAsset(str("id"));
+            if (it == m_assets.end() || it->second.kind != "game") return fail("That game doesn't exist (any more).");
+            Asset& a = it->second;
+            if (name == "admin.takedown") {
+                if (reviewOf(a.meta) == "removed") return fail("That game is already taken down.");
+                const std::string reason = str("reason");
+                const std::string why = takedownReasonText(reason);
+                if (why.empty()) return fail("Pick a reason for taking it down.");
+                if (a.meta.value("builtin", false)) return fail("Built-in example games can't be taken down.");
+                const std::string note = Online::cleanText(str("note"), 200);
+                a.meta["takedown"] = {{"at", Online::unixNow()}, {"by", me.id}, {"reason", reason}, {"note", note},
+                                      {"review", reviewOf(a.meta)}, {"reviewNote", a.meta.value("reviewNote", std::string())}};
+                a.meta["review"] = "removed";
+                a.meta["reviewNote"] = why + (note.empty() ? "" : ": " + note);
+                const bool wasFeatured = a.meta.value("featured", 0LL) > 0;
+                a.meta.erase("featured");
+                notify(findUser(a.creator), "upload", "Staff took down your game " + a.name + " (" + why + ")." +
+                       (note.empty() ? "" : " Staff said: \"" + note + "\"") + " Only you and staff can see it now.", a.id);
+                staffDid(me, "takedown", "Took down the game \"" + a.name + "\" (" + why + (note.empty() ? "" : ": \"" + note + "\"") + ")" +
+                         (wasFeatured ? " and stopped featuring it" : ""), a.creator);
+            } else {
+                if (reviewOf(a.meta) != "removed") return fail("That game isn't taken down.");
+                const json t = a.meta.value("takedown", json::object());
+                const std::string was = t.value("review", std::string());
+                if (!was.empty()) { a.meta["review"] = was; a.meta["reviewNote"] = t.value("reviewNote", std::string()); }
+                else { a.meta.erase("review"); a.meta.erase("reviewNote"); }
+                a.meta.erase("takedown");
+                notify(findUser(a.creator), "upload", "Staff put your game " + a.name + " back up. Everyone can see it again.", a.id);
+                staffDid(me, "restore", "Put the game \"" + a.name + "\" back up (undid a take-down)", a.creator);
+            }
+            saveAssets();
+            json r = okay(); r["asset"] = publicAsset(a, &me); return r;
         }
         if (name == "admin.log") {   // the newest 200, or just what one person did or had done to them
             std::string who;
@@ -1245,7 +1322,7 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         // with {giftItem, offsaleAt} handed its creator any item. (worker/server.js SERVER_META is
         // the same list; worker/test/upload-meta-guard.test.mjs checks they match.)
         static const char* const kServerMeta[] = {
-            "access", "auction", "award", "builtin", "clubGift", "commentsOff", "exclusive", "favorites", "featured", "giftItem", "group", "limitedType", "lyreto", "offsaleAt", "privatePrice", "promo", "promoLog", "promoOnly", "rating", "ratingAnswers", "ratingLog", "review", "reviewNote", "reviewedBy", "staffOffsale", "timedFor", "updated"};
+            "access", "auction", "award", "builtin", "clubGift", "commentsOff", "exclusive", "favorites", "featured", "giftItem", "group", "limitedType", "lyreto", "offsaleAt", "privatePrice", "promo", "promoLog", "promoOnly", "rating", "ratingAnswers", "ratingLog", "review", "reviewNote", "reviewedBy", "staffOffsale", "takedown", "timedFor", "updated"};
         for (const char* key : kServerMeta) meta.erase(key);
         if (reviewedKind(kind) && !verified && !isStaff(me)) meta["review"] = "pending";
         // A plugin's version ("1.2"), shown in the Library. (worker/server.js has the same.)
@@ -1371,6 +1448,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
             } else meta.erase("drawing");
         }
         if (kind == "game" && !json::accept(data)) return fail("That isn't a Guts&Bolts game file.");
+        if (kind == "game")   // files only on its maker's computer (LocalAssets.h; worker/local-paths.js the same)
+            if (std::string problem = LocalAssets::publishProblem(data); !problem.empty()) return fail(problem);
         if (kind == "plugin" && data.empty()) return fail("That plugin is empty.");
         const bool drawing = kind == "decal" && meta.value("drawing", false) == true;
         const long long fee = verified || drawing ? 0 : Online::uploadFee(kind);
@@ -1600,6 +1679,8 @@ json GbServer::op(const std::string& name, User& me, const json& args) {
         if (!Online::base64Decode(str("data"), data)) return fail("The upload got scrambled. Try again.");
         if (data.size() > Online::maxSize(a.kind)) return fail("That's too big.");
         if (a.kind == "game" && !json::accept(data)) return fail("That isn't a Guts&Bolts game file.");
+        if (a.kind == "game")
+            if (std::string problem = LocalAssets::publishProblem(data); !problem.empty()) return fail(problem);
         if (a.kind == "gear")
             if (std::string problem = Online::gearProblem(data); !problem.empty()) return fail(problem);
         if (Online::isEmoteItem(a.kind))
@@ -2289,6 +2370,13 @@ void GbServer::addEventItems(const unsigned char* bytes, size_t size) {
         if (Online::isAccessory(kind) && it.contains("accessory")) {
             data = it["accessory"].dump();
             meta = {{"model", true}};
+        } else if (kind == "gear" && it.contains("gear") && it["gear"].is_object()) {
+            // Gear: one Tool (a mesh Handle and its script), the same file Studio publishes.
+            const json& g = it["gear"];
+            if (g.value("format", std::string()) != "gbmodel" || !g.contains("nodes") || !g["nodes"].is_array() || g["nodes"].size() != 1 ||
+                !g["nodes"][0].is_object() || g["nodes"][0].value("kind", std::string()) != "Tool") continue;
+            data = g.dump();
+            meta = json::object();
         } else if ((kind == "shirt" || kind == "pants") && it.contains("image")) {
             if (!Online::base64Decode(it.value("image", std::string()), data) || data.size() < 24 || data.compare(1, 3, "PNG") != 0) continue;
             auto be32 = [&](size_t at) { return ((unsigned)(unsigned char)data[at] << 24) | ((unsigned)(unsigned char)data[at + 1] << 16) |
@@ -2420,7 +2508,9 @@ void GbServer::addExampleGames() {
     addStarterEmotes();
     addEventItems(kChristmas2026Data, kChristmas2026DataSize);
     addEventItems(kBodyBundlesData, kBodyBundlesDataSize);   // (made by tools/make_body_bundles.py)
+    addEventItems(kMeshCatalogData, kMeshCatalogDataSize);   // (made by tools/make_mesh_catalog.py)
     addEventItems(kWardrobeData, kWardrobeDataSize);         // (made by tools/make_wardrobe_items.py)
+    addEventItems(kNewYear2027Data, kNewYear2027DataSize);   // (made by tools/make_new_year_2027.py)
     // Gutstober (worker/server.js timeGutstoberItems): the Gutstober items, picked by asset
     // ID (never by name: anyone can call their upload "Pumpkin"), are timed items that go
     // off sale when Gutstober (October) ends, midnight UTC on November 1st. Once per item.

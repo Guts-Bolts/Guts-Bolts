@@ -41,7 +41,7 @@ export function earningsPage(ctx) {
     const estimated = items.some((x) => x.estimated);
     const tile = (val, label, cls = '') => html`<div class="stat ${cls}"><b>${val}</b><span class="small muted">${label}</span></div>`;
     const youPct = t.gross ? Math.round((t.earned / t.gross) * 100) : share;
-    const name = (x) => x.kind === 'game' ? html`<a href="#/game/${x.id}">${x.name}</a>` : x.name;
+    const name = (x) => x.kind === 'game' ? html`<a href="#/game/${x.num || x.id}">${x.name}</a>` : x.name;
     const row = (x, child = false) => html`<tr class="${child ? 'child' : ''}">
         <td>${name(x)} <span class="small muted">${KINDS[x.kind] || (x.kind === 'gamepass' ? 'Game pass' : x.kind === 'devproduct' ? 'Product' : x.kind)}</span>
           ${x.group ? html`<br><span class="small muted">Goes to the group ${x.group}</span>` : ''}</td>

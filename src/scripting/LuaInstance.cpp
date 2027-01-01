@@ -792,6 +792,7 @@ int m_GetAttributes(lua_State* L) {
     const StandIns::Class* sc = standIn(n);   // (a stand-in's properties aren't attributes to scripts)
     for (const auto& a : n->attributes) {
         if (sc && (a.name == "RobloxClass" || StandIns::prop(sc, a.name.c_str()))) continue;
+        if (a.name.rfind("__gb", 0) == 0) continue;   // (the engine's own notes: a Path2D's points...)
         pushAttribute(L, a);
         lua_setfield(L, -2, a.name.c_str());
     }
@@ -2864,6 +2865,8 @@ int inst_index(lua_State* L) {
         if (is(k, "Length"))      { lua_pushnumber(L, c.length()); return 1; }
         if (is(k, "AnimationId")) {   // a published animation ("gb:1234"); "" = its own keyframes
             const Attribute* id = n->findAttribute("AnimationId");
+            if (!id || id->type != Attribute::String || id->s.empty())
+                id = n->findAttribute("__gbAnimationId");   // (StandInsLive.cpp keeps a KeyframeSequenceProvider id a script set)
             lua_pushstring(L, id && id->type == Attribute::String ? id->s.c_str() : "");
             return 1;
         }
@@ -3134,14 +3137,15 @@ int inst_set(lua_State* L) {
     bool part = n->kind == NodeKind::Part;
     Scene* scene = E(L)->scene();
 
-    if (n->isAnimation() && is(k, "AnimationId")) {
+    if (n->isAnimation() && is(k, "AnimationId") &&
+        !(lua_type(L, 3) == LUA_TSTRING && std::strstr(lua_tostring(L, 3), "gbkfs"))) {   // (KeyframeSequenceProvider ids: StandInsLive.cpp)
         // "gb:1234" or 1234 (what Studio's Publish gives): LoadAnimation then plays that
         // published animation instead of this object's own keyframes. "" = its own again.
         std::string id = lua_type(L, 3) == LUA_TNUMBER ? std::to_string((long long)lua_tonumber(L, 3))
                                                          : std::string(luaL_checkstring(L, 3));
         id = Online::assetRef(id);
         auto& attrs = n->attributes;
-        attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const Attribute& a) { return a.name == "AnimationId"; }), attrs.end());
+        attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const Attribute& a) { return a.name == "AnimationId" || a.name == "__gbAnimationId"; }), attrs.end());
         if (!id.empty()) {
             Attribute a; a.name = "AnimationId"; a.type = Attribute::String; a.s = id;
             attrs.push_back(a);

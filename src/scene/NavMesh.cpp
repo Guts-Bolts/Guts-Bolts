@@ -2,6 +2,7 @@
 #include "Terrain.h"
 #include "Physics.h"
 #include "SceneNode.h"
+#include "StandInEvents.h"
 
 #include <algorithm>
 #include <chrono>
@@ -86,6 +87,10 @@ void NavMesh::bake(const Physics& physics, const Settings& settings) {
         if (!c.solid || c.dynamic) continue;
         const SceneNode* n = c.node;
         if (const Attribute* a = attr(n, "PathfindingPassThrough"); a && a->type == Attribute::Bool && a->b) continue;
+        // A PathfindingModifier (a stand-in) in the part, or in the model it's in, works the same way.
+        const SceneNode* modifier = StandInEvents::child(n, "PathfindingModifier");
+        if (!modifier && n->parent && n->parent->kind == NodeKind::Model) modifier = StandInEvents::child(n->parent, "PathfindingModifier");
+        if (modifier && StandInEvents::flag(modifier, "PassThrough", false)) continue;
         glm::vec3 size = c.box.max - c.box.min;
         if (size.x > 1e5f || size.z > 1e5f) continue;   // nonsense sizes
         bool walkTop = true;
@@ -96,6 +101,7 @@ void NavMesh::bake(const Physics& physics, const Settings& settings) {
         }
         std::string area;
         if (const Attribute* a = attr(n, "PathfindingLabel"); a && a->type == Attribute::String) area = a->s;
+        else if (modifier && !StandInEvents::str(modifier, "Label").empty()) area = StandInEvents::str(modifier, "Label");
         else if ((int)n->material >= 0 && (int)n->material < kMaterialCount) area = kMaterialNames[(int)n->material];
         if (area == "Plastic" || area == "SmoothPlastic") area.clear();   // the everyday floors cost nothing extra
         src.push_back({&c, walkTop, areaOf(area)});
@@ -321,6 +327,44 @@ void NavMesh::bake(const Physics& physics, const Settings& settings) {
                 }
                 if (landed) break;
             }
+        }
+    }
+    // PathfindingLinks (stand-ins): a way from one Attachment to another that the floor alone
+    // doesn't give (a ladder, a teleporter, a boat), taken like a jump.
+    if (!physics.m_colliders.empty()) {
+        const SceneNode* top = physics.m_colliders.front().node;
+        while (top && top->parent) top = top->parent;
+        std::vector<const SceneNode*> stack;
+        if (top) stack.push_back(top);
+        Agent any;
+        any.radius = 0.1f;
+        any.height = 1.0f;
+        while (!stack.empty()) {
+            const SceneNode* n = stack.back();
+            stack.pop_back();
+            for (const auto& c : n->children) stack.push_back(c.get());
+            if (!StandInEvents::isClass(n, "PathfindingLink")) continue;
+            auto find = [&](const char* k) -> const SceneNode* {
+                const uint64_t id = StandInEvents::ref(n, k);
+                if (!id) return nullptr;
+                std::vector<const SceneNode*> s2{top};
+                while (!s2.empty()) {
+                    const SceneNode* x = s2.back();
+                    s2.pop_back();
+                    if (x->id == id) return x;
+                    for (const auto& c : x->children) s2.push_back(c.get());
+                }
+                return nullptr;
+            };
+            const SceneNode* a0 = find("Attachment0");
+            const SceneNode* a1 = find("Attachment1");
+            if (!a0 || !a1) continue;
+            const glm::vec3 p0 = glm::vec3(a0->worldMatrix()[3]), p1 = glm::vec3(a1->worldMatrix()[3]);
+            const int s0 = spanAt(p0, any, 3.0f), s1 = spanAt(p1, any, 3.0f);
+            if (s0 < 0 || s1 < 0 || s0 == s1) continue;
+            const float len = glm::length(p1 - p0);
+            links[s0].push_back({(int32_t)s1, true, len});
+            if (StandInEvents::flag(n, "IsBidirectional", true)) links[s1].push_back({(int32_t)s0, true, len});
         }
     }
     for (size_t si = 0; si < m_spans.size(); ++si) {

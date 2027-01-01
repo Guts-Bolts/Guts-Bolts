@@ -244,6 +244,33 @@ private:
     // Pictures on parts that only live on this computer (an imported Roblox hat's texture) go up
     // as decals first, so the website and everyone else's game see them too. Then `done` runs
     // with the node's "texture"s pointing at them ("gb:<number>").
+    // Files the game uses that are only on this computer ("C:/Users/me/jump.wav", often written by
+    // an AI agent), so nobody else would see or hear them (EditorLocalFiles.cpp, LocalAssets.h).
+    // The report: {upload: [...], blockers: [...], warnings: [...], shipped, uploaded_before, ok}.
+    nlohmann::json localFilesReport();
+    // Uploads them (pictures as decals, sounds as audio, all public so every player gets them) and
+    // puts their "gb:<id>" in their place, one at a time. Stops before uploading anything if one
+    // can't be uploaded as it is (a folder a script adds names to, a missing file, a .tga...).
+    void       uploadGameFiles(const std::string& gameName,
+                               std::function<void(bool ok, const std::string& message, const nlohmann::json& report)> done);
+    // One file from this computer, uploaded as it is. `done(ok, "gb:<id>" or the error, waits for a staff check)`.
+    void       uploadOneFile(const std::string& file, const std::string& name, const std::string& description,
+                             std::function<void(bool ok, const std::string& result, bool review)> done);
+    // Puts the new value in for each old one, on every object (pictures, sounds, scripts' strings).
+    int        applyFileSwaps(const std::map<std::string, std::string>& to);
+    // The game data with every file uploaded this session in place of its old reference.
+    std::string withUploadedFiles(const std::string& gameJson) const;
+    // The publish itself, once the files are up (publishGame does both).
+    void       sendPublishedGame(const std::string& name, const std::string& description, bool update,
+                                 std::function<void(const nlohmann::json&)> done);
+    // Why it can't be published yet, in plain words, from a report's blockers.
+    static std::string localFilesMessage(const nlohmann::json& report);
+    // The pictures and sounds right inside a folder on this computer (not its subfolders), sorted;
+    // `error` says why there are none.
+    static std::vector<std::string> localFolderFiles(const std::string& folder, std::string& error);
+    static bool localFileExists(const std::string& file);   // a full path, or one in the games folder
+    std::map<std::string, std::string> m_uploadedFiles;   // old reference -> "gb:<id>", this session
+    nlohmann::json                     m_publishFiles;    // the Publish window's report (made when it opens)
     void       uploadLocalTextures(nlohmann::json node, const std::string& name,
                                    std::function<void(nlohmann::json node, std::string error)> done);       // File > Make Gear (staff): start from a ready-made Tool, sell it in the catalog
     // The Toolbox's Library tiles (everyone's public models, decals and audio, or your own).
@@ -258,6 +285,9 @@ private:
     // Studio's AI playtesting (AiPlayTools.cpp): playtest_input, camera, save_game, screenshot
     // (with the game's UI, or from any angle) and run_lua (server or client side, waits for prints).
     AiToolResult   runPlayAiTool(const std::string& name, const nlohmann::json& args);
+    // Studio jobs AI apps asked for (AiStudioTools.cpp): search_scripts, replace_in_scripts, duplicate_object,
+    // move_object, group_objects, attributes_and_tags, lighting_effects, library and upload_asset.
+    AiToolResult   runStudioAiTool(const std::string& name, const nlohmann::json& args);
     // Put a Model on the Accessory Mannequin as a `kind` ("hat", "hair"...), remember where
     // it sits (like Save position) and open the Accessories window on it. {} + `error` if it can't.
     nlohmann::json aiPlaceAccessory(SceneNode* model, const std::string& kind, glm::vec3 offset, std::string& error);

@@ -12,6 +12,7 @@ struct RemoteCharacter;
 #include "../core/Log.h"
 #include "../game/PlayerEntry.h"
 #include <nlohmann/json.hpp>
+#include <functional>
 #include "../scene/Player.h"   // CharacterPose
 #include <nlohmann/json.hpp>
 
@@ -33,6 +34,8 @@ struct ChatLog {
     std::vector<Line> lines;
     std::unordered_map<std::string, std::pair<std::string, float>> bubbles;   // name -> text, seconds left
     bool translate = true;   // put lines said in other languages into yours (not on a dedicated server: nobody reads it)
+    // The game's scripts' say in what a line shows (TextChatService.OnIncomingMessage): set by the app.
+    std::function<void(const std::string& from, std::string& text)> decorate;
 
     // `lang`: the language the sender writes in (see myLanguage).
     void add(const std::string& from, const std::string& text, bool system = false, bool admin = false,

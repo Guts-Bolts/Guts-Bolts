@@ -99,7 +99,7 @@ Small pull requests, one piece each, so they don't clash with the other work goi
 | 3 | **Saved game files (`.gbscene`) and Team Create / multiplayer messages: the checks on what comes in** | `src/scene/Serializer.cpp`, `src/net/NetGame.cpp` | Other players send these. Needs a JSON reader in Rust, so it waits until we pick one (it must build offline and have no telemetry). |
 | 4 | **The C++ server's request checks** (sizes, names, uploads, and the missing rate limits) | `src/server/` | Every request comes from the internet. Moves check by check, matching `worker/server.js`. |
 | 5 | **Other small readers**: `.obj` models, `.gbanim` animations, texture packs | `src/scene/ObjImport.cpp`, ... | Small, quick wins once the pattern is settled. |
-| 6 | **Hot engine loops** (physics, streaming) | `src/scene/Physics.cpp`, ... | Only if measuring shows Rust actually helps. Speed here comes from better algorithms, which C++ gets too. |
+| 6 | **Physics on several cores**, then other hot loops (streaming) | `src/scene/RigidBodies.cpp`, ... | The physics ran on one core. Rust lets the work be shared between cores without two cores ever changing the same part at once. Moved up after the place reader's first part. |
 
 ## Where each piece stands
 
@@ -111,6 +111,31 @@ Small pull requests, one piece each, so they don't clash with the other work goi
   most of the time is the shared step that welds corners, which is still C++). Memory: the
   same at its peak (the welding reads Rust's corners where they are, without a copy).
   The C++ reader stays until the Rust one has shipped in a release.
+- **2. Place and model file reader: part 1 moved** (`rust/src/place_chunks.rs`): walking a
+  binary file's chunks and unpacking them (stored, LZ4, and zstd through the engine's own C
+  zstd library). It refuses a chunk that claims to unpack to more than 512 MiB (the C++
+  loop tried to make room for up to 4 GB), stops LZ4 as soon as it passes the promised
+  size, and reads stored chunks straight from the file. `readBinary` uses it and falls back
+  to the C++ loop (kept) if Rust hands a file back. `tests/RustPlaceChunksTests.cpp`: the
+  same chunks, bytes and errors as the C++ loop on models packed all three ways and 30,000
+  broken copies. Next parts: what's inside the chunks (classes, the property types, parents;
+  this is also where a huge object count in a broken file can still exhaust memory today),
+  then the XML files.
+- **6. Physics on several cores: part 1 moved** (`rust/src/contact_solver.rs`). The contact
+  solver (the eight passes that push touching parts apart, about 60% of the physics time in
+  big games) runs in Rust. It splits the contacts into groups of parts touching each other
+  (a tower, a pile, a car) and solves each group on its own core, in the same order as the C++
+  loop, so every part ends up exactly where it did before, bit for bit
+  (`tests/PhysicsCoresTests.cpp` plays three big games with both and compares every part).
+  Joints stay in C++: the Rust side calls back between passes. Each part's turning weight is
+  also worked out once per step instead of six times per contact (C++ could do that too).
+  Speed on 4 cores (`PhysicsCoresTests --bench --frames 240`): 48 towers of 25 crates
+  52 ms -> 24 ms a frame (2.2x); one pile of 600 crates 36 -> 27 ms (1.3x: one big group can
+  only use one core); a mix of balls, logs, welds, ropes and hinges 6.2 -> 5.1 ms (1.2x).
+  Phones and Macs with Arm chips may round the last digit differently from the C++ loop
+  (their compilers fuse some multiply-adds); the physics is just as right, only not
+  bit-identical there. The web has no threads, so there it runs on one core.
+  Next: finding the contacts (about 20% of the time) on several cores.
 
 **Staying in C++** (no gain worth the risk): the renderer (OpenGL), the Lua scripting, the
 editor's windows (ImGui), and outside libraries we use as they are (Draco, zstd, mbedTLS,
