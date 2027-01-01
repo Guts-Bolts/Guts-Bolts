@@ -64,7 +64,7 @@ const when = (sec) => new Date(sec * 1000).toUTCString().replace(/:\d\d GMT$/, '
 const LIBRARY_KINDS = new Set(['model', 'audio', 'decal', 'plugin', 'animation']);
 const PLATFORMS = ['Windows', 'macOS', 'Linux', 'Android', 'Meta Quest', 'Web browser'];
 const PAGE_TTL = 600, SITEMAP_TTL = 3600;   // seconds pages and the sitemap are kept in Cloudflare's cache
-const kMostSitemapCalls = 100;   // pages of each list the sitemap reads at most (24-30 things a page)
+const kMostListPages = 5000;   // a safety stop for reading a whole list on the server (24-30 things a page: over 100,000)
 export const kMostPerFile = 45000;   // addresses in one sitemap file (the limit is 50,000)
 export const SITEMAP_PARTS = ['pages', 'games', 'items', 'media', 'people'];
 // Library kinds the sitemap lists at /items (audio has its own pages at /audio, so it isn't one of them).
@@ -585,16 +585,6 @@ function listPage(section, tiles, paths) {
 // staff-only, waiting-for-a-check or failed-check things, and never a banned or deleted account.
 // <lastmod> is the day the page last really changed (edited, republished); when nobody keeps that
 // date (groups, the plain pages), there's no <lastmod> rather than a made-up one.
-async function pages(ask, op, args, key, most = kMostSitemapCalls) {
-  const out = [];
-  for (let page = 1; page <= most; page++) {
-    const r = await ask({ op, args: Object.assign({}, args, { page }) });
-    if (!r.ok) break;
-    out.push(...(r[key] || []));
-    if (!r.more) break;
-  }
-  return out;
-}
 const newer = (a, b) => (Number(b) > Number(a) ? Number(b) : Number(a) || 0);
 
 // The addresses of one part as [[path, seconds or 'YYYY-MM-DD' or 0]...].
@@ -612,23 +602,14 @@ async function partUrls(ask, part) {
     if (part === 'items') for (const [id, mod] of (r.ok ? r.items || [] : [])) add('/items/' + encodeURIComponent(id), mod);
     if (part === 'people') for (const [n, mod] of (r.ok ? r.people || [] : [])) add('/users/' + n, mod);
   } else if (part === 'media') {
-    each('videos', (await pages(ask, 'video.list', { sort: 'new' }, 'videos')).map((v) => ['/videos/' + encodeURIComponent(v.id), newer(v.at, v.edited)]));
-    each('audio', (await pages(ask, 'audio.list', { sort: 'new' }, 'tracks')).filter((t) => (t.access || 'public') === 'public' && !t.review)
-      .map((t) => ['/audio/' + encodeURIComponent(t.id), newer(t.at, t.edited)]));
-    each('art', (await pages(ask, 'art.list', { sort: 'new' }, 'pieces')).map((p) => ['/art/' + encodeURIComponent(p.id), newer(p.at, p.edited)]));
-    // (unlisted pastes, and ones that delete themselves later, stay out)
-    each('paste', (await pages(ask, 'paste.list', {}, 'pastes')).filter((p) => p.visibility === 'public' && !(p.until > 0))
-      .map((p) => ['/paste/' + encodeURIComponent(p.id), p.at]));
-    each('academy', (await pages(ask, 'academy.list', { sort: 'new' }, 'courses')).map((c) => ['/academy/' + encodeURIComponent(c.id), newer(c.at, c.edited)]));
-    each('press', (await pages(ask, 'press.list', {}, 'posts')).map((p) => ['/press/' + encodeURIComponent(p.id), newer(p.at, p.edited)]));
-    // (coming up, and ones that are over: their pages stay up for a year)
-    const events = [];
-    for (const when of ['', 'past']) { const cal = await ask({ op: 'calendar.list', args: when ? { when } : {} }); if (cal.ok) events.push(...(cal.events || [])); }
-    each('calendar', events.map((e) => ['/calendar/' + encodeURIComponent(e.id), newer(e.at, e.edited)]));
+    // Read whole on the server in one go (sitemap.list with part 'media'), so no list is cut short.
+    const r = await ask({ op: 'sitemap.list', args: { part: 'media' } });
+    const m = r.ok ? r : {};
+    for (const [section, path] of [['videos', '/videos/'], ['audio', '/audio/'], ['art', '/art/'], ['paste', '/paste/'], ['academy', '/academy/'], ['press', '/press/'], ['calendar', '/calendar/']])
+      each(section, (m[section] || []).map(([id, mod]) => [path + encodeURIComponent(id), mod]));
     // Groups don't keep the day they last changed, so they have no <lastmod>.
-    const g = await ask({ op: 'groups.list', args: {} });
-    for (const x of (g.ok ? g.groups || [] : [])) add('/groups/' + encodeURIComponent(x.id), 0);
     add('/groups', 0);
+    for (const id of (m.groups || [])) add('/groups/' + encodeURIComponent(id), 0);
   }
   return [...urls].map(([p, mod]) => [p, typeof mod === 'string' ? mod : day(mod)]);
 }
@@ -663,7 +644,8 @@ export async function sitemap(ask, file = '') {
 
 // The server's side of 'sitemap.list' (only through seoAsk, below): every public game, every catalog and
 // Library item, and everyone who said search engines may show their profile, with the day each last changed.
-function sitemapList(s, me, isCatalogItem) {
+function sitemapList(s, me, isCatalogItem, part) {
+  if (part === 'media') return sitemapMedia(s, me);
   const games = [], items = [], newestGame = new Map();
   for (const a of s.assets.values()) {
     // Same rules as the catalog and the games list show a guest: public, checked by staff, not Exclusive or promo-only.
@@ -681,6 +663,34 @@ function sitemapList(s, me, isCatalogItem) {
     people.push([u.userId, Math.max(u.created || 0, u.profileEdited || 0, newestGame.get(u.id) || 0)]);
   }
   return { ok: true, games, items, people };
+}
+// Every page of a list op, the way a guest sees it (the same op the app uses, so the same rules).
+function wholeList(s, me, op, args, key) {
+  const out = [];
+  for (let page = 1; page <= kMostListPages; page++) {
+    const r = s.op(op, me, Object.assign({}, args, { page }));
+    if (!r || !r.ok) break;
+    out.push(...(r[key] || []));
+    if (!r.more) break;
+  }
+  return out;
+}
+const newest = (...secs) => secs.reduce((m, x) => (Number(x) > m ? Number(x) : m), 0);
+function sitemapMedia(s, me) {
+  const videos = wholeList(s, me, 'video.list', { sort: 'new' }, 'videos').map((v) => [v.id, newest(v.at, v.edited)]);
+  const audio = wholeList(s, me, 'audio.list', { sort: 'new' }, 'tracks').filter((t) => (t.access || 'public') === 'public' && !t.review)
+    .map((t) => [t.id, newest(t.at, t.edited)]);
+  const art = wholeList(s, me, 'art.list', { sort: 'new' }, 'pieces').map((p) => [p.id, newest(p.at, p.edited)]);
+  // (unlisted pastes, and ones that delete themselves later, stay out)
+  const paste = wholeList(s, me, 'paste.list', {}, 'pastes').filter((p) => p.visibility === 'public' && !(p.until > 0)).map((p) => [p.id, p.at]);
+  const academy = wholeList(s, me, 'academy.list', { sort: 'new' }, 'courses').map((c) => [c.id, newest(c.at, c.edited)]);
+  const press = wholeList(s, me, 'press.list', {}, 'posts').map((p) => [p.id, newest(p.at, p.edited)]);
+  // Every event a guest can open (coming up and over; calendar.list shows a few hundred at a time).
+  if (s.calendarInit) s.calendarInit();
+  const calendar = [...(s.calendar ? s.calendar.values() : [])].map((e) => [e.id, newest(e.at, e.edited)]);
+  // Every group is public (groups.list shows the biggest 60).
+  const groups = [...(s.groups ? s.groups.keys() : [])];
+  return { ok: true, videos, audio, art, paste, academy, press, calendar, groups };
 }
 
 // ---------- asking the server ----------
@@ -704,7 +714,7 @@ export function installSeo(Cls, helpers = {}) {
     if (!SEO_OPS.has(op) && !(req.open === true && PUBLIC_EXTRA_OPS.has(op))) return { ok: false, error: 'Not a page op.' };
     if (op === 'sitemap.list') {
       if (req.open === true) return { ok: false, error: 'Not a page op.' };   // (pages only, not the public API)
-      try { return sitemapList(this, visitor(), helpers.isCatalogItem); } catch (e) { return { ok: false, error: 'The server hit a problem: ' + (e && e.message || e) }; }
+      try { return sitemapList(this, visitor(), helpers.isCatalogItem, req.args && req.args.part); } catch (e) { return { ok: false, error: 'The server hit a problem: ' + (e && e.message || e) }; }
     }
     const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? Object.assign({}, req.args) : {};
     if (op.endsWith('.get')) args.quiet = true;   // reading a page isn't a view

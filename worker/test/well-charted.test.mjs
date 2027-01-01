@@ -136,6 +136,26 @@ test('media dates: edits count, calendar events use when they were posted or edi
   urls = null;
 });
 
+test('long lists are read whole: more than 300 calendar events, 60 groups and 100 pages of pastes all make it in', async () => {
+  const { s, ann, ask } = setup();
+  const t = now();
+  s.calendarInit();
+  const base = [...s.calendar.values()][0];
+  for (let i = 0; i < 320; i++) s.calendar.set('ev-many-' + i, Object.assign({}, base || {}, { id: 'ev-many-' + i, by: ann.id, title: 'E' + i, kind: 'jam', start: t + D, end: t + 2 * D, at: t - D, going: [] }));
+  const g0 = [...s.groups.values()][0];
+  for (let i = 0; i < 70; i++) s.groups.set('grp-many-' + i, Object.assign({}, g0 || {}, { id: 'grp-many-' + i, name: 'G' + i, members: {}, created: t }));
+  const media = await sitemap(ask, '/sitemaps/media.xml');
+  assert.ok(media.includes('/calendar/ev-many-319<'), 'the 320th event is there');
+  assert.ok(media.includes('/groups/grp-many-69<'), 'the 70th group is there');
+  assert.equal((media.match(/\/calendar\/ev-many-/g) || []).length, 320);
+  assert.equal((media.match(/\/groups\/grp-many-/g) || []).length, 70);
+  // Pastes come 30 to a page: 3,100 of them is more than the old 100-page stop.
+  s.pasteInit();
+  for (let i = 0; i < 3100; i++) s.pastes.set('pst-many-' + i, { id: 'pst-many-' + i, by: ann.id, title: 'P' + i, text: 'x', lang: 'text', visibility: 'public', at: t - i, lines: 1, size: 1, views: 0 });
+  const again = await sitemap(ask, '/sitemaps/media.xml');
+  assert.equal((again.match(/\/paste\/pst-many-/g) || []).length, 3100);
+});
+
 test('one address per page: trailing slashes and "?" move to the clean address; the embed player keeps its query', async () => {
   const { s, ann, ask } = setup();
   const g = s.addGame(ann, 'Slashy');
