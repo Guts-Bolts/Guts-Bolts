@@ -63,6 +63,11 @@ int main() {
     check(VoiceTag::voiceName("Ada (host)") == "Ada", "the host's list name finds their voice");
     check(VoiceTag::voiceName("Ada") == "Ada", "other names stay as they are");
     check(VoiceTag::voiceName(" (host)") == " (host)", "a name that's only the word host isn't emptied");
+    // Nobody joining can call themselves "Name (host)" and pass for the host.
+    check(VoiceTag::joinName("Ada (host)") == "Ada", "a joiner's (host) mark is taken off");
+    check(VoiceTag::joinName("Ada (host) (host)") == "Ada", "however many times");
+    check(VoiceTag::joinName(" (host)") == "Player" && VoiceTag::joinName("") == "Player", "a name that's nothing else becomes Player");
+    check(VoiceTag::joinName("Host") == "Host" && VoiceTag::joinName("Ada (hosting)") == "Ada (hosting)", "other names stay as they are");
 
     // Muted: their voice isn't played (no sound here at all), but their greyed icon shows.
     Voice::forgetAll();

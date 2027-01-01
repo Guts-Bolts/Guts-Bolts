@@ -27,6 +27,7 @@
 #include "../core/Audio.h"
 #include "../core/Voice.h"
 #include "../core/Captions.h"
+#include "../game/VoiceTag.h"
 #include "../core/Settings.h"
 #include "../online/Protocol.h"
 #include "../core/Account.h"
@@ -1243,7 +1244,7 @@ void NetServer::handle(Client& c, const std::string& text) {
         c.guest = m.value("guest", false) || (!c.accountId.empty() && m_guestAccounts.count(c.accountId));
 
         std::string base = cleanText(m.value("name", std::string("Player")), 20);
-        if (base.empty()) base = "Player";
+        base = VoiceTag::joinName(base);   // (" (host)" marks only the host on the player list)
         if ((Account::nameIsReserved(base) && !c.admin) || TextFilter::changes(base)) base = "Player";   // only the real Guts is Guts
         std::string name = base;
         auto taken = [&](const std::string& n) {

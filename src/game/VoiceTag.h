@@ -65,4 +65,12 @@ inline std::string voiceName(const std::string& listName) {
     return listName;
 }
 
+// A joining player's name with any " (host)" taken off the end: that mark is only for the
+// host on the player list, so nobody else can look like the host (or like you, if you host).
+inline std::string joinName(std::string name) {
+    for (std::string bare = voiceName(name); bare != name; bare = voiceName(name)) name = bare;
+    if (name == " (host)" || name.find_first_not_of(' ') == std::string::npos) return "Player";
+    return name;
+}
+
 } // namespace VoiceTag
