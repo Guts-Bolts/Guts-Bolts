@@ -2150,7 +2150,7 @@ void PlayerApp::drawGame(float dt) {
         PlayerListStyle style = m_scene->world().playerList;
         style.show = style.show && m_scene->coreGui().enabled("PlayerList");
         std::vector<PlayerEntry> everyone = currentPlayers();
-        for (PlayerEntry& e : everyone) e.me = e.name == Online::playerName();   // (your own row is highlighted)
+        for (PlayerEntry& e : everyone) e.me = VoiceTag::voiceName(e.name) == Online::playerName();   // (your own row is highlighted; the host is "Name (host)")
         std::string muteWho;   // (its speaker icon was clicked: voice chat, mute / unmute)
         std::string who = Hud::drawPlayerList(dl, pos, max, everyone, m_listOpen, &at, tapped ? &tapAt : nullptr, &style,
                                               &m_scene->world().coreUi, &muteWho);
